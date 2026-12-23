@@ -1,0 +1,76 @@
+#
+# DOOM 3 BFG: Gyro Lean - Windows build
+#
+# Builds RBDoom3BFG.exe from RBDOOM-3-BFG (pinned below) with this repo's
+# changed files laid over it. Install: replace RBDoom3BFG.exe in the folder
+# where the official RBDOOM-3-BFG 1.6.0 release is unpacked.
+#
+
+name: Build Gyro Lean
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  RBDOOM_REPO: RobertBeckebans/RBDOOM-3-BFG
+  RBDOOM_COMMIT: ea29c006e84fedcc0e7c173c383a087ce0a8c0d5
+
+jobs:
+  build_windows:
+    name: Windows (VS2022, DX12 + Vulkan)
+    runs-on: windows-latest
+
+    steps:
+    - name: Check out this repo (our changes)
+      uses: actions/checkout@v4
+      with:
+        path: gyrolean
+
+    - name: Check out RBDOOM-3-BFG
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ env.RBDOOM_REPO }}
+        ref: ${{ env.RBDOOM_COMMIT }}
+        path: rbdoom
+        submodules: recursive
+
+    - name: Apply our changes over RBDOOM-3-BFG
+      shell: bash
+      run: |
+        if [ -d gyrolean/src ]; then
+          cp -rv gyrolean/src/. rbdoom/
+        fi
+
+    - name: Install Vulkan SDK
+      uses: jakoch/install-vulkan-sdk-action@v1
+      with:
+        vulkan_version: 1.3.296.0
+        install_runtime: false
+        cache: true
+        stripdown: true
+
+    - name: Configure
+      shell: cmd
+      run: |
+        mkdir rbdoom\build
+        cd rbdoom\build
+        cmake -G "Visual Studio 17 2022" -A x64 -DFFMPEG=OFF -DBINKDEC=ON -DRETAIL=ON ../neo
+
+    - name: Build
+      shell: cmd
+      run: cmake --build rbdoom\build --config Release --target RBDoom3BFG -- /m
+
+    - name: Package
+      shell: bash
+      run: |
+        mkdir -p out
+        cp rbdoom/build/Release/RBDoom3BFG.exe out/
+        cp gyrolean/INSTALL.txt out/ 2>/dev/null || true
+        ls -la out
+
+    - name: Upload build
+      uses: actions/upload-artifact@v4
+      with:
+        name: doom3-gyrolean-${{ github.sha }}
+        path: out/
