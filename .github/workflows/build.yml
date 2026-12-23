@@ -19,7 +19,7 @@ env:
 jobs:
   build_windows:
     name: Windows (VS2022, DX12 + Vulkan)
-    runs-on: windows-latest
+    runs-on: windows-2022
 
     steps:
     - name: Check out this repo (our changes)
