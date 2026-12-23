@@ -42,6 +42,15 @@ jobs:
           cp -rv gyrolean/src/. rbdoom/
         fi
 
+    - name: Install ISPC (needed by RBDOOM's texture compressor)
+      shell: bash
+      run: |
+        curl -sSL -o ispc.zip https://github.com/ispc/ispc/releases/download/v1.24.0/ispc-v1.24.0-windows.zip
+        7z x -y -oispc ispc.zip > /dev/null
+        bin=$(dirname "$(find "$PWD/ispc" -name ispc.exe | head -1)")
+        echo "Found ISPC in $bin"
+        echo "$(cygpath -w "$bin")" >> $GITHUB_PATH
+
     - name: Install Vulkan SDK
       uses: jakoch/install-vulkan-sdk-action@v1
       with:
