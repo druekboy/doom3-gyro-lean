@@ -16,6 +16,9 @@ env:
   RBDOOM_REPO: RobertBeckebans/RBDOOM-3-BFG
   RBDOOM_COMMIT: ea29c006e84fedcc0e7c173c383a087ce0a8c0d5
 
+permissions:
+  contents: write
+
 jobs:
   build_windows:
     name: Windows (VS2022, DX12 + Vulkan)
@@ -83,3 +86,15 @@ jobs:
       with:
         name: doom3-gyrolean-${{ github.sha }}
         path: out/
+
+    - name: Publish build to the "build" branch
+      shell: bash
+      run: |
+        cd out
+        git init -q
+        git config user.name "Gyro Lean CI"
+        git config user.email "gyrolean@users.noreply.github.com"
+        echo "${{ github.sha }}" > SOURCE_COMMIT.txt
+        git add -A
+        git commit -q -m "Build of ${{ github.sha }}"
+        git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:build
