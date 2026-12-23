@@ -114,6 +114,7 @@ const int KEY_MOVESPEED	= 127;
 // Gyro Lean
 #ifdef _WIN32
 bool Sys_GyroLeanReadPad( float* lt, float* rt, float* lx, float* ly, float* rx, float* ry );
+void Sys_GyroLeanPollButtons();
 #endif
 extern float gyroLean_aimRotateDeg;	// set by idPlayer each tic (Player.cpp)
 idCVar glean_stickmove( "glean_stickmove", "1", CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = the controller's left stick moves you alongside mouse and keyboard (when the game's own gamepad support is off)" );
@@ -1180,6 +1181,10 @@ creates the current command for this frame
 void idUsercmdGenLocal::MakeCurrent()
 {
 	idVec3 oldAngles = viewangles;
+
+#ifdef _WIN32
+	Sys_GyroLeanPollButtons();	// Gyro Lean: controller buttons alongside mouse and keyboard
+#endif
 
 	if( !Inhibited() )
 	{

@@ -1133,36 +1133,41 @@ Values: triggers 0..1, sticks -1..1 (y up = +). Returns false if no pad.
 */
 idCVar glean_pad( "glean_pad", "-1", CVAR_ARCHIVE | CVAR_INTEGER, "Gyro Lean: XInput controller to read (0-3), -1 = first connected one" );
 
-bool Sys_GyroLeanReadPad( float* lt, float* rt, float* lx, float* ly, float* rx, float* ry )
+// Reads the chosen controller (or the first connected one). Empty XInput
+// slots can be slow to query, so other slots are only searched once a second.
+static bool GyroLean_GetPadState( XINPUT_STATE& xs )
 {
 	static int s_lastPad = 0;
 	static int s_nextScan = 0;
-	XINPUT_STATE xs;
 	int want = glean_pad.GetInteger();
-	bool ok = false;
 	if( want >= 0 && want < 4 )
 	{
-		ok = XInputGetState( want, &xs ) == ERROR_SUCCESS;
+		return XInputGetState( want, &xs ) == ERROR_SUCCESS;
 	}
-	else
+	if( XInputGetState( s_lastPad, &xs ) == ERROR_SUCCESS )
 	{
-		ok = XInputGetState( s_lastPad, &xs ) == ERROR_SUCCESS;
-		// XInputGetState on an empty slot can be slow, so only look for a pad
-		// in the other slots now and then.
-		if( !ok && Sys_Milliseconds() >= s_nextScan )
+		return true;
+	}
+	if( Sys_Milliseconds() < s_nextScan )
+	{
+		return false;
+	}
+	s_nextScan = Sys_Milliseconds() + 1000;
+	for( int i = 0; i < 4; i++ )
+	{
+		if( i != s_lastPad && XInputGetState( i, &xs ) == ERROR_SUCCESS )
 		{
-			s_nextScan = Sys_Milliseconds() + 1000;
-			for( int i = 0; i < 4 && !ok; i++ )
-			{
-				if( i != s_lastPad && XInputGetState( i, &xs ) == ERROR_SUCCESS )
-				{
-					s_lastPad = i;
-					ok = true;
-				}
-			}
+			s_lastPad = i;
+			return true;
 		}
 	}
-	if( !ok )
+	return false;
+}
+
+bool Sys_GyroLeanReadPad( float* lt, float* rt, float* lx, float* ly, float* rx, float* ry )
+{
+	XINPUT_STATE xs;
+	if( !GyroLean_GetPadState( xs ) )
 	{
 		return false;
 	}
@@ -1173,4 +1178,49 @@ bool Sys_GyroLeanReadPad( float* lt, float* rt, float* lx, float* ly, float* rx,
 	if( rx ) *rx = idMath::ClampFloat( -1.0f, 1.0f, xs.Gamepad.sThumbRX / 32767.0f );
 	if( ry ) *ry = idMath::ClampFloat( -1.0f, 1.0f, xs.Gamepad.sThumbRY / 32767.0f );
 	return true;
+}
+
+/*
+========================
+Gyro Lean: pass the controller's buttons (face buttons, shoulders, stick clicks,
+D-pad, Start/Back) to the game as JOY key events while the game's own gamepad
+support is off, so they can be bound and used alongside mouse and keyboard.
+The triggers and sticks are left out: the triggers drive the lean and the left
+stick moves (UsercmdGen.cpp).
+========================
+*/
+extern idCVar in_useJoystick;
+idCVar glean_padbuttons( "glean_padbuttons", "1", CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = controller buttons work as JOY keys alongside mouse and keyboard (when in_useJoystick is 0)" );
+
+void Sys_GyroLeanPollButtons()
+{
+	static WORD s_prev = 0;
+	static const int keyForBit[16] =
+	{
+		K_JOY_DPAD_UP, K_JOY_DPAD_DOWN, K_JOY_DPAD_LEFT, K_JOY_DPAD_RIGHT,
+		K_JOY9, K_JOY10,	// Start, Back
+		K_JOY7, K_JOY8,		// left / right stick click
+		K_JOY5, K_JOY6,		// left / right shoulder
+		0, 0,
+		K_JOY1, K_JOY2, K_JOY3, K_JOY4	// A, B, X, Y
+	};
+	WORD now = 0;
+	if( glean_padbuttons.GetBool() && !in_useJoystick.GetBool() )
+	{
+		XINPUT_STATE xs;
+		if( GyroLean_GetPadState( xs ) )
+		{
+			now = xs.Gamepad.wButtons;
+		}
+	}
+	WORD changed = now ^ s_prev;
+	for( int b = 0; b < 16 && changed; b++ )
+	{
+		WORD mask = ( WORD )( 1 << b );
+		if( ( changed & mask ) && keyForBit[b] )
+		{
+			Sys_QueEvent( SE_KEY, keyForBit[b], ( now & mask ) != 0, 0, NULL, 0 );
+		}
+	}
+	s_prev = now;
 }
