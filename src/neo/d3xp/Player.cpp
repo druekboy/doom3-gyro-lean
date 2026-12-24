@@ -10859,6 +10859,10 @@ shadow (arms, head and gun included).
 ===============
 */
 idCVar glean_body( "glean_body", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: see your own legs and torso in first person" );
+idCVar glean_body_anchor( "glean_body_anchor", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: 0-1, how strongly the body you see follows the camera forward and back (keeps the walking chest out of the lens)" );
+idCVar glean_body_neckback( "glean_body_neckback", "4", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: with the anchor, how far the body's neck sits behind the camera (units)" );
+idCVar glean_body_lookback( "glean_body_lookback", "10", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: extra distance the body slides back as you look straight down (units)" );
+idCVar glean_body_lookdown( "glean_body_lookdown", "3", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body drops as you look straight down (units)" );
 idCVar glean_body_back( "glean_body_back", "6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body you see sits behind the camera (units)" );
 
 void idPlayer::GyroBodyAwareness()
@@ -10941,7 +10945,47 @@ void idPlayer::GyroBodyCopy( const idVec3& origin, const idMat3& axis )
 	re.numJoints = num;
 	re.callback = NULL;
 	re.axis = axis;
-	re.origin = origin - idAngles( 0.0f, viewAngles.yaw, 0.0f ).ToForward() * glean_body_back.GetFloat();
+	// where the body you see goes: start from the real body, then
+	//  - anchor: slide it forward/back so its neck stays just behind the camera
+	//    (the walk animation's chest sway can't reach the lens); forward/back only,
+	//    so the lean and the camera's up-down bob don't drag the legs around
+	//  - look-down: ease it back and a little down as you look toward your feet
+	const idVec3 fwd = idAngles( 0.0f, viewAngles.yaw, 0.0f ).ToForward();
+	const idVec3 up = -physicsObj.GetGravityNormal();
+	float shift = -glean_body_back.GetFloat();
+
+	static jointHandle_t neckJoint = INVALID_JOINT;
+	static const idRenderModel* neckModel = NULL;
+	if( neckModel != renderEntity.hModel )
+	{
+		neckModel = renderEntity.hModel;
+		neckJoint = animator.GetJointHandle( "neckcontrol" );
+		if( neckJoint == INVALID_JOINT )
+		{
+			neckJoint = chestJoint;
+		}
+	}
+	static float anchorSmoothed = 0.0f;
+	static int64 anchorLastUs = 0;
+	const float anchor = idMath::ClampFloat( 0.0f, 1.0f, glean_body_anchor.GetFloat() );
+	if( anchor > 0.0f && renderView != NULL && neckJoint != INVALID_JOINT && neckJoint < num )
+	{
+		const idVec3 neckWorld = origin + src[neckJoint].ToVec3() * axis;
+		const idVec3 want = renderView->vieworg - fwd * glean_body_neckback.GetFloat();
+		const float delta = ( want - neckWorld ) * fwd;
+		const int64 nowUs = Sys_Microseconds();
+		const float dt = anchorLastUs ? idMath::ClampFloat( 0.0f, 0.1f, ( nowUs - anchorLastUs ) * 0.000001f ) : 0.1f;
+		anchorLastUs = nowUs;
+		const float k = 1.0f - idMath::Exp( -dt / 0.04f );	// light smoothing
+		anchorSmoothed += ( delta - anchorSmoothed ) * k;
+		shift += anchor * anchorSmoothed;
+	}
+
+	const float look = idMath::ClampFloat( 0.0f, 1.0f, viewAngles.pitch / 89.0f );	// 0 level, 1 straight down
+	const float lookEase = look * look * ( 3.0f - 2.0f * look );
+	shift -= glean_body_lookback.GetFloat() * lookEase;
+
+	re.origin = origin + fwd * shift - up * ( glean_body_lookdown.GetFloat() * lookEase );
 	re.suppressSurfaceInViewID = 0;
 	re.allowSurfaceInViewID = entityNumber + 1;	// only our own camera draws it
 	re.suppressShadowInViewID = 0;
