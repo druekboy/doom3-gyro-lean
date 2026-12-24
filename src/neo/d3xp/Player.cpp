@@ -11196,10 +11196,30 @@ void idPlayer::GyroWheelBuildList()
 	}
 }
 
+// wheel sounds: the game's own menu and PDA sounds, played only when something changes
+idCVar glean_wheel_sound( "glean_wheel_sound", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: weapon wheel sounds" );
+idCVar glean_wheel_snd_open( "glean_wheel_snd_open", "gui/pda_next_tab", CVAR_GAME | CVAR_ARCHIVE, "Gyro Lean: sound shader when the wheel opens (empty = none)" );
+idCVar glean_wheel_snd_tick( "glean_wheel_snd_tick", "gui/list_scroll", CVAR_GAME | CVAR_ARCHIVE, "Gyro Lean: sound shader when you point at another weapon (empty = none)" );
+idCVar glean_wheel_snd_pick( "glean_wheel_snd_pick", "gui/btn_PDA_advance", CVAR_GAME | CVAR_ARCHIVE, "Gyro Lean: sound shader when a weapon is picked (empty = none)" );
+
+static void GyroWheel_Sound( idPlayer* player, const char* name )
+{
+	if( !glean_wheel_sound.GetBool() || name == NULL || name[0] == '\0' )
+	{
+		return;
+	}
+	const idSoundShader* shader = declManager->FindSound( name, false );
+	if( shader != NULL )
+	{
+		player->StartSoundShader( shader, SND_CHANNEL_ANY, SSF_PRIVATE_SOUND | SSF_GLOBAL, false, NULL );
+	}
+}
+
 void idPlayer::GyroWheelPick( int weaponIndex )
 {
 	if( weaponIndex >= 0 && weaponIndex != currentWeapon && weaponIndex != idealWeapon.Get() )
 	{
+		GyroWheel_Sound( this, glean_wheel_snd_pick.GetString() );
 		SelectWeapon( weaponIndex, false );
 	}
 }
@@ -11255,6 +11275,7 @@ void idPlayer::GyroNeckWheelUpdate( float dt, bool canUse )
 			if( gn.count > 0 )
 			{
 				gn.open = true;
+				GyroWheel_Sound( this, glean_wheel_snd_open.GetString() );
 			}
 			else
 			{
@@ -11271,8 +11292,9 @@ void idPlayer::GyroNeckWheelUpdate( float dt, bool canUse )
 			if( rawMag >= glean_wheel_open.GetFloat() )
 			{
 				int slice = GyroWheel_SliceForAngle( RAD2DEG( idMath::ATan( x, y ) ), gn.count );
-				if( slice >= 0 )
+				if( slice >= 0 && gn.pointed != gn.slots[slice] )
 				{
+					GyroWheel_Sound( this, glean_wheel_snd_tick.GetString() );
 					gn.pointed = gn.slots[slice];
 				}
 			}
