@@ -10860,6 +10860,7 @@ shadow (arms, head and gun included).
 ===============
 */
 idCVar glean_body( "glean_body", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: see your own legs and torso in first person" );
+idCVar glean_body_keep( "glean_body_keep", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_INTEGER, "Gyro Lean: with the torso hidden, how many spine joints above the waist still show (0 = cut at the waist, higher = cut further up toward the chest)" );
 idCVar glean_body_torso( "glean_body_torso", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = the body you see includes the torso, 0 = waist and legs only" );
 idCVar glean_body_back( "glean_body_back", "6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body you see sits behind the camera (units)" );
 
@@ -10892,7 +10893,7 @@ void idPlayer::GyroBodyCopy( const idVec3& origin, const idMat3& axis )
 		return;
 	}
 
-	const int mode = glean_body_torso.GetBool() ? 1 : 0;
+	const int mode = glean_body_torso.GetBool() ? -1 : idMath::ClampInt( 0, 16, glean_body_keep.GetInteger() );
 	if( num != glBodyNumJoints || glBodyJoints == NULL || mode != glBodyMode )
 	{
 		if( num != glBodyNumJoints || glBodyJoints == NULL )
@@ -10912,27 +10913,29 @@ void idPlayer::GyroBodyCopy( const idVec3& origin, const idMat3& axis )
 		}
 		const idRenderModel* model = animator.ModelHandle();
 		jointHandle_t roots[2] = { animator.GetJointHandle( "Luparm" ), animator.GetJointHandle( "Ruparm" ) };
-		if( mode == 0 && model != NULL && model->NumJoints() == num && chestJoint != INVALID_JOINT )
+		if( mode >= 0 && model != NULL && model->NumJoints() == num && chestJoint != INVALID_JOINT )
 		{
 			if( !glBendInit )
 			{
 				GyroBodyLean();	// finds the waist joint
 			}
 			const idMD5Joint* mj = model->GetJoints();
-			jointHandle_t torso = chestJoint;
-			if( glBendJoint != INVALID_JOINT && glBendJoint != chestJoint )
+			// the spine from the waist up to the chest; the cut goes glean_body_keep
+			// joints above the waist (never past the chest)
+			idList<int> spine;
+			for( const idMD5Joint* j = &mj[chestJoint]; j != NULL && spine.Num() < 32; j = j->parent )
 			{
-				// the joint just above the waist on the way up to the chest
-				const idMD5Joint* j = &mj[chestJoint];
-				for( int guard = 0; j != NULL && j->parent != NULL && guard < 16; guard++ )
+				const int idx = ( int )( j - mj );
+				spine.Insert( idx, 0 );
+				if( idx == glBendJoint )
 				{
-					if( ( int )( j->parent - mj ) == glBendJoint )
-					{
-						torso = ( jointHandle_t )( j - mj );
-						break;
-					}
-					j = j->parent;
+					break;
 				}
+			}
+			jointHandle_t torso = chestJoint;
+			if( spine.Num() > 0 && spine[0] == glBendJoint )
+			{
+				torso = ( jointHandle_t )spine[ Min( mode + 1, spine.Num() - 1 ) ];
 			}
 			roots[0] = torso;	// the arms hang off the torso, so this covers them too
 			roots[1] = torso;
