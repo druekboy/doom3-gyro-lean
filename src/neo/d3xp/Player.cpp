@@ -57,6 +57,7 @@ idCVar ui_showGun( "ui_showGun", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "sho
 bool Sys_GyroLeanReadPad( float* lt, float* rt, float* lx, float* ly, float* rx, float* ry );
 #endif
 float gyroLean_aimRotateDeg = 0.0f;	// read by the input code (UsercmdGen.cpp)
+extern idCVar glean_neck_aimdot;		// defined with the neck code further down
 
 idCVar glean_enabled( "glean_enabled", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = lean with the triggers, 0 = off" );
 idCVar glean_swap( "glean_swap", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = swap left and right" );
@@ -10966,7 +10967,7 @@ idCVar glean_wheel_open( "glean_wheel_open", "0.5", CVAR_GAME | CVAR_ARCHIVE | C
 idCVar glean_wheel_release( "glean_wheel_release", "0.25", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: below this (0-1) the stick counts as let go" );
 idCVar glean_wheel_size( "glean_wheel_size", "0.34", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: wheel radius as a fraction of the screen height" );
 
-static const int GW_MAX = 32;
+static const int GLEAN_WHEEL_MAX = 32;
 static struct
 {
 	// neck
@@ -10981,7 +10982,7 @@ static struct
 	bool usedThisPress;
 	bool centerOnly;							// key held, nothing on the wheel but the centre weapon
 	int count;
-	int slots[GW_MAX];							// weapon indices on the wheel
+	int slots[GLEAN_WHEEL_MAX];							// weapon indices on the wheel
 	int pointed;								// weapon index pointed at, -1 = none
 } gn;
 
@@ -11095,7 +11096,7 @@ and the classic flashlight.
 void idPlayer::GyroWheelBuildList()
 {
 	gn.count = 0;
-	for( int i = 0; i < MAX_WEAPONS && gn.count < GW_MAX; i++ )
+	for( int i = 0; i < MAX_WEAPONS && gn.count < GLEAN_WHEEL_MAX; i++ )
 	{
 		if( !( inventory.weapons & ( 1 << i ) ) )
 		{
