@@ -534,9 +534,7 @@ public:
 	// Gyro Lean
 	void					GyroLeanUpdate();
 	idVec3					GyroBaseEyePosition() const;	// eye position without the lean
-	void					GyroBodyLean();				// bend the body model (and so its hitbox) with the lean
-	void					GyroBodyAwareness();		// keeps the real body as in the original game
-	void					GyroBodyCopy( const idVec3& origin, const idMat3& axis );	// draws the see-only copy			// once per tic, before the first-person view is built
+	void					GyroBodyLean();				// bend the body model (and so its hitbox) with the lean			// once per tic, before the first-person view is built
 	float					GyroLeanCameraRoll() const;	// degrees the camera is rolled (+ = right)
 	float					GyroLeanGunRoll() const;	// extra gun roll on top of the camera's
 	void					GyroNeckWheelUpdate( float dt, bool canUse );	// right-stick neck + weapon wheel
@@ -850,10 +848,6 @@ private:
 	jointHandle_t			glBendJoint;	// Gyro Lean: spine joint the body leans from
 	bool					glBendInit;
 	float					glBendLast;
-	int						glBodyHandle;	// Gyro Lean: see-only copy of the body for body awareness
-	idJointMat*				glBodyJoints;
-	int						glBodyNumJoints;
-	idList<int>				glBodyCollapse;	// per joint: arm root it collapses onto, or -1
 	idVec3					viewBob;
 	int						landChange;
 	int						landTime;
