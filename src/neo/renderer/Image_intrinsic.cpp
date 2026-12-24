@@ -123,16 +123,18 @@ static void R_DefaultImage( idImage* image, nvrhi::ICommandList* commandList )
 	image->MakeDefault( commandList );
 }
 
-// Gyro Lean: the A button in the crosshair's blue
-static void R_GleanPadGlassA( idImage* image, nvrhi::ICommandList* commandList )
-{
-	image->GenerateImage( gleanPadGlassA, GLEAN_PADICON_SIZE, GLEAN_PADICON_SIZE, TF_LINEAR, TR_CLAMP, TD_LOOKUP_TABLE_RGBA, commandList );
+// Gyro Lean: the controller button pictures in the crosshair's blue
+#define GLEAN_PAD_IMAGE( name, w, h ) \
+static void R_GleanPad_##name( idImage* image, nvrhi::ICommandList* commandList ) \
+{ \
+	image->GenerateImage( gleanPad_##name, w, h, TF_LINEAR, TR_CLAMP, TD_LOOKUP_TABLE_RGBA, commandList ); \
 }
-
-static void R_GleanPadTintA( idImage* image, nvrhi::ICommandList* commandList )
-{
-	image->GenerateImage( gleanPadTintA, GLEAN_PADICON_SIZE, GLEAN_PADICON_SIZE, TF_LINEAR, TR_CLAMP, TD_LOOKUP_TABLE_RGBA, commandList );
-}
+GLEAN_PAD_IMAGE( a, 64, 64 )
+GLEAN_PAD_IMAGE( b, 64, 64 )
+GLEAN_PAD_IMAGE( x, 64, 64 )
+GLEAN_PAD_IMAGE( y, 64, 64 )
+GLEAN_PAD_IMAGE( lb, 104, 64 )
+GLEAN_PAD_IMAGE( rb, 104, 64 )
 
 static void R_WhiteImage( idImage* image, nvrhi::ICommandList* commandList )
 {
@@ -1077,8 +1079,13 @@ void idImageManager::CreateIntrinsicImages()
 	fogEnterImage = ImageFromFunction( "_fogEnter", R_FogEnterImage );
 	noFalloffImage = ImageFromFunction( "_noFalloff", R_CreateNoFalloffImage );
 	ImageFromFunction( "_quadratic", R_QuadraticImage );
-	ImageFromFunction( "_gleanPadGlassA", R_GleanPadGlassA );	// Gyro Lean
-	ImageFromFunction( "_gleanPadTintA", R_GleanPadTintA );
+	// Gyro Lean
+	ImageFromFunction( "_gleanPad_a", R_GleanPad_a );
+	ImageFromFunction( "_gleanPad_b", R_GleanPad_b );
+	ImageFromFunction( "_gleanPad_x", R_GleanPad_x );
+	ImageFromFunction( "_gleanPad_y", R_GleanPad_y );
+	ImageFromFunction( "_gleanPad_lb", R_GleanPad_lb );
+	ImageFromFunction( "_gleanPad_rb", R_GleanPad_rb );
 
 	// RB begin
 	shadowAtlasImage = ImageFromFunction( "_shadowMapAtlas", R_CreateShadowMapImage_Atlas );

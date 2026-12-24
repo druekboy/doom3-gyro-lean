@@ -52,7 +52,7 @@ extern idCVar in_useJoystick;
 
 // Gyro Lean: the text in the talk crosshair's ring (set by the HUD, only compared here)
 const idSWFTextInstance* gyroLean_ringText = NULL;
-idCVar glean_prompt_style( "glean_prompt_style", "1", CVAR_GUI | CVAR_ARCHIVE | CVAR_INTEGER, "Gyro Lean: A button prompt look: 0 = original green, 1 = tinted glass, 2 = full tint" );
+idCVar glean_prompt_style( "glean_prompt_style", "1", CVAR_GUI | CVAR_ARCHIVE | CVAR_INTEGER, "Gyro Lean: controller button prompts: 0 = original colors, 1 = the crosshair's blue" );
 
 // Gyro Lean: controller button names as prompts. A/B/X/Y/LB/RB use the game's own
 // Xbox button pictures (the <JOYn> tokens), the rest are short text like in Half-Life 2.
@@ -1724,32 +1724,45 @@ void idSWF::RenderEditText( idRenderSystem* gui, idSWFTextInstance* textInstance
 				// left edge, stretched to a square. Draw only the round button (29x29 texels
 				// around its middle at 20,17), round: in the middle of its space in the text, or
 				// of the ring in the talk crosshair.
-				if( icon.imageWidth == 37 && icon.imageHeight == 37 )
+				const bool ring = ( textInstance == gyroLean_ringText );
+				const bool face = ( icon.imageWidth == 37 && icon.imageHeight == 37 );
+				if( face || ring )
 				{
-					const float half = imageH * ( 29.0f / 34.0f ) * 0.5f;
-					const bool ring = ( textInstance == gyroLean_ringText );
-					const float cx = imageX + imageW * ( ring ? 0.515f : 0.5f );
-					const float cy = imageY + imageH * ( ring ? 0.513f : 0.5f );
-					topl = matrix.Transform( idVec2( cx - half, cy - half ) );
-					topr = matrix.Transform( idVec2( cx + half, cy - half ) );
-					br = matrix.Transform( idVec2( cx + half, cy + half ) );
-					bl = matrix.Transform( idVec2( cx - half, cy + half ) );
+					// the ring's middle, measured on screen, in units of the A picture's size
+					const float cx = imageX + imageW * 0.5f - ( ring ? 0.015f * 37.0f * imageScale : 0.0f );
+					const float cy = imageY + imageH * 0.5f - ( ring ? 0.013f * 37.0f * imageScale : 0.0f );
+					// LB/RB and the like are wider than the ring, so they go in at half size
+					const float halfW = face ? imageH * ( 29.0f / 34.0f ) * 0.5f : imageW * 0.25f;
+					const float halfH = face ? halfW : imageH * 0.25f;
+					topl = matrix.Transform( idVec2( cx - halfW, cy - halfH ) );
+					topr = matrix.Transform( idVec2( cx + halfW, cy - halfH ) );
+					br = matrix.Transform( idVec2( cx + halfW, cy + halfH ) );
+					bl = matrix.Transform( idVec2( cx - halfW, cy + halfH ) );
+				}
+				if( face )
+				{
 					s1 = 5.5f / 38.0f;
 					s2 = 34.5f / 38.0f;
 					t1 = 2.5f / 34.0f;
 					t2 = 31.5f / 34.0f;
+				}
 
-					// the A in the crosshair's blue (same crop, so the whole picture is used)
-					const int style = glean_prompt_style.GetInteger();
-					if( ( style == 1 || style == 2 ) && icon.material != NULL
-							&& idStr::Icmp( icon.material->GetName(), "guis/assets/hud/controller/xb360/a" ) == 0 )
+				// the same buttons in the crosshair's blue (A/B/X/Y already cropped)
+				if( glean_prompt_style.GetInteger() > 0 && icon.material != NULL )
+				{
+					static const char* pads[] = { "a", "b", "x", "y", "lb", "rb" };
+					for( int b = 0; b < 6; b++ )
 					{
-						const idMaterial* tinted = declManager->FindMaterial( style == 1 ? "_gleanPadGlassA" : "_gleanPadTintA" );
-						if( tinted != NULL )
+						if( idStr::Icmp( icon.material->GetName(), va( "guis/assets/hud/controller/xb360/%s", pads[b] ) ) == 0 )
 						{
-							icon.material = tinted;
-							s1 = t1 = 0.0f;
-							s2 = t2 = 1.0f;
+							const idMaterial* tinted = declManager->FindMaterial( va( "_gleanPad_%s", pads[b] ) );
+							if( tinted != NULL )
+							{
+								icon.material = tinted;
+								s1 = t1 = 0.0f;
+								s2 = t2 = 1.0f;
+							}
+							break;
 						}
 					}
 				}
