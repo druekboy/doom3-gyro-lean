@@ -532,7 +532,8 @@ public:
 	void					GetViewPos( idVec3& origin, idMat3& axis ) const;
 
 	// Gyro Lean
-	void					GyroLeanUpdate();			// once per tic, before the first-person view is built
+	void					GyroLeanUpdate();
+	idVec3					GyroBaseEyePosition() const;	// eye position without the lean			// once per tic, before the first-person view is built
 	float					GyroLeanCameraRoll() const;	// degrees the camera is rolled (+ = right)
 	float					GyroLeanGunRoll() const;	// extra gun roll on top of the camera's
 	void					GyroNeckWheelUpdate( float dt, bool canUse );	// right-stick neck + weapon wheel
@@ -843,6 +844,7 @@ private:
 	float					glGun;			// gun roll (degrees), damped spring toward the lean
 	float					glGunVel;
 	int						glLastTime;
+	idClipModel*			glHeadClip;		// Gyro Lean: hitbox for the peeking head (shots only)
 	idVec3					viewBob;
 	int						landChange;
 	int						landTime;

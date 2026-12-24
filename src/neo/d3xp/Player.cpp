@@ -1617,6 +1617,7 @@ idPlayer::idPlayer():
 	glGun					= 0.0f;
 	glGunVel				= 0.0f;
 	glLastTime				= 0;
+	glHeadClip				= NULL;
 
 	spawnAnglesSet			= false;
 	spawnAngles				= ang_zero;
@@ -2434,6 +2435,9 @@ Release any resources used by the player.
 */
 idPlayer::~idPlayer()
 {
+	delete glHeadClip;	// Gyro Lean
+	glHeadClip = NULL;
+
 	delete weapon.GetEntity();
 	weapon = NULL;
 
@@ -10822,6 +10826,20 @@ idPlayer::GetEyePosition
 */
 idVec3 idPlayer::GetEyePosition() const
 {
+	// Gyro Lean: the eyes are where the lean put them, so monsters see and aim at
+	// the peeking head, and use/aim traces start from it
+	return GyroBaseEyePosition() + glEyeOffset;
+}
+
+/*
+===============
+idPlayer::GyroBaseEyePosition
+
+The game's original eye position, without the lean.
+===============
+*/
+idVec3 idPlayer::GyroBaseEyePosition() const
+{
 	idVec3 org;
 
 	// use the smoothed origin if spectating another player in multiplayer
@@ -10889,7 +10907,7 @@ void idPlayer::GyroLeanUpdate()
 		idVec3 want = right * ( frac * glean_peek.GetFloat() ) - up * ( idMath::Fabs( frac ) * glean_dip.GetFloat() );
 		if( want.LengthSqr() > 0.0001f )
 		{
-			idVec3 base = GetEyePosition();
+			idVec3 base = GyroBaseEyePosition();
 			float c = idMath::ClampFloat( 2.0f, 15.0f, glean_clearance.GetFloat() );
 			idBounds box( idVec3( -c, -c, -6.0f ), idVec3( c, c, 6.0f ) );
 			trace_t tr;
@@ -10931,6 +10949,23 @@ void idPlayer::GyroLeanUpdate()
 
 	// right-stick neck and weapon wheel
 	GyroNeckWheelUpdate( dt, canLean );
+
+	// Gyro Lean: a hitbox around the peeking head. Its contents only stop shots
+	// (render-model traces), so walls, monsters and your own movement ignore it.
+	// The body stays behind cover, so only what you expose can be hit.
+	if( canLean && health > 0 && glEyeOffset.LengthSqr() > 4.0f )
+	{
+		if( glHeadClip == NULL )
+		{
+			glHeadClip = new( TAG_PHYSICS_CLIP_ENTITY ) idClipModel( idTraceModel( idBounds( idVec3( -7.0f, -7.0f, -9.0f ), idVec3( 7.0f, 7.0f, 5.0f ) ) ) );
+		}
+		glHeadClip->SetContents( CONTENTS_RENDERMODEL );
+		glHeadClip->Link( gameLocal.clip, this, 0, GetEyePosition(), mat3_identity );
+	}
+	else if( glHeadClip != NULL )
+	{
+		glHeadClip->Unlink();
+	}
 }
 
 /*
@@ -11490,11 +11525,11 @@ void idPlayer::GetViewPos( idVec3& origin, idMat3& axis ) const
 		angles.roll = 40;
 		angles.pitch = -15;
 		axis = angles.ToMat3();
-		origin = GetEyePosition();
+		origin = GyroBaseEyePosition();
 	}
 	else
 	{
-		origin = GetEyePosition() + viewBob + glEyeOffset;	// Gyro Lean: peek
+		origin = GetEyePosition() + viewBob;	// Gyro Lean: GetEyePosition includes the peek
 		angles = viewAngles + viewBobAngles + playerView.AngleOffset();
 		angles.roll += GyroLeanCameraRoll();				// Gyro Lean: camera roll
 
