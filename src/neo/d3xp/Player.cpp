@@ -1620,10 +1620,9 @@ idPlayer::idPlayer():
 	glBendJoint				= INVALID_JOINT;
 	glBendInit				= false;
 	glBendLast				= 0.0f;
-	glArmJoints[0]			= INVALID_JOINT;
-	glArmJoints[1]			= INVALID_JOINT;
-	glArmsInit				= false;
-	glArmsHidden			= false;
+	glBodyHandle			= -1;
+	glBodyJoints			= NULL;
+	glBodyNumJoints			= 0;
 
 	spawnAnglesSet			= false;
 	spawnAngles				= ang_zero;
@@ -2441,6 +2440,15 @@ Release any resources used by the player.
 */
 idPlayer::~idPlayer()
 {
+	// Gyro Lean: body awareness copy
+	if( glBodyHandle != -1 && gameRenderWorld )
+	{
+		gameRenderWorld->FreeEntityDef( glBodyHandle );
+		glBodyHandle = -1;
+	}
+	Mem_Free16( glBodyJoints );
+	glBodyJoints = NULL;
+
 	delete weapon.GetEntity();
 	weapon = NULL;
 
@@ -10839,63 +10847,113 @@ idVec3 idPlayer::GetEyePosition() const
 
 /*
 ===============
-idPlayer::GyroBodyAwareness
+idPlayer::GyroBodyAwareness / GyroBodyCopy
 
-Shows the player's own body model in first person. The head (the camera is
-inside it), the body's arms and the body's gun stay hidden, since the first-
-person gun and hands are a separate model. The body sits glean_body_back units
-behind the camera.
+Body awareness: your real body stays exactly as in the original game (hidden
+from your own view, full arms and head, the only thing shots can hit). A second,
+see-only copy of it follows the same pose every frame and is drawn only by your
+camera, with its arms collapsed (the first-person gun and hands are a separate
+model), sitting glean_body_back units behind the camera. The copy has no
+collision and casts no shadow; g_showPlayerShadow 1 shows the real body's
+shadow (arms, head and gun included).
 ===============
 */
 idCVar glean_body( "glean_body", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: see your own legs and torso in first person" );
-idCVar glean_body_back( "glean_body_back", "6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body sits behind the camera (units)" );
-idCVar glean_body_shadow( "glean_body_shadow", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: your body casts a shadow in first person" );
+idCVar glean_body_back( "glean_body_back", "6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body you see sits behind the camera (units)" );
 
 void idPlayer::GyroBodyAwareness()
 {
-	if( common->IsMultiplayer() )
+	// the real body is left as the original game has it
+}
+
+void idPlayer::GyroBodyCopy( const idVec3& origin, const idMat3& axis )
+{
+	const bool show = glean_body.GetBool() && !pm_thirdPerson.GetBool() && !common->IsMultiplayer()
+					  && modelDefHandle != -1 && !IsHidden() && renderEntity.hModel != NULL && health > 0;
+	if( !show )
+	{
+		if( glBodyHandle != -1 )
+		{
+			gameRenderWorld->FreeEntityDef( glBodyHandle );
+			glBodyHandle = -1;
+		}
+		return;
+	}
+
+	// make sure the real body's pose is current (it is never drawn in our view,
+	// so its render callback may not have run)
+	animator.CreateFrame( gameLocal.time, false );
+	const int num = renderEntity.numJoints;
+	const idJointMat* src = renderEntity.joints;
+	if( src == NULL || num <= 0 )
 	{
 		return;
 	}
-	const bool show = glean_body.GetBool() && !pm_thirdPerson.GetBool();
 
-	renderEntity.suppressSurfaceInViewID = show ? 0 : entityNumber + 1;
-	if( show && glean_body_shadow.GetBool() )
+	if( num != glBodyNumJoints || glBodyJoints == NULL )
 	{
-		renderEntity.suppressShadowInViewID = 0;
-		idAFAttachment* headEnt = head.GetEntity();
-		if( headEnt )
+		Mem_Free16( glBodyJoints );
+		glBodyJoints = ( idJointMat* ) Mem_Alloc16( SIMD_ROUND_JOINTS( num ) * sizeof( idJointMat ), TAG_JOINTMAT );
+		glBodyNumJoints = num;
+
+		// which joints belong to the arms
+		glBodyCollapse.SetNum( num );
+		for( int i = 0; i < num; i++ )
 		{
-			headEnt->GetRenderEntity()->suppressShadowInViewID = 0;
+			glBodyCollapse[i] = -1;
+		}
+		const idRenderModel* model = animator.ModelHandle();
+		const jointHandle_t roots[2] = { animator.GetJointHandle( "Luparm" ), animator.GetJointHandle( "Ruparm" ) };
+		if( model != NULL && model->NumJoints() == num )
+		{
+			const idMD5Joint* joints = model->GetJoints();
+			for( int i = 0; i < num; i++ )
+			{
+				const idMD5Joint* j = &joints[i];
+				for( int guard = 0; j != NULL && guard < 64; guard++ )
+				{
+					const int idx = ( int )( j - joints );
+					if( idx == roots[0] || idx == roots[1] )
+					{
+						glBodyCollapse[i] = idx;
+						break;
+					}
+					j = j->parent;
+				}
+			}
 		}
 	}
 
-	if( !glArmsInit )
+	memcpy( glBodyJoints, src, num * sizeof( idJointMat ) );
+	for( int i = 0; i < num; i++ )
 	{
-		glArmsInit = true;
-		glArmJoints[0] = animator.GetJointHandle( "Luparm" );
-		glArmJoints[1] = animator.GetJointHandle( "Ruparm" );
-	}
-	if( show != glArmsHidden )
-	{
-		for( int i = 0; i < 2; i++ )
+		if( glBodyCollapse[i] >= 0 )
 		{
-			if( glArmJoints[i] == INVALID_JOINT )
-			{
-				continue;
-			}
-			if( show )
-			{
-				// shrink the arm to nothing (it collapses onto the shoulder)
-				animator.SetJointAxis( glArmJoints[i], JOINTMOD_LOCAL, mat3_identity * 0.001f );
-			}
-			else
-			{
-				animator.ClearJoint( glArmJoints[i] );
-			}
+			// shrink the arm to nothing on its shoulder
+			glBodyJoints[i].SetRotation( mat3_identity * 0.001f );
+			glBodyJoints[i].SetTranslation( src[glBodyCollapse[i]].ToVec3() );
 		}
-		glArmsHidden = show;
-		UpdateVisuals();
+	}
+	SIMD_INIT_LAST_JOINT( glBodyJoints, num );
+
+	renderEntity_t re = renderEntity;
+	re.joints = glBodyJoints;
+	re.numJoints = num;
+	re.callback = NULL;
+	re.axis = axis;
+	re.origin = origin - idAngles( 0.0f, viewAngles.yaw, 0.0f ).ToForward() * glean_body_back.GetFloat();
+	re.suppressSurfaceInViewID = 0;
+	re.allowSurfaceInViewID = entityNumber + 1;	// only our own camera draws it
+	re.suppressShadowInViewID = 0;
+	re.noShadow = true;
+	re.noSelfShadow = true;
+	if( glBodyHandle == -1 )
+	{
+		glBodyHandle = gameRenderWorld->AddEntityDef( &re );
+	}
+	else
+	{
+		gameRenderWorld->UpdateEntityDef( glBodyHandle, &re );
 	}
 }
 
@@ -12742,12 +12800,6 @@ bool idPlayer::GetPhysicsToVisualTransform( idVec3& origin, idMat3& axis )
 
 		axis = viewAxis;
 		origin = modelOffset;
-		// Gyro Lean: with body awareness the body sits a little behind the camera,
-		// so looking down shows the legs and torso, not the inside of the chest
-		if( glArmsHidden )
-		{
-			origin.x -= glean_body_back.GetFloat();
-		}
 	}
 	return true;
 }
@@ -13767,6 +13819,8 @@ struct gyroInterpEnt_t
 	int		drawStamp;	// last draw frame that changed this entity in the render world
 	idVec3	prevO, curO;
 	idMat3	prevA, curA;
+	idVec3	drawO;		// where the last draw put it
+	idMat3	drawA;
 };
 static gyroInterpEnt_t	gi_ents[MAX_GENTITIES];
 static idList<int>		gi_captured;	// entities captured on the latest tic
@@ -13992,7 +14046,19 @@ void idPlayer::GyroInterpBeginDraw()
 			tmp.axis = GyroInterp_Slerp( r.prevA, r.curA, a );
 			gameRenderWorld->UpdateEntityDef( ent->GetModelDefHandle(), &tmp );
 			r.drawStamp = gi_drawCount;
+			r.drawO = tmp.origin;
+			r.drawA = tmp.axis;
 		}
+	}
+
+	// body awareness: the see-only body copy goes where the body is drawn this frame
+	if( entityNumber >= 0 && entityNumber < MAX_GENTITIES && gi_ents[entityNumber].drawStamp == gi_drawCount )
+	{
+		GyroBodyCopy( gi_ents[entityNumber].drawO, gi_ents[entityNumber].drawA );
+	}
+	else
+	{
+		GyroBodyCopy( renderEntity.origin, renderEntity.axis );
 	}
 
 	// put back anything changed last frame that is not blended now
