@@ -10867,6 +10867,7 @@ idCVar glean_body_neckback( "glean_body_neckback", "4", CVAR_GAME | CVAR_ARCHIVE
 idCVar glean_body_lookback( "glean_body_lookback", "10", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: extra distance the body slides back as you look straight down (units)" );
 idCVar glean_body_lookdown( "glean_body_lookdown", "3", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body drops as you look straight down (units)" );
 idCVar glean_body_back( "glean_body_back", "6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body you see sits behind its real position (units, negative = forward)" );
+idCVar glean_body_follow_v( "glean_body_follow_v", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: the body you see takes its height from the camera" );
 idCVar glean_body_down( "glean_body_down", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body you see sits below its real position (units, negative = up)" );
 
 void idPlayer::GyroBodyAwareness()
@@ -11026,7 +11027,15 @@ void idPlayer::GyroBodyCopy( const idVec3& origin, const idMat3& axis )
 	const float lookEase = look * look * ( 3.0f - 2.0f * look );
 	shift -= glean_body_lookback.GetFloat() * lookEase;
 
-	re.origin = origin + fwd * shift - up * ( glean_body_lookdown.GetFloat() * lookEase + glean_body_down.GetFloat() );
+	// height comes from the camera: the body stands one eye height below it, so
+	// step-ups, jumps onto ledges and crouches can't leave it behind
+	idVec3 base = origin;
+	if( renderView != NULL && glean_body_follow_v.GetBool() )
+	{
+		const float camAbove = ( renderView->vieworg - origin ) * up;
+		base += up * ( camAbove - EyeHeight() );
+	}
+	re.origin = base + fwd * shift - up * ( glean_body_lookdown.GetFloat() * lookEase + glean_body_down.GetFloat() );
 	re.suppressSurfaceInViewID = 0;
 	re.allowSurfaceInViewID = entityNumber + 1;	// only our own camera draws it
 	re.suppressShadowInViewID = 0;
