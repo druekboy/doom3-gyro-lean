@@ -50,6 +50,9 @@ extern idCVar swf_textStrokeSize;
 extern idCVar swf_textStrokeSizeGlyphSpacer;
 extern idCVar in_useJoystick;
 
+// Gyro Lean: the text in the talk crosshair's ring (set by the HUD, only compared here)
+const idSWFTextInstance* gyroLean_ringText = NULL;
+
 // Gyro Lean: controller button names as prompts. A/B/X/Y/LB/RB use the game's own
 // Xbox button pictures (the <JOYn> tokens), the rest are short text like in Half-Life 2.
 // Returns "" for sticks and triggers (the triggers are the lean, not buttons).
@@ -1715,6 +1718,24 @@ void idSWF::RenderEditText( idRenderSystem* gui, idSWFTextInstance* textInstance
 				float t1 = 0.0f;
 				float s2 = 1.0f;
 				float t2 = 1.0f;
+
+				// Gyro Lean: the A/B/X/Y pictures are 38x34 with a small arrow painted along the
+				// left edge, stretched to a square. In the talk crosshair draw only the round
+				// button (29x29 texels around its middle at 20,17), round, in the middle of the ring.
+				if( textInstance == gyroLean_ringText && icon.imageWidth == 37 && icon.imageHeight == 37 )
+				{
+					const float half = imageH * ( 29.0f / 34.0f ) * 0.5f;
+					const float cx = imageX + imageW * 0.515f;
+					const float cy = imageY + imageH * 0.513f;
+					topl = matrix.Transform( idVec2( cx - half, cy - half ) );
+					topr = matrix.Transform( idVec2( cx + half, cy - half ) );
+					br = matrix.Transform( idVec2( cx + half, cy + half ) );
+					bl = matrix.Transform( idVec2( cx - half, cy + half ) );
+					s1 = 5.5f / 38.0f;
+					s2 = 34.5f / 38.0f;
+					t1 = 2.5f / 34.0f;
+					t2 = 31.5f / 34.0f;
+				}
 
 				//uint32 color = gui->GetColor();
 				idVec4 imgColor = colorWhite;

@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 extern idCVar pm_stamina;
 extern idCVar in_useJoystick;
+extern const idSWFTextInstance* gyroLean_ringText;	// SWF_Render.cpp
 extern idCVar flashlight_batteryDrainTimeMS;
 
 /*
@@ -875,6 +876,7 @@ void idMenuScreen_HUD::UpdateCursorState()
 
 					if( txtPrompt )
 					{
+						gyroLean_ringText = txtPrompt;
 						keyBindings_t padBind2 = idKeyInput::KeyBindingsFromBinding( "_use", false );
 						if( in_useJoystick.GetBool() || !padBind2.gamepad.IsEmpty() )
 						{
