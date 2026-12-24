@@ -1720,13 +1720,15 @@ void idSWF::RenderEditText( idRenderSystem* gui, idSWFTextInstance* textInstance
 				float t2 = 1.0f;
 
 				// Gyro Lean: the A/B/X/Y pictures are 38x34 with a small arrow painted along the
-				// left edge, stretched to a square. In the talk crosshair draw only the round
-				// button (29x29 texels around its middle at 20,17), round, in the middle of the ring.
-				if( textInstance == gyroLean_ringText && icon.imageWidth == 37 && icon.imageHeight == 37 )
+				// left edge, stretched to a square. Draw only the round button (29x29 texels
+				// around its middle at 20,17), round: in the middle of its space in the text, or
+				// of the ring in the talk crosshair.
+				if( icon.imageWidth == 37 && icon.imageHeight == 37 )
 				{
 					const float half = imageH * ( 29.0f / 34.0f ) * 0.5f;
-					const float cx = imageX + imageW * 0.515f;
-					const float cy = imageY + imageH * 0.513f;
+					const bool ring = ( textInstance == gyroLean_ringText );
+					const float cx = imageX + imageW * ( ring ? 0.515f : 0.5f );
+					const float cy = imageY + imageH * ( ring ? 0.513f : 0.5f );
 					topl = matrix.Transform( idVec2( cx - half, cy - half ) );
 					topr = matrix.Transform( idVec2( cx + half, cy - half ) );
 					br = matrix.Transform( idVec2( cx + half, cy + half ) );
