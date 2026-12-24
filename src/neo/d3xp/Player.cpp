@@ -11583,7 +11583,7 @@ void idPlayer::GyroTalkIconDraw()
 	{
 		return;
 	}
-	const idMaterial* mat = declManager->FindMaterial( va( "guis/assets/hud/controller/xb360/%s", mats[button] ), false );
+	const idMaterial* mat = declManager->FindMaterial( va( "guis/assets/hud/controller/xb360/%s", mats[button] ) );	// image-only, like the game's own prompt
 	if( mat == NULL )
 	{
 		return;
