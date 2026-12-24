@@ -11400,8 +11400,8 @@ void idPlayer::GyroWheelDraw()
 	const idMaterial* white = declManager->FindMaterial( "_white" );
 	float sw = ( float )Max( 1, renderSystem->GetWidth() );
 	float sh = ( float )Max( 1, renderSystem->GetHeight() );
-	float px2vx = SCREEN_WIDTH / sw, px2vy = SCREEN_HEIGHT / sh;	// virtual units per pixel
-	float cx = SCREEN_WIDTH * 0.5f, cy = SCREEN_HEIGHT * 0.5f;
+	float px2vx = renderSystem->GetVirtualWidth() / sw, px2vy = renderSystem->GetVirtualHeight() / sh;	// virtual units per pixel
+	float cx = renderSystem->GetVirtualWidth() * 0.5f, cy = renderSystem->GetVirtualHeight() * 0.5f;
 
 	// aim dot: where the gun aims while the neck has turned the camera
 	if( glean_neck_aimdot.GetBool() && GyroNeckActive() && !gn.open )
@@ -11589,7 +11589,7 @@ void idPlayer::GyroTalkIconDraw()
 		return;
 	}
 
-	// 2D drawing is in 640x480 units stretched to the screen; size by height so
+	// 2D drawing is in virtual units stretched to the screen; size by height so
 	// the button stays round
 	const float sw = ( float )renderSystem->GetWidth();
 	const float sh = ( float )renderSystem->GetHeight();
@@ -11601,8 +11601,8 @@ void idPlayer::GyroTalkIconDraw()
 	const float wPx = hPx * aspect[button];
 	const float cxPx = sw * 0.5f + glean_talkicon_x.GetFloat() * sh;
 	const float cyPx = sh * 0.5f + glean_talkicon_y.GetFloat() * sh;
-	const float toVx = 640.0f / sw;
-	const float toVy = 480.0f / sh;
+	const float toVx = ( float )renderSystem->GetVirtualWidth() / sw;
+	const float toVy = ( float )renderSystem->GetVirtualHeight() / sh;
 	renderSystem->SetColor( colorWhite );
 	renderSystem->DrawStretchPic( ( cxPx - wPx * 0.5f ) * toVx, ( cyPx - hPx * 0.5f ) * toVy, wPx * toVx, hPx * toVy, 0, 0, 1, 1, mat );
 }
