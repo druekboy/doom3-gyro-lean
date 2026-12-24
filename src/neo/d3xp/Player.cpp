@@ -3746,6 +3746,9 @@ void idPlayer::DrawHUD( idMenuHandler_HUD* _hudManager )
 
 	weapon.GetEntity()->UpdateGUI();
 
+	// Gyro Lean: weapon wheel and the aim dot
+	GyroWheelDraw();
+
 	// weapon targeting crosshair
 	if( !GuiActive() )
 	{
@@ -3756,7 +3759,8 @@ void idPlayer::DrawHUD( idMenuHandler_HUD* _hudManager )
 
 			idMenuScreen_HUD* hud = _hudManager->GetHud();
 
-			if( weapon.GetEntity()->ShowCrosshair() && !IsGameStereoRendered() )
+			bool neckHidesCrosshair = glean_neck_aimdot.GetBool() && GyroNeckActive();	// Gyro Lean: the aim dot shows instead
+			if( weapon.GetEntity()->ShowCrosshair() && !IsGameStereoRendered() && !neckHidesCrosshair )
 			{
 				if( weapon.GetEntity()->GetGrabberState() == 1 || weapon.GetEntity()->GetGrabberState() == 2 )
 				{
@@ -10923,6 +10927,486 @@ void idPlayer::GyroLeanUpdate()
 	// How far the input code turns the gyro aim back (the firmware turns it by
 	// the full lean, the camera only rolls by camRoll).
 	gyroLean_aimRotateDeg = canLean ? ( glLean - camRoll ) * glean_ocr_aimfix.GetFloat() : 0.0f;
+
+	// right-stick neck and weapon wheel
+	GyroNeckWheelUpdate( dt, canLean );
+}
+
+/*
+===============================================================================
+
+	Gyro Lean: right-stick neck and weapon wheel (ported from Half-Life 2)
+
+	Neck: the right stick turns the head (camera only); the gun keeps pointing
+	where the gyro aims, and an aim dot shows where that is.
+
+	Wheel: hold the wheel key (Q, sent by R2) to open it and point the right
+	stick at a weapon. The weapon pointed at is taken out when the stick is let
+	go (back to centre) or the key is let go, whichever comes first. Letting go
+	of the key without pointing at anything takes out the fists (in the centre).
+
+===============================================================================
+*/
+idCVar glean_neck( "glean_neck", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: right stick looks around like a neck (1 = on)" );
+idCVar glean_neck_reach_h( "glean_neck_reach_h", "90", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: neck reach left/right in degrees" );
+idCVar glean_neck_reach_v( "glean_neck_reach_v", "60", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: neck reach up/down in degrees" );
+idCVar glean_neck_curve( "glean_neck_curve", "2", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: neck stick curve (1 = linear, higher = finer near the centre)" );
+idCVar glean_neck_speed( "glean_neck_speed", "520", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: neck top speed (degrees per second)" );
+idCVar glean_neck_settle( "glean_neck_settle", "0.22", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: neck settle time (seconds)" );
+idCVar glean_neck_steady( "glean_neck_steady", "0.2", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: stick steadiness when held still (Hz, lower = steadier)" );
+idCVar glean_neck_resp( "glean_neck_resp", "0.2", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: stick responsiveness when moving" );
+idCVar glean_neck_hold( "glean_neck_hold", "0.04", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: stick wobble margin (stick units) the neck ignores while you hold the stick still" );
+idCVar glean_neck_hold_settle( "glean_neck_hold_settle", "0.5", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how fast (seconds) the held stick eases onto where you hold it" );
+idCVar glean_neck_lowpass( "glean_neck_lowpass", "4", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: smoothing of the right stick for the neck only, in Hz (0 = off; the wheel reads the stick unsmoothed)" );
+idCVar glean_neck_deadzone( "glean_neck_deadzone", "0.12", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: right stick dead zone (0-0.9)" );
+idCVar glean_neck_aimdot( "glean_neck_aimdot", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = while the neck is turned, the crosshair is replaced by a dot where the gun aims" );
+idCVar glean_wheel( "glean_wheel", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: right stick weapon wheel (1 = on)" );
+idCVar glean_wheel_key( "glean_wheel_key", "q", CVAR_GAME | CVAR_ARCHIVE, "Gyro Lean: key that opens the weapon wheel while held (R2 sends Q)" );
+idCVar glean_wheel_open( "glean_wheel_open", "0.5", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far (0-1) the stick must be pushed to point at a weapon" );
+idCVar glean_wheel_release( "glean_wheel_release", "0.25", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: below this (0-1) the stick counts as let go" );
+idCVar glean_wheel_size( "glean_wheel_size", "0.34", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: wheel radius as a fraction of the screen height" );
+
+static const int GW_MAX = 32;
+static struct
+{
+	// neck
+	float fY, fP, sVy, sVp, nY, nP, hVy, hVp;	// filter / spring state (degrees, + = right / up)
+	float gX, gY, aX, aY;						// held-stick filter (stick units)
+	float lpX[4], lpY[4];						// low-pass state: x1 x2 y1 y2
+	bool lpReady;
+	bool hold;									// waiting for the stick to centre after a pick
+	float holdIn;
+	// wheel
+	bool open;
+	bool usedThisPress;
+	bool centerOnly;							// key held, nothing on the wheel but the centre weapon
+	int count;
+	int slots[GW_MAX];							// weapon indices on the wheel
+	int pointed;								// weapon index pointed at, -1 = none
+} gn;
+
+static void GyroNeck_Reset()
+{
+	gn.fY = gn.fP = gn.sVy = gn.sVp = gn.nY = gn.nP = gn.hVy = gn.hVp = 0.0f;
+	gn.gX = gn.gY = gn.aX = gn.aY = 0.0f;
+	gn.lpReady = false;
+}
+
+static float GyroNeck_LPStep( float* s, float x, float b0, float b1, float b2, float a1, float a2 )
+{
+	float y = b0 * x + b1 * s[0] + b2 * s[1] - a1 * s[2] - a2 * s[3];
+	s[1] = s[0];
+	s[0] = x;
+	s[3] = s[2];
+	s[2] = y;
+	return y;
+}
+
+// 2nd-order Butterworth low-pass on the neck's stick input (only the neck uses it).
+static void GyroNeck_LowPass( float& x, float& y, float dt )
+{
+	float hz = glean_neck_lowpass.GetFloat();
+	if( hz <= 0.0f || dt <= 0.0f )
+	{
+		gn.lpReady = false;
+		return;
+	}
+	if( !gn.lpReady )
+	{
+		gn.lpX[0] = gn.lpX[1] = gn.lpX[2] = gn.lpX[3] = x;
+		gn.lpY[0] = gn.lpY[1] = gn.lpY[2] = gn.lpY[3] = y;
+		gn.lpReady = true;
+	}
+	hz = Min( hz, 0.4f / dt );
+	float w = idMath::Tan( idMath::PI * hz * dt ), k = w * w, q = idMath::SQRT_TWO;
+	float n = 1.0f / ( 1.0f + q * w + k );
+	float b0 = k * n, b1 = 2.0f * k * n, b2 = k * n, a1 = 2.0f * ( k - 1.0f ) * n, a2 = ( 1.0f - q * w + k ) * n;
+	x = GyroNeck_LPStep( gn.lpX, x, b0, b1, b2, a1, a2 );
+	y = GyroNeck_LPStep( gn.lpY, y, b0, b1, b2, a1, a2 );
+}
+
+// Held-stick filter: ignores the stick's own wobble (within glean_neck_hold),
+// follows 1:1 once the stick really moves, and eases onto where it is held.
+static void GyroNeck_HoldFilter( float& x, float& y, float dt )
+{
+	float R = glean_neck_hold.GetFloat();
+	if( R <= 0.0f || dt <= 0.0f )
+	{
+		gn.gX = gn.aX = x;
+		gn.gY = gn.aY = y;
+		return;
+	}
+	float ka = 1.0f - idMath::Exp( -dt / 0.25f );
+	gn.aX += ( x - gn.aX ) * ka;
+	gn.aY += ( y - gn.aY ) * ka;
+	float dx = x - gn.gX, dy = y - gn.gY, d = idMath::Sqrt( dx * dx + dy * dy );
+	if( d > R )
+	{
+		float f = ( d - R ) / d;
+		gn.gX += dx * f;
+		gn.gY += dy * f;
+		gn.aX = gn.gX;
+		gn.aY = gn.gY;
+	}
+	else
+	{
+		float kc = 1.0f - idMath::Exp( -dt / Max( 0.02f, glean_neck_hold_settle.GetFloat() ) );
+		gn.gX += ( gn.aX - gn.gX ) * kc;
+		gn.gY += ( gn.aY - gn.gY ) * kc;
+	}
+	x = gn.gX;
+	y = gn.gY;
+}
+
+static void GyroNeck_HoldUntilCentered()
+{
+	gn.hold = true;
+	gn.holdIn = 0.0f;
+}
+
+// Slice index (0 = top, clockwise) for a stick direction in degrees (0 = up, 90 = right).
+static int GyroWheel_SliceForAngle( float deg, int count )
+{
+	if( count <= 0 )
+	{
+		return -1;
+	}
+	float step = 360.0f / count;
+	float a = deg + step * 0.5f;
+	while( a < 0.0f )
+	{
+		a += 360.0f;
+	}
+	while( a >= 360.0f )
+	{
+		a -= 360.0f;
+	}
+	return idMath::ClampInt( 0, count - 1, ( int )( a / step ) );
+}
+
+/*
+===============
+idPlayer::GyroWheelBuildList
+
+Weapons on the wheel: every weapon carried except the fists (centre), the PDA
+and the classic flashlight.
+===============
+*/
+void idPlayer::GyroWheelBuildList()
+{
+	gn.count = 0;
+	for( int i = 0; i < MAX_WEAPONS && gn.count < GW_MAX; i++ )
+	{
+		if( !( inventory.weapons & ( 1 << i ) ) )
+		{
+			continue;
+		}
+		if( i == weapon_fists || i == weapon_pda || i == weapon_flashlight )
+		{
+			continue;
+		}
+		const char* def = spawnArgs.GetString( va( "def_weapon%d", i ), "" );
+		if( !def[0] )
+		{
+			continue;
+		}
+		gn.slots[gn.count++] = i;
+	}
+}
+
+void idPlayer::GyroWheelPick( int weaponIndex )
+{
+	if( weaponIndex >= 0 && weaponIndex != currentWeapon && weaponIndex != idealWeapon.Get() )
+	{
+		SelectWeapon( weaponIndex, false );
+	}
+}
+
+/*
+===============
+idPlayer::GyroNeckWheelUpdate
+
+Once per tic (from GyroLeanUpdate): the wheel, then the neck.
+===============
+*/
+void idPlayer::GyroNeckWheelUpdate( float dt, bool canUse )
+{
+	float x = 0.0f, y = 0.0f;
+	bool havePad = false;
+#ifdef _WIN32
+	havePad = Sys_GyroLeanReadPad( NULL, NULL, NULL, NULL, &x, &y );
+#endif
+	float rawMag = idMath::Sqrt( x * x + y * y );
+
+	// ---- wheel ----
+	bool keyHeld = false;
+	if( canUse && glean_wheel.GetBool() && weaponEnabled && !hiddenWeapon && !spectating )
+	{
+		int key = idKeyInput::StringToKeyNum( glean_wheel_key.GetString() );
+		keyHeld = ( key > 0 ) && idKeyInput::IsDown( key );
+	}
+	if( !keyHeld )
+	{
+		if( gn.open || gn.centerOnly )
+		{
+			if( gn.pointed >= 0 )
+			{
+				GyroWheelPick( gn.pointed );
+				GyroNeck_HoldUntilCentered();
+			}
+			else if( canUse && weapon_fists >= 0 && ( inventory.weapons & ( 1 << weapon_fists ) ) )
+			{
+				GyroWheelPick( weapon_fists );	// tapped without the stick: fists
+			}
+		}
+		gn.open = false;
+		gn.centerOnly = false;
+		gn.pointed = -1;
+		gn.usedThisPress = false;
+	}
+	else if( !gn.usedThisPress )
+	{
+		if( !gn.open && !gn.centerOnly )
+		{
+			GyroWheelBuildList();
+			gn.pointed = -1;
+			if( gn.count > 0 )
+			{
+				gn.open = true;
+			}
+			else
+			{
+				gn.centerOnly = true;
+			}
+		}
+		if( gn.centerOnly && rawMag >= glean_wheel_open.GetFloat() )
+		{
+			gn.centerOnly = false;	// moved the stick with nothing to point at: no pick this press
+			gn.usedThisPress = true;
+		}
+		if( gn.open )
+		{
+			if( rawMag >= glean_wheel_open.GetFloat() )
+			{
+				int slice = GyroWheel_SliceForAngle( RAD2DEG( idMath::ATan( x, y ) ), gn.count );
+				if( slice >= 0 )
+				{
+					gn.pointed = gn.slots[slice];
+				}
+			}
+			else if( rawMag < glean_wheel_release.GetFloat() && gn.pointed >= 0 )
+			{
+				GyroWheelPick( gn.pointed );
+				GyroNeck_HoldUntilCentered();
+				gn.open = false;
+				gn.pointed = -1;
+				gn.usedThisPress = true;
+			}
+		}
+	}
+
+	// ---- neck ----
+	if( !canUse || !glean_neck.GetBool() )
+	{
+		GyroNeck_Reset();
+		gn.hold = false;
+		return;
+	}
+	float tY = 0.0f, tP = 0.0f;
+	if( havePad )
+	{
+		float dz = idMath::ClampFloat( 0.0f, 0.9f, glean_neck_deadzone.GetFloat() );
+		float m = rawMag;
+		// after a pick, wait until the stick has sat inside the dead zone for a moment
+		if( gn.hold )
+		{
+			if( m < Min( 0.15f, dz ) )
+			{
+				gn.holdIn += dt;
+				if( gn.holdIn >= 0.12f )
+				{
+					gn.hold = false;
+				}
+			}
+			else
+			{
+				gn.holdIn = 0.0f;
+			}
+		}
+		if( gn.hold || gn.open )
+		{
+			// neck paused: keep the smoothing on the real stick so nothing is left over
+			gn.lpReady = false;
+			gn.gX = gn.aX = x;
+			gn.gY = gn.aY = y;
+		}
+		GyroNeck_LowPass( x, y, dt );
+		GyroNeck_HoldFilter( x, y, dt );
+		m = idMath::Sqrt( x * x + y * y );
+		if( rawMag >= 0.95f && m > 0.001f && m < rawMag )
+		{
+			// stick at the rim: reach all the way without waiting for the smoothing
+			x *= rawMag / m;
+			y *= rawMag / m;
+			m = rawMag;
+		}
+		if( !gn.open && !gn.hold && m > dz )
+		{
+			float s = idMath::ClampFloat( 0.0f, 1.0f, ( m - dz ) / ( 1.0f - dz ) );
+			float r = idMath::Pow( s, idMath::ClampFloat( 1.0f, 4.0f, glean_neck_curve.GetFloat() ) ) / m;
+			tY = x * r * glean_neck_reach_h.GetFloat();	// + = right
+			tP = y * r * glean_neck_reach_v.GetFloat();	// + = up
+		}
+	}
+	if( dt > 0.0f )
+	{
+		// 1) adaptive filter on where the stick asks to look
+		float ad = 1.0f / ( 1.0f + 1.0f / ( 2.0f * idMath::PI * 1.0f * dt ) );
+		gn.sVy += ( ( tY - gn.fY ) / dt - gn.sVy ) * ad;
+		gn.sVp += ( ( tP - gn.fP ) / dt - gn.sVp ) * ad;
+		float cut = glean_neck_steady.GetFloat() + glean_neck_resp.GetFloat() * idMath::Sqrt( gn.sVy * gn.sVy + gn.sVp * gn.sVp );
+		float k = 1.0f / ( 1.0f + 1.0f / ( 2.0f * idMath::PI * Max( 0.01f, cut ) * dt ) );
+		gn.fY += ( tY - gn.fY ) * k;
+		gn.fP += ( tP - gn.fP ) * k;
+		// 2) the head turns there: critically damped spring with a top speed
+		float w = 4.0f / Max( 0.02f, glean_neck_settle.GetFloat() );
+		int steps = Max( 1, idMath::Ftoi( idMath::Ceil( dt / 0.004f ) ) );
+		float h = dt / steps;
+		for( int i = 0; i < steps; i++ )
+		{
+			gn.hVy += ( w * w * ( gn.fY - gn.nY ) - 2.0f * w * gn.hVy ) * h;
+			gn.hVp += ( w * w * ( gn.fP - gn.nP ) - 2.0f * w * gn.hVp ) * h;
+			float hv = idMath::Sqrt( gn.hVy * gn.hVy + gn.hVp * gn.hVp ), top = glean_neck_speed.GetFloat();
+			if( hv > top )
+			{
+				gn.hVy *= top / hv;
+				gn.hVp *= top / hv;
+			}
+			gn.nY += gn.hVy * h;
+			gn.nP += gn.hVp * h;
+		}
+	}
+}
+
+bool idPlayer::GyroNeckActive() const
+{
+	return idMath::Fabs( gn.nY ) > 0.5f || idMath::Fabs( gn.nP ) > 0.5f;
+}
+
+// The camera's axis with the neck turn applied (the gun keeps firstPersonViewAxis).
+idMat3 idPlayer::GyroNeckViewAxis( const idMat3& axis ) const
+{
+	if( gn.nY == 0.0f && gn.nP == 0.0f )
+	{
+		return axis;
+	}
+	// id angles: pitch + = down, yaw + = left
+	return idAngles( -gn.nP, -gn.nY, 0.0f ).ToMat3() * axis;
+}
+
+/*
+===============
+idPlayer::GyroWheelDraw
+
+Draws the weapon wheel and, while the neck is turned, the aim dot.
+2D drawing is in 640x480 virtual units stretched to the screen.
+===============
+*/
+void idPlayer::GyroWheelDraw()
+{
+	const idMaterial* white = declManager->FindMaterial( "_white" );
+	float sw = ( float )Max( 1, renderSystem->GetWidth() );
+	float sh = ( float )Max( 1, renderSystem->GetHeight() );
+	float px2vx = SCREEN_WIDTH / sw, px2vy = SCREEN_HEIGHT / sh;	// virtual units per pixel
+	float cx = SCREEN_WIDTH * 0.5f, cy = SCREEN_HEIGHT * 0.5f;
+
+	// aim dot: where the gun aims while the neck has turned the camera
+	if( glean_neck_aimdot.GetBool() && GyroNeckActive() && !gn.open )
+	{
+		idMat3 cam = GyroNeckViewAxis( firstPersonViewAxis );
+		idVec3 aim = firstPersonViewAxis[0];
+		float fx = aim * cam[0], fy = aim * cam[1], fz = aim * cam[2];
+		if( fx > 0.05f )
+		{
+			float fovX = 90.0f, fovY = 74.0f;
+			gameLocal.CalcFov( CalcFov( true ), fovX, fovY );
+			float ndcX = -( fy / fx ) / idMath::Tan( DEG2RAD( fovX * 0.5f ) );
+			float ndcY = -( fz / fx ) / idMath::Tan( DEG2RAD( fovY * 0.5f ) );
+			if( idMath::Fabs( ndcX ) < 1.0f && idMath::Fabs( ndcY ) < 1.0f )
+			{
+				float dx = cx + ndcX * cx, dy = cy + ndcY * cy;
+				float r = 3.0f, ro = 4.5f;	// pixels
+				renderSystem->SetColor( idVec4( 0.0f, 0.0f, 0.0f, 0.6f ) );
+				renderSystem->DrawStretchPic( dx - ro * px2vx, dy - ro * px2vy, 2 * ro * px2vx, 2 * ro * px2vy, 0, 0, 1, 1, white );
+				renderSystem->SetColor( idVec4( 1.0f, 0.82f, 0.23f, 0.95f ) );
+				renderSystem->DrawStretchPic( dx - r * px2vx, dy - r * px2vy, 2 * r * px2vx, 2 * r * px2vy, 0, 0, 1, 1, white );
+			}
+		}
+	}
+
+	if( !gn.open || gn.count <= 0 )
+	{
+		renderSystem->SetColor( colorWhite );
+		return;
+	}
+
+	// slices
+	float outerPx = sh * idMath::ClampFloat( 0.1f, 0.48f, glean_wheel_size.GetFloat() );
+	float innerPx = outerPx * 0.42f;
+	float step = 360.0f / gn.count;
+	const int seg = 8;
+	for( int i = 0; i < gn.count; i++ )
+	{
+		bool pointed = ( gn.slots[i] == gn.pointed );
+		bool active = ( gn.slots[i] == currentWeapon );
+		float outer = pointed ? outerPx * 1.05f : outerPx;
+		idVec4 col = pointed ? idVec4( 1.0f, 0.82f, 0.23f, 0.30f ) : ( active ? idVec4( 0, 0, 0, 0.62f ) : idVec4( 0, 0, 0, 0.45f ) );
+		renderSystem->SetColor( col );
+		float a0 = i * step - step * 0.5f + 1.0f, a1 = i * step + step * 0.5f - 1.0f;
+		for( int s = 0; s < seg; s++ )
+		{
+			float b0 = DEG2RAD( a0 + ( a1 - a0 ) * s / seg ), b1 = DEG2RAD( a0 + ( a1 - a0 ) * ( s + 1 ) / seg );
+			idVec2 i0( cx + idMath::Sin( b0 ) * innerPx * px2vx, cy - idMath::Cos( b0 ) * innerPx * px2vy );
+			idVec2 i1( cx + idMath::Sin( b1 ) * innerPx * px2vx, cy - idMath::Cos( b1 ) * innerPx * px2vy );
+			idVec2 o0( cx + idMath::Sin( b0 ) * outer * px2vx, cy - idMath::Cos( b0 ) * outer * px2vy );
+			idVec2 o1( cx + idMath::Sin( b1 ) * outer * px2vx, cy - idMath::Cos( b1 ) * outer * px2vy );
+			idVec2 t( 0.5f, 0.5f );
+			renderSystem->DrawStretchTri( i0, o0, o1, t, t, t, white );
+			renderSystem->DrawStretchTri( i0, o1, i1, t, t, t, white );
+		}
+	}
+
+	// weapon names on the slices (HUD amber; red when out of ammo)
+	float midPx = ( outerPx + innerPx ) * 0.5f;
+	for( int i = 0; i < gn.count; i++ )
+	{
+		const char* def = spawnArgs.GetString( va( "def_weapon%d", gn.slots[i] ), "" );
+		const idDeclEntityDef* decl = gameLocal.FindEntityDef( def, false );
+		idStr name = def;
+		if( decl )
+		{
+			const char* dn = decl->dict.GetString( "display_name", decl->dict.GetString( "inv_name", "" ) );
+			if( dn[0] )
+			{
+				name = idLocalization::GetString( dn );
+			}
+		}
+		name.StripLeadingOnce( "weapon_" );
+		name.ToUpper();
+		bool hasAmmo = inventory.HasAmmo( def, true, this ) != 0;	// -1 = needs no ammo
+		bool pointed = ( gn.slots[i] == gn.pointed );
+		idVec4 col = !hasAmmo ? idVec4( 1.0f, 0.2f, 0.0f, 0.85f ) : ( pointed ? idVec4( 1.0f, 1.0f, 1.0f, 1.0f ) : idVec4( 1.0f, 0.82f, 0.23f, 0.9f ) );
+		float a = DEG2RAD( i * step );
+		float tx = cx + idMath::Sin( a ) * midPx * px2vx;
+		float ty = cy - idMath::Cos( a ) * midPx * px2vy;
+		int len = name.Length();
+		renderSystem->DrawSmallStringExt( idMath::Ftoi( tx - len * SMALLCHAR_WIDTH * 0.5f ), idMath::Ftoi( ty - SMALLCHAR_HEIGHT * 0.5f ), name.c_str(), col, true );
+	}
+
+	// centre: what a tap takes out
+	const char* hint = "FISTS";
+	renderSystem->DrawSmallStringExt( idMath::Ftoi( cx - strlen( hint ) * SMALLCHAR_WIDTH * 0.5f ), idMath::Ftoi( cy - SMALLCHAR_HEIGHT * 0.5f ), hint, idVec4( 1.0f, 0.82f, 0.23f, 0.6f ), true );
+	renderSystem->SetColor( colorWhite );
 }
 
 float idPlayer::GyroLeanCameraRoll() const
@@ -11090,7 +11574,7 @@ void idPlayer::CalculateRenderView()
 		else
 		{
 			renderView->vieworg = firstPersonViewOrigin;
-			renderView->viewaxis = firstPersonViewAxis;
+			renderView->viewaxis = GyroNeckViewAxis( firstPersonViewAxis );	// Gyro Lean: neck turns the camera only
 
 			// set the viewID to the clientNum + 1, so we can suppress the right player bodies and
 			// allow the right player view weapons

@@ -535,6 +535,12 @@ public:
 	void					GyroLeanUpdate();			// once per tic, before the first-person view is built
 	float					GyroLeanCameraRoll() const;	// degrees the camera is rolled (+ = right)
 	float					GyroLeanGunRoll() const;	// extra gun roll on top of the camera's
+	void					GyroNeckWheelUpdate( float dt, bool canUse );	// right-stick neck + weapon wheel
+	void					GyroWheelBuildList();
+	void					GyroWheelPick( int weaponIndex );
+	void					GyroWheelDraw();
+	bool					GyroNeckActive() const;
+	idMat3					GyroNeckViewAxis( const idMat3& axis ) const;
 	void					OffsetThirdPersonView( float angle, float range, float height, bool clip );
 
 	bool					Give( const char* statname, const char* value, unsigned int giveFlags );
