@@ -1620,6 +1620,10 @@ idPlayer::idPlayer():
 	glBendJoint				= INVALID_JOINT;
 	glBendInit				= false;
 	glBendLast				= 0.0f;
+	glArmJoints[0]			= INVALID_JOINT;
+	glArmJoints[1]			= INVALID_JOINT;
+	glArmsInit				= false;
+	glArmsHidden			= false;
 
 	spawnAnglesSet			= false;
 	spawnAngles				= ang_zero;
@@ -9404,6 +9408,9 @@ void idPlayer::Think()
 	}
 	// never cast shadows from our first-person muzzle flashes
 	renderEntity.suppressShadowInLightID = LIGHTID_VIEW_MUZZLE_FLASH + entityNumber;
+
+	// Gyro Lean: your own body in first person
+	GyroBodyAwareness();
 	if( headRenderEnt )
 	{
 		headRenderEnt->suppressShadowInLightID = LIGHTID_VIEW_MUZZLE_FLASH + entityNumber;
@@ -10828,6 +10835,68 @@ idVec3 idPlayer::GetEyePosition() const
 	// Gyro Lean: the eyes are where the lean put them, so monsters see and aim at
 	// the peeking head, and use/aim traces start from it
 	return GyroBaseEyePosition() + glEyeOffset;
+}
+
+/*
+===============
+idPlayer::GyroBodyAwareness
+
+Shows the player's own body model in first person. The head (the camera is
+inside it), the body's arms and the body's gun stay hidden, since the first-
+person gun and hands are a separate model. The body sits glean_body_back units
+behind the camera.
+===============
+*/
+idCVar glean_body( "glean_body", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: see your own legs and torso in first person" );
+idCVar glean_body_back( "glean_body_back", "6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body sits behind the camera (units)" );
+idCVar glean_body_shadow( "glean_body_shadow", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: your body casts a shadow in first person" );
+
+void idPlayer::GyroBodyAwareness()
+{
+	if( common->IsMultiplayer() )
+	{
+		return;
+	}
+	const bool show = glean_body.GetBool() && !pm_thirdPerson.GetBool();
+
+	renderEntity.suppressSurfaceInViewID = show ? 0 : entityNumber + 1;
+	if( show && glean_body_shadow.GetBool() )
+	{
+		renderEntity.suppressShadowInViewID = 0;
+		idAFAttachment* headEnt = head.GetEntity();
+		if( headEnt )
+		{
+			headEnt->GetRenderEntity()->suppressShadowInViewID = 0;
+		}
+	}
+
+	if( !glArmsInit )
+	{
+		glArmsInit = true;
+		glArmJoints[0] = animator.GetJointHandle( "Luparm" );
+		glArmJoints[1] = animator.GetJointHandle( "Ruparm" );
+	}
+	if( show != glArmsHidden )
+	{
+		for( int i = 0; i < 2; i++ )
+		{
+			if( glArmJoints[i] == INVALID_JOINT )
+			{
+				continue;
+			}
+			if( show )
+			{
+				// shrink the arm to nothing (it collapses onto the shoulder)
+				animator.SetJointAxis( glArmJoints[i], JOINTMOD_LOCAL, mat3_identity * 0.001f );
+			}
+			else
+			{
+				animator.ClearJoint( glArmJoints[i] );
+			}
+		}
+		glArmsHidden = show;
+		UpdateVisuals();
+	}
 }
 
 /*
@@ -12673,6 +12742,12 @@ bool idPlayer::GetPhysicsToVisualTransform( idVec3& origin, idMat3& axis )
 
 		axis = viewAxis;
 		origin = modelOffset;
+		// Gyro Lean: with body awareness the body sits a little behind the camera,
+		// so looking down shows the legs and torso, not the inside of the chest
+		if( glArmsHidden )
+		{
+			origin.x -= glean_body_back.GetFloat();
+		}
 	}
 	return true;
 }
