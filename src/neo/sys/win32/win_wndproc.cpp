@@ -274,6 +274,11 @@ LONG WINAPI MainWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam )
 			win32.activeApp = ( fActive != WA_INACTIVE );
 			if( win32.activeApp )
 			{
+				// Gyro Lean: back on top when we get focus again
+				if( win32.cdsFullscreen )
+				{
+					SetWindowPos( hWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE );
+				}
 				idKeyInput::ClearStates();
 				Sys_GrabMouseCursor( true );
 				if( common->IsInitialized() )
@@ -286,10 +291,11 @@ LONG WINAPI MainWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam )
 			{
 				win32.movingWindow = false;
 				// Gyro Lean: the fullscreen window is always-on-top, so it would keep covering
-				// the program you Alt-Tab to. Minimize it instead; clicking it on the taskbar brings it back.
-				if( win32.cdsFullscreen && !fMinimized )
+				// the program you Alt-Tab to. Drop that while another program has focus
+				// (minimizing instead makes the Vulkan swapchain zero-size).
+				if( win32.cdsFullscreen )
 				{
-					ShowWindow( hWnd, SW_MINIMIZE );
+					SetWindowPos( hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE );
 				}
 				if( common->IsInitialized() )
 				{
