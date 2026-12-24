@@ -1620,10 +1620,6 @@ idPlayer::idPlayer():
 	glBendJoint				= INVALID_JOINT;
 	glBendInit				= false;
 	glBendLast				= 0.0f;
-	glBodyHandle			= -1;
-	glBodyJoints			= NULL;
-	glBodyNumJoints			= 0;
-	glBodyMode				= -1;
 
 	spawnAnglesSet			= false;
 	spawnAngles				= ang_zero;
@@ -2441,15 +2437,6 @@ Release any resources used by the player.
 */
 idPlayer::~idPlayer()
 {
-	// Gyro Lean: body awareness copy
-	if( glBodyHandle != -1 && gameRenderWorld )
-	{
-		gameRenderWorld->FreeEntityDef( glBodyHandle );
-		glBodyHandle = -1;
-	}
-	Mem_Free16( glBodyJoints );
-	glBodyJoints = NULL;
-
 	delete weapon.GetEntity();
 	weapon = NULL;
 
@@ -9417,9 +9404,6 @@ void idPlayer::Think()
 	}
 	// never cast shadows from our first-person muzzle flashes
 	renderEntity.suppressShadowInLightID = LIGHTID_VIEW_MUZZLE_FLASH + entityNumber;
-
-	// Gyro Lean: your own body in first person
-	GyroBodyAwareness();
 	if( headRenderEnt )
 	{
 		headRenderEnt->suppressShadowInLightID = LIGHTID_VIEW_MUZZLE_FLASH + entityNumber;
@@ -10848,211 +10832,6 @@ idVec3 idPlayer::GetEyePosition() const
 
 /*
 ===============
-idPlayer::GyroBodyAwareness / GyroBodyCopy
-
-Body awareness: your real body stays exactly as in the original game (hidden
-from your own view, full arms and head, the only thing shots can hit). A second,
-see-only copy of it follows the same pose every frame and is drawn only by your
-camera, with its arms collapsed (the first-person gun and hands are a separate
-model), sitting glean_body_back units behind the camera. The copy has no
-collision and casts no shadow; g_showPlayerShadow 1 shows the real body's
-shadow (arms, head and gun included).
-===============
-*/
-idCVar glean_body( "glean_body", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: see your own legs and torso in first person" );
-idCVar glean_body_keep( "glean_body_keep", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_INTEGER, "Gyro Lean: with the torso hidden, how many spine joints above the waist still show (0 = cut at the waist, higher = cut further up toward the chest)" );
-idCVar glean_body_torso( "glean_body_torso", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = the body you see includes the torso, 0 = waist and legs only" );
-idCVar glean_body_anchor( "glean_body_anchor", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: 0-1, how strongly the body you see follows the camera forward and back (keeps the walking chest out of the lens)" );
-idCVar glean_body_neckback( "glean_body_neckback", "4", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: with the anchor, how far the body's neck sits behind the camera (units)" );
-idCVar glean_body_lookback( "glean_body_lookback", "10", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: extra distance the body slides back as you look straight down (units)" );
-idCVar glean_body_lookdown( "glean_body_lookdown", "3", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body drops as you look straight down (units)" );
-idCVar glean_body_back( "glean_body_back", "6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body you see sits behind its real position (units, negative = forward)" );
-idCVar glean_body_follow_v( "glean_body_follow_v", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: the body you see takes its height from the camera" );
-idCVar glean_body_down( "glean_body_down", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body you see sits below its real position (units, negative = up)" );
-
-void idPlayer::GyroBodyAwareness()
-{
-	// the real body is left as the original game has it
-}
-
-void idPlayer::GyroBodyCopy( const idVec3& origin, const idMat3& axis )
-{
-	const bool show = glean_body.GetBool() && !pm_thirdPerson.GetBool() && !common->IsMultiplayer()
-					  && modelDefHandle != -1 && !IsHidden() && renderEntity.hModel != NULL && health > 0;
-	if( !show )
-	{
-		if( glBodyHandle != -1 )
-		{
-			gameRenderWorld->FreeEntityDef( glBodyHandle );
-			glBodyHandle = -1;
-		}
-		return;
-	}
-
-	// make sure the real body's pose is current (it is never drawn in our view,
-	// so its render callback may not have run)
-	animator.CreateFrame( gameLocal.time, false );
-	const int num = renderEntity.numJoints;
-	const idJointMat* src = renderEntity.joints;
-	if( src == NULL || num <= 0 )
-	{
-		return;
-	}
-
-	const int mode = glean_body_torso.GetBool() ? -1 : idMath::ClampInt( 0, 16, glean_body_keep.GetInteger() );
-	if( num != glBodyNumJoints || glBodyJoints == NULL || mode != glBodyMode )
-	{
-		if( num != glBodyNumJoints || glBodyJoints == NULL )
-		{
-			Mem_Free16( glBodyJoints );
-			glBodyJoints = ( idJointMat* ) Mem_Alloc16( SIMD_ROUND_JOINTS( num ) * sizeof( idJointMat ), TAG_JOINTMAT );
-			glBodyNumJoints = num;
-		}
-		glBodyMode = mode;
-
-		// which joints are hidden: the arms, and without the torso everything
-		// above the waist (the spine joint the lean bends from)
-		glBodyCollapse.SetNum( num );
-		for( int i = 0; i < num; i++ )
-		{
-			glBodyCollapse[i] = -1;
-		}
-		const idRenderModel* model = animator.ModelHandle();
-		jointHandle_t roots[2] = { animator.GetJointHandle( "Luparm" ), animator.GetJointHandle( "Ruparm" ) };
-		if( mode >= 0 && model != NULL && model->NumJoints() == num && chestJoint != INVALID_JOINT )
-		{
-			if( !glBendInit )
-			{
-				GyroBodyLean();	// finds the waist joint
-			}
-			const idMD5Joint* mj = model->GetJoints();
-			// the spine from the waist up to the chest; the cut goes glean_body_keep
-			// joints above the waist (never past the chest)
-			idList<int> spine;
-			for( const idMD5Joint* j = &mj[chestJoint]; j != NULL && spine.Num() < 32; j = j->parent )
-			{
-				const int idx = ( int )( j - mj );
-				spine.Insert( idx, 0 );
-				if( idx == glBendJoint )
-				{
-					break;
-				}
-			}
-			jointHandle_t torso = chestJoint;
-			if( spine.Num() > 0 && spine[0] == glBendJoint )
-			{
-				torso = ( jointHandle_t )spine[ Min( mode + 1, spine.Num() - 1 ) ];
-			}
-			roots[0] = torso;	// the arms hang off the torso, so this covers them too
-			roots[1] = torso;
-		}
-		if( model != NULL && model->NumJoints() == num )
-		{
-			const idMD5Joint* joints = model->GetJoints();
-			for( int i = 0; i < num; i++ )
-			{
-				const idMD5Joint* j = &joints[i];
-				for( int guard = 0; j != NULL && guard < 64; guard++ )
-				{
-					const int idx = ( int )( j - joints );
-					if( idx == roots[0] || idx == roots[1] )
-					{
-						glBodyCollapse[i] = idx;
-						break;
-					}
-					j = j->parent;
-				}
-			}
-		}
-	}
-
-	memcpy( glBodyJoints, src, num * sizeof( idJointMat ) );
-	for( int i = 0; i < num; i++ )
-	{
-		if( glBodyCollapse[i] >= 0 )
-		{
-			// shrink the arm to nothing on its shoulder
-			glBodyJoints[i].SetRotation( mat3_identity * 0.001f );
-			glBodyJoints[i].SetTranslation( src[glBodyCollapse[i]].ToVec3() );
-		}
-	}
-	SIMD_INIT_LAST_JOINT( glBodyJoints, num );
-
-	renderEntity_t re = renderEntity;
-	re.joints = glBodyJoints;
-	re.numJoints = num;
-	re.callback = NULL;
-	re.axis = axis;
-	// where the body you see goes: start from the real body, then
-	//  - anchor: slide it forward/back so its neck stays just behind the camera
-	//    (the walk animation's chest sway can't reach the lens); forward/back only,
-	//    so the lean and the camera's up-down bob don't drag the legs around
-	//  - look-down: ease it back and a little down as you look toward your feet
-	const idVec3 fwd = idAngles( 0.0f, viewAngles.yaw, 0.0f ).ToForward();
-	const idVec3 up = -physicsObj.GetGravityNormal();
-	float shift = -glean_body_back.GetFloat();
-	const float lookUp = idMath::ClampFloat( 0.0f, 1.0f, -viewAngles.pitch / 89.0f );	// 0 level, 1 straight up
-	const float lookUpEase = lookUp * lookUp * ( 3.0f - 2.0f * lookUp );
-
-	static jointHandle_t neckJoint = INVALID_JOINT;
-	static const idRenderModel* neckModel = NULL;
-	if( neckModel != renderEntity.hModel )
-	{
-		neckModel = renderEntity.hModel;
-		neckJoint = animator.GetJointHandle( "neckcontrol" );
-		if( neckJoint == INVALID_JOINT )
-		{
-			neckJoint = chestJoint;
-		}
-	}
-	static float anchorSmoothed = 0.0f;
-	static int64 anchorLastUs = 0;
-	// the anchor fades out as you look up (the torso leans back with the aim,
-	// which would otherwise pull the body forward under you)
-	const float anchor = idMath::ClampFloat( 0.0f, 1.0f, glean_body_anchor.GetFloat() ) * ( 1.0f - lookUpEase );
-	if( anchor > 0.0f && renderView != NULL && neckJoint != INVALID_JOINT && neckJoint < num )
-	{
-		const idVec3 neckWorld = origin + src[neckJoint].ToVec3() * axis;
-		const idVec3 want = renderView->vieworg - fwd * glean_body_neckback.GetFloat();
-		const float delta = ( want - neckWorld ) * fwd;
-		const int64 nowUs = Sys_Microseconds();
-		const float dt = anchorLastUs ? idMath::ClampFloat( 0.0f, 0.1f, ( nowUs - anchorLastUs ) * 0.000001f ) : 0.1f;
-		anchorLastUs = nowUs;
-		const float k = 1.0f - idMath::Exp( -dt / 0.04f );	// light smoothing
-		anchorSmoothed += ( delta - anchorSmoothed ) * k;
-		shift += anchor * anchorSmoothed;
-	}
-
-	const float look = idMath::ClampFloat( 0.0f, 1.0f, viewAngles.pitch / 89.0f );	// 0 level, 1 straight down
-	const float lookEase = look * look * ( 3.0f - 2.0f * look );
-	shift -= glean_body_lookback.GetFloat() * lookEase;
-
-	// height comes from the camera: the body stands one eye height below it, so
-	// step-ups, jumps onto ledges and crouches can't leave it behind
-	idVec3 base = origin;
-	if( renderView != NULL && glean_body_follow_v.GetBool() )
-	{
-		const float camAbove = ( renderView->vieworg - origin ) * up;
-		base += up * ( camAbove - EyeHeight() );
-	}
-	re.origin = base + fwd * shift - up * ( glean_body_lookdown.GetFloat() * lookEase + glean_body_down.GetFloat() );
-	re.suppressSurfaceInViewID = 0;
-	re.allowSurfaceInViewID = entityNumber + 1;	// only our own camera draws it
-	re.suppressShadowInViewID = 0;
-	re.noShadow = true;
-	re.noSelfShadow = true;
-	if( glBodyHandle == -1 )
-	{
-		glBodyHandle = gameRenderWorld->AddEntityDef( &re );
-	}
-	else
-	{
-		gameRenderWorld->UpdateEntityDef( glBodyHandle, &re );
-	}
-}
-
-/*
-===============
 idPlayer::GyroBodyLean
 
 Bends the player's body from the lowest spine joint above the hips so the
@@ -11072,36 +10851,20 @@ void idPlayer::GyroBodyLean()
 		const idRenderModel* model = animator.ModelHandle();
 		if( model != NULL && chestJoint != INVALID_JOINT && chestJoint < model->NumJoints() )
 		{
-			// the waist: the lowest joint on the way up to the chest that the legs
-			// do not hang from (the legs branch off below it)
 			const idMD5Joint* joints = model->GetJoints();
-			const int num = model->NumJoints();
-			idList<bool> legAncestor;
-			legAncestor.SetNum( num );
-			for( int i = 0; i < num; i++ )
-			{
-				legAncestor[i] = false;
-			}
-			if( hipJoint != INVALID_JOINT && hipJoint < num )
-			{
-				for( const idMD5Joint* h = &joints[hipJoint]; h != NULL; h = h->parent )
-				{
-					legAncestor[( int )( h - joints )] = true;
-				}
-			}
-			jointHandle_t best = chestJoint;
 			const idMD5Joint* j = &joints[chestJoint];
-			for( int guard = 0; j != NULL && j->parent != NULL && guard < 32; guard++ )
+			jointHandle_t best = chestJoint;
+			for( int guard = 0; j != NULL && j->parent != NULL && guard < 16; guard++ )
 			{
 				const int parent = ( int )( j->parent - joints );
-				if( parent < 0 || parent >= num || legAncestor[parent] )
+				if( parent == hipJoint || parent < 0 )
 				{
 					break;
 				}
 				best = ( jointHandle_t )parent;
 				j = j->parent;
 			}
-			glBendJoint = legAncestor[best] ? chestJoint : best;
+			glBendJoint = best;
 		}
 	}
 	if( glBendJoint == INVALID_JOINT )
@@ -13929,8 +13692,6 @@ struct gyroInterpEnt_t
 	int		drawStamp;	// last draw frame that changed this entity in the render world
 	idVec3	prevO, curO;
 	idMat3	prevA, curA;
-	idVec3	drawO;		// where the last draw put it
-	idMat3	drawA;
 };
 static gyroInterpEnt_t	gi_ents[MAX_GENTITIES];
 static idList<int>		gi_captured;	// entities captured on the latest tic
@@ -14156,19 +13917,7 @@ void idPlayer::GyroInterpBeginDraw()
 			tmp.axis = GyroInterp_Slerp( r.prevA, r.curA, a );
 			gameRenderWorld->UpdateEntityDef( ent->GetModelDefHandle(), &tmp );
 			r.drawStamp = gi_drawCount;
-			r.drawO = tmp.origin;
-			r.drawA = tmp.axis;
 		}
-	}
-
-	// body awareness: the see-only body copy goes where the body is drawn this frame
-	if( entityNumber >= 0 && entityNumber < MAX_GENTITIES && gi_ents[entityNumber].drawStamp == gi_drawCount )
-	{
-		GyroBodyCopy( gi_ents[entityNumber].drawO, gi_ents[entityNumber].drawA );
-	}
-	else
-	{
-		GyroBodyCopy( renderEntity.origin, renderEntity.axis );
 	}
 
 	// put back anything changed last frame that is not blended now
@@ -14222,42 +13971,4 @@ void idPlayer::GyroInterpEndDraw()
 		*renderView = gi_view.savedView;
 	}
 	gi_view.saved = false;
-}
-
-
-/*
-===============
-glean_bodyinfo: prints the joints body awareness and the body lean use
-===============
-*/
-CONSOLE_COMMAND_SHIP( glean_bodyinfo, "Gyro Lean: print the body joints used by the lean and body awareness", 0 )
-{
-	idPlayer* p = gameLocal.GetLocalPlayer();
-	if( p == NULL )
-	{
-		return;
-	}
-	p->GyroBodyInfo();
-}
-
-void idPlayer::GyroBodyInfo()
-{
-	if( !glBendInit )
-	{
-		GyroBodyLean();
-	}
-	const idRenderModel* model = animator.ModelHandle();
-	if( model == NULL )
-	{
-		common->Printf( "no body model\n" );
-		return;
-	}
-	const idMD5Joint* joints = model->GetJoints();
-	common->Printf( "hips %s, chest %s, waist (bend) %s\n", animator.GetJointName( hipJoint ), animator.GetJointName( chestJoint ), glBendJoint != INVALID_JOINT ? animator.GetJointName( glBendJoint ) : "none" );
-	for( int i = 0; i < model->NumJoints(); i++ )
-	{
-		const int parent = joints[i].parent ? ( int )( joints[i].parent - joints ) : -1;
-		const bool hidden = i < glBodyCollapse.Num() && glBodyCollapse[i] >= 0;
-		common->Printf( "%3d %-16s parent %-16s%s\n", i, joints[i].name.c_str(), parent >= 0 ? joints[parent].name.c_str() : "-", hidden ? " HIDDEN" : "" );
-	}
 }
