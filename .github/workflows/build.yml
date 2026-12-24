@@ -78,6 +78,11 @@ jobs:
       run: |
         mkdir -p out
         cp rbdoom/build/Release/RBDoom3BFG.exe out/
+        # the shaders this exe was built with (the release's own shaders don't match newer code)
+        mkdir -p out/base
+        cp -r rbdoom/base/renderprogs2 out/base/
+        du -sh out/base/renderprogs2
+        find out/base/renderprogs2 -maxdepth 1
         cp gyrolean/INSTALL.txt out/ 2>/dev/null || true
         ls -la out
 
