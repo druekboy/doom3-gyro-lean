@@ -13585,3 +13585,309 @@ gameExpansionType_t idPlayer::GetExpansionType() const
 	}
 	return GAME_UNKNOWN;
 }
+
+/*
+===============================================================================
+
+	Gyro Lean: frame interpolation
+
+	The game still runs at com_engineHz (120). Between game tics the engine now
+	renders extra frames: the camera, the view weapon and every moving entity are
+	placed between the last two tics, and the camera turns from the newest mouse
+	(gyro) input, so aiming is not held back to the tic rate.
+
+===============================================================================
+*/
+
+float gyroInterp_frac = 1.0f;	// set by common_frame.cpp each frame: 0..1 between the last two tics
+bool gyroInterp_on = false;		// interpolation wanted this frame (enabled, game running)
+
+idCVar glean_interp_snap( "glean_interp_snap", "96", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: moves bigger than this in one tic (teleports, camera cuts) snap instead of blending" );
+
+struct gyroInterpEnt_t
+{
+	int		spawnId;
+	int		tic;
+	int		drawStamp;	// last draw frame that changed this entity in the render world
+	idVec3	prevO, curO;
+	idMat3	prevA, curA;
+};
+static gyroInterpEnt_t	gi_ents[MAX_GENTITIES];
+static idList<int>		gi_captured;	// entities captured on the latest tic
+static idList<int>		gi_touched;		// entities changed in the render world by the last draw
+static int				gi_drawCount = 0;
+
+static struct
+{
+	bool	valid;
+	int		tic;
+	idVec3	camO[2];	// camera origin, previous and latest tic
+	idMat3	camL[2];	// camera axis relative to the body angles (bob, kick, lean roll, neck)
+	idVec3	fpO[2];		// weapon (aim) frame origin
+	idMat3	fpL[2];		// weapon frame axis relative to the body angles
+	idAngles body;		// body view angles on the latest tic
+	short	cmd[3];		// usercmd angles used on the latest tic
+	bool	canLook;	// the newest input may turn the camera between tics
+	bool	saved;
+	renderView_t savedView;
+} gi_view;
+
+static bool GyroInterp_BoundTo( idEntity* e, idEntity* root )
+{
+	for( int guard = 0; e != NULL && guard < 32; guard++ )
+	{
+		if( e == root )
+		{
+			return true;
+		}
+		e = e->GetBindMaster();
+	}
+	return false;
+}
+
+static idMat3 GyroInterp_Slerp( const idMat3& a, const idMat3& b, float t )
+{
+	if( t <= 0.0f )
+	{
+		return a;
+	}
+	if( t >= 1.0f )
+	{
+		return b;
+	}
+	idQuat q;
+	q.Slerp( a.ToQuat(), b.ToQuat(), t );
+	return q.ToMat3();
+}
+
+static float GyroInterp_AxisAngle( const idMat3& a, const idMat3& b )
+{
+	idMat3 d = a.Transpose() * b;
+	float c = ( d[0][0] + d[1][1] + d[2][2] - 1.0f ) * 0.5f;
+	return RAD2DEG( idMath::ACos( idMath::ClampFloat( -1.0f, 1.0f, c ) ) );
+}
+
+/*
+===============
+idPlayer::GyroInterpCaptureTic
+
+End of every game tic: remember where moving things are.
+===============
+*/
+void idPlayer::GyroInterpCaptureTic()
+{
+	const int tic = gameLocal.framenum;
+	const float snap = glean_interp_snap.GetFloat();
+	const float snapSq = snap * snap;
+
+	gi_captured.SetNum( 0 );
+	for( idEntity* ent = gameLocal.activeEntities.Next(); ent != NULL; ent = ent->activeNode.Next() )
+	{
+		const int n = ent->entityNumber;
+		if( n < 0 || n >= MAX_GENTITIES || ent->GetModelDefHandle() == -1 )
+		{
+			continue;
+		}
+		const renderEntity_t* re = ent->GetRenderEntity();
+		gyroInterpEnt_t& r = gi_ents[n];
+		bool fresh = ( r.spawnId != gameLocal.spawnIds[n] ) || ( r.tic != tic - 1 );
+		r.prevO = fresh ? re->origin : r.curO;
+		r.prevA = fresh ? re->axis : r.curA;
+		r.curO = re->origin;
+		r.curA = re->axis;
+		r.tic = tic;
+		r.spawnId = gameLocal.spawnIds[n];
+		if( ( r.curO - r.prevO ).LengthSqr() > snapSq )
+		{
+			r.prevO = r.curO;
+			r.prevA = r.curA;
+		}
+		gi_captured.Append( n );
+	}
+
+	idPlayer* p = gameLocal.GetLocalPlayer();
+	if( p == NULL || p->renderView == NULL )
+	{
+		gi_view.valid = false;
+		return;
+	}
+	const renderView_t* rv = p->renderView;
+	idMat3 bodyT = p->viewAngles.ToMat3().Transpose();
+	idMat3 L = rv->viewaxis * bodyT;
+	idMat3 fpL = p->firstPersonViewAxis * bodyT;
+
+	bool fresh = !gi_view.valid || gi_view.tic != tic - 1
+				 || ( rv->vieworg - gi_view.camO[1] ).LengthSqr() > snapSq
+				 || GyroInterp_AxisAngle( gi_view.camL[1], L ) > 45.0f;
+	gi_view.camO[0] = fresh ? rv->vieworg : gi_view.camO[1];
+	gi_view.camL[0] = fresh ? L : gi_view.camL[1];
+	gi_view.fpO[0] = fresh ? p->firstPersonViewOrigin : gi_view.fpO[1];
+	gi_view.fpL[0] = fresh ? fpL : gi_view.fpL[1];
+	gi_view.camO[1] = rv->vieworg;
+	gi_view.camL[1] = L;
+	gi_view.fpO[1] = p->firstPersonViewOrigin;
+	gi_view.fpL[1] = fpL;
+	gi_view.body = p->viewAngles;
+	for( int i = 0; i < 3; i++ )
+	{
+		gi_view.cmd[i] = p->usercmd.angles[i];
+	}
+	gi_view.canLook = p->health > 0 && !gameLocal.inCinematic && !p->privateCameraView && !gameLocal.GetCamera()
+					  && !p->noclip && !p->mountedObject && p->influenceActive != INFLUENCE_LEVEL3
+					  && p->centerView.IsDone( gameLocal.time ) && !pm_thirdPerson.GetBool() && !p->GuiActive();
+	gi_view.tic = tic;
+	gi_view.valid = true;
+}
+
+/*
+===============
+idPlayer::GyroInterpBeginDraw
+
+Before the scene is rendered: move the camera, the view weapon and the moving
+entities to where they are between the last two tics.
+===============
+*/
+void idPlayer::GyroInterpBeginDraw()
+{
+	gi_drawCount++;
+	gi_view.saved = false;
+	const int tic = gameLocal.framenum;
+	const float a = gyroInterp_on ? idMath::ClampFloat( 0.0f, 1.0f, gyroInterp_frac ) : 1.0f;
+
+	idWeapon* views[2] = { weapon.GetEntity(), flashlight.GetEntity() };
+
+	if( renderView != NULL && gi_view.valid && gi_view.tic == tic )
+	{
+		gi_view.savedView = *renderView;
+		gi_view.saved = true;
+
+		idAngles body = gi_view.body;
+		if( gyroInterp_on && gi_view.canLook && usercmdGen != NULL )
+		{
+			usercmd_t latest = usercmdGen->GetCurrentUsercmd();
+			body.yaw += SHORT2ANGLE( ( short )( latest.angles[YAW] - gi_view.cmd[YAW] ) );
+			body.pitch += SHORT2ANGLE( ( short )( latest.angles[PITCH] - gi_view.cmd[PITCH] ) );
+			body.pitch = idMath::ClampFloat( pm_minviewpitch.GetFloat(), pm_maxviewpitch.GetFloat(), body.pitch );
+		}
+		const idMat3 B = body.ToMat3();
+		const idMat3 Bt = gi_view.body.ToMat3();
+
+		renderView->vieworg = gi_view.camO[0] + ( gi_view.camO[1] - gi_view.camO[0] ) * a;
+		renderView->viewaxis = GyroInterp_Slerp( gi_view.camL[0], gi_view.camL[1], a ) * B;
+
+		// effects time between the tics too
+		const int msec = gameLocal.fast.time - gameLocal.fast.previousTime;
+		const int back = idMath::Ftoi( ( 1.0f - a ) * msec );
+		renderView->time[0] = gi_view.savedView.time[0] - back;
+		renderView->time[1] = gi_view.savedView.time[1] - back;
+
+		// view weapon and flashlight follow the weapon (aim) frame
+		const idVec3 fpOt = gi_view.fpO[1];
+		const idMat3 fpAt = gi_view.fpL[1] * Bt;
+		const idVec3 fpOr = gi_view.fpO[0] + ( gi_view.fpO[1] - gi_view.fpO[0] ) * a;
+		const idMat3 fpAr = GyroInterp_Slerp( gi_view.fpL[0], gi_view.fpL[1], a ) * B;
+		const idMat3 M = fpAt.Transpose() * fpAr;
+		for( int v = 0; v < 2; v++ )
+		{
+			idWeapon* w = views[v];
+			if( w == NULL )
+			{
+				continue;
+			}
+			idEntity* master = w->GetTeamMaster() ? w->GetTeamMaster() : w;
+			for( idEntity* e = master; e != NULL; e = e->GetNextTeamEntity() )
+			{
+				if( !GyroInterp_BoundTo( e, w ) || e->GetModelDefHandle() == -1 || e->entityNumber < 0 || e->entityNumber >= MAX_GENTITIES )
+				{
+					continue;
+				}
+				renderEntity_t tmp = *e->GetRenderEntity();
+				tmp.origin = ( tmp.origin - fpOt ) * M + fpOr;
+				tmp.axis = tmp.axis * M;
+				gameRenderWorld->UpdateEntityDef( e->GetModelDefHandle(), &tmp );
+				gi_ents[e->entityNumber].drawStamp = gi_drawCount;
+			}
+			w->GyroInterpMoveLights( M, fpOt, fpOr );
+		}
+	}
+
+	// moving entities
+	if( a < 1.0f )
+	{
+		for( int i = 0; i < gi_captured.Num(); i++ )
+		{
+			const int n = gi_captured[i];
+			gyroInterpEnt_t& r = gi_ents[n];
+			idEntity* ent = gameLocal.entities[n];
+			if( ent == NULL || r.tic != tic || r.spawnId != gameLocal.spawnIds[n] || ent->GetModelDefHandle() == -1 || r.drawStamp == gi_drawCount )
+			{
+				continue;
+			}
+			if( ent == views[0] || ent == views[1] )
+			{
+				continue;
+			}
+			if( r.prevO.Compare( r.curO, 0.001f ) && r.prevA.Compare( r.curA, 0.00001f ) )
+			{
+				continue;
+			}
+			renderEntity_t tmp = *ent->GetRenderEntity();
+			tmp.origin = r.prevO + ( r.curO - r.prevO ) * a;
+			tmp.axis = GyroInterp_Slerp( r.prevA, r.curA, a );
+			gameRenderWorld->UpdateEntityDef( ent->GetModelDefHandle(), &tmp );
+			r.drawStamp = gi_drawCount;
+		}
+	}
+
+	// put back anything changed last frame that is not blended now
+	for( int i = 0; i < gi_touched.Num(); i++ )
+	{
+		const int n = gi_touched[i];
+		idEntity* ent = gameLocal.entities[n];
+		if( gi_ents[n].drawStamp == gi_drawCount || ent == NULL || ent->GetModelDefHandle() == -1 )
+		{
+			continue;
+		}
+		gameRenderWorld->UpdateEntityDef( ent->GetModelDefHandle(), ent->GetRenderEntity() );
+	}
+	gi_touched.SetNum( 0 );
+	for( int i = 0; i < gi_captured.Num(); i++ )
+	{
+		if( gi_ents[gi_captured[i]].drawStamp == gi_drawCount )
+		{
+			gi_touched.Append( gi_captured[i] );
+		}
+	}
+	for( int v = 0; v < 2; v++ )
+	{
+		idWeapon* w = views[v];
+		if( w == NULL )
+		{
+			continue;
+		}
+		idEntity* master = w->GetTeamMaster() ? w->GetTeamMaster() : w;
+		for( idEntity* e = master; e != NULL; e = e->GetNextTeamEntity() )
+		{
+			if( e->entityNumber >= 0 && e->entityNumber < MAX_GENTITIES && gi_ents[e->entityNumber].drawStamp == gi_drawCount )
+			{
+				gi_touched.AddUnique( e->entityNumber );
+			}
+		}
+	}
+}
+
+/*
+===============
+idPlayer::GyroInterpEndDraw
+
+After rendering: the game keeps the real (tic) camera.
+===============
+*/
+void idPlayer::GyroInterpEndDraw()
+{
+	if( gi_view.saved && renderView != NULL )
+	{
+		*renderView = gi_view.savedView;
+	}
+	gi_view.saved = false;
+}

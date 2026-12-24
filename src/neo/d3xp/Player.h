@@ -541,6 +541,9 @@ public:
 	void					GyroWheelDraw();
 	bool					GyroNeckActive() const;
 	idMat3					GyroNeckViewAxis( const idMat3& axis ) const;
+	static void				GyroInterpCaptureTic();	// frame interpolation (end of each game tic)
+	void					GyroInterpBeginDraw();		// before the scene renders
+	void					GyroInterpEndDraw();		// after
 	void					OffsetThirdPersonView( float angle, float range, float height, bool clip );
 
 	bool					Give( const char* statname, const char* value, unsigned int giveFlags );
