@@ -853,7 +853,8 @@ private:
 	int						glBodyHandle;	// Gyro Lean: see-only copy of the body for body awareness
 	idJointMat*				glBodyJoints;
 	int						glBodyNumJoints;
-	idList<int>				glBodyCollapse;	// per joint: arm root it collapses onto, or -1
+	idList<int>				glBodyCollapse;	// per joint: joint it collapses onto, or -1
+	int						glBodyMode;		// collapse map built for this glean_body_torso value
 	idVec3					viewBob;
 	int						landChange;
 	int						landTime;

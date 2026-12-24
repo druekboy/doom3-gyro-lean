@@ -1623,6 +1623,7 @@ idPlayer::idPlayer():
 	glBodyHandle			= -1;
 	glBodyJoints			= NULL;
 	glBodyNumJoints			= 0;
+	glBodyMode				= -1;
 
 	spawnAnglesSet			= false;
 	spawnAngles				= ang_zero;
@@ -10859,6 +10860,7 @@ shadow (arms, head and gun included).
 ===============
 */
 idCVar glean_body( "glean_body", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: see your own legs and torso in first person" );
+idCVar glean_body_torso( "glean_body_torso", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = the body you see includes the torso, 0 = waist and legs only" );
 idCVar glean_body_back( "glean_body_back", "6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the body you see sits behind the camera (units)" );
 
 void idPlayer::GyroBodyAwareness()
@@ -10890,20 +10892,51 @@ void idPlayer::GyroBodyCopy( const idVec3& origin, const idMat3& axis )
 		return;
 	}
 
-	if( num != glBodyNumJoints || glBodyJoints == NULL )
+	const int mode = glean_body_torso.GetBool() ? 1 : 0;
+	if( num != glBodyNumJoints || glBodyJoints == NULL || mode != glBodyMode )
 	{
-		Mem_Free16( glBodyJoints );
-		glBodyJoints = ( idJointMat* ) Mem_Alloc16( SIMD_ROUND_JOINTS( num ) * sizeof( idJointMat ), TAG_JOINTMAT );
-		glBodyNumJoints = num;
+		if( num != glBodyNumJoints || glBodyJoints == NULL )
+		{
+			Mem_Free16( glBodyJoints );
+			glBodyJoints = ( idJointMat* ) Mem_Alloc16( SIMD_ROUND_JOINTS( num ) * sizeof( idJointMat ), TAG_JOINTMAT );
+			glBodyNumJoints = num;
+		}
+		glBodyMode = mode;
 
-		// which joints belong to the arms
+		// which joints are hidden: the arms, and without the torso everything
+		// above the waist (the spine joint the lean bends from)
 		glBodyCollapse.SetNum( num );
 		for( int i = 0; i < num; i++ )
 		{
 			glBodyCollapse[i] = -1;
 		}
 		const idRenderModel* model = animator.ModelHandle();
-		const jointHandle_t roots[2] = { animator.GetJointHandle( "Luparm" ), animator.GetJointHandle( "Ruparm" ) };
+		jointHandle_t roots[2] = { animator.GetJointHandle( "Luparm" ), animator.GetJointHandle( "Ruparm" ) };
+		if( mode == 0 && model != NULL && model->NumJoints() == num && chestJoint != INVALID_JOINT )
+		{
+			if( !glBendInit )
+			{
+				GyroBodyLean();	// finds the waist joint
+			}
+			const idMD5Joint* mj = model->GetJoints();
+			jointHandle_t torso = chestJoint;
+			if( glBendJoint != INVALID_JOINT && glBendJoint != chestJoint )
+			{
+				// the joint just above the waist on the way up to the chest
+				const idMD5Joint* j = &mj[chestJoint];
+				for( int guard = 0; j != NULL && j->parent != NULL && guard < 16; guard++ )
+				{
+					if( ( int )( j->parent - mj ) == glBendJoint )
+					{
+						torso = ( jointHandle_t )( j - mj );
+						break;
+					}
+					j = j->parent;
+				}
+			}
+			roots[0] = torso;	// the arms hang off the torso, so this covers them too
+			roots[1] = torso;
+		}
 		if( model != NULL && model->NumJoints() == num )
 		{
 			const idMD5Joint* joints = model->GetJoints();
