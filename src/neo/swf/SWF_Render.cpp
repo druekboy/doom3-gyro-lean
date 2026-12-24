@@ -52,6 +52,7 @@ extern idCVar in_useJoystick;
 
 // Gyro Lean: the text in the talk crosshair's ring (set by the HUD, only compared here)
 const idSWFTextInstance* gyroLean_ringText = NULL;
+idCVar glean_prompt_style( "glean_prompt_style", "1", CVAR_GUI | CVAR_ARCHIVE | CVAR_INTEGER, "Gyro Lean: A button prompt look: 0 = original green, 1 = tinted glass, 2 = full tint" );
 
 // Gyro Lean: controller button names as prompts. A/B/X/Y/LB/RB use the game's own
 // Xbox button pictures (the <JOYn> tokens), the rest are short text like in Half-Life 2.
@@ -1737,6 +1738,20 @@ void idSWF::RenderEditText( idRenderSystem* gui, idSWFTextInstance* textInstance
 					s2 = 34.5f / 38.0f;
 					t1 = 2.5f / 34.0f;
 					t2 = 31.5f / 34.0f;
+
+					// the A in the crosshair's blue (same crop, so the whole picture is used)
+					const int style = glean_prompt_style.GetInteger();
+					if( ( style == 1 || style == 2 ) && icon.material != NULL
+							&& idStr::Icmp( icon.material->GetName(), "guis/assets/hud/controller/xb360/a" ) == 0 )
+					{
+						const idMaterial* tinted = declManager->FindMaterial( style == 1 ? "_gleanPadGlassA" : "_gleanPadTintA" );
+						if( tinted != NULL )
+						{
+							icon.material = tinted;
+							s1 = t1 = 0.0f;
+							s2 = t2 = 1.0f;
+						}
+					}
 				}
 
 				//uint32 color = gui->GetColor();
