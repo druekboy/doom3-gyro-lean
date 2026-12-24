@@ -1617,7 +1617,9 @@ idPlayer::idPlayer():
 	glGun					= 0.0f;
 	glGunVel				= 0.0f;
 	glLastTime				= 0;
-	glHeadClip				= NULL;
+	glBendJoint				= INVALID_JOINT;
+	glBendInit				= false;
+	glBendLast				= 0.0f;
 
 	spawnAnglesSet			= false;
 	spawnAngles				= ang_zero;
@@ -2435,9 +2437,6 @@ Release any resources used by the player.
 */
 idPlayer::~idPlayer()
 {
-	delete glHeadClip;	// Gyro Lean
-	glHeadClip = NULL;
-
 	delete weapon.GetEntity();
 	weapon = NULL;
 
@@ -10833,6 +10832,66 @@ idVec3 idPlayer::GetEyePosition() const
 
 /*
 ===============
+idPlayer::GyroBodyLean
+
+Bends the player's body from the lowest spine joint above the hips so the
+model's head lands where the leaned camera is. Monsters' shots test the body
+model's triangles in this pose, so the hitbox slants with the lean: cover still
+protects what stays behind it, and what sticks out can be hit.
+===============
+*/
+idCVar glean_bodylean( "glean_bodylean", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: the body model (your hitbox and shadow) leans with you" );
+
+void idPlayer::GyroBodyLean()
+{
+	if( !glBendInit )
+	{
+		glBendInit = true;
+		glBendJoint = INVALID_JOINT;
+		const idRenderModel* model = animator.ModelHandle();
+		if( model != NULL && chestJoint != INVALID_JOINT && chestJoint < model->NumJoints() )
+		{
+			const idMD5Joint* joints = model->GetJoints();
+			const idMD5Joint* j = &joints[chestJoint];
+			jointHandle_t best = chestJoint;
+			for( int guard = 0; j != NULL && j->parent != NULL && guard < 16; guard++ )
+			{
+				const int parent = ( int )( j->parent - joints );
+				if( parent == hipJoint || parent < 0 )
+				{
+					break;
+				}
+				best = ( jointHandle_t )parent;
+				j = j->parent;
+			}
+			glBendJoint = best;
+		}
+	}
+	if( glBendJoint == INVALID_JOINT )
+	{
+		return;
+	}
+
+	float theta = 0.0f;
+	if( glean_bodylean.GetBool() && health > 0 )
+	{
+		idMat3 yawAxis = idAngles( 0.0f, viewAngles.yaw, 0.0f ).ToMat3() * physicsObj.GetGravityAxis();
+		const float lateral = glEyeOffset * ( -yawAxis[1] );
+		idVec3 jointOrg;
+		idMat3 jointAxis;
+		animator.GetJointTransform( glBendJoint, gameLocal.time, jointOrg, jointAxis );
+		const float lever = Max( 12.0f, EyeHeight() - jointOrg.z );
+		theta = RAD2DEG( idMath::ASin( idMath::ClampFloat( -0.9f, 0.9f, lateral / lever ) ) );
+	}
+	if( idMath::Fabs( theta - glBendLast ) > 0.01f || ( theta == 0.0f && glBendLast != 0.0f ) )
+	{
+		animator.SetJointAxis( glBendJoint, JOINTMOD_WORLD, idAngles( 0.0f, 0.0f, theta ).ToMat3() );
+		glBendLast = theta;
+	}
+}
+
+/*
+===============
 idPlayer::GyroBaseEyePosition
 
 The game's original eye position, without the lean.
@@ -10950,22 +11009,9 @@ void idPlayer::GyroLeanUpdate()
 	// right-stick neck and weapon wheel
 	GyroNeckWheelUpdate( dt, canLean );
 
-	// Gyro Lean: a hitbox around the peeking head. Its contents only stop shots
-	// (render-model traces), so walls, monsters and your own movement ignore it.
-	// The body stays behind cover, so only what you expose can be hit.
-	if( canLean && health > 0 && glEyeOffset.LengthSqr() > 4.0f )
-	{
-		if( glHeadClip == NULL )
-		{
-			glHeadClip = new( TAG_PHYSICS_CLIP_ENTITY ) idClipModel( idTraceModel( idBounds( idVec3( -7.0f, -7.0f, -9.0f ), idVec3( 7.0f, 7.0f, 5.0f ) ) ) );
-		}
-		glHeadClip->SetContents( CONTENTS_RENDERMODEL );
-		glHeadClip->Link( gameLocal.clip, this, 0, GetEyePosition(), mat3_identity );
-	}
-	else if( glHeadClip != NULL )
-	{
-		glHeadClip->Unlink();
-	}
+	// Gyro Lean: bend the body with the lean. Shots hit the body model's triangles
+	// in its current pose, so this slants the hitbox too (and the shadow).
+	GyroBodyLean();
 }
 
 /*
