@@ -14221,7 +14221,7 @@ void idPlayer::GyroInterpEndDraw()
 glean_bodyinfo: prints the joints body awareness and the body lean use
 ===============
 */
-CONSOLE_COMMAND( glean_bodyinfo, "Gyro Lean: print the body joints used by the lean and body awareness", 0 )
+CONSOLE_COMMAND_SHIP( glean_bodyinfo, "Gyro Lean: print the body joints used by the lean and body awareness", 0 )
 {
 	idPlayer* p = gameLocal.GetLocalPlayer();
 	if( p == NULL )
