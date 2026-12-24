@@ -11400,13 +11400,63 @@ void idPlayer::GyroWheelDraw()
 		float a = DEG2RAD( i * step );
 		float tx = cx + idMath::Sin( a ) * midPx * px2vx;
 		float ty = cy - idMath::Cos( a ) * midPx * px2vy;
+
+		// the game's own HUD icon for the weapon, with the name in small text under it
+		const idMaterial* icon = NULL;
+		if( decl && decl->dict.GetString( "hudIcon", "" )[0] )
+		{
+			icon = declManager->FindMaterial( decl->dict.GetString( "hudIcon" ), false );
+		}
+		float textY = ty;
+		if( icon )
+		{
+			float arcPx = midPx * idMath::TWO_PI / Max( gn.count, 1 );
+			float boxH = ( outerPx - innerPx ) * 0.5f;
+			float boxW = Min( arcPx * 0.8f, ( outerPx - innerPx ) * 0.9f );
+			int iw = icon->GetImageWidth(), ih = icon->GetImageHeight();
+			float aspect = ( iw > 0 && ih > 0 ) ? ( float )iw / ( float )ih : 2.0f;
+			float hPx = boxH, wPx = boxH * aspect;
+			if( wPx > boxW )
+			{
+				wPx = boxW;
+				hPx = boxW / aspect;
+			}
+			float iy = ty - SMALLCHAR_HEIGHT * 0.5f;	// leave room for the name below
+			renderSystem->SetColor( col );
+			renderSystem->DrawStretchPic( tx - wPx * 0.5f * px2vx, iy - hPx * 0.5f * px2vy, wPx * px2vx, hPx * px2vy, 0, 0, 1, 1, icon );
+			textY = iy + hPx * 0.5f * px2vy + SMALLCHAR_HEIGHT * 0.6f;
+		}
 		int len = name.Length();
-		renderSystem->DrawSmallStringExt( idMath::Ftoi( tx - len * SMALLCHAR_WIDTH * 0.5f ), idMath::Ftoi( ty - SMALLCHAR_HEIGHT * 0.5f ), name.c_str(), col, true );
+		renderSystem->DrawSmallStringExt( idMath::Ftoi( tx - len * SMALLCHAR_WIDTH * 0.5f ), idMath::Ftoi( textY - SMALLCHAR_HEIGHT * 0.5f ), name.c_str(), col, true );
 	}
 
-	// centre: what a tap takes out
-	const char* hint = "FISTS";
-	renderSystem->DrawSmallStringExt( idMath::Ftoi( cx - strlen( hint ) * SMALLCHAR_WIDTH * 0.5f ), idMath::Ftoi( cy - SMALLCHAR_HEIGHT * 0.5f ), hint, idVec4( 1.0f, 0.82f, 0.23f, 0.6f ), true );
+	// centre: what a tap takes out (the fists icon if the game has one)
+	const idMaterial* fistIcon = NULL;
+	const idDeclEntityDef* fistDecl = gameLocal.FindEntityDef( "weapon_fists", false );
+	if( fistDecl && fistDecl->dict.GetString( "hudIcon", "" )[0] )
+	{
+		fistIcon = declManager->FindMaterial( fistDecl->dict.GetString( "hudIcon" ), false );
+	}
+	idVec4 hintCol( 1.0f, 0.82f, 0.23f, 0.6f );
+	if( fistIcon )
+	{
+		float hPx = innerPx * 0.6f;
+		int iw = fistIcon->GetImageWidth(), ih = fistIcon->GetImageHeight();
+		float aspect = ( iw > 0 && ih > 0 ) ? ( float )iw / ( float )ih : 2.0f;
+		float wPx = hPx * aspect;
+		if( wPx > innerPx * 1.4f )
+		{
+			wPx = innerPx * 1.4f;
+			hPx = wPx / aspect;
+		}
+		renderSystem->SetColor( hintCol );
+		renderSystem->DrawStretchPic( cx - wPx * 0.5f * px2vx, cy - hPx * 0.5f * px2vy, wPx * px2vx, hPx * px2vy, 0, 0, 1, 1, fistIcon );
+	}
+	else
+	{
+		const char* hint = "FISTS";
+		renderSystem->DrawSmallStringExt( idMath::Ftoi( cx - strlen( hint ) * SMALLCHAR_WIDTH * 0.5f ), idMath::Ftoi( cy - SMALLCHAR_HEIGHT * 0.5f ), hint, hintCol, true );
+	}
 	renderSystem->SetColor( colorWhite );
 }
 
