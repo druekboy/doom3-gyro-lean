@@ -439,6 +439,11 @@ void IN_Frame()
 	{
 		shouldGrab = false;
 	}
+	// Gyro Lean: let the mouse go when another program has focus (Alt-Tab), fullscreen too
+	if( !win32.activeApp )
+	{
+		shouldGrab = false;
+	}
 	// if fullscreen, we always want the mouse
 	if( !win32.cdsFullscreen )
 	{
