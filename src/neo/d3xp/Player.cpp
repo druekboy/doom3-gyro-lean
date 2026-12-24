@@ -11011,20 +11011,36 @@ void idPlayer::GyroBodyLean()
 		const idRenderModel* model = animator.ModelHandle();
 		if( model != NULL && chestJoint != INVALID_JOINT && chestJoint < model->NumJoints() )
 		{
+			// the waist: the lowest joint on the way up to the chest that the legs
+			// do not hang from (the legs branch off below it)
 			const idMD5Joint* joints = model->GetJoints();
-			const idMD5Joint* j = &joints[chestJoint];
+			const int num = model->NumJoints();
+			idList<bool> legAncestor;
+			legAncestor.SetNum( num );
+			for( int i = 0; i < num; i++ )
+			{
+				legAncestor[i] = false;
+			}
+			if( hipJoint != INVALID_JOINT && hipJoint < num )
+			{
+				for( const idMD5Joint* h = &joints[hipJoint]; h != NULL; h = h->parent )
+				{
+					legAncestor[( int )( h - joints )] = true;
+				}
+			}
 			jointHandle_t best = chestJoint;
-			for( int guard = 0; j != NULL && j->parent != NULL && guard < 16; guard++ )
+			const idMD5Joint* j = &joints[chestJoint];
+			for( int guard = 0; j != NULL && j->parent != NULL && guard < 32; guard++ )
 			{
 				const int parent = ( int )( j->parent - joints );
-				if( parent == hipJoint || parent < 0 )
+				if( parent < 0 || parent >= num || legAncestor[parent] )
 				{
 					break;
 				}
 				best = ( jointHandle_t )parent;
 				j = j->parent;
 			}
-			glBendJoint = best;
+			glBendJoint = legAncestor[best] ? chestJoint : best;
 		}
 	}
 	if( glBendJoint == INVALID_JOINT )
@@ -14145,4 +14161,42 @@ void idPlayer::GyroInterpEndDraw()
 		*renderView = gi_view.savedView;
 	}
 	gi_view.saved = false;
+}
+
+
+/*
+===============
+glean_bodyinfo: prints the joints body awareness and the body lean use
+===============
+*/
+CONSOLE_COMMAND( glean_bodyinfo, "Gyro Lean: print the body joints used by the lean and body awareness", 0 )
+{
+	idPlayer* p = gameLocal.GetLocalPlayer();
+	if( p == NULL )
+	{
+		return;
+	}
+	p->GyroBodyInfo();
+}
+
+void idPlayer::GyroBodyInfo()
+{
+	if( !glBendInit )
+	{
+		GyroBodyLean();
+	}
+	const idRenderModel* model = animator.ModelHandle();
+	if( model == NULL )
+	{
+		common->Printf( "no body model\n" );
+		return;
+	}
+	const idMD5Joint* joints = model->GetJoints();
+	common->Printf( "hips %s, chest %s, waist (bend) %s\n", animator.GetJointName( hipJoint ), animator.GetJointName( chestJoint ), glBendJoint != INVALID_JOINT ? animator.GetJointName( glBendJoint ) : "none" );
+	for( int i = 0; i < model->NumJoints(); i++ )
+	{
+		const int parent = joints[i].parent ? ( int )( joints[i].parent - joints ) : -1;
+		const bool hidden = i < glBodyCollapse.Num() && glBodyCollapse[i] >= 0;
+		common->Printf( "%3d %-16s parent %-16s%s\n", i, joints[i].name.c_str(), parent >= 0 ? joints[parent].name.c_str() : "-", hidden ? " HIDDEN" : "" );
+	}
 }

@@ -535,6 +535,7 @@ public:
 	void					GyroLeanUpdate();
 	idVec3					GyroBaseEyePosition() const;	// eye position without the lean
 	void					GyroBodyLean();				// bend the body model (and so its hitbox) with the lean
+	void					GyroBodyInfo();				// glean_bodyinfo
 	void					GyroBodyAwareness();		// keeps the real body as in the original game
 	void					GyroBodyCopy( const idVec3& origin, const idMat3& axis );	// draws the see-only copy			// once per tic, before the first-person view is built
 	float					GyroLeanCameraRoll() const;	// degrees the camera is rolled (+ = right)
