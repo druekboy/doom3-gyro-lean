@@ -3752,6 +3752,7 @@ void idPlayer::DrawHUD( idMenuHandler_HUD* _hudManager )
 
 	// Gyro Lean: weapon wheel and the aim dot
 	GyroWheelDraw();
+	GyroTalkIconDraw();
 
 	// weapon targeting crosshair
 	if( !GuiActive() )
@@ -11539,6 +11540,71 @@ void idPlayer::GyroWheelDraw()
 		renderSystem->DrawSmallStringExt( idMath::Ftoi( cx - strlen( hint ) * SMALLCHAR_WIDTH * 0.5f ), idMath::Ftoi( cy - SMALLCHAR_HEIGHT * 0.5f ), hint, hintCol, true );
 	}
 	renderSystem->SetColor( colorWhite );
+}
+
+/*
+===============
+idPlayer::GyroTalkIconDraw
+
+Gyro Lean: when Use is on a controller button, draw that button (the game's own
+Xbox picture) centered in the talk crosshair's ring.
+===============
+*/
+idCVar glean_talkicon( "glean_talkicon", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: controller button in the center of the talk crosshair" );
+idCVar glean_talkicon_size( "glean_talkicon_size", "0.027", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: talk button size (fraction of the screen height)" );
+idCVar glean_talkicon_x( "glean_talkicon_x", "-0.0222", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: talk button horizontal offset from the screen center (fraction of the screen height)" );
+idCVar glean_talkicon_y( "glean_talkicon_y", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: talk button vertical offset from the screen center (fraction of the screen height, + = down)" );
+
+void idPlayer::GyroTalkIconDraw()
+{
+	extern idCVar in_useJoystick;
+	if( !glean_talkicon.GetBool() || in_useJoystick.GetBool() || focusCharacter == NULL || talkCursor != 1
+			|| health <= 0 || GuiActive() || gameLocal.inCinematic || privateCameraView )
+	{
+		return;
+	}
+
+	static const char* mats[6] = { "a", "b", "x", "y", "lb", "rb" };
+	static const float aspect[6] = { 1.0f, 1.0f, 1.0f, 1.0f, 52.0f / 32.0f, 52.0f / 32.0f };
+	keyBindings_t bind = idKeyInput::KeyBindingsFromBinding( "_use", false );
+	int button = -1;
+	for( int b = 1; b <= 6 && button < 0; b++ )
+	{
+		idStr key = va( "JOY%d", b );
+		const char* s = bind.gamepad.c_str();
+		int at = bind.gamepad.Find( key.c_str() );
+		// whole name only (JOY1 must not match JOY10)
+		if( at >= 0 && ( s[at + key.Length()] == '\0' || s[at + key.Length()] == ',' ) )
+		{
+			button = b - 1;
+		}
+	}
+	if( button < 0 )
+	{
+		return;
+	}
+	const idMaterial* mat = declManager->FindMaterial( va( "guis/assets/hud/controller/xb360/%s", mats[button] ), false );
+	if( mat == NULL )
+	{
+		return;
+	}
+
+	// 2D drawing is in 640x480 units stretched to the screen; size by height so
+	// the button stays round
+	const float sw = ( float )renderSystem->GetWidth();
+	const float sh = ( float )renderSystem->GetHeight();
+	if( sw <= 0.0f || sh <= 0.0f )
+	{
+		return;
+	}
+	const float hPx = glean_talkicon_size.GetFloat() * sh;
+	const float wPx = hPx * aspect[button];
+	const float cxPx = sw * 0.5f + glean_talkicon_x.GetFloat() * sh;
+	const float cyPx = sh * 0.5f + glean_talkicon_y.GetFloat() * sh;
+	const float toVx = 640.0f / sw;
+	const float toVy = 480.0f / sh;
+	renderSystem->SetColor( colorWhite );
+	renderSystem->DrawStretchPic( ( cxPx - wPx * 0.5f ) * toVx, ( cyPx - hPx * 0.5f ) * toVy, wPx * toVx, hPx * toVy, 0, 0, 1, 1, mat );
 }
 
 float idPlayer::GyroLeanCameraRoll() const

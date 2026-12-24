@@ -875,8 +875,8 @@ void idMenuScreen_HUD::UpdateCursorState()
 
 					if( txtPrompt )
 					{
-						keyBindings_t padBind2 = idKeyInput::KeyBindingsFromBinding( "_use", false );
-						if( in_useJoystick.GetBool() || !padBind2.gamepad.IsEmpty() )
+						// Gyro Lean: with only a pad bind the player code draws the button itself
+						if( in_useJoystick.GetBool() )
 						{
 							txtPrompt->tooltip = true;
 							txtPrompt->SetText( "_use" );

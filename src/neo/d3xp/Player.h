@@ -541,6 +541,7 @@ public:
 	void					GyroWheelBuildList();
 	void					GyroWheelPick( int weaponIndex );
 	void					GyroWheelDraw();
+	void					GyroTalkIconDraw();	// controller button in the talk crosshair
 	bool					GyroNeckActive() const;
 	idMat3					GyroNeckViewAxis( const idMat3& axis ) const;
 	static void				GyroInterpCaptureTic();	// frame interpolation (end of each game tic)
