@@ -64,6 +64,7 @@
 // State.
 
 CVAR(Bool, cl_bloodsplats, true, CVAR_ARCHIVE)
+EXTERN_CVAR(Bool, glean_xmas)
 CVAR(Int, sv_smartaim, 0, CVAR_ARCHIVE | CVAR_SERVERINFO)
 CVAR(Bool, cl_doautoaim, false, CVAR_ARCHIVE)
 CVAR(Bool, sv_autocompat, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_SERVERINFO)
@@ -5246,6 +5247,11 @@ void P_TraceBleed(int damage, const DVector3 &pos, AActor *actor, DAngle angle, 
 			if (bleedtrace.HitType == TRACE_HitWall)
 			{
 				PalEntry bloodcolor = actor->BloodColor;
+				if (glean_xmas && !multiplayer && !actor->player && (gameinfo.gametype & GAME_DoomChex))
+				{
+					bloodType = "GleanSnowSplat";
+					bloodcolor = 0;
+				}
 				if (bloodcolor != 0)
 				{
 					bloodcolor.r >>= 1;	// the full color is too bright for blood decals

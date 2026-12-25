@@ -76,6 +76,10 @@ GLCVAR(Float, glean_wheel_open, 0.5f)
 GLCVAR(Float, glean_wheel_release, 0.25f)
 GLCVAR(Float, glean_wheel_size, 0.34f)
 GLCVAR(Bool, glean_wheel_sound, true)
+// Christmas mode, see gyrolean_xmas.zs
+GLCVAR(Bool, glean_xmas, true)
+GLCVAR(Bool, glean_xmas_sound, true)
+GLCVAR(Float, glean_xmas_deco, 0.6f)		// chance that a hit knocks out a decoration
 EXTERN_CVAR(Float, m_sensitivity_x)
 EXTERN_CVAR(Float, m_sensitivity_y)
 
