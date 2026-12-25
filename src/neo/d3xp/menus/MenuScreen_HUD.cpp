@@ -725,19 +725,21 @@ void idMenuScreen_HUD::CombatCursorFlash()
 idMenuScreen_HUD::SetCombatCursorFocus
 
 Gyro Lean: the crosshair's rings close in around its dot and brighten while aiming.
-amount 0-1, scale is the rings' size at 1.
+amount 0-1, scale is the rings' size at 1. hidden: the weapon draws a crosshair of its own.
 ========================
 */
-void idMenuScreen_HUD::SetCombatCursorFocus( float amount, float scale )
+void idMenuScreen_HUD::SetCombatCursorFocus( float amount, float scale, bool hidden )
 {
 	static idSWFSpriteInstance* lastCursor = NULL;
 	static float lastAmount = 0.0f;
-	if( combatCursor == NULL || ( amount <= 0.0f && lastAmount <= 0.0f && lastCursor == combatCursor ) )
+	static bool lastHidden = false;
+	if( combatCursor == NULL || ( amount <= 0.0f && lastAmount <= 0.0f && lastCursor == combatCursor && lastHidden == hidden ) )
 	{
 		return;
 	}
 	lastCursor = combatCursor;
 	lastAmount = amount;
+	lastHidden = hidden;
 
 	// the rings as they are placed in the hud's own crosshair (all around 25, 25)
 	static const struct
@@ -757,7 +759,7 @@ void idMenuScreen_HUD::SetCombatCursorFocus( float amount, float scale )
 			ring->matrix.ty = 25.0f + ( rings[i].y - 25.0f ) * s;
 		}
 	}
-	combatCursor->SetAlpha( 1.0f + 0.45f * amount );
+	combatCursor->SetAlpha( hidden ? 0.0f : 1.0f + 0.45f * amount );
 }
 
 /*

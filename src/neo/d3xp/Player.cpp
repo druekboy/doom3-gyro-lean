@@ -8154,6 +8154,19 @@ void idPlayer::EvaluateControls()
 	UpdateViewAngles();
 }
 
+// Gyro Lean: weapon crosshairs, moving parts (drawing is further down, with the wheel's)
+static struct
+{
+	float	kick;			// outward kick right after the last shot
+	int		kickTime;
+	int		hitTime;		// the last hit on an enemy
+	int		weapon;
+	int		style;			// index into gxStyles, -1 = the game's own crosshair
+	float	spin, spinSpeed;	// chaingun
+	int		drawTime;
+	int		fullTime;		// when the BFG reached full charge
+} gx = { 0.0f, 0, -10000, -1, -1, 0.0f, 0.0f, 0, 0 };
+
 /*
 ===============
 Focused aim (the _zoom button)
@@ -8216,10 +8229,11 @@ bool idPlayer::GyroFocusOn() const
 }
 
 // the crosshair closes in as the gun comes up, further for guns that shoot straighter
-void idPlayer::GyroFocusCrosshair( idMenuScreen_HUD* hud ) const
+void idPlayer::GyroFocusCrosshair( idMenuScreen_HUD* hud )
 {
 	const float amount = ( GyroFocusOn() && glean_focus_crosshair.GetBool() ) ? gf.amount : 0.0f;
-	hud->SetCombatCursorFocus( amount, 0.4f + 0.5f * gf.spread );
+	const bool own = GyroCrosshairDraw( hud->InCombatCursor() );
+	hud->SetCombatCursorFocus( amount, 0.4f + 0.5f * gf.spread, own );
 }
 
 float idPlayer::GyroFocusSpread() const
@@ -11761,6 +11775,372 @@ static void GW_Text( const idFont* font, const char* text, float x, float y, flo
 	}
 }
 
+/*
+===============
+Weapon crosshairs
+
+One for each gun, from the same arcs, ticks and dot as the game's own crosshair.
+Sizes are in pixels of a 1440 line screen. The shotguns' and the chaingun's rings are
+as wide as the area half of their shots land in.
+===============
+*/
+idCVar glean_crosshairs( "glean_crosshairs", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: every gun has its own crosshair (0 = the game's one crosshair)" );
+idCVar glean_crosshair_opacity( "glean_crosshair_opacity", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: opacity of the weapon crosshairs (0-1.5)" );
+
+enum gxStyle_t
+{
+	GX_PISTOL,
+	GX_SHOTGUN,
+	GX_DOUBLE,
+	GX_MACHINEGUN,
+	GX_CHAINGUN,
+	GX_PLASMA,
+	GX_ROCKET,
+	GX_BFG,
+	GX_COUNT
+};
+static const char* gxStyles[GX_COUNT] = { "weapon_pistol", "weapon_shotgun", "weapon_shotgun_double", "weapon_machinegun", "weapon_chaingun", "weapon_plasmagun", "weapon_rocketlauncher", "weapon_bfg" };
+
+// arc of an ellipse with soft edges, angles in degrees, 0 = up, clockwise
+static void GX_ArcShape( float rx, float ry, float width, float a0, float a1 )
+{
+	const bool full = a1 - a0 >= 359.9f;
+	const float h = width * 0.5f, f = Min( 0.75f, h * 0.9f );
+	const float w[4] = { -h - f, -h + f, h - f, h + f };
+	const float wa[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+	const float fa = full ? 0.0f : Min( RAD2DEG( 0.75f / Max( 1.0f, rx ) ), ( a1 - a0 ) * 0.45f );
+	const int segs = idMath::ClampInt( 1, 90, ( int )( ( a1 - a0 ) / ( rx > 80.0f ? 3.0f : 6.0f ) ) + 1 );
+	idVec2 prevP, prevN;
+	float prevU = 0.0f;
+	const int first = full ? 0 : -1, last = full ? segs : segs + 1;
+	for( int s = first; s <= last; s++ )
+	{
+		float a, u = 1.0f;
+		if( s < 0 )
+		{
+			a = a0 - fa;
+			u = 0.0f;
+		}
+		else if( s > segs )
+		{
+			a = a1 + fa;
+			u = 0.0f;
+		}
+		else
+		{
+			a = a0 + fa + ( a1 - a0 - 2.0f * fa ) * s / segs;
+		}
+		float sn, cs;
+		idMath::SinCos( DEG2RAD( a ), sn, cs );
+		const idVec2 p( sn * rx, -cs * ry );
+		idVec2 n( sn * ry, -cs * rx );
+		n.Normalize();
+		if( s > first )
+		{
+			for( int k = 0; k < 3; k++ )
+			{
+				const idVec2 q[4] = { prevP + prevN * w[k], prevP + prevN * w[k + 1], p + n * w[k + 1], p + n * w[k] };
+				const float al[4] = { wa[k] * prevU, wa[k + 1] * prevU, wa[k + 1] * u, wa[k] * u };
+				GW_Quad( q, al );
+			}
+		}
+		prevP = p;
+		prevN = n;
+		prevU = u;
+	}
+}
+
+static void GX_Arc( float rx, float ry, float a0, float a1, float width, const idVec3& color, float alpha )
+{
+	GW_Color( vec3_origin, 0.42f * alpha );
+	GX_ArcShape( rx, ry, width + 2.2f, a0, a1 );
+	GW_Color( color, alpha );
+	GX_ArcShape( rx, ry, width, a0, a1 );
+}
+
+// bar pointing outward, shifted sideways by offset
+static void GX_Tick( float angle, float r0, float r1, float width, float offset, const idVec3& color, float alpha )
+{
+	float s, c;
+	idMath::SinCos( DEG2RAD( angle ), s, c );
+	const idVec2 dir( s, -c ), side( c, s );
+	for( int pass = 0; pass < 2; pass++ )
+	{
+		const float grow = pass ? 0.0f : 1.1f;
+		const float h = width * 0.5f + grow, f = Min( 0.75f, h * 0.9f );
+		const float w[4] = { -h - f, -h + f, h - f, h + f };
+		const float wa[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+		GW_Color( pass ? color : vec3_origin, pass ? alpha : 0.42f * alpha );
+		for( int k = 0; k < 3; k++ )
+		{
+			const idVec2 in = dir * ( r0 - grow ), out = dir * ( r1 + grow ), s0 = side * ( offset + w[k] ), s1 = side * ( offset + w[k + 1] );
+			const idVec2 p[4] = { in + s0, out + s0, out + s1, in + s1 };
+			const float a[4] = { wa[k], wa[k], wa[k + 1], wa[k + 1] };
+			GW_Quad( p, a );
+		}
+	}
+}
+
+static void GX_Pair( float angle, float r0, float r1, float gap, float width, const idVec3& color, float alpha )
+{
+	GX_Tick( angle, r0, r1, width, -gap, color, alpha );
+	GX_Tick( angle, r0, r1, width, gap, color, alpha );
+}
+
+static void GX_Dot( float x, float r, float alpha )
+{
+	const float cx = gw.cx;
+	gw.cx += x * gw.kx;
+	GW_Color( vec3_origin, 0.55f * alpha );
+	GW_Arc( 0.0f, r + 1.2f, 0.0f, 360.0f );
+	GW_Color( idVec3( 0.88f, 0.97f, 0.96f ), alpha );
+	GW_Arc( 0.0f, r, 0.0f, 360.0f );
+	gw.cx = cx;
+}
+
+// arrow head pointing up, one solid shape: its two halves share the middle line
+static void GX_Arrow( float tipY, float halfWidth, float height, float thick, const idVec3& color, float alpha )
+{
+	for( int pass = 0; pass < 2; pass++ )
+	{
+		const float grow = pass ? 0.0f : 1.1f;
+		const float x = halfWidth + grow, slope = height / halfWidth;
+		const float f = 0.9f, y0 = tipY - grow * 1.4f, t = thick + grow * 2.8f;
+		const float y[4] = { y0 - f, y0 + f, y0 + t - f, y0 + t + f };
+		const float ya[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+		GW_Color( pass ? color : vec3_origin, pass ? alpha : 0.42f * alpha );
+		for( int k = 0; k < 3; k++ )
+		{
+			const float d = slope * x;
+			const idVec2 left[4] = { idVec2( -x, y[k + 1] + d ), idVec2( -x, y[k] + d ), idVec2( 0.0f, y[k] ), idVec2( 0.0f, y[k + 1] ) };
+			const float la[4] = { ya[k + 1], ya[k], ya[k], ya[k + 1] };
+			GW_Quad( left, la );
+			const idVec2 right[4] = { idVec2( 0.0f, y[k + 1] ), idVec2( 0.0f, y[k] ), idVec2( x, y[k] + d ), idVec2( x, y[k + 1] + d ) };
+			GW_Quad( right, la );
+		}
+	}
+}
+
+// called for every shot: the crosshair jumps outward and settles again
+void idPlayer::GyroCrosshairKick()
+{
+	const int now = gameLocal.time;
+	if( now == gx.kickTime )
+	{
+		return;		// the double barrel launches its pellets in two goes
+	}
+	const bool rapid = gx.style == GX_MACHINEGUN || gx.style == GX_CHAINGUN || gx.style == GX_PLASMA;
+	const float left = now > gx.kickTime ? gx.kick * idMath::Exp( ( gx.kickTime - now ) / ( rapid ? 100.0f : 160.0f ) ) : 0.0f;
+	gx.kick = Min( 1.3f, left + ( rapid ? 0.55f : 1.0f ) );
+	gx.kickTime = now;
+}
+
+/*
+===============
+idPlayer::GyroCrosshairDraw
+
+Returns true if this weapon has a crosshair of its own; draws it when shown.
+===============
+*/
+bool idPlayer::GyroCrosshairDraw( bool shown )
+{
+	if( !glean_crosshairs.GetBool() || common->IsMultiplayer() )
+	{
+		return false;
+	}
+	if( currentWeapon != gx.weapon || gameLocal.time < gx.drawTime )	// new weapon, or another level
+	{
+		const char* def = spawnArgs.GetString( va( "def_weapon%d", currentWeapon ), "" );
+		gx.weapon = currentWeapon;
+		gx.style = -1;
+		for( int i = 0; i < GX_COUNT; i++ )
+		{
+			if( idStr::Icmp( gxStyles[i], def ) == 0 )
+			{
+				gx.style = i;
+			}
+		}
+		gx.kick = 0.0f;
+	}
+	if( gx.style < 0 )
+	{
+		return false;
+	}
+	const int now = gameLocal.time;
+	idWeapon* gun = weapon.GetEntity();
+	if( !shown || gun == NULL )
+	{
+		gx.drawTime = now;
+		return true;
+	}
+
+	const float sw = ( float )Max( 1, renderSystem->GetWidth() );
+	const float sh = ( float )Max( 1, renderSystem->GetHeight() );
+	gw.cx = renderSystem->GetVirtualWidth() * 0.5f;
+	gw.cy = renderSystem->GetVirtualHeight() * 0.5f;
+	gw.kx = renderSystem->GetVirtualWidth() / sw * sh / 1440.0f;
+	gw.ky = renderSystem->GetVirtualHeight() / 1440.0f;
+	gw.alpha = idMath::ClampFloat( 0.0f, 1.5f, glean_crosshair_opacity.GetFloat() );
+	gw.ramp = declManager->FindMaterial( "_gleanRamp" );
+
+	const float aim = ( GyroFocusOn() && glean_focus_crosshair.GetBool() ) ? gf.amount : 0.0f;
+	const bool rapid = gx.style == GX_MACHINEGUN || gx.style == GX_CHAINGUN || gx.style == GX_PLASMA;
+	const float kick = now >= gx.kickTime ? gx.kick * idMath::Exp( ( gx.kickTime - now ) / ( rapid ? 100.0f : 160.0f ) ) : 0.0f;
+
+	// red for a moment when you hit something, timed like the game's own crosshair
+	const int sinceHit = now - gx.hitTime;
+	const float hit = sinceHit < 0 ? 0.0f : 1.0f - idMath::ClampFloat( 0.0f, 1.0f, ( sinceHit - 250 ) / 320.0f );
+	const idVec3 red( 1.0f, 0.12f, 0.10f );
+	idVec3 col = GW_BLUE + ( GW_BRIGHT - GW_BLUE ) * aim;
+	col += ( red - col ) * hit;
+	const idVec3 grey = GW_GREY + ( red - GW_GREY ) * hit;
+
+	// how far from the centre a shot this many degrees off lands, at the current zoom
+	float fovX = 90.0f, fovY = 74.0f;
+	gameLocal.CalcFov( CalcFov( true ), fovX, fovY );
+	const float perTan = 720.0f / idMath::Tan( DEG2RAD( fovY * 0.5f ) );
+	const float spread = GyroFocusSpread();
+	#define GX_DEGREES( d ) ( idMath::Sin( DEG2RAD( ( d ) * spread ) ) * perTan )
+	#define GX_MIX( hip, aimed ) ( ( hip ) + ( ( aimed ) - ( hip ) ) * aim )
+	#define GX_LIT( a ) Min( 1.0f, ( a ) + ( 1.0f - ( a ) ) * hit )
+
+	renderSystem->SetGLState( GLS_OVERRIDE | GLS_DEPTHFUNC_LESS | GLS_DEPTHMASK | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA );
+
+	switch( gx.style )
+	{
+		case GX_PISTOL:
+		{
+			const float r = GX_MIX( 15.0f, 10.0f ) + 4.0f * kick;
+			for( int k = 0; k < 4; k++ )
+			{
+				GX_Arc( r, r, 90.0f * k + 18.0f, 90.0f * k + 72.0f, 2.6f, col, GX_LIT( GX_MIX( 0.75f, 1.0f ) ) );
+				GX_Tick( 90.0f * k, r + 3.0f, r + 8.0f, 1.6f, 0.0f, grey, GX_LIT( 0.8f ) );
+			}
+			GX_Dot( 0.0f, 1.9f, 1.0f );
+			break;
+		}
+		case GX_SHOTGUN:
+		{
+			const float r = GX_DEGREES( 11.0f ) + 16.0f * kick;
+			const float q = GX_MIX( 13.0f, 9.0f ) + 4.0f * kick;
+			for( int k = 0; k < 4; k++ )
+			{
+				GX_Arc( r, r, 90.0f * k + 21.0f, 90.0f * k + 69.0f, 3.4f, col, GX_LIT( GX_MIX( 0.72f, 0.95f ) ) );
+				GX_Pair( 90.0f * k, r - 5.0f, r + 7.0f, 3.0f, 1.6f, grey, GX_LIT( 0.55f ) );
+				GX_Tick( 90.0f * k, q, q + 7.0f, 2.0f, 0.0f, grey, GX_LIT( 0.8f ) );
+			}
+			GX_Dot( 0.0f, 1.9f, 1.0f );
+			break;
+		}
+		case GX_DOUBLE:
+		{
+			const float rx = GX_DEGREES( 11.0f ) + 16.0f * kick, ry = GX_DEGREES( 7.5f ) + 12.0f * kick;
+			const float q = GX_MIX( 15.0f, 11.0f ) + 4.0f * kick;
+			for( int k = 0; k < 2; k++ )
+			{
+				GX_Arc( rx, ry, 180.0f * k + 52.0f, 180.0f * k + 128.0f, 3.8f, col, GX_LIT( GX_MIX( 0.72f, 0.95f ) ) );
+				GX_Arc( rx, ry, 180.0f * k - 14.0f, 180.0f * k + 14.0f, 1.6f, grey, GX_LIT( 0.5f ) );
+				GX_Tick( 180.0f * k + 90.0f, q, q + 9.0f, 2.0f, 0.0f, grey, GX_LIT( 0.8f ) );
+			}
+			GX_Dot( -4.0f, 1.9f, 1.0f );
+			GX_Dot( 4.0f, 1.9f, 1.0f );
+			break;
+		}
+		case GX_MACHINEGUN:
+		{
+			const float r = GX_MIX( 22.0f, 17.5f ) + GX_MIX( 9.0f, 5.0f ) * kick;
+			for( int k = 0; k < 4; k++ )
+			{
+				GX_Arc( r, r, 90.0f * k + 19.0f, 90.0f * k + 71.0f, 3.4f, col, GX_LIT( GX_MIX( 0.75f, 1.0f ) ) );
+				GX_Pair( 90.0f * k, r - 3.0f, r + 4.0f, 2.2f, 1.4f, grey, GX_LIT( 0.6f ) );
+			}
+			GX_Dot( 0.0f, 1.9f, 1.0f );
+			break;
+		}
+		case GX_CHAINGUN:
+		{
+			// the six arcs turn with the barrels
+			const float dt = idMath::ClampFloat( 0.0f, 0.1f, ( now - gx.drawTime ) * 0.001f );
+			const bool turning = ( ( usercmd.buttons & BUTTON_ATTACK ) && gun->AmmoInClip() > 0 ) || now - gx.kickTime < 120;
+			gx.spinSpeed += ( ( turning ? 420.0f : 0.0f ) - gx.spinSpeed ) * ( 1.0f - idMath::Exp( -5.0f * dt ) );
+			gx.spin = fmodf( gx.spin + gx.spinSpeed * dt, 60.0f );
+			const float r = GX_DEGREES( 2.5f ) + GX_MIX( 11.0f, 6.6f ) * kick;
+			for( int k = 0; k < 6; k++ )
+			{
+				GX_Arc( r, r, 60.0f * k - 19.0f + gx.spin, 60.0f * k + 19.0f + gx.spin, 4.0f, col, GX_LIT( GX_MIX( 0.72f, 0.95f ) ) );
+			}
+			GX_Arc( r + 6.5f, r + 6.5f, 0.0f, 360.0f, 1.1f, grey, GX_LIT( 0.4f ) );
+			GX_Dot( 0.0f, 1.9f, 1.0f );
+			break;
+		}
+		case GX_PLASMA:
+		{
+			const float r = GX_MIX( 18.0f, 12.0f ) + 5.0f * kick;
+			for( int k = 0; k < 3; k++ )
+			{
+				GX_Arc( r, r, 120.0f * k - 36.0f, 120.0f * k + 36.0f, 2.8f, col, GX_LIT( GX_MIX( 0.75f, 1.0f ) ) );
+				GX_Tick( 120.0f * k + 60.0f, r - 4.0f, r + 5.0f, 1.8f, 0.0f, grey, GX_LIT( 0.8f ) );
+			}
+			GX_Dot( 0.0f, 1.9f, 1.0f );
+			break;
+		}
+		case GX_ROCKET:
+		{
+			const float r = GX_MIX( 31.0f, 23.0f ) + 8.0f * kick;
+			GX_Arc( r, r, -128.0f, 128.0f, 5.0f, col, GX_LIT( GX_MIX( 0.70f, 0.95f ) ) );
+			GX_Arc( r + 7.0f, r + 7.0f, -128.0f, 128.0f, 1.1f, grey, GX_LIT( 0.45f ) );
+			GX_Arrow( r - 4.0f, 7.0f, 6.5f, 4.0f, grey, GX_LIT( 0.85f ) );
+			GX_Dot( 0.0f, 1.6f, 1.0f );
+			break;
+		}
+		case GX_BFG:
+		{
+			const float r = GX_MIX( 40.0f, 30.0f );
+			for( int k = 0; k < 3; k++ )
+			{
+				GX_Arc( r, r, 120.0f * k - 47.0f, 120.0f * k + 47.0f, 5.5f, col, GX_LIT( GX_MIX( 0.65f, 0.9f ) ) );
+				GX_Pair( 120.0f * k + 60.0f, r - 6.0f, r + 7.0f, 3.2f, 1.8f, grey, GX_LIT( 0.65f ) );
+			}
+			GX_Arc( r - 9.0f, r - 9.0f, 0.0f, 360.0f, 1.4f, grey, GX_LIT( 0.4f ) );
+
+			// the charge, from the number on the gun's own screen; held past full it blows up in half a second
+			float charge = 0.0f;
+			const renderEntity_t* re = gun->GetRenderEntity();
+			for( int i = 0; i < MAX_RENDERENTITY_GUI; i++ )
+			{
+				if( re->gui[i] != NULL )
+				{
+					charge = Max( charge, re->gui[i]->State().GetFloat( "powerlevel" ) );
+				}
+			}
+			charge = idMath::ClampFloat( 0.0f, 1.0f, charge );
+			if( charge < 0.99f )
+			{
+				gx.fullTime = 0;
+			}
+			else if( gx.fullTime == 0 )
+			{
+				gx.fullTime = now;
+			}
+			if( charge > 0.01f )
+			{
+				const bool warn = gx.fullTime != 0 && ( usercmd.buttons & BUTTON_ATTACK ) && ( ( now - gx.fullTime ) / 60 ) % 2 == 0;
+				GX_Arc( r - 9.0f, r - 9.0f, 0.0f, 360.0f * charge, warn ? 5.0f : 3.2f, warn ? red : GW_BRIGHT, 1.0f );
+			}
+			GX_Dot( 0.0f, 1.6f, 1.0f );
+			break;
+		}
+	}
+	#undef GX_DEGREES
+	#undef GX_MIX
+	#undef GX_LIT
+	gx.drawTime = now;
+
+	renderSystem->SetGLState( 0 );
+	renderSystem->SetColor( colorWhite );
+	return true;
+}
+
 static const idMaterial* GW_IconFor( const idDeclEntityDef* decl )
 {
 	const char* name = decl ? decl->dict.GetString( "hudIcon", "" ) : "";
@@ -12275,6 +12655,7 @@ void idPlayer::SetLastHitTime( int time )
 	if( hud )
 	{
 		hud->CombatCursorFlash();
+		gx.hitTime = gameLocal.time;	// Gyro Lean: the weapon crosshairs flash too
 	}
 
 	if( MPAim != -1 )

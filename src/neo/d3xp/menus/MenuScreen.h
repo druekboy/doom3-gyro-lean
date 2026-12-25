@@ -1700,7 +1700,11 @@ public:
 	void					SetCursorText( const idStr& action, const idStr& focus );
 	void					UpdateCursorState();
 	void					CombatCursorFlash();
-	void					SetCombatCursorFocus( float amount, float scale );	// Gyro Lean: closes in while aiming
+	void					SetCombatCursorFocus( float amount, float scale, bool hidden );	// Gyro Lean: closes in while aiming
+	bool					InCombatCursor() const
+	{
+		return cursorState == CURSOR_IN_COMBAT;
+	}
 	void					UpdateSoulCube( bool ready );
 	void					ShowRespawnMessage( bool show );
 	void					SetShowSoulCubeOnLoad( bool show )

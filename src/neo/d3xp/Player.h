@@ -547,7 +547,9 @@ public:
 	bool					GyroFocusOn() const;		// focused aim
 	void					GyroFocusUpdate();
 	float					GyroFocusSpread() const;
-	void					GyroFocusCrosshair( class idMenuScreen_HUD* hud ) const;
+	void					GyroFocusCrosshair( class idMenuScreen_HUD* hud );
+	bool					GyroCrosshairDraw( bool shown );	// this weapon's own crosshair
+	void					GyroCrosshairKick();
 	bool					GyroNeckActive() const;
 	idMat3					GyroNeckViewAxis( const idMat3& axis ) const;
 	static void				GyroInterpCaptureTic();	// frame interpolation (end of each game tic)
