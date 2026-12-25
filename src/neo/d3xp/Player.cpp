@@ -32,6 +32,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "Game_local.h"
 #include "../framework/Common_local.h"
 #include "PredictedValue_impl.h"
+#include "../renderer/Font.h"		// Gyro Lean: HUD lettering on the weapon wheel
+#include "../renderer/GLState.h"
 
 idCVar flashlight_batteryDrainTimeMS( "flashlight_batteryDrainTimeMS", "30000", CVAR_INTEGER, "amount of time (in MS) it takes for full battery to drain (-1 == no battery drain)" );
 idCVar flashlight_batteryChargeTimeMS( "flashlight_batteryChargeTimeMS", "3000", CVAR_INTEGER, "amount of time (in MS) it takes to fully recharge battery" );
@@ -3768,7 +3770,7 @@ void idPlayer::DrawHUD( idMenuHandler_HUD* _hudManager )
 
 			idMenuScreen_HUD* hud = _hudManager->GetHud();
 
-			bool neckHidesCrosshair = glean_neck_aimdot.GetBool() && GyroNeckActive();	// Gyro Lean: the aim dot shows instead
+			bool neckHidesCrosshair = ( glean_neck_aimdot.GetBool() && GyroNeckActive() ) || GyroWheelOpen();	// Gyro Lean: the aim dot or the wheel shows instead
 			if( weapon.GetEntity()->ShowCrosshair() && !IsGameStereoRendered() && !neckHidesCrosshair )
 			{
 				if( weapon.GetEntity()->GetGrabberState() == 1 || weapon.GetEntity()->GetGrabberState() == 2 )
@@ -11474,6 +11476,185 @@ idMat3 idPlayer::GyroNeckViewAxis( const idMat3& axis ) const
 
 /*
 ===============
+Weapon wheel drawing
+
+Built like the crosshair: outer ring, tick pairs and thick arcs in its blue. All
+shapes are laid out in pixels and get soft edges from the _gleanRamp picture.
+===============
+*/
+idCVar glean_wheel_anim( "glean_wheel_anim", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: the weapon wheel unfolds when it opens" );
+
+static struct
+{
+	float				cx, cy;			// centre, virtual units
+	float				kx, ky;			// virtual units per pixel
+	float				alpha;			// whole wheel
+	const idMaterial*	ramp;
+} gw;
+
+static const idVec3 GW_BLUE( 0.494f, 0.702f, 0.702f );		// the crosshair's arcs
+static const idVec3 GW_BRIGHT( 0.70f, 0.93f, 0.92f );
+static const idVec3 GW_GREY( 0.55f, 0.60f, 0.60f );
+static const idVec3 GW_RED( 0.86f, 0.27f, 0.20f );
+static const idVec3 GW_GLASS( 0.03f, 0.09f, 0.11f );
+
+static void GW_Color( const idVec3& c, float a )
+{
+	renderSystem->SetColor( idVec4( c.x, c.y, c.z, a * gw.alpha ) );
+}
+
+// one four-sided piece, corners in pixels from the centre with the alpha of each
+static void GW_Quad( const idVec2 p[4], const float a[4] )
+{
+	idVec2 v[4], t[4];
+	for( int i = 0; i < 4; i++ )
+	{
+		v[i].Set( gw.cx + p[i].x * gw.kx, gw.cy + p[i].y * gw.ky );
+		t[i].Set( a[i], 0.5f );
+	}
+	renderSystem->DrawStretchTri( v[0], v[1], v[2], t[0], t[1], t[2], gw.ramp );
+	renderSystem->DrawStretchTri( v[0], v[2], v[3], t[0], t[2], t[3], gw.ramp );
+}
+
+// ring piece between two radii (pixels) and two angles (degrees, 0 = up, clockwise)
+static void GW_Arc( float r0, float r1, float a0, float a1 )
+{
+	if( a1 - a0 < 0.05f || r1 <= r0 )
+	{
+		return;
+	}
+	const bool full = a1 - a0 >= 359.9f;
+	const float f = Min( 0.75f, ( r1 - r0 ) * 0.45f );
+	const float rr[4] = { Max( 0.0f, r0 - f ), r0 + f, r1 - f, r1 + f };
+	const float ra[4] = { r0 <= 0.0f ? 1.0f : 0.0f, 1.0f, 1.0f, 0.0f };
+	const int segs = idMath::ClampInt( 1, 90, ( int )( ( a1 - a0 ) / 4.0f ) + 1 );
+	const float fa = full ? 0.0f : Min( RAD2DEG( 0.75f / r1 ), ( a1 - a0 ) * 0.45f );
+	for( int s = full ? 0 : -1; s < ( full ? segs : segs + 1 ); s++ )
+	{
+		float b0, b1, u0 = 1.0f, u1 = 1.0f;
+		if( s < 0 )
+		{
+			b0 = a0 - fa;
+			b1 = a0 + fa;
+			u0 = 0.0f;
+		}
+		else if( s == segs )
+		{
+			b0 = a1 - fa;
+			b1 = a1 + fa;
+			u1 = 0.0f;
+		}
+		else
+		{
+			b0 = ( a0 + fa ) + ( a1 - a0 - 2.0f * fa ) * s / segs;
+			b1 = ( a0 + fa ) + ( a1 - a0 - 2.0f * fa ) * ( s + 1 ) / segs;
+		}
+		float s0, c0, s1, c1;
+		idMath::SinCos( DEG2RAD( b0 ), s0, c0 );
+		idMath::SinCos( DEG2RAD( b1 ), s1, c1 );
+		for( int k = 0; k < 3; k++ )
+		{
+			const idVec2 p[4] = { idVec2( s0 * rr[k], -c0 * rr[k] ), idVec2( s0 * rr[k + 1], -c0 * rr[k + 1] ), idVec2( s1 * rr[k + 1], -c1 * rr[k + 1] ), idVec2( s1 * rr[k], -c1 * rr[k] ) };
+			const float a[4] = { ra[k] * u0, ra[k + 1] * u0, ra[k + 1] * u1, ra[k] * u1 };
+			GW_Quad( p, a );
+		}
+	}
+}
+
+// short bar pointing outward
+static void GW_Tick( float angle, float r0, float r1, float width )
+{
+	float s, c;
+	idMath::SinCos( DEG2RAD( angle ), s, c );
+	const idVec2 dir( s, -c ), side( c, s );
+	const float f = 0.75f, h = width * 0.5f;
+	const float w[4] = { -h - f, -h + f, h - f, h + f };
+	const float wa[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+	for( int k = 0; k < 3; k++ )
+	{
+		const idVec2 p[4] = { dir * r0 + side * w[k], dir * r1 + side * w[k], dir * r1 + side * w[k + 1], dir * r0 + side * w[k + 1] };
+		const float a[4] = { wa[k], wa[k], wa[k + 1], wa[k + 1] };
+		GW_Quad( p, a );
+	}
+}
+
+static float GW_TextWidth( const idFont* font, const char* text, float px )
+{
+	float w = 0.0f;
+	for( const char* c = text; *c; c++ )
+	{
+		w += font->GetGlyphWidth( px / 48.0f, ( byte )*c );
+	}
+	return w;
+}
+
+// text in the HUD's font, centred on x, y (pixels from the centre), with a dark edge
+static void GW_Text( const idFont* font, const char* text, float x, float y, float px, float maxW, const idVec3& color, float alpha )
+{
+	float w = GW_TextWidth( font, text, px );
+	if( w > maxW && w > 0.0f )
+	{
+		px *= maxW / w;
+		w = maxW;
+	}
+	const float scale = px / 48.0f;
+	scaledGlyphInfo_t cap;
+	font->GetScaledGlyph( scale, 'H', cap );
+	const float base = y + cap.height * 0.5f;
+	const float o = Max( 1.0f, px * 0.07f );
+	static const float ox[5] = { -1, 1, -1, 1, 0 }, oy[5] = { -1, -1, 1, 1, 0 };
+	for( int pass = 0; pass < 5; pass++ )
+	{
+		if( pass < 4 )
+		{
+			GW_Color( vec3_origin, 0.40f * alpha );
+		}
+		else
+		{
+			GW_Color( color, alpha );
+		}
+		float pen = x - w * 0.5f;
+		for( const char* c = text; *c; c++ )
+		{
+			scaledGlyphInfo_t g;
+			font->GetScaledGlyph( scale, ( byte )*c, g );
+			if( g.material != NULL && g.width > 0.0f )
+			{
+				renderSystem->DrawStretchPic( gw.cx + ( pen + g.left + ox[pass] * o ) * gw.kx, gw.cy + ( base - g.top + oy[pass] * o ) * gw.ky,
+											  g.width * gw.kx, g.height * gw.ky, g.s1, g.t1, g.s2, g.t2, g.material );
+			}
+			pen += g.xSkip;
+		}
+	}
+}
+
+static const idMaterial* GW_IconFor( const idDeclEntityDef* decl )
+{
+	const char* name = decl ? decl->dict.GetString( "hudIcon", "" ) : "";
+	return name[0] ? declManager->FindMaterial( name ) : NULL;
+}
+
+static void GW_Icon( const idMaterial* icon, float x, float y, float w, float maxH, const idVec3& color, float alpha )
+{
+	const int iw = icon->GetImageWidth(), ih = icon->GetImageHeight();
+	const float aspect = ( iw > 0 && ih > 0 ) ? ( float )iw / ( float )ih : 2.0f;
+	float h = w / aspect;
+	if( h > maxH )
+	{
+		h = maxH;
+		w = h * aspect;
+	}
+	GW_Color( color, alpha );
+	renderSystem->DrawStretchPic( gw.cx + ( x - w * 0.5f ) * gw.kx, gw.cy + ( y - h * 0.5f ) * gw.ky, w * gw.kx, h * gw.ky, 0, 0, 1, 1, icon );
+}
+
+bool idPlayer::GyroWheelOpen() const
+{
+	return gn.open;
+}
+
+/*
+===============
 idPlayer::GyroWheelDraw
 
 Draws the weapon wheel and, while the neck is turned, the aim dot.
@@ -11512,118 +11693,175 @@ void idPlayer::GyroWheelDraw()
 		}
 	}
 
-	if( !gn.open || gn.count <= 0 )
+	// opening and closing run on real time and never hold up picking a weapon
+	static bool s_wasOpen = false;
+	static int s_openTime = 0, s_closeTime = -10000, s_pointed = -1;
+	const int now = Sys_Milliseconds();
+	if( gn.open )
+	{
+		if( !s_wasOpen )
+		{
+			s_openTime = now;
+		}
+		s_pointed = gn.pointed;
+	}
+	else if( s_wasOpen )
+	{
+		s_closeTime = now;
+	}
+	s_wasOpen = gn.open;
+
+	const float closing = glean_wheel_anim.GetBool() ? ( now - s_closeTime ) / 90.0f : 1.0f;
+	if( gn.count <= 0 || health <= 0 || ( !gn.open && ( closing < 0.0f || closing >= 1.0f ) ) )
 	{
 		renderSystem->SetColor( colorWhite );
 		return;
 	}
 
-	// slices
-	float outerPx = sh * idMath::ClampFloat( 0.1f, 0.48f, glean_wheel_size.GetFloat() );
-	float innerPx = outerPx * 0.42f;
-	float step = 360.0f / gn.count;
-	const int seg = 8;
-	for( int i = 0; i < gn.count; i++ )
+	float unfold = 1.0f, items = 1.0f, size = 1.0f;
+	gw.alpha = 1.0f;
+	if( !gn.open )
 	{
-		bool pointed = ( gn.slots[i] == gn.pointed );
-		bool active = ( gn.slots[i] == currentWeapon );
-		float outer = pointed ? outerPx * 1.05f : outerPx;
-		idVec4 col = pointed ? idVec4( 1.0f, 0.82f, 0.23f, 0.30f ) : ( active ? idVec4( 0, 0, 0, 0.62f ) : idVec4( 0, 0, 0, 0.45f ) );
-		renderSystem->SetColor( col );
-		float a0 = i * step - step * 0.5f + 1.0f, a1 = i * step + step * 0.5f - 1.0f;
-		for( int s = 0; s < seg; s++ )
-		{
-			float b0 = DEG2RAD( a0 + ( a1 - a0 ) * s / seg ), b1 = DEG2RAD( a0 + ( a1 - a0 ) * ( s + 1 ) / seg );
-			idVec2 i0( cx + idMath::Sin( b0 ) * innerPx * px2vx, cy - idMath::Cos( b0 ) * innerPx * px2vy );
-			idVec2 i1( cx + idMath::Sin( b1 ) * innerPx * px2vx, cy - idMath::Cos( b1 ) * innerPx * px2vy );
-			idVec2 o0( cx + idMath::Sin( b0 ) * outer * px2vx, cy - idMath::Cos( b0 ) * outer * px2vy );
-			idVec2 o1( cx + idMath::Sin( b1 ) * outer * px2vx, cy - idMath::Cos( b1 ) * outer * px2vy );
-			idVec2 t( 0.5f, 0.5f );
-			renderSystem->DrawStretchTri( i0, o0, o1, t, t, t, white );
-			renderSystem->DrawStretchTri( i0, o1, i1, t, t, t, white );
-		}
+		gw.alpha = 1.0f - closing;
+		size = 1.0f - 0.05f * closing;
 	}
+	else if( glean_wheel_anim.GetBool() )
+	{
+		const float t = ( now - s_openTime ) * 0.001f;
+		const float left = 1.0f - idMath::ClampFloat( 0.0f, 1.0f, t / 0.20f );
+		unfold = 1.0f - left * left * left;
+		size = 0.94f + 0.06f * unfold;
+		gw.alpha = idMath::ClampFloat( 0.0f, 1.0f, t / 0.05f );
+		items = idMath::ClampFloat( 0.0f, 1.0f, ( t - 0.08f ) / 0.12f );
+	}
+	const float spin = ( unfold - 1.0f ) * 20.0f;	// degrees
 
-	// weapon names on the slices (HUD amber; red when out of ammo)
-	float midPx = ( outerPx + innerPx ) * 0.5f;
+	gw.cx = cx;
+	gw.cy = cy;
+	gw.kx = px2vx * size;
+	gw.ky = px2vy * size;
+	gw.ramp = declManager->FindMaterial( "_gleanRamp" );
+	const idFont* font = renderSystem->RegisterFont( "microgrammadbolext" );	// the HUD's lettering
+	// blended exactly like the game's own HUD
+	renderSystem->SetGLState( GLS_OVERRIDE | GLS_DEPTHFUNC_LESS | GLS_DEPTHMASK | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA );
+
+	const float R = sh * idMath::ClampFloat( 0.1f, 0.46f, glean_wheel_size.GetFloat() );
+	const float u = R / 278.0f;			// layout unit
+	const float r = 117.0f * u;			// inner edge of the slices
+	const float step = 360.0f / gn.count;
+	const float gap = 2.2f;
+
 	for( int i = 0; i < gn.count; i++ )
 	{
 		const char* def = spawnArgs.GetString( va( "def_weapon%d", gn.slots[i] ), "" );
 		const idDeclEntityDef* decl = gameLocal.FindEntityDef( def, false );
-		idStr name = def;
-		if( decl )
-		{
-			const char* dn = decl->dict.GetString( "display_name", decl->dict.GetString( "inv_name", "" ) );
-			if( dn[0] )
-			{
-				name = idLocalization::GetString( dn );
-			}
-		}
-		name.StripLeadingOnce( "weapon_" );
-		name.ToUpper();
-		bool hasAmmo = inventory.HasAmmo( def, true, this ) != 0;	// -1 = needs no ammo
-		bool pointed = ( gn.slots[i] == gn.pointed );
-		idVec4 col = !hasAmmo ? idVec4( 1.0f, 0.2f, 0.0f, 0.85f ) : ( pointed ? idVec4( 1.0f, 1.0f, 1.0f, 1.0f ) : idVec4( 1.0f, 0.82f, 0.23f, 0.9f ) );
-		float a = DEG2RAD( i * step );
-		float tx = cx + idMath::Sin( a ) * midPx * px2vx;
-		float ty = cy - idMath::Cos( a ) * midPx * px2vy;
+		const bool pointed = ( gn.slots[i] == s_pointed );
+		const bool active = ( gn.slots[i] == currentWeapon );
+		const bool empty = inventory.HasAmmo( def, true, this ) == 0;	// -1 = needs no ammo
+		const idVec3 col = empty ? GW_RED : ( pointed ? GW_BRIGHT : GW_BLUE );
 
-		// the game's own HUD icon for the weapon, with the name in small text under it
-		const idMaterial* icon = NULL;
-		if( decl && decl->dict.GetString( "hudIcon", "" )[0] )
+		const float mid = i * step + spin;
+		const float a0 = mid - step * 0.5f + gap;
+		const float a1 = a0 + ( step - 2.0f * gap ) * unfold;
+
+		// glass
+		if( pointed )
 		{
-			icon = declManager->FindMaterial( decl->dict.GetString( "hudIcon" ), false );
+			GW_Color( GW_BLUE, 0.30f );
 		}
-		float textY = ty;
-		if( icon )
+		else
 		{
-			float arcPx = midPx * idMath::TWO_PI / Max( gn.count, 1 );
-			float boxH = ( outerPx - innerPx ) * 0.5f;
-			float boxW = Min( arcPx * 0.8f, ( outerPx - innerPx ) * 0.9f );
-			int iw = icon->GetImageWidth(), ih = icon->GetImageHeight();
-			float aspect = ( iw > 0 && ih > 0 ) ? ( float )iw / ( float )ih : 2.0f;
-			float hPx = boxH, wPx = boxH * aspect;
-			if( wPx > boxW )
+			GW_Color( GW_GLASS, 0.50f );
+		}
+		GW_Arc( r + 6.0f * u, R - 19.0f * u, a0, a1 );
+		// thick arc
+		const float half = ( pointed ? 6.5f : 4.5f ) * u;
+		GW_Color( col, pointed ? 1.0f : ( active ? 0.9f : 0.62f ) );
+		GW_Arc( R - 9.0f * u - half, R - 9.0f * u + half, a0 + 1.2f, a1 - 1.2f );
+
+		// outer ring and the tick pair in the gap before the next weapon
+		const float edge = mid + step * 0.5f;
+		GW_Color( GW_GREY, 0.75f );
+		GW_Arc( R + 6.0f * u, R + 8.0f * u, edge + 2.6f, edge + 2.6f + ( step - 5.2f ) * unfold );
+		GW_Tick( edge - 1.5f, R - 17.0f * u, R + 8.0f * u, 4.5f * u );
+		GW_Tick( edge + 1.5f, R - 17.0f * u, R + 8.0f * u, 4.5f * u );
+
+		// icon and name
+		if( items > 0.0f )
+		{
+			const float m = ( R + r ) * 0.5f;
+			const float room = Min( m * idMath::TWO_PI / Max( gn.count, 3 ), R - r );
+			const float x = idMath::Sin( DEG2RAD( mid ) ) * m, y = -idMath::Cos( DEG2RAD( mid ) ) * m;
+			idStr name = def;
+			if( decl )
 			{
-				wPx = boxW;
-				hPx = boxW / aspect;
+				const char* dn = decl->dict.GetString( "display_name", decl->dict.GetString( "inv_name", "" ) );
+				if( dn[0] )
+				{
+					name = idLocalization::GetString( dn );
+				}
 			}
-			float iy = ty - SMALLCHAR_HEIGHT * 0.5f;	// leave room for the name below
-			renderSystem->SetColor( col );
-			renderSystem->DrawStretchPic( tx - wPx * 0.5f * px2vx, iy - hPx * 0.5f * px2vy, wPx * px2vx, hPx * px2vy, 0, 0, 1, 1, icon );
-			textY = iy + hPx * 0.5f * px2vy + SMALLCHAR_HEIGHT * 0.6f;
+			name.StripLeadingOnce( "weapon_" );
+			name.ToUpper();
+			const idMaterial* icon = GW_IconFor( decl );
+			if( icon != NULL )
+			{
+				GW_Icon( icon, x, y - 9.0f * u, Min( 128.0f * u, room * 0.82f ) * ( pointed ? 1.08f : 1.0f ), 70.0f * u, col, items );
+			}
+			GW_Text( font, name, x, y + ( icon ? 34.0f * u : 0.0f ), 15.0f * u, room * 0.86f, col, items );
 		}
-		int len = name.Length();
-		renderSystem->DrawSmallStringExt( idMath::Ftoi( tx - len * SMALLCHAR_WIDTH * 0.5f ), idMath::Ftoi( textY - SMALLCHAR_HEIGHT * 0.5f ), name.c_str(), col, true );
 	}
 
-	// centre: what a tap takes out (the fists icon if the game has one)
-	const idMaterial* fistIcon = NULL;
-	const idDeclEntityDef* fistDecl = gameLocal.FindEntityDef( "weapon_fists", false );
-	if( fistDecl && fistDecl->dict.GetString( "hudIcon", "" )[0] )
+	// middle: the ammo of the weapon you point at, or the fists (what a tap takes out)
+	GW_Color( GW_GLASS, 0.55f );
+	GW_Arc( 0.0f, r - 9.0f * u, 0.0f, 360.0f );
+	GW_Color( GW_GREY, 0.70f );
+	GW_Arc( r - 10.0f * u, r - 8.0f * u, 0.0f, 360.0f );
+
+	const bool showWeapon = s_pointed >= 0;
+	const char* hubDef = showWeapon ? spawnArgs.GetString( va( "def_weapon%d", s_pointed ), "" ) : "weapon_fists";
+	const idDeclEntityDef* hubDecl = gameLocal.FindEntityDef( hubDef, false );
+	int ammoRequired = 0;
+	const ammo_t ammoType = showWeapon ? inventory.AmmoIndexForWeaponClass( hubDef, &ammoRequired ) : 0;
+	int reserve = showWeapon ? inventory.HasAmmo( ammoType, ammoRequired ) : -1;
+	if( reserve < 0 )
 	{
-		fistIcon = declManager->FindMaterial( fistDecl->dict.GetString( "hudIcon" ), false );
-	}
-	idVec4 hintCol( 1.0f, 0.82f, 0.23f, 0.6f );
-	if( fistIcon )
-	{
-		float hPx = innerPx * 0.6f;
-		int iw = fistIcon->GetImageWidth(), ih = fistIcon->GetImageHeight();
-		float aspect = ( iw > 0 && ih > 0 ) ? ( float )iw / ( float )ih : 2.0f;
-		float wPx = hPx * aspect;
-		if( wPx > innerPx * 1.4f )
+		// nothing to count: the fists, or a weapon that needs no ammo
+		const idMaterial* icon = GW_IconFor( hubDecl );
+		if( icon != NULL )
 		{
-			wPx = innerPx * 1.4f;
-			hPx = wPx / aspect;
+			GW_Icon( icon, 0.0f, 0.0f, 130.0f * u, 70.0f * u, showWeapon ? GW_BRIGHT : GW_BLUE, 0.85f * items );
 		}
-		renderSystem->SetColor( hintCol );
-		renderSystem->DrawStretchPic( cx - wPx * 0.5f * px2vx, cy - hPx * 0.5f * px2vy, wPx * px2vx, hPx * px2vy, 0, 0, 1, 1, fistIcon );
+		else if( !showWeapon )
+		{
+			GW_Text( font, "FISTS", 0.0f, 0.0f, 18.0f * u, r * 1.4f, GW_BLUE, items );
+		}
 	}
 	else
 	{
-		const char* hint = "FISTS";
-		renderSystem->DrawSmallStringExt( idMath::Ftoi( cx - strlen( hint ) * SMALLCHAR_WIDTH * 0.5f ), idMath::Ftoi( cy - SMALLCHAR_HEIGHT * 0.5f ), hint, hintCol, true );
+		const int clipSize = hubDecl ? hubDecl->dict.GetInt( "clipSize", "0" ) : 0;
+		if( clipSize > 0 )
+		{
+			// loaded in the gun, and what's left to reload with
+			int loaded = ( s_pointed == currentWeapon && weapon.GetEntity() ) ? weapon.GetEntity()->AmmoInClip() : inventory.clip[s_pointed].Get();
+			if( loaded < 0 || loaded > clipSize )
+			{
+				// never drawn yet: its first magazine comes out of the reserve
+				loaded = Min( clipSize, reserve );
+				reserve -= loaded;
+			}
+			GW_Text( font, va( "%d", loaded ), 0.0f, -22.0f * u, 46.0f * u, r * 1.4f, loaded == 0 ? GW_RED : GW_BRIGHT, items );
+			GW_Color( GW_BLUE, 0.6f * items );
+			GW_Tick( 90.0f, -34.0f * u, 34.0f * u, 2.0f * u );
+			GW_Text( font, va( "%d", reserve ), 0.0f, 22.0f * u, 27.0f * u, r * 1.4f, reserve == 0 ? GW_RED : GW_BLUE, items );
+		}
+		else
+		{
+			GW_Text( font, va( "%d", reserve ), 0.0f, 0.0f, 50.0f * u, r * 1.4f, reserve == 0 ? GW_RED : GW_BRIGHT, items );
+		}
 	}
+
+	renderSystem->SetGLState( 0 );
 	renderSystem->SetColor( colorWhite );
 }
 

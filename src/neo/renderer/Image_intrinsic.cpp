@@ -136,6 +136,23 @@ GLEAN_PAD_IMAGE( y, 64, 64 )
 GLEAN_PAD_IMAGE( lb, 104, 64 )
 GLEAN_PAD_IMAGE( rb, 104, 64 )
 
+// Gyro Lean: white, with alpha rising evenly from left to right. Lets the 2D code
+// fade a shape's edges by its texture coordinates (smooth rings on the weapon wheel).
+static void R_GleanRamp( idImage* image, nvrhi::ICommandList* commandList )
+{
+	const int w = 64, h = 4;
+	byte data[h][w][4];
+	for( int y = 0; y < h; y++ )
+	{
+		for( int x = 0; x < w; x++ )
+		{
+			data[y][x][0] = data[y][x][1] = data[y][x][2] = 255;
+			data[y][x][3] = ( byte )( x * 255 / ( w - 1 ) );
+		}
+	}
+	image->GenerateImage( ( byte* )data, w, h, TF_LINEAR, TR_CLAMP, TD_LOOKUP_TABLE_RGBA, commandList );
+}
+
 static void R_WhiteImage( idImage* image, nvrhi::ICommandList* commandList )
 {
 	byte	data[DEFAULT_SIZE][DEFAULT_SIZE][4];
@@ -1080,6 +1097,7 @@ void idImageManager::CreateIntrinsicImages()
 	noFalloffImage = ImageFromFunction( "_noFalloff", R_CreateNoFalloffImage );
 	ImageFromFunction( "_quadratic", R_QuadraticImage );
 	// Gyro Lean
+	ImageFromFunction( "_gleanRamp", R_GleanRamp );
 	ImageFromFunction( "_gleanPad_a", R_GleanPad_a );
 	ImageFromFunction( "_gleanPad_b", R_GleanPad_b );
 	ImageFromFunction( "_gleanPad_x", R_GleanPad_x );

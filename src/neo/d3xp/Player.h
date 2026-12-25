@@ -543,6 +543,7 @@ public:
 	void					GyroWheelBuildList();
 	void					GyroWheelPick( int weaponIndex );
 	void					GyroWheelDraw();
+	bool					GyroWheelOpen() const;
 	bool					GyroNeckActive() const;
 	idMat3					GyroNeckViewAxis( const idMat3& axis ) const;
 	static void				GyroInterpCaptureTic();	// frame interpolation (end of each game tic)
