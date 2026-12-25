@@ -320,3 +320,134 @@ textures/gleanxmas/puff
 	}
 }
 
+
+textures/gleanxmas/m_orn_red
+{
+	noSelfShadow
+	noShadows
+	glass
+	diffusemap	textures/gleanxmas/m_orn_red.tga
+	specularmap	textures/gleanxmas/m_orn_red_s.tga
+	{
+		// the game's own reflection of a UAC corridor, as bright as the light on the ornament
+		blend	gl_dst_color, gl_one
+		cubeMap	env/nade
+		texgen	reflect
+	}
+	{
+		blend	gl_dst_color, gl_one
+		cubeMap	env/nade
+		texgen	reflect
+	}
+}
+
+textures/gleanxmas/m_orn_gold
+{
+	noSelfShadow
+	noShadows
+	glass
+	diffusemap	textures/gleanxmas/m_orn_gold.tga
+	specularmap	textures/gleanxmas/m_orn_gold_s.tga
+	{
+		// the game's own reflection of a UAC corridor, as bright as the light on the ornament
+		blend	gl_dst_color, gl_one
+		cubeMap	env/nade
+		texgen	reflect
+	}
+	{
+		blend	gl_dst_color, gl_one
+		cubeMap	env/nade
+		texgen	reflect
+	}
+}
+
+textures/gleanxmas/m_orn_green
+{
+	noSelfShadow
+	noShadows
+	glass
+	diffusemap	textures/gleanxmas/m_orn_green.tga
+	specularmap	textures/gleanxmas/m_orn_green_s.tga
+	{
+		// the game's own reflection of a UAC corridor, as bright as the light on the ornament
+		blend	gl_dst_color, gl_one
+		cubeMap	env/nade
+		texgen	reflect
+	}
+	{
+		blend	gl_dst_color, gl_one
+		cubeMap	env/nade
+		texgen	reflect
+	}
+}
+
+textures/gleanxmas/m_star
+{
+	noSelfShadow
+	noShadows
+	metal
+	diffusemap	textures/gleanxmas/m_star.tga
+	specularmap	textures/gleanxmas/m_star_s.tga
+	{
+		// the game's own reflection of a UAC corridor, as bright as the light on the ornament
+		blend	gl_dst_color, gl_one
+		cubeMap	env/nade
+		texgen	reflect
+	}
+	{
+		blend	gl_dst_color, gl_one
+		cubeMap	env/nade
+		texgen	reflect
+	}
+}
+
+textures/gleanxmas/m_cane
+{
+	noSelfShadow
+	noShadows
+	plastic
+	diffusemap	textures/gleanxmas/m_cane.tga
+	specularmap	textures/gleanxmas/m_cane_s.tga
+}
+
+textures/gleanxmas/m_gift_red
+{
+	noSelfShadow
+	noShadows
+	cardboard
+	diffusemap	textures/gleanxmas/m_gift_red.tga
+	specularmap	textures/gleanxmas/m_gift_red_s.tga
+}
+
+textures/gleanxmas/m_gift_blue
+{
+	noSelfShadow
+	noShadows
+	cardboard
+	diffusemap	textures/gleanxmas/m_gift_blue.tga
+	specularmap	textures/gleanxmas/m_gift_blue_s.tga
+}
+
+textures/gleanxmas/m_gift_green
+{
+	noSelfShadow
+	noShadows
+	cardboard
+	diffusemap	textures/gleanxmas/m_gift_green.tga
+	specularmap	textures/gleanxmas/m_gift_green_s.tga
+}
+
+textures/gleanxmas/shard
+{
+	noSelfShadow
+	noShadows
+	translucent
+	twosided
+	nonsolid
+	{
+		blend	blend
+		map		textures/gleanxmas/shard.tga
+		clamp
+		vertexColor
+	}
+}

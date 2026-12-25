@@ -20,3 +20,27 @@ gleanxmas_burst
 	sound/gleanxmas/jingle3.wav
 }
 
+
+// ornaments: the game's own glass sounds
+gleanxmas_tink
+{
+	minDistance	1
+	maxDistance	14
+	volume		-4
+	no_dups
+	sound/ed/glass/bullet_glass_nobreak_impact1.wav
+	sound/ed/glass/bullet_glass_nobreak_impact2.wav
+	sound/ed/glass/bullet_glass_nobreak_impact3.wav
+	sound/ed/glass/bullet_glass_nobreak_impact4.wav
+}
+
+gleanxmas_shatter
+{
+	minDistance	1
+	maxDistance	18
+	volume		0
+	sound/ed/glass/glass_break1.wav
+	sound/ed/glass/glass_break2.wav
+	sound/ed/glass/glass_break3.wav
+	sound/ed/glass/glass_break4.wav
+}

@@ -6583,7 +6583,12 @@ idCVar glean_xmas( "glean_xmas", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyr
 idCVar glean_xmas_sound( "glean_xmas_sound", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: sleigh bells and jingles in Christmas mode" );
 idCVar glean_xmas_deco( "glean_xmas_deco", "0.6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: chance that a hit knocks out a decoration (0-1)" );
 
+idCVar glean_xmas_3d( "glean_xmas_3d", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: decorations are solid 3D objects that bounce and roll (0 = flat pictures)" );
+
 static const int GLEAN_XMAS_DECOS = 8;
+static const int GLEAN_XMAS_MAX_SOLID = 48;		// the oldest goes when there are more
+static idEntityPtr<idEntity> xmasSolid[GLEAN_XMAS_MAX_SOLID];
+static int xmasSolidNext = 0;
 
 bool GyroXmas_On()
 {
@@ -6613,6 +6618,41 @@ void GyroXmas_Sound( idEntity* ent, const char* name )
 	}
 }
 
+// throws a solid decoration; false if they are off or their files are missing
+static bool GyroXmas_Solid( const idVec3& origin, const idVec3& velocity )
+{
+	if( !glean_xmas_3d.GetBool() )
+	{
+		return false;
+	}
+	const idDict* dict = gameLocal.FindEntityDefDict( va( "gleanxmas_deco%d", gameLocal.random.RandomInt( GLEAN_XMAS_DECOS ) ), false );
+	if( dict == NULL )
+	{
+		return false;
+	}
+	idEntity* ent = NULL;
+	gameLocal.SpawnEntityDef( *dict, &ent, false );
+	if( ent == NULL || !ent->IsType( idDebris::Type ) )
+	{
+		return false;
+	}
+	idEntity* oldest = xmasSolid[xmasSolidNext].GetEntity();
+	if( oldest != NULL && oldest != ent && oldest->IsType( idDebris::Type ) && oldest->spawnArgs.GetBool( "glean_deco" ) )
+	{
+		oldest->PostEventMS( &EV_Remove, 0 );
+	}
+	xmasSolid[xmasSolidNext] = ent;
+	xmasSolidNext = ( xmasSolidNext + 1 ) % GLEAN_XMAS_MAX_SOLID;
+
+	idRandom& rnd = gameLocal.random;
+	idDebris* deco = static_cast<idDebris*>( ent );
+	deco->Create( NULL, origin, idAngles( rnd.CRandomFloat() * 180.0f, rnd.CRandomFloat() * 180.0f, rnd.CRandomFloat() * 180.0f ).ToMat3() );
+	deco->Launch();
+	deco->GetPhysics()->SetLinearVelocity( velocity );
+	deco->GetPhysics()->SetAngularVelocity( idVec3( rnd.CRandomFloat(), rnd.CRandomFloat(), rnd.CRandomFloat() ) * 10.0f );
+	return true;
+}
+
 // load everything with the level, so the first hit doesn't hitch
 void GyroXmas_Precache()
 {
@@ -6625,6 +6665,22 @@ void GyroXmas_Precache()
 		declManager->FindType( DECL_PARTICLE, va( "gleanXmasHit%d", i ), false );
 	}
 	declManager->FindType( DECL_PARTICLE, "gleanXmasBurst", false );
+	if( glean_xmas_3d.GetBool() )
+	{
+		for( int i = 0; i < GLEAN_XMAS_DECOS; i++ )
+		{
+			const idDict* dict = gameLocal.FindEntityDefDict( va( "gleanxmas_deco%d", i ), false );
+			if( dict != NULL )
+			{
+				gameLocal.CacheDictionaryMedia( dict );
+				if( dict->GetString( "smoke_shatter" )[0] )
+				{
+					declManager->FindType( DECL_PARTICLE, dict->GetString( "smoke_shatter" ), false );
+				}
+			}
+		}
+		declManager->FindType( DECL_PARTICLE, "gleanXmasBurstSnow", false );
+	}
 	static const char* marks[] = { "snow_2", "snow_5", "snow_7", "snow_11", "frost" };
 	for( int i = 0; i < 5; i++ )
 	{
@@ -6638,7 +6694,15 @@ void GyroXmas_Precache()
 void GyroXmas_Burst( idEntity* ent )
 {
 	SetTimeState ts( ent->timeGroup );
-	const idDeclParticle* burst = static_cast<const idDeclParticle*>( declManager->FindType( DECL_PARTICLE, "gleanXmasBurst", false ) );
+	// solid ones fly out in all directions, with only the snow as particles
+	const idVec3 center = ent->GetPhysics()->GetAbsBounds().GetCenter();
+	bool solid = false;
+	for( int i = 0; i < 10; i++ )
+	{
+		idVec3 v( gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat(), 0.0f );
+		solid |= GyroXmas_Solid( center + v * 8.0f, v * 170.0f + idVec3( 0.0f, 0.0f, 130.0f + 170.0f * gameLocal.random.RandomFloat() ) );
+	}
+	const idDeclParticle* burst = static_cast<const idDeclParticle*>( declManager->FindType( DECL_PARTICLE, solid ? "gleanXmasBurstSnow" : "gleanXmasBurst", false ) );
 	if( burst != NULL )
 	{
 		gameLocal.smokeParticles->EmitSmoke( burst, gameLocal.time, gameLocal.random.RandomFloat(), ent->GetPhysics()->GetAbsBounds().GetCenter(), mat3_identity, ent->timeGroup );
@@ -6739,14 +6803,20 @@ void idAnimatedEntity::AddLocalDamageEffect( jointHandle_t jointNum, const idVec
 		if( gameLocal.random.RandomFloat() < glean_xmas_deco.GetFloat() )
 		{
 			// knock out a decoration, away from the wound and a little up
-			const idDeclParticle* deco = static_cast<const idDeclParticle*>( declManager->FindType( DECL_PARTICLE, va( "gleanXmasHit%d", gameLocal.random.RandomInt( GLEAN_XMAS_DECOS ) ), false ) );
-			if( deco != NULL )
+			idVec3 out = localNormal * axis;
+			out.Normalize();
+			const idVec3 away = out * ( 70.0f + 60.0f * gameLocal.random.RandomFloat() ) + idVec3( 35.0f * gameLocal.random.CRandomFloat(), 35.0f * gameLocal.random.CRandomFloat(), 90.0f + 80.0f * gameLocal.random.RandomFloat() );
+			if( !GyroXmas_Solid( origin + out * 4.0f, away ) )
 			{
-				gameLocal.smokeParticles->EmitSmoke( deco, gameLocal.time, gameLocal.random.RandomFloat(), origin, GyroXmas_Axis( localNormal * axis + idVec3( 0.0f, 0.0f, 0.7f ) ), timeGroup );
-			}
-			if( gameLocal.random.RandomFloat() < 0.2f )
-			{
-				GyroXmas_Sound( this, "bullet_impact_glass" );	// the game's own glass tinkle: an ornament broke
+				const idDeclParticle* deco = static_cast<const idDeclParticle*>( declManager->FindType( DECL_PARTICLE, va( "gleanXmasHit%d", gameLocal.random.RandomInt( GLEAN_XMAS_DECOS ) ), false ) );
+				if( deco != NULL )
+				{
+					gameLocal.smokeParticles->EmitSmoke( deco, gameLocal.time, gameLocal.random.RandomFloat(), origin, GyroXmas_Axis( out + idVec3( 0.0f, 0.0f, 0.7f ) ), timeGroup );
+				}
+				if( gameLocal.random.RandomFloat() < 0.2f )
+				{
+					GyroXmas_Sound( this, "bullet_impact_glass" );	// the game's own glass tinkle: an ornament broke
+				}
 			}
 		}
 	}

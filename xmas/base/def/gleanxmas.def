@@ -1,0 +1,95 @@
+// Gyro Lean: Christmas mode (glean_xmas). 3D decorations with the physics of ejected shells.
+
+entityDef gleanxmas_deco {
+	"spawnclass"				"idDebris"
+	"health"					"0"
+	"velocity"					"0 0 0"
+	"angular_velocity"			"0 0 0"
+	"linear_friction"			"0.3"
+	"angular_friction"			"0.5"
+	"contact_friction"			"0.25"
+	"bounce"					"0.4"
+	"mass"						"2"
+	"gravity"					"700"
+	"fuse"						"12"
+	"detonate_on_fuse"			"1"
+	"smoke_detonate"			"gleanXmasPoof"
+	"glean_deco"				"1"
+}
+
+entityDef gleanxmas_deco0 {
+	"inherit"					"gleanxmas_deco"
+	"model"						"models/gleanxmas/orn_red.obj"
+	"glean_shape"				"round"
+	"bounce"					"0.5"
+	"contact_friction"			"0.08"
+	"snd_bounce"				"gleanxmas_tink"
+	"glean_shatter"				"0.4"
+	"smoke_shatter"				"gleanXmasShatter_red"
+	"snd_shatter"				"gleanxmas_shatter"
+}
+
+entityDef gleanxmas_deco1 {
+	"inherit"					"gleanxmas_deco"
+	"model"						"models/gleanxmas/orn_gold.obj"
+	"glean_shape"				"round"
+	"bounce"					"0.5"
+	"contact_friction"			"0.08"
+	"snd_bounce"				"gleanxmas_tink"
+	"glean_shatter"				"0.4"
+	"smoke_shatter"				"gleanXmasShatter_gold"
+	"snd_shatter"				"gleanxmas_shatter"
+}
+
+entityDef gleanxmas_deco2 {
+	"inherit"					"gleanxmas_deco"
+	"model"						"models/gleanxmas/orn_green.obj"
+	"glean_shape"				"round"
+	"bounce"					"0.5"
+	"contact_friction"			"0.08"
+	"snd_bounce"				"gleanxmas_tink"
+	"glean_shatter"				"0.4"
+	"smoke_shatter"				"gleanXmasShatter_green"
+	"snd_shatter"				"gleanxmas_shatter"
+}
+
+entityDef gleanxmas_deco3 {
+	"inherit"					"gleanxmas_deco"
+	"model"						"models/gleanxmas/cane.obj"
+	"glean_shape"				"box"
+	"snd_bounce"				"gleanxmas_tink"
+}
+
+entityDef gleanxmas_deco4 {
+	"inherit"					"gleanxmas_deco"
+	"model"						"models/gleanxmas/star.obj"
+	"glean_shape"				"box"
+	"snd_bounce"				"casings_small_mix"
+}
+
+entityDef gleanxmas_deco5 {
+	"inherit"					"gleanxmas_deco"
+	"model"						"models/gleanxmas/gift_red.obj"
+	"glean_shape"				"box"
+	"bounce"					"0.25"
+	"contact_friction"			"0.6"
+	"snd_bounce"				"smallbox"
+}
+
+entityDef gleanxmas_deco6 {
+	"inherit"					"gleanxmas_deco"
+	"model"						"models/gleanxmas/gift_blue.obj"
+	"glean_shape"				"box"
+	"bounce"					"0.25"
+	"contact_friction"			"0.6"
+	"snd_bounce"				"smallbox"
+}
+
+entityDef gleanxmas_deco7 {
+	"inherit"					"gleanxmas_deco"
+	"model"						"models/gleanxmas/gift_green.obj"
+	"glean_shape"				"box"
+	"bounce"					"0.25"
+	"contact_friction"			"0.6"
+	"snd_bounce"				"smallbox"
+}
