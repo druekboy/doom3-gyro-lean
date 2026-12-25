@@ -8222,7 +8222,7 @@ void idPlayer::GyroFocusUpdate()
 {
 	const float dt = MS2SEC( gameLocal.time - gameLocal.previousTime );
 	const bool want = ( usercmd.buttons & BUTTON_ZOOM ) && health > 0 && weapon.GetEntity() && weaponEnabled && !hiddenWeapon
-					  && !spectating && !objectiveSystemOpen && !fxFov && !influenceFov && !GuiActive() && currentWeapon != weapon_pda;
+					  && !spectating && !objectiveSystemOpen && !gameLocal.inCinematic && !fxFov && !influenceFov && !GuiActive() && currentWeapon != weapon_pda;
 
 	gf.t = idMath::ClampFloat( 0.0f, 1.0f, gf.t + ( want ? dt : -dt ) / Max( 0.02f, glean_focus_time.GetFloat() ) );
 	gf.amount = gf.t * gf.t * ( 3.0f - 2.0f * gf.t );
@@ -9391,7 +9391,11 @@ void idPlayer::Think()
 	}
 
 	// zooming
-	if( ( ( usercmd.buttons ^ oldCmd.buttons ) & BUTTON_ZOOM ) && !GyroFocusOn() )
+	if( GyroFocusOn() )
+	{
+		GyroFocusUpdate();	// Gyro Lean: focused aim
+	}
+	else if( ( usercmd.buttons ^ oldCmd.buttons ) & BUTTON_ZOOM )
 	{
 		if( ( usercmd.buttons & BUTTON_ZOOM ) && weapon.GetEntity() )
 		{
@@ -12843,11 +12847,7 @@ void idPlayer::ClientThink( const int curTime, const float fraction, const bool 
 	if( IsLocallyControlled() )
 	{
 		// zooming
-		if( GyroFocusOn() )
-		{
-			GyroFocusUpdate();	// Gyro Lean
-		}
-		else if( ( usercmd.buttons ^ oldCmd.buttons ) & BUTTON_ZOOM )
+		if( ( usercmd.buttons ^ oldCmd.buttons ) & BUTTON_ZOOM )
 		{
 			if( ( usercmd.buttons & BUTTON_ZOOM ) && weapon.GetEntity() )
 			{
