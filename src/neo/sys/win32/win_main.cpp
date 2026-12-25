@@ -638,12 +638,10 @@ bool Sys_Rmdir( const char* path )
 		return false;
 	}
 
+	// Gyro Lean: failing here is normal and must not be fatal. Deleting a save tries both
+	// the save path and the install path, and the folder only exists in the first, so the
+	// fatal error (raised on the savegame thread) hung the game on every deleted save.
 	BOOL success = RemoveDirectoryW( wPath );
-	if( success == 0 )
-	{
-		DWORD err = GetLastError();
-		common->FatalError( "RemoveDirectoryW failed (error %lu)", err );
-	}
 
 	free( wPath );
 	return success != 0;
