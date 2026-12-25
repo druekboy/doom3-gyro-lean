@@ -533,6 +533,8 @@ public:
 
 	// Gyro Lean
 	void					GyroLeanUpdate();
+	float					GyroStepRate() const;		// footstep and bob pace for the stick's tilt (1 = full)
+	void					GyroStepAnim();				// walk animation (and its footsteps) at that pace
 	idVec3					GyroBaseEyePosition() const;	// eye position without the lean
 	void					GyroBodyLean();				// bend the body model (and so its hitbox) with the lean			// once per tic, before the first-person view is built
 	float					GyroLeanCameraRoll() const;	// degrees the camera is rolled (+ = right)
@@ -828,6 +830,7 @@ private:
 	float					bobFrac;
 	float					bobfracsin;
 	int						bobCycle;			// for view bobbing and footstep generation
+	float					glBobRemainder;		// Gyro Lean: part of a bob step left over at slow paces
 	float					xyspeed;
 	int						stepUpTime;
 	float					stepUpDelta;

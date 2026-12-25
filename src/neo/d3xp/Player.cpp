@@ -1617,6 +1617,7 @@ idPlayer::idPlayer():
 	glGun					= 0.0f;
 	glGunVel				= 0.0f;
 	glLastTime				= 0;
+	glBobRemainder			= 0.0f;
 	glBendJoint				= INVALID_JOINT;
 	glBendInit				= false;
 	glBendLast				= 0.0f;
@@ -7148,6 +7149,52 @@ void idPlayer::CrashLand( const idVec3& oldOrigin, const idVec3& oldVelocity )
 
 /*
 ===============
+idPlayer::GyroStepRate / GyroStepAnim
+
+Gyro Lean: footsteps come from the walk animation, which the game only plays at
+full speed. With the left stick part way, the animation and the view bob slow
+down in proportion to the stick's tilt. Keyboard movement is always full tilt.
+===============
+*/
+idCVar glean_steps( "glean_steps", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: footstep pace follows the left stick's tilt" );
+idCVar glean_steps_min( "glean_steps_min", "0.3", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: slowest footstep pace (1 = full speed)" );
+
+float idPlayer::GyroStepRate() const
+{
+	if( !glean_steps.GetBool() || common->IsMultiplayer() || ( !usercmd.forwardmove && !usercmd.rightmove ) )
+	{
+		return 1.0f;
+	}
+	const float f = usercmd.forwardmove / 127.0f;
+	const float r = usercmd.rightmove / 127.0f;
+	const float move = idMath::Sqrt( f * f + r * r );
+	if( move >= 0.97f )
+	{
+		return 1.0f;
+	}
+	// the move has the stick curve in it; undo that to get the tilt itself
+	const float curve = idMath::ClampFloat( 0.5f, 4.0f, cvarSystem->GetCVarFloat( "glean_stick_curve" ) );
+	return idMath::ClampFloat( idMath::ClampFloat( 0.05f, 1.0f, glean_steps_min.GetFloat() ), 1.0f, idMath::Pow( move, 1.0f / curve ) );
+}
+
+void idPlayer::GyroStepAnim()
+{
+	idAnimBlend* legs = animator.CurrentAnim( ANIMCHANNEL_LEGS );
+	if( legs == NULL || legs->Anim() == NULL )
+	{
+		return;
+	}
+	const float want = ( physicsObj.HasGroundContacts() && !physicsObj.OnLadder() && health > 0 ) ? GyroStepRate() : 1.0f;
+	const float have = legs->GetPlaybackRate();
+	// each change rounds the animation's clock, so only follow real changes
+	if( want != have && ( want == 1.0f || idMath::Fabs( want - have ) > 0.05f ) )
+	{
+		legs->SetPlaybackRate( gameLocal.time, want );
+	}
+}
+
+/*
+===============
 idPlayer::BobCycle
 ===============
 */
@@ -7210,7 +7257,19 @@ void idPlayer::BobCycle( const idVec3& pushVelocity )
 
 		// check for footstep / splash sounds
 		old = bobCycle;
-		bobCycle = ( int )( old + bobmove * ( gameLocal.time - gameLocal.previousTime ) ) & 255;
+		// Gyro Lean: slower with less stick; the leftover is carried so slow paces still move
+		const float pace = GyroStepRate();
+		if( pace < 1.0f )
+		{
+			const float step = ( int )( bobmove * ( gameLocal.time - gameLocal.previousTime ) ) * pace + glBobRemainder;
+			glBobRemainder = step - ( int )step;
+			bobCycle = ( old + ( int )step ) & 255;
+		}
+		else
+		{
+			glBobRemainder = 0.0f;
+			bobCycle = ( int )( old + bobmove * ( gameLocal.time - gameLocal.previousTime ) ) & 255;
+		}
 		bobFoot = ( bobCycle & 128 ) >> 7;
 		bobfracsin = idMath::Fabs( sin( ( bobCycle & 127 ) / 127.0 * idMath::PI ) );
 	}
@@ -9415,6 +9474,7 @@ void idPlayer::Think()
 
 	if( !g_stopTime.GetBool() )
 	{
+		GyroStepAnim();	// Gyro Lean: footsteps at the stick's pace
 		UpdateAnimation();
 
 		Present();
