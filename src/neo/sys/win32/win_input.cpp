@@ -1197,8 +1197,10 @@ stick moves (UsercmdGen.cpp).
 extern idCVar in_useJoystick;
 idCVar glean_padbuttons( "glean_padbuttons", "1", CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = controller buttons work as JOY keys alongside mouse and keyboard (when in_useJoystick is 0)" );
 
-void Sys_GyroLeanPollButtons()
+// fills keys/down with the buttons that changed (room for 16), returns how many
+int Sys_GyroLeanPollButtons( int* keys, bool* down )
 {
+	int num = 0;
 	static WORD s_prev = 0;
 	static const int keyForBit[16] =
 	{
@@ -1224,8 +1226,14 @@ void Sys_GyroLeanPollButtons()
 		WORD mask = ( WORD )( 1 << b );
 		if( ( changed & mask ) && keyForBit[b] )
 		{
+			// menus and console-command binds
 			Sys_QueEvent( SE_KEY, keyForBit[b], ( now & mask ) != 0, 0, NULL, 0 );
+			// in-game actions (use, reload, sprint...) are taken from here by the usercmd code
+			keys[num] = keyForBit[b];
+			down[num] = ( now & mask ) != 0;
+			num++;
 		}
 	}
 	s_prev = now;
+	return num;
 }
