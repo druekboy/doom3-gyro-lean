@@ -1,9 +1,0 @@
-// Gyro Lean: Christmas mode
-gleanxmas/sleigh1 "sounds/gleanxmas/sleigh1.wav"
-gleanxmas/sleigh2 "sounds/gleanxmas/sleigh2.wav"
-gleanxmas/sleigh3 "sounds/gleanxmas/sleigh3.wav"
-$random gleanxmas/kill { gleanxmas/sleigh1 gleanxmas/sleigh2 gleanxmas/sleigh3 }
-gleanxmas/jingle1 "sounds/gleanxmas/jingle1.wav"
-gleanxmas/jingle2 "sounds/gleanxmas/jingle2.wav"
-gleanxmas/jingle3 "sounds/gleanxmas/jingle3.wav"
-$random gleanxmas/burst { gleanxmas/jingle1 gleanxmas/jingle2 gleanxmas/jingle3 }
