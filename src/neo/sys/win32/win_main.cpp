@@ -441,8 +441,28 @@ bool Sys_GyroLeanRunClassic( int game )
 	SetWindowPos( win32.hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE );
 
 	// asleep until Doom closes or Windows has something for our window
-	while( MsgWaitForMultipleObjects( 1, &pi.hProcess, FALSE, INFINITE, QS_ALLINPUT ) == WAIT_OBJECT_0 + 1 )
+	bool handedOver = false;
+	for( ;; )
 	{
+		const DWORD wait = MsgWaitForMultipleObjects( 1, &pi.hProcess, FALSE, handedOver ? INFINITE : 100, QS_ALLINPUT );
+		if( wait != WAIT_OBJECT_0 + 1 && wait != WAIT_TIMEOUT )
+		{
+			break;
+		}
+		if( !handedOver )
+		{
+			// its window is up: make sure it has the focus, it doesn't draw without
+			HWND find[2] = { ( HWND )pi.hProcess, NULL };
+			EnumWindows( GyroLeanFindWindow, ( LPARAM )find );
+			if( find[1] )
+			{
+				handedOver = true;
+				if( GetForegroundWindow() == win32.hWnd )
+				{
+					SetForegroundWindow( find[1] );
+				}
+			}
+		}
 		const bool wasActive = win32.activeApp;
 		MSG msg;
 		while( PeekMessage( &msg, NULL, 0, 0, PM_REMOVE ) )

@@ -1,0 +1,36 @@
+// Gyro Lean controls for classic Doom: trigger lean, right stick neck, weapon wheel, 1:1 gyro aim.
+#pragma once
+#include "vectors.h"
+class AActor;
+struct sector_t;
+struct event_t;
+struct FRenderViewpoint;
+struct FViewWindow;
+
+void GyroLean_Frame();										// once per drawn frame, before the view
+void GyroLean_View(FRenderViewpoint& vp);					// moves the camera: lean and neck
+void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw);	// where the gun aims on the screen
+bool GyroLean_Event(event_t* ev);							// true = event used up
+void GyroLean_Move(int& forward, int& side, int speed);		// left stick
+void GyroLean_Draw2D();										// weapon wheel
+bool GyroLean_AimOffset(double& x, double& y);				// pixels from the middle of the view
+double GyroLean_GunRoll();									// degrees, relative to the camera
+bool GyroLean_Active();										// controller handled by this code
+bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result);
+
+// Moves an actor to where it leans for the length of a scope.
+struct FGyroLeanShift
+{
+	AActor* actor = nullptr;
+	DVector3 pos, moved;
+	sector_t* sector = nullptr;
+
+	static FGyroLeanShift Shooter(AActor* shooter);						// the player's shots come from the lean
+	static FGyroLeanShift Target(AActor* attacker, AActor* target);		// attacks go for the part that shows
+	FGyroLeanShift() = default;
+	FGyroLeanShift(const FGyroLeanShift&) = delete;
+	FGyroLeanShift(FGyroLeanShift&& o) noexcept : actor(o.actor), pos(o.pos), moved(o.moved), sector(o.sector) { o.actor = nullptr; }
+	~FGyroLeanShift() { End(); }
+	void Begin(AActor* a, const DVector3& offset);
+	void End();
+};

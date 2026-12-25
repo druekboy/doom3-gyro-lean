@@ -1,0 +1,819 @@
+/*
+	Gyro Lean controls for classic Doom, carried over from the Doom 3 BFG version.
+
+	- the controller sends its gyro as a mouse; the triggers are read as analog lean
+	- lean: the eye moves sideways and the view rolls; shots come from the leaned eye,
+	  and enemies can only see and hit you there when the rest of you is behind cover
+	- neck: the right stick looks around while the gun keeps its aim
+	- wheel: hold the wheel key (Q, sent by R2) and point the right stick at a weapon
+*/
+#include <math.h>
+#include <algorithm>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <xinput.h>
+#endif
+#include "gyrolean.h"
+#include "c_cvars.h"
+#include "c_dispatch.h"
+#include "d_event.h"
+#include "d_player.h"
+#include "d_net.h"
+#include "doomstat.h"
+#include "g_game.h"
+#include "g_levellocals.h"
+#include "i_time.h"
+#include "i_interface.h"
+#include "keydef.h"
+#include "menu.h"
+#include "c_console.h"
+#include "p_local.h"
+#include "p_trace.h"
+#include "r_utility.h"
+#include "s_sound.h"
+#include "texturemanager.h"
+#include "v_draw.h"
+#include "v_video.h"
+#include "v_font.h"
+#include "vm.h"
+#include "actorinlines.h"
+
+#define GLCVAR(type, name, value) CVAR(type, name, value, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+GLCVAR(Bool, glean_enabled, true)
+GLCVAR(Float, glean_mouse_yaw, 0.0736851f)		// degrees per gyro count: 6 real world sensitivity
+GLCVAR(Float, glean_mouse_pitch, 0.041448f)		// 56.25% of it
+GLCVAR(Float, glean_max, 45.f)
+GLCVAR(Float, glean_peek, 16.f)
+GLCVAR(Float, glean_dip, 3.f)
+GLCVAR(Float, glean_clearance, 10.f)
+GLCVAR(Float, glean_viewroll, 1.f)
+GLCVAR(Float, glean_filter_min, 1.5f)
+GLCVAR(Float, glean_filter_beta, 0.15f)
+GLCVAR(Float, glean_ocr, 10.f)
+GLCVAR(Float, glean_ocr_soft, 4.f)
+GLCVAR(Float, glean_ocr_aimfix, 1.f)
+GLCVAR(Float, glean_gun_weight, 7.f)
+GLCVAR(Float, glean_gun_bounce, 0.65f)
+GLCVAR(Bool, glean_neck, true)
+GLCVAR(Float, glean_neck_reach_h, 90.f)
+GLCVAR(Float, glean_neck_reach_v, 20.f)
+GLCVAR(Float, glean_neck_curve, 2.f)
+GLCVAR(Float, glean_neck_speed, 520.f)
+GLCVAR(Float, glean_neck_settle, 0.22f)
+GLCVAR(Float, glean_neck_steady, 0.2f)
+GLCVAR(Float, glean_neck_resp, 0.2f)
+GLCVAR(Float, glean_neck_hold, 0.04f)
+GLCVAR(Float, glean_neck_hold_settle, 0.5f)
+GLCVAR(Float, glean_neck_lowpass, 4.f)
+GLCVAR(Float, glean_neck_deadzone, 0.12f)
+GLCVAR(Float, glean_stick_curve, 2.f)
+GLCVAR(Float, glean_stick_deadzone, 0.15f)
+GLCVAR(Bool, glean_wheel, true)
+GLCVAR(Int, glean_wheel_key, 0x10)				// Q
+GLCVAR(String, glean_wheel_hide, "BFG9000")		// has its own button
+GLCVAR(Float, glean_wheel_open, 0.5f)
+GLCVAR(Float, glean_wheel_release, 0.25f)
+GLCVAR(Float, glean_wheel_size, 0.34f)
+GLCVAR(Bool, glean_wheel_sound, true)
+EXTERN_CVAR(Float, m_sensitivity_x)
+EXTERN_CVAR(Float, m_sensitivity_y)
+
+extern const AActor* SendItemUse;
+extern bool automapactive;
+
+static constexpr double PI = 3.14159265358979323846;
+
+static struct
+{
+	double lastTime = 0;
+	bool can = false;
+	// lean (degrees, + = right)
+	float lean = 0, leanSpeed = 0, gun = 0, gunVel = 0, room = 1000;
+	DVector3 offset = { 0, 0, 0 };
+	// neck (degrees, + = right / up)
+	float fY = 0, fP = 0, sVy = 0, sVp = 0, nY = 0, nP = 0, hVy = 0, hVp = 0;
+	float gX = 0, gY = 0, aX = 0, aY = 0, lpX[4] = {}, lpY[4] = {};
+	bool lpReady = false, hold = false;
+	float holdIn = 0;
+	double aimX = 0, aimY = 0;
+	bool aimVisible = true;
+	// wheel
+	bool keyDown = false, pressed = false, open = false, used = false, centerOnly = false;
+	int count = 0, pointed = -1;
+	AActor* slots[9] = {};		// only valid while open
+	double openTime = 0;
+	bool sightInside = false;
+} gl;
+
+//==========================================================================
+// controller
+//==========================================================================
+struct FPad { float lt, rt, lx, ly, rx, ry; };
+
+#ifdef _WIN32
+static bool ReadPad(FPad& p)
+{
+	typedef DWORD(WINAPI* GetState_t)(DWORD, XINPUT_STATE*);
+	static GetState_t getState = nullptr;
+	static bool tried = false;
+	static int pad = -1;
+	static double nextScan = 0;
+	if (!tried)
+	{
+		tried = true;
+		for (const char* name : { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" })
+		{
+			HMODULE dll = LoadLibraryA(name);
+			if (dll && (getState = (GetState_t)GetProcAddress(dll, "XInputGetState"))) break;
+		}
+	}
+	XINPUT_STATE xs = {};
+	if (!getState) return false;
+	if (pad < 0 || getState(pad, &xs) != ERROR_SUCCESS)
+	{
+		pad = -1;
+		double now = I_msTimeF();
+		if (now < nextScan) return false;	// looking for a missing controller is slow
+		nextScan = now + 2000;
+		for (int i = 0; i < 4 && pad < 0; i++) if (getState(i, &xs) == ERROR_SUCCESS) pad = i;
+		if (pad < 0) return false;
+	}
+	auto stick = [](SHORT v) { return std::clamp(v / 32767.f, -1.f, 1.f); };
+	p = { xs.Gamepad.bLeftTrigger / 255.f, xs.Gamepad.bRightTrigger / 255.f, stick(xs.Gamepad.sThumbLX), stick(xs.Gamepad.sThumbLY), stick(xs.Gamepad.sThumbRX), stick(xs.Gamepad.sThumbRY) };
+	return true;
+}
+#else
+static double Room(AActor* mo, const DVector2& dir, double want);
+// no XInput here: values set by hand, for trying things out
+CVAR(Float, glean_test_lt, 0.f, 0)
+CVAR(Float, glean_test_rt, 0.f, 0)
+CVAR(Float, glean_test_lx, 0.f, 0)
+CVAR(Float, glean_test_ly, 0.f, 0)
+CVAR(Float, glean_test_rx, 0.f, 0)
+CVAR(Float, glean_test_ry, 0.f, 0)
+CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = glean_wheel_key; GyroLean_Event(&ev); }
+CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
+CCMD(glean_test_info)
+{
+	AActor* mo = players[consoleplayer].mo;
+	Printf("GL pos %.1f %.1f %.1f yaw %.3f pitch %.3f health %d ammo-weapon %s\n", mo->X(), mo->Y(), mo->Z(), mo->Angles.Yaw.Degrees(), mo->Angles.Pitch.Degrees(), mo->health, players[consoleplayer].ReadyWeapon ? players[consoleplayer].ReadyWeapon->GetClass()->TypeName.GetChars() : "-");
+	auto it = mo->Level->GetThinkerIterator<AActor>();
+	while (AActor* a = it.Next())
+	{
+		if (a->flags3 & MF3_ISMONSTER && a->Distance2D(mo) < 1200) Printf("GL   %s %.0f %.0f health %d sees %d target %d\n", a->GetClass()->TypeName.GetChars(), a->X(), a->Y(), a->health, (int)!!P_CheckSight(a, mo, 0), a->target == mo);
+		if (a->GetClass()->TypeName == FName("BulletPuff")) Printf("GL   puff %.1f %.1f %.1f\n", a->X(), a->Y(), a->Z());
+	}
+}
+void A_Face(AActor *self, AActor *other, DAngle max_turn, DAngle max_pitch, DAngle ang_offset, DAngle pitch_offset, int flags, double z_add);
+CCMD(glean_test_fire)
+{
+	AActor* mo = players[consoleplayer].mo;
+	AActor* m = nullptr;
+	auto it = mo->Level->GetThinkerIterator<AActor>();
+	while (AActor* a = it.Next()) if (a->flags3 & MF3_ISMONSTER && (!m || a->Distance2D(mo) < m->Distance2D(mo))) m = a;
+	if (!m) return;
+	const int h0 = mo->health, m0 = m->health;
+	m->health = 1000; mo->health = players[consoleplayer].health = 1000;
+	m->target = mo;
+	const DVector3 before = mo->Pos();
+	for (int i = 0; i < 100; i++)
+	{
+		A_Face(m, mo, nullAngle, DAngle::fromDeg(270), nullAngle, nullAngle, 0, 0);
+		DAngle pitch = P_AimLineAttack(m, m->Angles.Yaw, 2048);
+		P_LineAttack(m, m->Angles.Yaw, 2048, pitch, 1, NAME_Hitscan, NAME_BulletPuff);
+	}
+	const int hurtMe = 1000 - mo->health;
+	const DAngle yaw = mo->Angles.Yaw, pit = mo->Angles.Pitch;
+	const DVector3 eye = DVector3(mo->Pos().XY(), players[consoleplayer].viewz) + gl.offset, to = m->Pos() + DVector3(0, 0, 28) - eye;
+	mo->Angles.Yaw = to.XY().Angle();
+	mo->Angles.Pitch = DAngle::fromRad(-atan2(to.Z, to.XY().Length()));
+	for (int i = 0; i < 100; i++) P_LineAttack(mo, mo->Angles.Yaw, 2048, mo->Angles.Pitch, 1, NAME_Hitscan, NAME_BulletPuff);
+	const int hurtIt = 1000 - m->health;
+	mo->Angles.Yaw = yaw; mo->Angles.Pitch = pit;
+	Printf("GL fire offset %.1f %.1f %.1f: sees %d, enemy hits me %d/100, I hit it %d/100, moved %d\n", gl.offset.X, gl.offset.Y, gl.offset.Z, P_CheckSight(m, mo, 0), hurtMe, hurtIt, before != mo->Pos());
+	m->health = m0; mo->health = players[consoleplayer].health = h0;
+}
+CCMD(glean_test_cover)
+{
+	AActor* mo = players[consoleplayer].mo;
+	AActor* m = nullptr;
+	auto it = mo->Level->GetThinkerIterator<AActor>();
+	while (AActor* a = it.Next()) if (a->flags3 & MF3_ISMONSTER && (!m || a->Distance2D(mo) < m->Distance2D(mo))) m = a;
+	if (!m) return;
+	const DVector3 home = mo->Pos();
+	sector_t* sec = mo->Sector;
+	int found = 0;
+	for (int y = -480; y <= 480 && found < 400; y += 8) for (int x = -480; x <= 480; x += 8)
+	{
+		DVector2 at(m->X() + x, m->Y() + y);
+		sector_t* sn = mo->Level->PointInSector(at);
+		DVector3 p(at, sn->floorplane.ZatPoint(at));
+		if (sn->ceilingplane.ZatPoint(at) - p.Z < 56 || !P_CheckPosition(mo, at, false) || fabs(p.Z - home.Z) > 24) continue;
+		mo->SetXYZ(p); mo->Sector = sn;
+		const bool plain = P_CheckSight(m, mo, 0);
+		for (int side = -1; side <= 1 && !plain; side += 2)
+		{
+			DVector2 d = (m->Pos().XY() - at).Unit(), r = DVector2(d.Y, -d.X) * side;
+			if (Room(mo, r, 16) < 16) continue;
+			DVector2 w = at + r * 16;
+			mo->SetXYZ(DVector3(w, p.Z)); mo->Sector = mo->Level->PointInSector(w);
+			const bool leaned = P_CheckSight(m, mo, 0);
+			mo->SetXYZ(p); mo->Sector = sn;
+			if (leaned && x * x + y * y > 128 * 128 && !(found++ % 20)) Printf("GL cover %.0f %.0f side %d yaw %.1f monster %.0f %.0f\n", at.X, at.Y, side, d.Angle().Degrees(), m->X(), m->Y());
+		}
+	}
+	mo->SetXYZ(home); mo->Sector = sec;
+}
+static bool ReadPad(FPad& p)
+{
+	p = { glean_test_lt, glean_test_rt, glean_test_lx, glean_test_ly, glean_test_rx, glean_test_ry };
+	return true;
+}
+#endif
+
+static AActor* Me()
+{
+	return gamestate == GS_LEVEL ? players[consoleplayer].mo : nullptr;
+}
+
+static bool Playing()
+{
+	AActor* mo = Me();
+	return glean_enabled && mo && mo->health > 0 && players[consoleplayer].camera == mo && !demoplayback && !multiplayer
+		&& menuactive == MENU_Off && ConsoleState == c_up && !paused;
+}
+
+bool GyroLean_Active()
+{
+	return Playing();
+}
+
+static void Sound(const char* name)
+{
+	if (glean_wheel_sound) S_Sound(CHAN_AUTO, CHANF_UI, name, 0.7f, ATTN_NONE);
+}
+
+//==========================================================================
+// lean
+//==========================================================================
+
+// Small leans move you without tilting the camera (ocular counter-roll).
+static float CameraLean(float lean)
+{
+	float z = glean_ocr;
+	if (z <= 0) return lean;
+	float x = fabsf(lean), w = std::min<float>(glean_ocr_soft, 2 * z), out;
+	if (w <= 0) out = std::max(0.f, x - z);
+	else if (x <= z - 0.5f * w) out = 0;
+	else if (x >= z + 0.5f * w) out = x - z;
+	else { float t = x - (z - 0.5f * w); out = t * t / (2 * w); }
+	return lean < 0 ? -out : out;
+}
+
+// how far the eye can move that way before a wall gets close
+static double Room(AActor* mo, const DVector2& dir, double want)
+{
+	const double c = glean_clearance;
+	const DVector2 along(-dir.Y, dir.X);
+	const double z = players[consoleplayer].viewz;
+	double room = want;
+	for (int side = -1; side <= 1; side++)
+	{
+		for (double dz : { 0., -8. })
+		{
+			DVector3 start(mo->X() + along.X * side * 7, mo->Y() + along.Y * side * 7, z + dz);
+			FTraceResults res;
+			if (Trace(start, mo->Level->PointInSector(start.XY()), DVector3(dir, 0), want + c, 0, ML_BLOCKEVERYTHING, mo, res) && res.HitType != TRACE_HitNone)
+			{
+				room = std::min(room, res.Distance - c);
+			}
+		}
+	}
+	return std::max(0., room);
+}
+
+static void UpdateLean(AActor* mo, const FPad& pad, float dt, bool can)
+{
+	const float target = can ? std::clamp(pad.rt - pad.lt, -1.f, 1.f) * glean_max : 0.f;
+	if (dt > 0)
+	{
+		// steady when still, instant when moving fast (One Euro filter)
+		float tauD = 1 / (2 * (float)PI);
+		gl.leanSpeed += ((target - gl.lean) / dt - gl.leanSpeed) * (dt / (dt + tauD));
+		float cutoff = glean_filter_min + glean_filter_beta * fabsf(gl.leanSpeed);
+		float tau = 1 / (2 * (float)PI * std::max(0.01f, cutoff));
+		gl.lean += (target - gl.lean) * (dt / (dt + tau));
+		if (target == 0 && fabsf(gl.lean) < 0.02f) gl.lean = 0;
+	}
+
+	gl.offset.Zero();
+	if (mo && gl.lean != 0)
+	{
+		const double frac = std::clamp(gl.lean / std::max(1.f, *glean_max), -1.f, 1.f);
+		const DAngle yaw = mo->Angles.Yaw + DAngle::fromBam(LocalViewAngle);
+		DVector2 right(yaw.Sin(), -yaw.Cos());
+		if (frac < 0) right = -right;
+		const double want = fabs(frac) * glean_peek;
+		const double room = Room(mo, right, glean_peek);
+		// a wall stops the eye at once, room opening up again is eased into
+		gl.room = room < gl.room ? (float)room : gl.room + (float)(room - gl.room) * (1 - expf(-dt * 10));
+		const double go = std::min<double>(want, gl.room);
+		gl.offset = DVector3(right * go, -fabs(frac) * glean_dip * (want > 0 ? go / want : 0));
+	}
+	else gl.room = glean_peek;
+
+	// the gun tilts by the full lean, with some weight
+	const float hz = glean_gun_weight;
+	const float gunTarget = gl.lean * glean_viewroll;
+	if (hz <= 0 || dt <= 0) { gl.gun = gunTarget; gl.gunVel = 0; }
+	else
+	{
+		float w = 2 * (float)PI * hz, z = std::clamp<float>(glean_gun_bounce, 0.2f, 2.f);
+		int steps = std::max(1, (int)ceilf(dt / 0.002f));
+		for (int i = 0; i < steps; i++)
+		{
+			float h = dt / steps;
+			gl.gunVel += (w * w * (gunTarget - gl.gun) - 2 * z * w * gl.gunVel) * h;
+			gl.gun += gl.gunVel * h;
+		}
+	}
+}
+
+double GyroLean_GunRoll()
+{
+	return gl.gun - CameraLean(gl.lean) * glean_viewroll;
+}
+
+//==========================================================================
+// weapon wheel
+//==========================================================================
+static const char* const wheelOrder[] = { "Pistol", "Shotgun", "SuperShotgun", "Chaingun", "RocketLauncher", "PlasmaRifle", "BFG9000", "Chainsaw" };
+static const struct { const char* cls; const char* icon; } wheelIcons[] =
+{
+	{ "Fist", "PUNGC0" }, { "Pistol", "PISGA0" }, { "Shotgun", "SHOTA0" }, { "SuperShotgun", "SGN2A0" }, { "Chaingun", "MGUNA0" },
+	{ "RocketLauncher", "LAUNA0" }, { "PlasmaRifle", "PLASA0" }, { "BFG9000", "BFUGA0" }, { "Chainsaw", "CSAWA0" },
+};
+
+static void BuildWheel(AActor* mo)
+{
+	gl.count = 0;
+	FString hide = " ";
+	hide << *glean_wheel_hide << " ";
+	for (auto name : wheelOrder)
+	{
+		FString key;
+		key.Format(" %s ", name);
+		if (hide.IndexOf(key) >= 0) continue;
+		if (AActor* item = mo->FindInventory(FName(name))) gl.slots[gl.count++] = item;
+	}
+}
+
+static void Pick(AActor* item)
+{
+	auto& pl = players[consoleplayer];
+	if (item && item != pl.ReadyWeapon)
+	{
+		Sound("misc/w_pkup");
+		SendItemUse = item;
+	}
+}
+
+static void UpdateWheel(AActor* mo, const FPad& pad, bool can)
+{
+	const float mag = sqrtf(pad.rx * pad.rx + pad.ry * pad.ry);
+	if (!can || !glean_wheel)
+	{
+		gl.open = gl.centerOnly = false;
+		gl.pointed = -1;
+		if (!can) gl.keyDown = gl.pressed = false;
+		return;
+	}
+	if (!gl.keyDown)
+	{
+		if (gl.open || gl.centerOnly || gl.pressed)		// pressed: down and up between two frames
+		{
+			if (gl.open) BuildWheel(mo);
+			if (gl.pointed >= 0 && gl.pointed < gl.count) { Pick(gl.slots[gl.pointed]); gl.hold = true; gl.holdIn = 0; }
+			else Pick(mo->FindInventory(FName("Fist")));		// tapped without the stick
+		}
+		gl.open = gl.centerOnly = gl.used = gl.pressed = false;
+		gl.pointed = -1;
+		return;
+	}
+	gl.pressed = false;
+	if (gl.used) return;
+	BuildWheel(mo);
+	if (!gl.open && !gl.centerOnly)
+	{
+		gl.pointed = -1;
+		if (gl.count > 0) { gl.open = true; gl.openTime = I_msTimeF(); Sound("switches/normbutn"); }
+		else gl.centerOnly = true;
+	}
+	if (gl.centerOnly && mag >= glean_wheel_open) { gl.centerOnly = false; gl.used = true; }
+	if (gl.open)
+	{
+		if (mag >= glean_wheel_open)
+		{
+			const float step = 360.f / gl.count;
+			float a = atan2f(pad.rx, pad.ry) * 180 / (float)PI + step * 0.5f;
+			if (a < 0) a += 360;
+			const int slice = std::clamp(int(a / step), 0, gl.count - 1);
+			if (slice != gl.pointed) { gl.pointed = slice; Sound("menu/cursor"); }
+		}
+		else if (mag < glean_wheel_release && gl.pointed >= 0)
+		{
+			if (gl.pointed < gl.count) Pick(gl.slots[gl.pointed]);
+			gl.hold = true;
+			gl.holdIn = 0;
+			gl.open = false;
+			gl.pointed = -1;
+			gl.used = true;
+		}
+	}
+}
+
+//==========================================================================
+// neck
+//==========================================================================
+static float LPStep(float* s, float x, float b0, float b1, float b2, float a1, float a2)
+{
+	float y = b0 * x + b1 * s[0] + b2 * s[1] - a1 * s[2] - a2 * s[3];
+	s[1] = s[0]; s[0] = x; s[3] = s[2]; s[2] = y;
+	return y;
+}
+
+static void ResetNeck()
+{
+	gl.fY = gl.fP = gl.sVy = gl.sVp = gl.nY = gl.nP = gl.hVy = gl.hVp = gl.gX = gl.gY = gl.aX = gl.aY = 0;
+	gl.lpReady = false;
+}
+
+static void UpdateNeck(const FPad& pad, float dt, bool can)
+{
+	if (!can || !glean_neck) { ResetNeck(); gl.hold = false; return; }
+	if (dt <= 0) return;
+	float x = pad.rx, y = pad.ry;
+	const float raw = sqrtf(x * x + y * y), dz = std::clamp<float>(glean_neck_deadzone, 0.f, 0.9f);
+	if (gl.hold)		// after a pick, wait until the stick has come back
+	{
+		if (raw < std::min(0.15f, dz)) { gl.holdIn += dt; if (gl.holdIn >= 0.12f) gl.hold = false; }
+		else gl.holdIn = 0;
+	}
+	if (gl.hold || gl.open) { gl.lpReady = false; gl.gX = gl.aX = x; gl.gY = gl.aY = y; }
+
+	// second order low-pass
+	if (glean_neck_lowpass > 0)
+	{
+		if (!gl.lpReady)
+		{
+			for (int i = 0; i < 4; i++) { gl.lpX[i] = x; gl.lpY[i] = y; }
+			gl.lpReady = true;
+		}
+		float hz = std::min<float>(glean_neck_lowpass, 0.4f / dt), w = tanf((float)PI * hz * dt), k = w * w, q = 1.41421356f, n = 1 / (1 + q * w + k);
+		float b0 = k * n, b1 = 2 * k * n, a1 = 2 * (k - 1) * n, a2 = (1 - q * w + k) * n;
+		x = LPStep(gl.lpX, x, b0, b1, b0, a1, a2);
+		y = LPStep(gl.lpY, y, b0, b1, b0, a1, a2);
+	}
+	// a held stick's own wobble is ignored
+	if (glean_neck_hold > 0)
+	{
+		float ka = 1 - expf(-dt / 0.25f);
+		gl.aX += (x - gl.aX) * ka;
+		gl.aY += (y - gl.aY) * ka;
+		float dx = x - gl.gX, dy = y - gl.gY, d = sqrtf(dx * dx + dy * dy);
+		if (d > glean_neck_hold)
+		{
+			float f = (d - glean_neck_hold) / d;
+			gl.gX += dx * f; gl.gY += dy * f; gl.aX = gl.gX; gl.aY = gl.gY;
+		}
+		else
+		{
+			float kc = 1 - expf(-dt / std::max<float>(0.02f, glean_neck_hold_settle));
+			gl.gX += (gl.aX - gl.gX) * kc; gl.gY += (gl.aY - gl.gY) * kc;
+		}
+		x = gl.gX; y = gl.gY;
+	}
+	float m = sqrtf(x * x + y * y), tY = 0, tP = 0;
+	if (raw >= 0.95f && m > 0.001f && m < raw) { x *= raw / m; y *= raw / m; m = raw; }
+	if (!gl.open && !gl.hold && m > dz)
+	{
+		float r = powf(std::clamp((m - dz) / (1 - dz), 0.f, 1.f), std::clamp<float>(glean_neck_curve, 1.f, 4.f)) / m;
+		tY = x * r * glean_neck_reach_h;
+		tP = y * r * glean_neck_reach_v;
+	}
+	float ad = 1 / (1 + 1 / (2 * (float)PI * dt));
+	gl.sVy += ((tY - gl.fY) / dt - gl.sVy) * ad;
+	gl.sVp += ((tP - gl.fP) / dt - gl.sVp) * ad;
+	float cut = glean_neck_steady + glean_neck_resp * sqrtf(gl.sVy * gl.sVy + gl.sVp * gl.sVp);
+	float k = 1 / (1 + 1 / (2 * (float)PI * std::max(0.01f, cut) * dt));
+	gl.fY += (tY - gl.fY) * k;
+	gl.fP += (tP - gl.fP) * k;
+	float w = 4 / std::max<float>(0.02f, glean_neck_settle);
+	int steps = std::max(1, (int)ceilf(dt / 0.004f));
+	for (int i = 0; i < steps; i++)
+	{
+		float h = dt / steps;
+		gl.hVy += (w * w * (gl.fY - gl.nY) - 2 * w * gl.hVy) * h;
+		gl.hVp += (w * w * (gl.fP - gl.nP) - 2 * w * gl.hVp) * h;
+		float v = sqrtf(gl.hVy * gl.hVy + gl.hVp * gl.hVp);
+		if (v > glean_neck_speed) { gl.hVy *= glean_neck_speed / v; gl.hVp *= glean_neck_speed / v; }
+		gl.nY += gl.hVy * h;
+		gl.nP += gl.hVp * h;
+	}
+	if (tY == 0 && tP == 0 && fabsf(gl.nY) < 0.02f && fabsf(gl.nP) < 0.02f) gl.nY = gl.nP = 0;
+}
+
+//==========================================================================
+// per frame
+//==========================================================================
+void GyroLean_Frame()
+{
+	const double now = I_msTimeF();
+	double dt = (now - gl.lastTime) / 1000;
+	gl.lastTime = now;
+	if (dt < 0 || dt > 0.25) dt = 0;		// level load or a hitch
+
+	FPad pad = {};
+	const bool have = glean_enabled && ReadPad(pad);
+	gl.can = have && Playing();
+	AActor* mo = Me();
+	if (paused || menuactive != MENU_Off || ConsoleState != c_up)
+	{
+		if (mo && mo->health > 0) { gl.keyDown = false; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
+	}
+	UpdateLean(mo, pad, (float)dt, gl.can);
+	UpdateWheel(mo, pad, gl.can);
+	UpdateNeck(pad, (float)dt, gl.can);
+}
+
+static bool MyView(const FRenderViewpoint& vp)
+{
+	AActor* mo = Me();
+	return mo && vp.camera == mo && !vp.showviewer;
+}
+
+void GyroLean_View(FRenderViewpoint& vp)
+{
+	if (!MyView(vp)) return;
+	if (!gl.offset.isZero())
+	{
+		vp.Pos += gl.offset;
+		vp.sector = vp.ViewLevel->PointInRenderSubsector(vp.Pos)->sector;
+	}
+	vp.Angles.Roll += DAngle::fromDeg(CameraLean(gl.lean) * glean_viewroll);
+	vp.Angles.Yaw -= DAngle::fromDeg(gl.nY);
+	vp.Angles.Pitch = DAngle::fromDeg(std::clamp(vp.Angles.Pitch.Normalized180().Degrees() - gl.nP, -89., 89.));
+}
+
+void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw)
+{
+	if (!MyView(vp)) return;
+	gl.aimX = gl.aimY = 0;
+	gl.aimVisible = true;
+	if (gl.nY == 0 && gl.nP == 0) return;
+	// the gun's direction in the camera's axes
+	const double camYaw = vp.Angles.Yaw.Radians(), camPitch = -vp.Angles.Pitch.Normalized180().Radians(), roll = vp.Angles.Roll.Radians();
+	const double yaw = camYaw + gl.nY * PI / 180;
+	const double pitch = -Me()->Angles.Pitch.Normalized180().Radians() + DAngle::fromBam(LocalViewPitch).Normalized180().Radians();
+	DVector3 d(cos(pitch) * cos(yaw - camYaw), cos(pitch) * sin(yaw - camYaw), sin(pitch));
+	const double f = d.X * cos(camPitch) + d.Z * sin(camPitch), u = -d.X * sin(camPitch) + d.Z * cos(camPitch), r = -d.Y;
+	if (f < 0.02) { gl.aimVisible = false; gl.aimX = gl.nY > 0 ? -1e4 : 1e4; return; }
+	const double px = viewwidth * 0.5 / vw.FocalTangent;
+	const double x = r / f * px, y = -u / f * px;
+	gl.aimX = x * cos(roll) + y * sin(roll);
+	gl.aimY = -x * sin(roll) + y * cos(roll);
+}
+
+bool GyroLean_AimOffset(double& x, double& y)
+{
+	x = gl.aimX;
+	y = gl.aimY;
+	return gl.aimVisible && !gl.open;
+}
+
+//==========================================================================
+// input
+//==========================================================================
+bool GyroLean_Event(event_t* ev)
+{
+	if (!glean_enabled) return false;
+	if ((ev->type == EV_KeyDown || ev->type == EV_KeyUp) && ev->data1 == glean_wheel_key && glean_wheel)
+	{
+		if (ev->type == EV_KeyUp) { bool was = gl.keyDown; gl.keyDown = false; return was; }
+		if (!Playing()) return false;
+		gl.keyDown = gl.pressed = true;
+		return true;
+	}
+	if (ev->type == EV_Mouse && Playing())
+	{
+		double x = ev->x / std::max<float>(0.0001f, m_sensitivity_x), y = ev->y / std::max<float>(0.0001f, m_sensitivity_y);
+		// the controller turns its aim by the full lean, the camera rolls a little less: turn it back
+		const double rot = (gl.lean - CameraLean(gl.lean) * glean_viewroll) * glean_ocr_aimfix * PI / 180;
+		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
+		static double restX = 0, restY = 0;
+		const double unit = 4294967296. / 360;
+		const double yaw = -rx * glean_mouse_yaw * unit + restX, pitch = -ry * glean_mouse_pitch * unit + restY;
+		const int iy = (int)llround(yaw), ip = (int)llround(pitch);
+		restX = yaw - iy;
+		restY = pitch - ip;
+		LocalKeyboardTurner = false;
+		LocalViewAngle += iy;
+		LocalViewPitch = (int)std::clamp<int64_t>((int64_t)LocalViewPitch + ip, INT_MIN / 2, INT_MAX / 2);
+		return true;
+	}
+	return false;
+}
+
+void GyroLean_Move(int& forward, int& side, int speed)
+{
+	FPad pad;
+	if (!Playing() || !ReadPad(pad)) return;
+	const float mag = sqrtf(pad.lx * pad.lx + pad.ly * pad.ly), dead = std::clamp<float>(glean_stick_deadzone, 0.f, 0.9f);
+	if (mag <= dead) return;
+	const float m = powf(std::clamp((mag - dead) / (1 - dead), 0.f, 1.f), std::clamp<float>(glean_stick_curve, 0.5f, 4.f));
+	// Doom's own running speeds: 50 forward, 40 sideways (walking 25 and 24)
+	forward += (int)lroundf(pad.ly / mag * m * (speed ? 0x32 : 0x19) * 256);
+	side += (int)lroundf(pad.lx / mag * m * (speed ? 0x28 : 0x18) * 256);
+}
+
+//==========================================================================
+// shooting and being shot at
+//==========================================================================
+static bool s_shifted = false;		// attacks call each other: only the outermost one moves the actor
+
+void FGyroLeanShift::Begin(AActor* a, const DVector3& offset)
+{
+	s_shifted = true;
+	actor = a;
+	pos = a->Pos();
+	sector = a->Sector;
+	moved = pos + offset;
+	a->SetXYZ(moved);
+	a->Sector = a->Level->PointInSector(a->Pos().XY());
+}
+
+void FGyroLeanShift::End()
+{
+	if (actor)
+	{
+		if (actor->Pos() == moved)
+		{
+			actor->SetXYZ(pos);
+			actor->Sector = sector;
+		}
+		s_shifted = false;
+		actor = nullptr;
+	}
+}
+
+FGyroLeanShift FGyroLeanShift::Shooter(AActor* shooter)
+{
+	FGyroLeanShift s;
+	if (shooter && shooter == Me() && glean_enabled && !s_shifted)
+	{
+		// Doom shoots from a little below the eye; from the eye, shots land on the crosshair at any distance
+		const double height = shooter->Center() - shooter->Floorclip + shooter->AttackOffset();
+		s.Begin(shooter, gl.offset + DVector3(0, 0, shooter->player->viewz - height));
+	}
+	return s;
+}
+
+FGyroLeanShift FGyroLeanShift::Target(AActor* attacker, AActor* target)
+{
+	FGyroLeanShift s;
+	if (!s_shifted && attacker && target && target == Me() && attacker != target && gl.offset.XY().Length() > 3 && glean_enabled)
+	{
+		// normally your middle, which leans half as far; behind cover, the part that sticks out
+		gl.sightInside = true;
+		const bool body = P_CheckSight(attacker, target, SF_SEEPASTSHOOTABLELINES | SF_IGNOREVISIBILITY);
+		gl.sightInside = false;
+		s.Begin(target, DVector3(gl.offset.XY() * (body ? 0.5 : 1.), 0));
+	}
+	return s;
+}
+
+bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result)
+{
+	if (gl.sightInside || s_shifted || !t1 || !t2 || t2 != Me() || t1 == t2 || !glean_enabled || gl.offset.XY().Length() <= 3) return false;
+	gl.sightInside = true;
+	result = P_CheckSight(t1, t2, flags);
+	if (!result)
+	{
+		FGyroLeanShift s;
+		s.Begin(t2, DVector3(gl.offset.XY(), 0));
+		result = P_CheckSight(t1, t2, flags);
+	}
+	gl.sightInside = false;
+	return true;
+}
+
+//==========================================================================
+// weapon wheel drawing, from Doom's own pictures
+//==========================================================================
+static FGameTexture* Pic(const char* name, ETextureType type)
+{
+	FTextureID id = TexMan.CheckForTexture(name, type);
+	return id.isValid() ? TexMan.GetGameTexture(id) : nullptr;
+}
+
+static void DrawPic(FGameTexture* tex, double cx, double cy, double maxW, double maxH, int scale, uint32_t color, double alpha)
+{
+	if (!tex) return;
+	double w = tex->GetDisplayWidth(), h = tex->GetDisplayHeight();
+	while (scale > 1 && (w * scale > maxW || h * scale * 1.2 > maxH)) scale--;
+	w *= scale;
+	h *= scale * 1.2;		// Doom's pixels are taller than wide
+	for (int shadow = 1; shadow >= 0; shadow--)
+	{
+		DrawTexture(twod, tex, cx - w / 2 + shadow * scale, cy - h / 2 + shadow * scale, DTA_DestWidthF, w, DTA_DestHeightF, h, DTA_TopOffsetF, 0., DTA_LeftOffsetF, 0.,
+			DTA_Alpha, shadow ? alpha * 0.6 : alpha, DTA_FillColor, shadow ? 0 : ~0u, DTA_Color, shadow ? MAKEARGB(255, 255, 255, 255) : color, TAG_DONE);
+	}
+}
+
+static void Wedge(FGameTexture* flat, double cx, double cy, double r0, double r1, double a0, double a1, int scale, PalEntry color)
+{
+	TArray<FVector4> v;
+	const int n = std::max(1, int((a1 - a0) / 3));
+	auto at = [&](double r, double a)
+	{
+		const double x = sin(a * PI / 180) * r, y = -cos(a * PI / 180) * r;
+		return FVector4(float(cx + x), float(cy + y), float(x / (64. * scale)), float(y / (76.8 * scale)));
+	};
+	for (int i = 0; i < n; i++)
+	{
+		const double b0 = a0 + (a1 - a0) * i / n, b1 = a0 + (a1 - a0) * (i + 1) / n;
+		const FVector4 p[4] = { at(r0, b0), at(r1, b0), at(r1, b1), at(r0, b1) };
+		for (int k : { 0, 1, 2, 0, 2, 3 }) v.Push(p[k]);
+	}
+	twod->AddPoly(flat, v.Data(), v.Size(), nullptr, 0, NO_TRANSLATION, color, LegacyRenderStyles[STYLE_Translucent], nullptr);
+}
+
+static void Number(int n, double cx, double cy, int scale, double alpha)
+{
+	FString s;
+	s.Format("%d", n);
+	double w = 0;
+	TArray<FGameTexture*> digits;
+	for (size_t i = 0; i < s.Len(); i++)
+	{
+		FString name;
+		name.Format("STTNUM%c", s[i]);
+		if (auto t = Pic(name.GetChars(), ETextureType::MiscPatch)) { digits.Push(t); w += t->GetDisplayWidth() * scale; }
+	}
+	double x = cx - w / 2;
+	for (auto t : digits)
+	{
+		const double tw = t->GetDisplayWidth() * scale;
+		DrawPic(t, x + tw / 2, cy, 1e5, 1e5, scale, 0xffffffff, alpha);
+		x += tw;
+	}
+}
+
+void GyroLean_Draw2D()
+{
+	if (!gl.open || gl.count <= 0 || !Me() || automapactive) return;
+	BuildWheel(Me());
+	const double H = viewheight, W = viewwidth, cx = viewwindowx + W / 2, cy = viewwindowy + H / 2;
+	const double t = (I_msTimeF() - gl.openTime) / 200;
+	const double e = t >= 1 ? 1 : 1 - pow(1 - std::clamp(t, 0., 1.), 3), items = std::clamp((t - 0.4) / 0.6, 0., 1.);
+	const double R = twod->GetHeight() * std::clamp<double>(glean_wheel_size, 0.1, 0.46) * (0.94 + 0.06 * e), r = R * 0.42, step = 360. / gl.count, spin = (e - 1) * 20;
+	const int scale = std::max(1, int(twod->GetHeight() / 360));
+	FGameTexture* flat = Pic("FLAT20", ETextureType::Flat);		// Doom's grey metal
+	if (!flat) flat = Pic("FLOOR4_8", ETextureType::Flat);
+	const int fade = int(255 * std::clamp(t * 4, 0., 1.));
+	auto& pl = players[consoleplayer];
+
+	for (int i = 0; i < gl.count; i++)
+	{
+		AActor* item = gl.slots[i];
+		const bool on = i == gl.pointed, held = item == pl.ReadyWeapon;
+		AActor* ammo = item->PointerVar<AActor>(NAME_Ammo1);
+		const bool empty = ammo && ammo->IntVar(NAME_Amount) <= 0;
+		const double mid = i * step + spin, a0 = mid - step / 2 + 1.6, a1 = a0 + (step - 3.2) * e;
+		Wedge(flat, cx, cy, r, R, a0, a1, scale, on ? PalEntry(fade * 235 / 255, 255, 235, 215) : PalEntry(fade * 190 / 255, 95, 95, 95));
+		// bevelled rims like the status bar: light outside, dark inside
+		const PalEntry rim = on ? PalEntry(fade, 235, 30, 20) : held ? PalEntry(fade, 215, 215, 215) : PalEntry(fade, 130, 130, 130);
+		Wedge(flat, cx, cy, R, R + (on ? 5 : 3) * scale, a0, a1, scale, rim);
+		Wedge(flat, cx, cy, r - 2 * scale, r, a0, a1, scale, PalEntry(fade, 40, 40, 40));
+		if (items > 0)
+		{
+			const double m = (R + r) / 2 , x = cx + sin(mid * PI / 180) * m, y = cy - cos(mid * PI / 180) * m;
+			for (auto& ic : wheelIcons)
+			{
+				if (item->GetClass()->TypeName == FName(ic.cls))
+				{
+					const int s = scale * 3 / 2 + (on ? 1 : 0);
+					DrawPic(Pic(ic.icon, ETextureType::Sprite), x, y, (R - r) * 0.92, (R - r) * 0.8, s, empty ? 0xffff5040 : on || held ? 0xffffffff : 0xffc8c8c8, items);
+				}
+			}
+		}
+	}
+
+	// middle: ammo of the weapon you point at, or the fist (what a tap takes out)
+	Wedge(flat, cx, cy, 0, r - 6 * scale, 0, 360, scale, PalEntry(fade * 210 / 255, 80, 80, 80));
+	Wedge(flat, cx, cy, r - 6 * scale, r - 4 * scale, 0, 360, scale, PalEntry(fade, 150, 150, 150));
+	AActor* ammo = gl.pointed >= 0 && gl.pointed < gl.count ? gl.slots[gl.pointed]->PointerVar<AActor>(NAME_Ammo1) : nullptr;
+	if (ammo) Number(ammo->IntVar(NAME_Amount), cx, cy, scale + 1, items);
+	else DrawPic(Pic(gl.pointed >= 0 ? "CSAWA0" : "PUNGC0", ETextureType::Sprite), cx, cy, r * 1.3, r * 1.1, scale + 1, 0xffffffff, items);
+}

@@ -1,0 +1,8 @@
+/* Default WASD keybindings for all games */
+
+w +forward
+s +back
+a +moveleft
+d +moveright
+
+space +use
