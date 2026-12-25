@@ -3996,6 +3996,9 @@ void idWeapon::Event_LaunchProjectiles( int num_projectiles, float spread, float
 
 	assert( owner != NULL );
 
+	// Gyro Lean: tighter in focused aim
+	spread *= owner->GyroFocusSpread();
+
 	if( IsHidden() )
 	{
 		return;
@@ -4231,6 +4234,10 @@ void idWeapon::Event_LaunchProjectilesEllipse( int num_projectiles, float spread
 	idVec3			start;
 	idVec3			muzzle_pos;
 	idBounds		ownerBounds, projBounds;
+
+	// Gyro Lean: tighter in focused aim
+	spreada *= owner->GyroFocusSpread();
+	spreadb *= owner->GyroFocusSpread();
 
 	if( IsHidden() )
 	{

@@ -122,6 +122,8 @@ idCVar glean_sprint_toggle( "glean_sprint_toggle", "1", CVAR_ARCHIVE | CVAR_BOOL
 idCVar glean_sprint_stoptime( "glean_sprint_stoptime", "0.15", CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: seconds without movement before a toggled sprint switches off" );
 idCVar glean_sprint_stickzone( "glean_sprint_stickzone", "0.25", CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: left stick tilt (0-1) that counts as moving for the sprint toggle" );
 idCVar glean_sprint_angle( "glean_sprint_angle", "60", CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: a toggled sprint stops when the left stick points more than this many degrees away from straight ahead" );
+float gyroLean_aimScale = 1.0f;		// set by the player each tic: slows the aim while focused aim zooms in
+extern idCVar glean_focus;			// Player.cpp
 bool glean_sprintSpent = false;		// set by the player when the stamina has run out
 
 idCVar glean_stickmove( "glean_stickmove", "1", CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = the controller's left stick moves you alongside mouse and keyboard (when the game's own gamepad support is off)" );
@@ -495,6 +497,14 @@ press always starts a sprint.
 */
 void idUsercmdGenLocal::GyroLeanSprint()
 {
+	if( toggled_zoom.on && glean_focus.GetBool() )
+	{
+		// aiming ends a sprint, and none starts until you stop aiming
+		toggled_run.SetKeyState( ButtonState( UB_SPEED ), true );
+		toggled_run.on = 0;
+		return;
+	}
+
 	static bool moved = false;
 	static int movedTime = 0;
 
@@ -642,8 +652,8 @@ which makes for extremely unresponsive and jittery feel either for high-DPI mice
 		my = ry;
 	}
 
-	mx *= sensitivity.GetFloat();
-	my *= sensitivity.GetFloat();
+	mx *= sensitivity.GetFloat() * gyroLean_aimScale;
+	my *= sensitivity.GetFloat() * gyroLean_aimScale;
 
 	if( m_showMouseRate.GetBool() )
 	{
@@ -1254,6 +1264,7 @@ void idUsercmdGenLocal::MakeCurrent()
 	{
 		// update toggled key states
 		toggled_crouch.SetKeyState( ButtonState( UB_MOVEDOWN ), in_toggleCrouch.GetBool() );
+		toggled_zoom.SetKeyState( ButtonState( UB_ZOOM ), in_toggleZoom.GetBool() );
 		if( common->IsMultiplayer() )
 		{
 			toggled_run.SetKeyState( ButtonState( UB_SPEED ), in_toggleRun.GetBool() );
@@ -1262,7 +1273,6 @@ void idUsercmdGenLocal::MakeCurrent()
 		{
 			GyroLeanSprint();
 		}
-		toggled_zoom.SetKeyState( ButtonState( UB_ZOOM ), in_toggleZoom.GetBool() );
 
 		// get basic movement from mouse
 		MouseMove();

@@ -115,6 +115,8 @@ idPlayerProfile::~idPlayerProfile()
 {
 }
 
+idCVar glean_zoom_bound( "glean_zoom_bound", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: the aim button has been given its first binding" );
+
 /*
 ========================
 idPlayerProfile::Serialize
@@ -210,6 +212,21 @@ bool idPlayerProfile::Serialize( idSerializer& ser )
 			{
 				idKeyInput::SetBinding( k, "" );
 			}
+		}
+
+		// Gyro Lean: once, put the aim on the left bumper and the right mouse button if they're free
+		if( !glean_zoom_bound.GetBool() )
+		{
+			const int aimKeys[2] = { K_JOY5, K_MOUSE2 };
+			for( int i = 0; i < 2; i++ )
+			{
+				const char* b = idKeyInput::GetBinding( aimKeys[i] );
+				if( b == NULL || b[0] == '\0' )
+				{
+					idKeyInput::SetBinding( aimKeys[i], "_zoom" );
+				}
+			}
+			glean_zoom_bound.SetBool( true );
 		}
 	}
 	else
