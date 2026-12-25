@@ -8153,6 +8153,104 @@ void idPlayer::EvaluateControls()
 	UpdateViewAngles();
 }
 
+/*
+===============
+Focused aim (the _zoom button)
+
+The view zooms in smoothly, the gun comes up under the crosshair and steadies, the
+gyro slows by exactly the zoom so aiming crosses the screen at the usual speed, you
+walk slower and the spread tightens. The gun positions were measured from the view
+models' own idle poses.
+===============
+*/
+idCVar glean_focus( "glean_focus", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: the zoom button is a focused aim (0 = the game's plain zoom)" );
+idCVar glean_focus_time( "glean_focus_time", "0.18", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: seconds to raise the gun for focused aim" );
+idCVar glean_focus_zoom( "glean_focus_zoom", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how strong the focused aim's zoom is (0 = none, 1 = normal, 2 = double)" );
+idCVar glean_focus_gun( "glean_focus_gun", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the gun moves under the crosshair in focused aim (0-1)" );
+idCVar glean_focus_move( "glean_focus_move", "0.6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: walking speed in focused aim (1 = full)" );
+idCVar glean_focus_sens( "glean_focus_sens", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: 1 = the gyro slows by exactly the zoom in focused aim, 0 = it doesn't slow" );
+idCVar glean_focus_spread( "glean_focus_spread", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: shots spread less in focused aim" );
+
+extern float gyroLean_aimScale;		// UsercmdGen.cpp
+
+static const struct gyroFocusGun_t
+{
+	const char*	weapon;
+	float		zoom;
+	float		forward, left, up;	// how the gun moves
+	float		spread;
+} gfGuns[] =
+{
+	{ "weapon_pistol",			1.35f,	-1.0f, 3.2f, 0.8f,	0.5f },
+	{ "weapon_machinegun",		1.50f,	-1.0f, 2.2f, 1.2f,	0.5f },
+	{ "weapon_shotgun",			1.20f,	-1.0f, 2.2f, 0.7f,	0.8f },
+	{ "weapon_shotgun_double",	1.20f,	-0.5f, 2.6f, 0.6f,	0.8f },
+	{ "weapon_chaingun",		1.35f,	-1.0f, 1.8f, 0.8f,	0.5f },
+	{ "weapon_plasmagun",		1.35f,	-1.0f, 3.4f, 0.9f,	0.5f },
+	{ "weapon_rocketlauncher",	1.35f,	-1.5f, 2.2f, 0.8f,	0.5f },
+	{ "weapon_bfg",				1.35f,	-1.0f, 3.6f, 1.2f,	0.5f },
+	{ "",						1.20f,	 0.0f, 0.0f, 0.0f,	1.0f },	// fists, chainsaw, grenades...: just a light zoom
+};
+
+static struct
+{
+	float	t;			// 0..1, linear
+	float	amount;		// 0..1, eased
+	float	zoom;		// this weapon's zoom and gun position, blended when the weapon changes
+	idVec3	gun;
+	float	spread;
+	int		weapon;
+	int		index;
+} gf = { 0.0f, 0.0f, 1.0f, idVec3( 0.0f, 0.0f, 0.0f ), 1.0f, -1, 0 };
+
+static float GyroFocus_Ratio()
+{
+	return 1.0f + ( gf.zoom - 1.0f ) * idMath::ClampFloat( 0.0f, 4.0f, glean_focus_zoom.GetFloat() ) * gf.amount;
+}
+
+bool idPlayer::GyroFocusOn() const
+{
+	return glean_focus.GetBool() && !common->IsMultiplayer();
+}
+
+float idPlayer::GyroFocusSpread() const
+{
+	return ( GyroFocusOn() && glean_focus_spread.GetBool() ) ? 1.0f + ( gf.spread - 1.0f ) * gf.amount : 1.0f;
+}
+
+void idPlayer::GyroFocusUpdate()
+{
+	const float dt = MS2SEC( gameLocal.time - gameLocal.previousTime );
+	const bool want = ( usercmd.buttons & BUTTON_ZOOM ) && health > 0 && weapon.GetEntity() && weaponEnabled && !hiddenWeapon
+					  && !spectating && !objectiveSystemOpen && !fxFov && !influenceFov && !GuiActive() && currentWeapon != weapon_pda;
+
+	gf.t = idMath::ClampFloat( 0.0f, 1.0f, gf.t + ( want ? dt : -dt ) / Max( 0.02f, glean_focus_time.GetFloat() ) );
+	gf.amount = gf.t * gf.t * ( 3.0f - 2.0f * gf.t );
+	if( gf.t <= 0.0f && !want )
+	{
+		gf.weapon = -1;
+		gyroLean_aimScale = 1.0f;
+		return;
+	}
+
+	const bool raised = gf.weapon >= 0;
+	if( currentWeapon != gf.weapon )
+	{
+		const char* def = spawnArgs.GetString( va( "def_weapon%d", currentWeapon ), "" );
+		for( gf.index = 0; gfGuns[gf.index].weapon[0] && idStr::Icmp( gfGuns[gf.index].weapon, def ) != 0; gf.index++ )
+		{
+		}
+		gf.weapon = currentWeapon;
+	}
+	const gyroFocusGun_t& g = gfGuns[gf.index];
+	const float k = raised ? 1.0f - idMath::Exp( -dt * 14.0f ) : 1.0f;
+	gf.zoom += ( g.zoom - gf.zoom ) * k;
+	gf.gun += ( idVec3( g.forward, g.left, g.up ) - gf.gun ) * k;
+	gf.spread = g.spread;
+
+	gyroLean_aimScale = 1.0f + ( 1.0f / GyroFocus_Ratio() - 1.0f ) * idMath::ClampFloat( 0.0f, 1.0f, glean_focus_sens.GetFloat() );
+}
+
 extern bool glean_sprintSpent;		// Gyro Lean, UsercmdGen.cpp
 
 /*
@@ -10555,104 +10653,6 @@ void idPlayer::SetPrivateCameraView( idCamera* camView )
 			Show();
 		}
 	}
-}
-
-/*
-===============
-Focused aim (the _zoom button)
-
-The view zooms in smoothly, the gun comes up under the crosshair and steadies, the
-gyro slows by exactly the zoom so aiming crosses the screen at the usual speed, you
-walk slower and the spread tightens. The gun positions were measured from the view
-models' own idle poses.
-===============
-*/
-idCVar glean_focus( "glean_focus", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: the zoom button is a focused aim (0 = the game's plain zoom)" );
-idCVar glean_focus_time( "glean_focus_time", "0.18", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: seconds to raise the gun for focused aim" );
-idCVar glean_focus_zoom( "glean_focus_zoom", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how strong the focused aim's zoom is (0 = none, 1 = normal, 2 = double)" );
-idCVar glean_focus_gun( "glean_focus_gun", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the gun moves under the crosshair in focused aim (0-1)" );
-idCVar glean_focus_move( "glean_focus_move", "0.6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: walking speed in focused aim (1 = full)" );
-idCVar glean_focus_sens( "glean_focus_sens", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: 1 = the gyro slows by exactly the zoom in focused aim, 0 = it doesn't slow" );
-idCVar glean_focus_spread( "glean_focus_spread", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: shots spread less in focused aim" );
-
-extern float gyroLean_aimScale;		// UsercmdGen.cpp
-
-static const struct gyroFocusGun_t
-{
-	const char*	weapon;
-	float		zoom;
-	float		forward, left, up;	// how the gun moves
-	float		spread;
-} gfGuns[] =
-{
-	{ "weapon_pistol",			1.35f,	-1.0f, 3.2f, 0.8f,	0.5f },
-	{ "weapon_machinegun",		1.50f,	-1.0f, 2.2f, 1.2f,	0.5f },
-	{ "weapon_shotgun",			1.20f,	-1.0f, 2.2f, 0.7f,	0.8f },
-	{ "weapon_shotgun_double",	1.20f,	-0.5f, 2.6f, 0.6f,	0.8f },
-	{ "weapon_chaingun",		1.35f,	-1.0f, 1.8f, 0.8f,	0.5f },
-	{ "weapon_plasmagun",		1.35f,	-1.0f, 3.4f, 0.9f,	0.5f },
-	{ "weapon_rocketlauncher",	1.35f,	-1.5f, 2.2f, 0.8f,	0.5f },
-	{ "weapon_bfg",				1.35f,	-1.0f, 3.6f, 1.2f,	0.5f },
-	{ "",						1.20f,	 0.0f, 0.0f, 0.0f,	1.0f },	// fists, chainsaw, grenades...: just a light zoom
-};
-
-static struct
-{
-	float	t;			// 0..1, linear
-	float	amount;		// 0..1, eased
-	float	zoom;		// this weapon's zoom and gun position, blended when the weapon changes
-	idVec3	gun;
-	float	spread;
-	int		weapon;
-	int		index;
-} gf = { 0.0f, 0.0f, 1.0f, idVec3( 0.0f, 0.0f, 0.0f ), 1.0f, -1, 0 };
-
-static float GyroFocus_Ratio()
-{
-	return 1.0f + ( gf.zoom - 1.0f ) * idMath::ClampFloat( 0.0f, 4.0f, glean_focus_zoom.GetFloat() ) * gf.amount;
-}
-
-bool idPlayer::GyroFocusOn() const
-{
-	return glean_focus.GetBool() && !common->IsMultiplayer();
-}
-
-float idPlayer::GyroFocusSpread() const
-{
-	return ( GyroFocusOn() && glean_focus_spread.GetBool() ) ? 1.0f + ( gf.spread - 1.0f ) * gf.amount : 1.0f;
-}
-
-void idPlayer::GyroFocusUpdate()
-{
-	const float dt = MS2SEC( gameLocal.time - gameLocal.previousTime );
-	const bool want = ( usercmd.buttons & BUTTON_ZOOM ) && health > 0 && weapon.GetEntity() && weaponEnabled && !hiddenWeapon
-					  && !spectating && !objectiveSystemOpen && !fxFov && !influenceFov && !GuiActive() && currentWeapon != weapon_pda;
-
-	gf.t = idMath::ClampFloat( 0.0f, 1.0f, gf.t + ( want ? dt : -dt ) / Max( 0.02f, glean_focus_time.GetFloat() ) );
-	gf.amount = gf.t * gf.t * ( 3.0f - 2.0f * gf.t );
-	if( gf.t <= 0.0f && !want )
-	{
-		gf.weapon = -1;
-		gyroLean_aimScale = 1.0f;
-		return;
-	}
-
-	const bool raised = gf.weapon >= 0;
-	if( currentWeapon != gf.weapon )
-	{
-		const char* def = spawnArgs.GetString( va( "def_weapon%d", currentWeapon ), "" );
-		for( gf.index = 0; gfGuns[gf.index].weapon[0] && idStr::Icmp( gfGuns[gf.index].weapon, def ) != 0; gf.index++ )
-		{
-		}
-		gf.weapon = currentWeapon;
-	}
-	const gyroFocusGun_t& g = gfGuns[gf.index];
-	const float k = raised ? 1.0f - idMath::Exp( -dt * 14.0f ) : 1.0f;
-	gf.zoom += ( g.zoom - gf.zoom ) * k;
-	gf.gun += ( idVec3( g.forward, g.left, g.up ) - gf.gun ) * k;
-	gf.spread = g.spread;
-
-	gyroLean_aimScale = 1.0f + ( 1.0f / GyroFocus_Ratio() - 1.0f ) * idMath::ClampFloat( 0.0f, 1.0f, glean_focus_sens.GetFloat() );
 }
 
 /*
