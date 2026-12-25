@@ -17,3 +17,4 @@ set vid_fullscreen true
 set vid_vsync true
 set m_simpleoptions false
 set showendoom 0
+set vid_preferbackend 1
