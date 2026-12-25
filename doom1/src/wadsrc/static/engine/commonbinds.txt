@@ -61,7 +61,6 @@ rstickup +lookup
 rstickdown +lookdown
 pad_a +use
 pad_y "use BFG9000"
-lthumb "toggle cl_run"
 pad_start menu_main
 pad_back togglemap
 pad_touchpad togglemap

@@ -6,10 +6,10 @@ set gl_lightmode 2
 set r_dynlights false
 set r_actorspriteshadow 0
 set gl_weaponlight 0
-set cl_run true
+set cl_run false
 set freelook true
 set autoaim 0
-set crosshair 1
+set crosshair 0
 set crosshairforce true
 set crosshairscale 1
 set screenblocks 10

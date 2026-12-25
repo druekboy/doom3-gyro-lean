@@ -653,7 +653,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	buttonMap.GetAxes();
 
 	strafe = buttonMap.ButtonDown(Button_Strafe);
-	speed = buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run;
+	speed = buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run ^ (int)GyroLean_Running();
 
 	// buttons
 	if (buttonMap.ButtonDown(Button_Attack))     cmd->buttons |= BT_ATTACK;

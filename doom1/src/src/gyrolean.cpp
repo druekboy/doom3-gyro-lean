@@ -80,6 +80,9 @@ GLCVAR(Bool, glean_wheel_sound, true)
 GLCVAR(Bool, glean_xmas, true)
 GLCVAR(Bool, glean_xmas_sound, true)
 GLCVAR(Float, glean_xmas_deco, 0.6f)		// chance that a hit knocks out a decoration
+GLCVAR(Int, glean_setup, 0)					// which of our default settings this config already has
+EXTERN_CVAR(Bool, cl_run)
+EXTERN_CVAR(Int, crosshair)
 EXTERN_CVAR(Float, m_sensitivity_x)
 EXTERN_CVAR(Float, m_sensitivity_y)
 
@@ -108,6 +111,9 @@ static struct
 	AActor* slots[9] = {};		// only valid while open
 	double openTime = 0;
 	bool sightInside = false;
+	// run toggle
+	bool run = false;
+	float runStop = 0;
 } gl;
 
 //==========================================================================
@@ -158,6 +164,7 @@ CVAR(Float, glean_test_rx, 0.f, 0)
 CVAR(Float, glean_test_ry, 0.f, 0)
 CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = glean_wheel_key; GyroLean_Event(&ev); }
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
+CCMD(glean_test_l3) { event_t ev = {}; ev.type = EV_KeyDown; ev.data1 = KEY_PAD_LTHUMB; GyroLean_Event(&ev); }
 CCMD(glean_test_info)
 {
 	AActor* mo = players[consoleplayer].mo;
@@ -533,6 +540,13 @@ static void UpdateNeck(const FPad& pad, float dt, bool can)
 //==========================================================================
 void GyroLean_Frame()
 {
+	if (glean_setup < 2)
+	{
+		// configs from before these defaults: no crosshair, walking unless you choose to run
+		crosshair = 0;
+		cl_run = false;
+		glean_setup = 2;
+	}
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;
@@ -545,6 +559,12 @@ void GyroLean_Frame()
 	if (paused || menuactive != MENU_Off || ConsoleState != c_up)
 	{
 		if (mo && mo->health > 0) { gl.keyDown = false; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
+	}
+	// a run lasts until you stop
+	if (gl.run)
+	{
+		gl.runStop = gl.can && sqrtf(pad.lx * pad.lx + pad.ly * pad.ly) > 0.25f ? 0 : gl.runStop + (float)dt;
+		if (gl.runStop > 0.15f) gl.run = false;
 	}
 	UpdateLean(mo, pad, (float)dt, gl.can);
 	UpdateWheel(mo, pad, gl.can);
@@ -609,6 +629,12 @@ bool GyroLean_Event(event_t* ev)
 		gl.keyDown = gl.pressed = true;
 		return true;
 	}
+	if (ev->type == EV_KeyDown && ev->data1 == KEY_PAD_LTHUMB && Playing())
+	{
+		gl.run = !gl.run;
+		gl.runStop = 0;
+		return true;
+	}
 	if (ev->type == EV_Mouse && Playing())
 	{
 		double x = ev->x / std::max<float>(0.0001f, m_sensitivity_x), y = ev->y / std::max<float>(0.0001f, m_sensitivity_y);
@@ -629,6 +655,11 @@ bool GyroLean_Event(event_t* ev)
 	return false;
 }
 
+bool GyroLean_Running()
+{
+	return gl.run && Playing();
+}
+
 void GyroLean_Move(int& forward, int& side, int speed)
 {
 	FPad pad;
@@ -637,8 +668,8 @@ void GyroLean_Move(int& forward, int& side, int speed)
 	if (mag <= dead) return;
 	const float m = powf(std::clamp((mag - dead) / (1 - dead), 0.f, 1.f), std::clamp<float>(glean_stick_curve, 0.5f, 4.f));
 	// Doom's own running speeds: 50 forward, 40 sideways (walking 25 and 24)
-	forward += (int)lroundf(pad.ly / mag * m * (speed ? 0x32 : 0x19) * 256);
-	side += (int)lroundf(pad.lx / mag * m * (speed ? 0x28 : 0x18) * 256);
+	forward += (int)lroundf(pad.ly / mag * m * (speed ? 0x32 : 0x19));
+	side += (int)lroundf(pad.lx / mag * m * (speed ? 0x28 : 0x18));
 }
 
 //==========================================================================
