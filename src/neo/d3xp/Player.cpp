@@ -12041,27 +12041,12 @@ bool idPlayer::GyroCrosshairDraw( bool shown )
 			break;
 		}
 		case GX_SHOTGUN:
-		{
-			// as wide as the real spread, but flattened
-			const float rx = GX_DEGREES( 11.0f ) + 10.0f * kick, ry = rx * 0.56f;
-			const float q = GX_MIX( 11.0f, 8.5f ) + 2.5f * kick;
-			for( int k = 0; k < 4; k++ )
-			{
-				GX_Arc( 90.0f * k + 20.0f, 90.0f * k + 70.0f, rx, ry, 1.15f );
-				GX_Ticks( 90.0f * k, rx - 2.2f, ry - 2.2f );
-				GX_Band( 90.0f * k, 90.0f * k + 90.0f, q, q );
-			}
-			for( int k = 0; k < 2; k++ )
-			{
-				GX_Thin( 180.0f * k - 16.0f, 180.0f * k - 2.6f, rx, ry );
-				GX_Thin( 180.0f * k + 2.6f, 180.0f * k + 16.0f, rx, ry );
-			}
-			GX_Dot( 0.0f );
-			break;
-		}
 		case GX_DOUBLE:
 		{
-			const float rx = GX_DEGREES( 11.0f ) + 10.0f * kick, ry = GX_DEGREES( 7.5f ) + 7.0f * kick;
+			// the same brackets for both, drawn in for the single barrel
+			const bool twin = gx.style == GX_DOUBLE;
+			const float size = twin ? 1.0f : 0.75f;
+			const float rx = GX_DEGREES( 11.0f ) * size + 10.0f * kick, ry = GX_DEGREES( 7.5f ) * size + 7.0f * kick;
 			const float q = GX_MIX( 11.0f, 8.5f ) + 2.5f * kick;
 			for( int k = 0; k < 2; k++ )
 			{
@@ -12069,10 +12054,17 @@ bool idPlayer::GyroCrosshairDraw( bool shown )
 				GX_Thin( mid - 40.0f, mid + 40.0f, rx + 6.5f, ry + 6.5f );
 				GX_Ticks( mid, rx - 9.0f, rx - 9.0f );
 				GX_Arc( mid - 36.0f, mid + 36.0f, rx, ry, 1.35f );
-				GX_Band( mid - 72.0f, mid + 72.0f, q + 3.5f, q );
+				GX_Band( mid - 72.0f, mid + 72.0f, twin ? q + 3.5f : q, q );
 			}
-			GX_Dot( -3.6f );
-			GX_Dot( 3.6f );
+			if( twin )
+			{
+				GX_Dot( -3.6f );
+				GX_Dot( 3.6f );
+			}
+			else
+			{
+				GX_Dot( 0.0f );
+			}
 			break;
 		}
 		case GX_MACHINEGUN:
