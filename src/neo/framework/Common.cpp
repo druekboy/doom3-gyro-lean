@@ -1925,6 +1925,10 @@ void idCommonLocal::ResetPlayerInput( int playerIndex )
 // RB begin
 #if defined(USE_DOOMCLASSIC)
 
+#if defined(_WIN32)
+	bool Sys_GyroLeanRunClassic( int game );
+#endif
+
 /*
 ========================
 idCommonLocal::SwitchToGame
@@ -1954,6 +1958,15 @@ void idCommonLocal::PerformGameSwitch()
 	{
 		return;
 	}
+
+#if defined(_WIN32)
+	// Gyro Lean: Doom and Doom II run in our own classic Doom, then we are back at this menu
+	if( currentGame == DOOM3_BFG && Sys_GyroLeanRunClassic( idealCurrentGame == DOOM2_CLASSIC ? 2 : 1 ) )
+	{
+		idealCurrentGame = DOOM3_BFG;
+		return;
+	}
+#endif
 
 	if( idealCurrentGame == DOOM_CLASSIC || idealCurrentGame == DOOM2_CLASSIC )
 	{

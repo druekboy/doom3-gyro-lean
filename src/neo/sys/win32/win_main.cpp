@@ -380,6 +380,101 @@ void Sys_ReLaunch()
 }
 
 /*
+========================
+Sys_GyroLeanRunClassic
+
+Runs Doom (1) or Doom II (2) in our own classic Doom, next to this exe in "gyrodoom",
+and waits until it is closed. Returns false if it isn't installed.
+========================
+*/
+static BOOL CALLBACK GyroLeanFindWindow( HWND wnd, LPARAM param )
+{
+	HWND* result = ( HWND* )param;
+	DWORD pid = 0;
+	GetWindowThreadProcessId( wnd, &pid );
+	if( pid == GetProcessId( ( HANDLE )result[0] ) && IsWindowVisible( wnd ) )
+	{
+		result[1] = wnd;
+		return FALSE;
+	}
+	return TRUE;
+}
+
+bool Sys_GyroLeanRunClassic( int game )
+{
+	idStr dir = Sys_EXEPath();
+	dir.StripFilename();
+	idStr exeDir = dir + "\\gyrodoom";
+	idStr exe = exeDir + "\\uzdoom.exe";
+	idStr wad = dir + "\\base\\wads\\" + ( game == 2 ? "DOOM2.WAD" : "DOOM.WAD" );
+	if( GetFileAttributesA( exe.c_str() ) == INVALID_FILE_ATTRIBUTES || GetFileAttributesA( wad.c_str() ) == INVALID_FILE_ATTRIBUTES )
+	{
+		return false;
+	}
+
+	// settings and saves live next to the Doom 3 ones
+	idStr data = Sys_DefaultSavePath();
+	CreateDirectoryA( data.c_str(), NULL );
+	data += "\\classic";
+	CreateDirectoryA( data.c_str(), NULL );
+	idStr saves = data + ( game == 2 ? "\\doom2" : "\\doom" );
+	CreateDirectoryA( saves.c_str(), NULL );
+
+	idStr args = "\"" + exe + "\" -iwad \"" + wad + "\" -config \"" + data + "\\classic.ini\" -savedir \"" + saves + "\"";
+	idList<char> cmdLine;
+	cmdLine.SetNum( args.Length() + 1 );
+	memcpy( cmdLine.Ptr(), args.c_str(), args.Length() + 1 );
+
+	STARTUPINFOA si = {};
+	PROCESS_INFORMATION pi = {};
+	si.cb = sizeof( si );
+	if( !CreateProcessA( exe.c_str(), cmdLine.Ptr(), NULL, NULL, FALSE, 0, NULL, exeDir.c_str(), &si, &pi ) )
+	{
+		idLib::Warning( "Could not start '%s'", exe.c_str() );
+		return false;
+	}
+	CloseHandle( pi.hThread );
+	AllowSetForegroundWindow( pi.dwProcessId );
+	Sys_GrabMouseCursor( false );
+	soundSystem->SetMute( true );
+	IN_DeactivateMouse();
+	SetWindowPos( win32.hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE );
+
+	// asleep until Doom closes or Windows has something for our window
+	while( MsgWaitForMultipleObjects( 1, &pi.hProcess, FALSE, INFINITE, QS_ALLINPUT ) == WAIT_OBJECT_0 + 1 )
+	{
+		const bool wasActive = win32.activeApp;
+		MSG msg;
+		while( PeekMessage( &msg, NULL, 0, 0, PM_REMOVE ) )
+		{
+			TranslateMessage( &msg );
+			DispatchMessage( &msg );
+		}
+		if( win32.activeApp && !wasActive )
+		{
+			// switched to this window while Doom is running: that one is meant
+			HWND find[2] = { ( HWND )pi.hProcess, NULL };
+			EnumWindows( GyroLeanFindWindow, ( LPARAM )find );
+			if( find[1] )
+			{
+				if( IsIconic( find[1] ) )
+				{
+					ShowWindow( find[1], SW_RESTORE );
+				}
+				SetForegroundWindow( find[1] );
+			}
+		}
+	}
+	CloseHandle( pi.hProcess );
+
+	SetForegroundWindow( win32.hWnd );
+	idKeyInput::ClearStates();
+	Sys_GrabMouseCursor( true );
+	soundSystem->SetMute( !win32.activeApp );
+	return true;
+}
+
+/*
 ==============
 Sys_Quit
 ==============
