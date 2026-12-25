@@ -117,6 +117,13 @@ bool Sys_GyroLeanReadPad( float* lt, float* rt, float* lx, float* ly, float* rx,
 int Sys_GyroLeanPollButtons( int* keys, bool* down );
 #endif
 extern float gyroLean_aimRotateDeg;	// set by idPlayer each tic (Player.cpp)
+// Gyro Lean: sprint toggle, same rules as in the Half-Life 2 mod
+idCVar glean_sprint_toggle( "glean_sprint_toggle", "1", CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = press sprint to start, press again to stop; 0 = hold to sprint" );
+idCVar glean_sprint_stoptime( "glean_sprint_stoptime", "0.15", CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: seconds without movement before a toggled sprint switches off" );
+idCVar glean_sprint_stickzone( "glean_sprint_stickzone", "0.25", CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: left stick tilt (0-1) that counts as moving for the sprint toggle" );
+idCVar glean_sprint_angle( "glean_sprint_angle", "60", CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: a toggled sprint stops when the left stick points more than this many degrees away from straight ahead" );
+bool glean_sprintSpent = false;		// set by the player when the stamina has run out
+
 idCVar glean_stickmove( "glean_stickmove", "1", CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: 1 = the controller's left stick moves you alongside mouse and keyboard (when the game's own gamepad support is off)" );
 idCVar glean_stick_deadzone( "glean_stick_deadzone", "0.15", CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: left stick dead zone (0-0.9)" );
 idCVar glean_stick_curve( "glean_stick_curve", "2", CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: left stick response curve (1 = linear, 2 = quadratic: finer at small tilts)" );
@@ -268,6 +275,7 @@ private:
 	void			AdjustAngles();
 	void			KeyMove();
 	void			GyroLeanStickMove();
+	void			GyroLeanSprint();
 	void			CircleToSquare( float& axis_x, float& axis_y ) const;
 	void			HandleJoystickAxis( int keyNum, float unclampedValue, float threshold, bool positive );
 	void			JoystickMove();
@@ -474,6 +482,66 @@ void idUsercmdGenLocal::KeyMove()
 
 	cmd.forwardmove += idMath::ClampChar( forward );
 	cmd.rightmove += idMath::ClampChar( side );
+}
+
+/*
+=================
+idUsercmdGenLocal::GyroLeanSprint
+
+Press sprint to start, press again to stop. It also switches itself off when you
+stop moving, strafe too far, back off, crouch or run out of stamina, so the next
+press always starts a sprint.
+=================
+*/
+void idUsercmdGenLocal::GyroLeanSprint()
+{
+	static bool moved = false;
+	static int movedTime = 0;
+
+	const bool wasOn = toggled_run.on != 0;
+	toggled_run.SetKeyState( ButtonState( UB_SPEED ), glean_sprint_toggle.GetBool() );
+	if( !glean_sprint_toggle.GetBool() || !toggled_run.on )
+	{
+		return;
+	}
+	if( !wasOn )
+	{
+		moved = false;
+		glean_sprintSpent = false;
+	}
+
+	const bool fwd = ButtonState( UB_MOVEFORWARD ) != 0, back = ButtonState( UB_MOVEBACK ) != 0;
+	const bool side = ButtonState( UB_MOVELEFT ) != 0 || ButtonState( UB_MOVERIGHT ) != 0;
+	bool moving = fwd || back || side;
+	bool stop = back || ( side && !fwd ) || toggled_crouch.on || glean_sprintSpent;
+#ifdef _WIN32
+	float lx = 0.0f, ly = 0.0f;
+	if( Sys_GyroLeanReadPad( NULL, NULL, &lx, &ly, NULL, NULL ) )
+	{
+		const float mag = idMath::Sqrt( lx * lx + ly * ly );
+		if( mag > Max( 0.05f, glean_sprint_stickzone.GetFloat() ) )
+		{
+			moving = true;
+			if( RAD2DEG( idMath::ACos( idMath::ClampFloat( -1.0f, 1.0f, ly / mag ) ) ) > glean_sprint_angle.GetFloat() )
+			{
+				stop = true;
+			}
+		}
+	}
+#endif
+	if( moving )
+	{
+		moved = true;
+		movedTime = pollTime;
+	}
+	else if( moved && pollTime - movedTime >= SEC2MS( glean_sprint_stoptime.GetFloat() ) )
+	{
+		stop = true;
+	}
+	if( stop )
+	{
+		toggled_run.on = 0;		// "held" stays, so a button still down doesn't start it again
+	}
 }
 
 /*
@@ -1186,7 +1254,14 @@ void idUsercmdGenLocal::MakeCurrent()
 	{
 		// update toggled key states
 		toggled_crouch.SetKeyState( ButtonState( UB_MOVEDOWN ), in_toggleCrouch.GetBool() );
-		toggled_run.SetKeyState( ButtonState( UB_SPEED ), in_toggleRun.GetBool() && common->IsMultiplayer() );
+		if( common->IsMultiplayer() )
+		{
+			toggled_run.SetKeyState( ButtonState( UB_SPEED ), in_toggleRun.GetBool() );
+		}
+		else
+		{
+			GyroLeanSprint();
+		}
 		toggled_zoom.SetKeyState( ButtonState( UB_ZOOM ), in_toggleZoom.GetBool() );
 
 		// get basic movement from mouse

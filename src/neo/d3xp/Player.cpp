@@ -8153,6 +8153,8 @@ void idPlayer::EvaluateControls()
 	UpdateViewAngles();
 }
 
+extern bool glean_sprintSpent;		// Gyro Lean, UsercmdGen.cpp
+
 /*
 ==============
 idPlayer::AdjustSpeed
@@ -8182,6 +8184,10 @@ void idPlayer::AdjustSpeed()
 		if( stamina < 0 )
 		{
 			stamina = 0;
+		}
+		if( stamina <= 0.0f && pm_stamina.GetFloat() > 0.0f )
+		{
+			glean_sprintSpent = true;	// Gyro Lean: out of breath, a toggled sprint ends
 		}
 		if( ( !pm_stamina.GetFloat() ) || ( stamina > pm_staminathreshold.GetFloat() ) )
 		{
@@ -11843,7 +11849,7 @@ void idPlayer::GyroWheelDraw()
 		if( clipSize > 0 )
 		{
 			// loaded in the gun, and what's left to reload with
-			int loaded = ( s_pointed == currentWeapon && weapon.GetEntity() ) ? weapon.GetEntity()->AmmoInClip() : inventory.clip[s_pointed].Get();
+			int loaded = ( s_pointed == currentWeapon && weapon.GetEntity() ) ? weapon.GetEntity()->AmmoInClip() : inventory.GetClipAmmoForWeapon( s_pointed );
 			if( loaded < 0 || loaded > clipSize )
 			{
 				// never drawn yet: its first magazine comes out of the reserve
