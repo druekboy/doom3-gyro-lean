@@ -722,6 +722,46 @@ void idMenuScreen_HUD::CombatCursorFlash()
 
 /*
 ========================
+idMenuScreen_HUD::SetCombatCursorFocus
+
+Gyro Lean: the crosshair's rings close in around its dot and brighten while aiming.
+amount 0-1, scale is the rings' size at 1.
+========================
+*/
+void idMenuScreen_HUD::SetCombatCursorFocus( float amount, float scale )
+{
+	static idSWFSpriteInstance* lastCursor = NULL;
+	static float lastAmount = 0.0f;
+	if( combatCursor == NULL || ( amount <= 0.0f && lastAmount <= 0.0f && lastCursor == combatCursor ) )
+	{
+		return;
+	}
+	lastCursor = combatCursor;
+	lastAmount = amount;
+
+	// the rings as they are placed in the hud's own crosshair (all around 25, 25)
+	static const struct
+	{
+		int		depth;
+		float	x, y;
+	} rings[3] = { { 1, 0.0f, 0.0f }, { 3, 4.85f, 5.1f }, { 5, 10.6f, 11.1f } };
+
+	const float s = 1.0f + ( scale - 1.0f ) * amount;
+	for( int i = 0; i < 3; i++ )
+	{
+		swfDisplayEntry_t* ring = combatCursor->FindDisplayEntry( rings[i].depth );
+		if( ring != NULL )
+		{
+			ring->matrix.xx = ring->matrix.yy = s;
+			ring->matrix.tx = 25.0f + ( rings[i].x - 25.0f ) * s;
+			ring->matrix.ty = 25.0f + ( rings[i].y - 25.0f ) * s;
+		}
+	}
+	combatCursor->SetAlpha( 1.0f + 0.45f * amount );
+}
+
+/*
+========================
 idMenuScreen_HUD::UpdateCursorState
 ========================
 */

@@ -3790,6 +3790,7 @@ void idPlayer::DrawHUD( idMenuHandler_HUD* _hudManager )
 			}
 
 			hud->UpdateCursorState();
+			GyroFocusCrosshair( hud );
 
 		}
 	}
@@ -8169,6 +8170,7 @@ idCVar glean_focus_zoom( "glean_focus_zoom", "1", CVAR_GAME | CVAR_ARCHIVE | CVA
 idCVar glean_focus_gun( "glean_focus_gun", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: how far the gun moves under the crosshair in focused aim (0-1)" );
 idCVar glean_focus_move( "glean_focus_move", "0.6", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: walking speed in focused aim (1 = full)" );
 idCVar glean_focus_sens( "glean_focus_sens", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: 1 = the gyro slows by exactly the zoom in focused aim, 0 = it doesn't slow" );
+idCVar glean_focus_crosshair( "glean_focus_crosshair", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: the crosshair closes in during focused aim" );
 idCVar glean_focus_spread( "glean_focus_spread", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: shots spread less in focused aim" );
 
 extern float gyroLean_aimScale;		// UsercmdGen.cpp
@@ -8213,6 +8215,13 @@ bool idPlayer::GyroFocusOn() const
 	return glean_focus.GetBool() && !common->IsMultiplayer();
 }
 
+// the crosshair closes in as the gun comes up, further for guns that shoot straighter
+void idPlayer::GyroFocusCrosshair( idMenuScreen_HUD* hud ) const
+{
+	const float amount = ( GyroFocusOn() && glean_focus_crosshair.GetBool() ) ? gf.amount : 0.0f;
+	hud->SetCombatCursorFocus( amount, 0.4f + 0.5f * gf.spread );
+}
+
 float idPlayer::GyroFocusSpread() const
 {
 	return ( GyroFocusOn() && glean_focus_spread.GetBool() ) ? 1.0f + ( gf.spread - 1.0f ) * gf.amount : 1.0f;
@@ -8246,7 +8255,7 @@ void idPlayer::GyroFocusUpdate()
 	const float k = raised ? 1.0f - idMath::Exp( -dt * 14.0f ) : 1.0f;
 	gf.zoom += ( g.zoom - gf.zoom ) * k;
 	gf.gun += ( idVec3( g.forward, g.left, g.up ) - gf.gun ) * k;
-	gf.spread = g.spread;
+	gf.spread += ( g.spread - gf.spread ) * k;
 
 	gyroLean_aimScale = 1.0f + ( 1.0f / GyroFocus_Ratio() - 1.0f ) * idMath::ClampFloat( 0.0f, 1.0f, glean_focus_sens.GetFloat() );
 }
