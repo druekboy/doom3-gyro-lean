@@ -252,6 +252,7 @@ void idMenuScreen_Shell_Bindings::HideScreen( const mainMenuTransition_t transit
 }
 
 extern idCVar in_useJoystick;
+extern idStr GyroLean_KeyLabel( const char* key );	// SWF_Render.cpp
 
 // Gyro Lean: controller button names as prompts. A/B/X/Y/LB/RB use the game's own
 // Xbox button pictures (the <JOYn> tokens), the rest are short text like in Half-Life 2.
@@ -334,7 +335,24 @@ void idMenuScreen_Shell_Bindings::UpdateBindingDisplay()
 				{
 					bindings.Append( ", " );
 				}
-				bindings.Append( bind.keyboard );
+				// Gyro Lean: the key the left trigger sends shows as the left trigger
+				int start = 0;
+				while( start < bind.keyboard.Length() )
+				{
+					int end = bind.keyboard.Find( ", ", true, start );
+					if( end < 0 )
+					{
+						end = bind.keyboard.Length();
+					}
+					idStr one;
+					one.CopyRange( bind.keyboard, start, end );
+					if( start > 0 )
+					{
+						bindings.Append( ", " );
+					}
+					bindings.Append( GyroLean_KeyLabel( one ) );
+					start = end + 2;
+				}
 			}
 
 			if( !bind.mouse.IsEmpty() )

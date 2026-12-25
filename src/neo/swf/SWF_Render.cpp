@@ -77,6 +77,13 @@ static idStr GyroLean_PadLabel( const char* joy )
 	return "";
 }
 
+// Gyro Lean: the left trigger reaches the game as a keyboard key, so that key is shown as LT
+idCVar glean_lt_key( "glean_lt_key", "e", CVAR_GUI | CVAR_ARCHIVE, "Gyro Lean: the key the controller's left trigger sends; prompts and the bindings menu show it as the left trigger (empty = show the key)" );
+idStr GyroLean_KeyLabel( const char* key )
+{
+	return ( glean_lt_key.GetString()[0] && idStr::Icmp( key, glean_lt_key.GetString() ) == 0 ) ? "<JOY_TRIGGER1>" : key;
+}
+
 #define ALPHA_EPSILON	0.001f
 
 #define STENCIL_DECR -1
@@ -1750,8 +1757,8 @@ void idSWF::RenderEditText( idRenderSystem* gui, idSWFTextInstance* textInstance
 				// the same buttons in the crosshair's blue (A/B/X/Y already cropped)
 				if( glean_prompt_style.GetInteger() > 0 && icon.material != NULL )
 				{
-					static const char* pads[] = { "a", "b", "x", "y", "lb", "rb" };
-					for( int b = 0; b < 6; b++ )
+					static const char* pads[] = { "a", "b", "x", "y", "lb", "rb", "lt" };
+					for( int b = 0; b < 7; b++ )
 					{
 						if( idStr::Icmp( icon.material->GetName(), va( "guis/assets/hud/controller/xb360/%s", pads[b] ) ) == 0 )
 						{
@@ -1938,7 +1945,7 @@ void idSWF::FindTooltipIcons( idStr* text )
 				}
 				else if( !bind.keyboard.IsEmpty() )
 				{
-					replacement = bind.keyboard;
+					replacement = GyroLean_KeyLabel( bind.keyboard );
 				}
 				if( replacement.IsEmpty() )
 				{

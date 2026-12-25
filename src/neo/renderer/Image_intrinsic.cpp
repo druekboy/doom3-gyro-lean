@@ -135,6 +135,7 @@ GLEAN_PAD_IMAGE( x, 64, 64 )
 GLEAN_PAD_IMAGE( y, 64, 64 )
 GLEAN_PAD_IMAGE( lb, 104, 64 )
 GLEAN_PAD_IMAGE( rb, 104, 64 )
+GLEAN_PAD_IMAGE( lt, 128, 104 )
 
 // Gyro Lean: white, with alpha rising evenly from left to right. Lets the 2D code
 // fade a shape's edges by its texture coordinates (smooth rings on the weapon wheel).
@@ -1104,6 +1105,7 @@ void idImageManager::CreateIntrinsicImages()
 	ImageFromFunction( "_gleanPad_y", R_GleanPad_y );
 	ImageFromFunction( "_gleanPad_lb", R_GleanPad_lb );
 	ImageFromFunction( "_gleanPad_rb", R_GleanPad_rb );
+	ImageFromFunction( "_gleanPad_lt", R_GleanPad_lt );
 
 	// RB begin
 	shadowAtlasImage = ImageFromFunction( "_shadowMapAtlas", R_CreateShadowMapImage_Atlas );

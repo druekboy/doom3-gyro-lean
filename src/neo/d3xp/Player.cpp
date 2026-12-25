@@ -11238,6 +11238,8 @@ static int GyroWheel_SliceForAngle( float deg, int count )
 	return idMath::ClampInt( 0, count - 1, ( int )( a / step ) );
 }
 
+idCVar glean_wheel_hide( "glean_wheel_hide", "weapon_handgrenade weapon_bfg", CVAR_GAME | CVAR_ARCHIVE, "Gyro Lean: weapons left off the wheel because they have their own button (weapon names, separated by spaces)" );
+
 /*
 ===============
 idPlayer::GyroWheelBuildList
@@ -11260,7 +11262,7 @@ void idPlayer::GyroWheelBuildList()
 			continue;
 		}
 		const char* def = spawnArgs.GetString( va( "def_weapon%d", i ), "" );
-		if( !def[0] )
+		if( !def[0] || idStr::FindText( va( " %s ", glean_wheel_hide.GetString() ), va( " %s ", def ), false ) != idStr::INVALID_POSITION )
 		{
 			continue;
 		}
