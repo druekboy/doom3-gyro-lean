@@ -29,3 +29,10 @@ for DOOM 3 BFG Edition, built on [RBDOOM-3-BFG](https://github.com/RobertBeckeba
 
 RBDOOM-3-BFG and DOOM 3 BFG Edition source code are GPLv3 (see the RBDOOM-3-BFG
 repository for its license and exceptions); our changes are under the same license.
+
+## Christmas mode
+
+`glean_xmas 1` (on by default) makes monsters bleed snow and Christmas decorations; monsters that would
+gib burst into presents and ornaments. Copy the contents of `xmas/base` into the game's `base` folder.
+`glean_xmas 0` brings the blood back, `glean_xmas_sound 0` mutes the bells, `glean_xmas_deco` (0-1) sets
+how often a hit knocks out a decoration. The files are made by `tools/make_xmas.py`.

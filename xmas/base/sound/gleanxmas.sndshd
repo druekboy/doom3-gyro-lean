@@ -1,0 +1,22 @@
+// Gyro Lean: Christmas mode (glean_xmas)
+
+gleanxmas_kill
+{
+	minDistance	4
+	maxDistance	45
+	volume	-4
+	sound/gleanxmas/sleigh1.wav
+	sound/gleanxmas/sleigh2.wav
+	sound/gleanxmas/sleigh3.wav
+}
+
+gleanxmas_burst
+{
+	minDistance	4
+	maxDistance	45
+	volume	0
+	sound/gleanxmas/jingle1.wav
+	sound/gleanxmas/jingle2.wav
+	sound/gleanxmas/jingle3.wav
+}
+

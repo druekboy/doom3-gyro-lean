@@ -2153,6 +2153,8 @@ void idPlayer::Init()
 	laserSightRenderEntity.customShader = declManager->FindMaterial( "stereoRenderLaserSight" );
 }
 
+extern void GyroXmas_Precache();	// Entity.cpp
+
 /*
 ==============
 idPlayer::Spawn
@@ -2162,6 +2164,8 @@ Prepare any resources used by the player.
 */
 void idPlayer::Spawn()
 {
+	GyroXmas_Precache();	// Gyro Lean: Christmas mode
+
 	idStr		temp;
 	idBounds	bounds;
 

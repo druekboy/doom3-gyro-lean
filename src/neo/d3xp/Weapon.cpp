@@ -2220,6 +2220,8 @@ void idWeapon::UpdateNozzleFx()
 }
 
 
+extern bool GyroXmas_On();	// Entity.cpp
+
 /*
 ================
 idWeapon::BloodSplat
@@ -2273,7 +2275,7 @@ bool idWeapon::BloodSplat( float size )
 	localPlane[1] = localAxis[1];
 	localPlane[1][3] = -( localOrigin * localAxis[1] ) + 0.5f;
 
-	const idMaterial* mtr = declManager->FindMaterial( "textures/decals/duffysplatgun" );
+	const idMaterial* mtr = declManager->FindMaterial( GyroXmas_On() ? "textures/gleanxmas/snow_7" : "textures/decals/duffysplatgun" );	// Gyro Lean: snow on the chainsaw at Christmas
 
 	gameRenderWorld->ProjectOverlay( modelDefHandle, localPlane, mtr, gameLocal.slow.time );
 

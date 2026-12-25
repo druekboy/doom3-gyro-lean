@@ -1,0 +1,322 @@
+// Gyro Lean: Christmas mode (glean_xmas). Snow marks brighten the surface under them,
+// so they are as bright as the light in the room.
+
+textures/gleanxmas/snow_2
+{
+	nonsolid
+	noimpact
+	DECAL_MACRO
+	decalInfo 25 6 ( 1 1 1 1 ) ( 0 0 0 0 )
+	{
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/snow_2_m.tga
+		clamp
+		vertexColor
+	}
+	{
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/snow_2_m.tga
+		clamp
+		vertexColor
+	}
+	{
+		blend	blend
+		map		textures/gleanxmas/snow_2.tga
+		clamp
+		rgb		0.5
+		alpha	0.35
+		vertexColor
+	}
+}
+
+textures/gleanxmas/snow_5
+{
+	nonsolid
+	noimpact
+	DECAL_MACRO
+	decalInfo 25 6 ( 1 1 1 1 ) ( 0 0 0 0 )
+	{
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/snow_5_m.tga
+		clamp
+		vertexColor
+	}
+	{
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/snow_5_m.tga
+		clamp
+		vertexColor
+	}
+	{
+		blend	blend
+		map		textures/gleanxmas/snow_5.tga
+		clamp
+		rgb		0.5
+		alpha	0.35
+		vertexColor
+	}
+}
+
+textures/gleanxmas/snow_7
+{
+	nonsolid
+	noimpact
+	DECAL_MACRO
+	decalInfo 25 6 ( 1 1 1 1 ) ( 0 0 0 0 )
+	{
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/snow_7_m.tga
+		clamp
+		vertexColor
+	}
+	{
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/snow_7_m.tga
+		clamp
+		vertexColor
+	}
+	{
+		blend	blend
+		map		textures/gleanxmas/snow_7.tga
+		clamp
+		rgb		0.5
+		alpha	0.35
+		vertexColor
+	}
+}
+
+textures/gleanxmas/snow_11
+{
+	nonsolid
+	noimpact
+	DECAL_MACRO
+	decalInfo 25 6 ( 1 1 1 1 ) ( 0 0 0 0 )
+	{
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/snow_11_m.tga
+		clamp
+		vertexColor
+	}
+	{
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/snow_11_m.tga
+		clamp
+		vertexColor
+	}
+	{
+		blend	blend
+		map		textures/gleanxmas/snow_11.tga
+		clamp
+		rgb		0.5
+		alpha	0.35
+		vertexColor
+	}
+}
+
+textures/gleanxmas/frost
+{
+	nonsolid
+	noimpact
+	DECAL_MACRO
+	{
+		if ( parm7 == 0 )
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/frost_m.tga
+		clamp
+	}
+	{
+		if ( parm7 == 0 )
+		blend	gl_dst_color, gl_one
+		map		textures/gleanxmas/frost_m.tga
+		clamp
+	}
+	{
+		if ( parm7 == 0 )
+		blend	blend
+		map		textures/gleanxmas/frost.tga
+		clamp
+		rgb		0.5
+		alpha	0.3
+	}
+}
+
+textures/gleanxmas/orn_red
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/orn_red.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
+textures/gleanxmas/orn_gold
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/orn_gold.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
+textures/gleanxmas/orn_green
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/orn_green.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
+textures/gleanxmas/cane
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/cane.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
+textures/gleanxmas/star
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/star.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
+textures/gleanxmas/gift_red
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/gift_red.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
+textures/gleanxmas/gift_blue
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/gift_blue.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
+textures/gleanxmas/gift_green
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/gift_green.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
+textures/gleanxmas/flake
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/flake.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
+textures/gleanxmas/puff
+{
+	noSelfShadow
+	noShadows
+	translucent
+	discrete
+	twosided
+	nonsolid
+	noimpact
+	{
+		blend	blend
+		map		textures/gleanxmas/puff.tga
+		clamp
+		vertexColor
+		colored
+	}
+}
+
