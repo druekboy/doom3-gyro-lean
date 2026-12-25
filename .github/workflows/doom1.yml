@@ -1,0 +1,80 @@
+#
+# Classic Doom with the Gyro Lean controls - Windows build
+#
+# Builds UZDoom (pinned below) with the files in doom1/src laid over it.
+#
+name: Build Gyro Lean for classic Doom
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'doom1/**'
+      - '.github/workflows/doom1.yml'
+  workflow_dispatch:
+
+env:
+  UZDOOM_TAG: 5.0.4
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: gyrolean
+    - name: Get UZDoom
+      run: git clone -q --depth 1 -b $UZDOOM_TAG https://github.com/UZDoom/UZDoom uz
+    - name: Lay our files over it
+      run: if [ -d gyrolean/doom1/src ]; then cp -rv gyrolean/doom1/src/. uz/; fi
+    - uses: TheMrMilchmann/setup-msvc-dev@v4
+      with:
+        arch: x64
+    - uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: doom1
+        max-size: 900M
+    - name: Runtime libraries
+      working-directory: uz
+      run: |
+        mkdir -p build && cd build
+        curl -fsSLo oalsoft.zip https://github.com/kcat/openal-soft/releases/download/1.23.1/openal-soft-1.23.1-bin.zip
+        echo "ea8bc36fd7fa05f64e13400d20886de753a227202a4ea3781913489a26b36fc6 oalsoft.zip" | sha256sum -c -
+        curl -fsSLo sndfile.zip https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2-win64.zip
+        echo "2173935c0c1ed13cf627951d34483f9d405ead2eb473190461c42ba220643a3f sndfile.zip" | sha256sum -c -
+    - name: Build
+      working-directory: uz
+      run: |
+        cmake -B build -S . -G Ninja -D PK3_QUIET_ZIPDIR=ON -D USE_PCH=OFF -D CMAKE_BUILD_TYPE=Release \
+          -D CMAKE_C_COMPILER_LAUNCHER=ccache -D CMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          -D CMAKE_C_COMPILER=cl -D CMAKE_CXX_COMPILER=cl -D USE_UPDATER=OFF
+        cmake --build build --config Release
+    - name: Package
+      run: |
+        ls uz/build
+        mkdir -p out/soundfonts out/licenses
+        cp uz/build/*.exe uz/build/*.pk3 out/
+        cp uz/build/*.dll out/ 2>/dev/null || true
+        cp uz/build/soundfonts/* out/soundfonts/ 2>/dev/null || cp uz/soundfont/*.sf2 out/soundfonts/ || true
+        cp -r uz/docs/licenses/. out/licenses/ ; cp uz/LICENSE out/licenses/LICENSE-UZDoom.txt
+        (cd uz/build && 7z x -y -ooal oalsoft.zip > /dev/null && 7z x -y -osnd sndfile.zip > /dev/null)
+        cp "$(find uz/build/oal -path '*Win64*' -name soft_oal.dll | head -1)" out/openal32.dll
+        cp "$(find uz/build/snd -name sndfile.dll | head -1)" out/ || cp "$(find uz/build/snd -name libsndfile-1.dll | head -1)" out/
+        if [ -d gyrolean/doom1/files ]; then cp -r gyrolean/doom1/files/. out/; fi
+        ls -la out out/soundfonts
+    - name: Publish to the "build-doom1" branch
+      run: |
+        cd out
+        git init -q
+        git config user.name "Gyro Lean CI"
+        git config user.email "gyrolean@users.noreply.github.com"
+        echo "${{ github.sha }}" > SOURCE_COMMIT.txt
+        git add -A
+        git commit -q -m "Build of ${{ github.sha }}"
+        git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:build-doom1
