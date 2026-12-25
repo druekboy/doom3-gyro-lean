@@ -11779,13 +11779,15 @@ static void GW_Text( const idFont* font, const char* text, float x, float y, flo
 ===============
 Weapon crosshairs
 
-One for each gun, from the same arcs, ticks and dot as the game's own crosshair.
-Sizes are in pixels of a 1440 line screen. The shotguns' and the chaingun's rings are
-as wide as the area half of their shots land in.
+One for each gun, made from the pictures of the game's own crosshair: its thin ring,
+tick pairs, thick arcs, inner band and dot are cut out, moved and bent to new shapes,
+keeping their ends, soft edges, colours and opacities. Sizes are in units of the hud
+(1.5 pixels on a 1440 line screen). The shotguns' and the chaingun's rings are as wide
+as the area half of their shots land in.
 ===============
 */
 idCVar glean_crosshairs( "glean_crosshairs", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "Gyro Lean: every gun has its own crosshair (0 = the game's one crosshair)" );
-idCVar glean_crosshair_opacity( "glean_crosshair_opacity", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: opacity of the weapon crosshairs (0-1.5)" );
+idCVar glean_crosshair_alpha( "glean_crosshair_alpha", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "Gyro Lean: opacity of the weapon crosshairs (1 = like the game's own)" );
 
 enum gxStyle_t
 {
@@ -11801,124 +11803,146 @@ enum gxStyle_t
 };
 static const char* gxStyles[GX_COUNT] = { "weapon_pistol", "weapon_shotgun", "weapon_shotgun_double", "weapon_machinegun", "weapon_chaingun", "weapon_plasmagun", "weapon_rocketlauncher", "weapon_bfg" };
 
-// arc of an ellipse with soft edges, angles in degrees, 0 = up, clockwise
-static void GX_ArcShape( float rx, float ry, float width, float a0, float a1 )
+// the four pictures of the crosshair in the hud's atlas, and how the hud colours them
+enum gxLayer_t
 {
-	const bool full = a1 - a0 >= 359.9f;
-	const float h = width * 0.5f, f = Min( 0.75f, h * 0.9f );
-	const float w[4] = { -h - f, -h + f, h - f, h + f };
-	const float wa[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
-	const float fa = full ? 0.0f : Min( RAD2DEG( 0.75f / Max( 1.0f, rx ) ), ( a1 - a0 ) * 0.45f );
-	const int segs = idMath::ClampInt( 1, 90, ( int )( ( a1 - a0 ) / ( rx > 80.0f ? 3.0f : 6.0f ) ) + 1 );
-	idVec2 prevP, prevN;
-	float prevU = 0.0f;
-	const int first = full ? 0 : -1, last = full ? segs : segs + 1;
-	for( int s = first; s <= last; s++ )
+	GX_THIN,	// thin ring and tick pairs
+	GX_ARCS,	// thick arcs
+	GX_BAND,	// inner ring, fading to black inward
+	GX_CROSS	// dot
+};
+static const struct
+{
+	float	x, y, size;
+	float	scale, scaleA;		// the hud file's colour scale for the picture
+	float	normal[4], hit[4];	// colour, and colour right after a hit
+} gxLayers[4] =
+{
+	{ 369, 197, 50, 0.9216f, 0.9294f,	{ 102, 154, 154, 77 },	{ 256, 26, 26, 256 } },
+	{ 77, 469, 40, 1.0f, 1.0f,			{ 128, 192, 192, 128 },	{ 256, 26, 26, 166 } },
+	{ 381, 129, 28, 0.8902f, 1.0f,		{ 51, 77, 77, 128 },	{ 256, 0, 0, 0 } },
+	{ 233, 129, 6, 0.3412f, 0.8784f,	{ 256, 256, 256, 256 },	{ 256, 256, 256, 256 } },
+};
+
+static struct
+{
+	const idMaterial*	atlas;
+	float				w, h;
+	float				hit;		// 0-1
+	float				bright;		// opacity, up while aiming
+} gc;
+
+static void GX_LayerColor( int layer, float opacity )
+{
+	float c[4];
+	for( int i = 0; i < 4; i++ )
 	{
-		float a, u = 1.0f;
-		if( s < 0 )
+		c[i] = ( gxLayers[layer].normal[i] + ( gxLayers[layer].hit[i] - gxLayers[layer].normal[i] ) * gc.hit ) / 256.0f * ( i < 3 ? gxLayers[layer].scale : gxLayers[layer].scaleA );
+	}
+	renderSystem->SetColor( idVec4( c[0], c[1], c[2], Min( 1.0f, c[3] * opacity * gc.bright ) ) );
+}
+
+// p: inner left, outer left, outer right, inner right; t: the same places in the layer's picture
+static void GX_Piece( int layer, const idVec2 p[4], const idVec2 t[4] )
+{
+	idVec2 v[4], st[4];
+	for( int i = 0; i < 4; i++ )
+	{
+		v[i].Set( gw.cx + p[i].x * gw.kx, gw.cy + p[i].y * gw.ky );
+		st[i].Set( ( gxLayers[layer].x + t[i].x ) / gc.w, ( gxLayers[layer].y + t[i].y ) / gc.h );
+	}
+	renderSystem->DrawStretchTri( v[0], v[1], v[2], st[0], st[1], st[2], gc.atlas );
+	renderSystem->DrawStretchTri( v[0], v[2], v[3], st[0], st[2], st[3], gc.atlas );
+}
+
+// Part of a ring, bent onto the ellipse rx, ry between the angles a0 and a1 (degrees, 0 = up,
+// clockwise). from0, from1: the piece's angles in the picture's top right quarter; r0, r1: its
+// radii there, ref: the one that lands on the ellipse. The first and last "cap" units keep their
+// length, only the middle stretches.
+static void GX_Bend( int layer, float a0, float a1, float rx, float ry, float from0, float from1, float r0, float r1, float ref, float thick, float cap, float opacity )
+{
+	const float r = ( rx + ry ) * 0.5f, centre = gxLayers[layer].size * 0.5f;
+	const float capTo = Min( RAD2DEG( cap / Max( r, 1.0f ) ), ( a1 - a0 ) * 0.45f );
+	const float capFrom = RAD2DEG( cap / ref );
+	const int mid = idMath::ClampInt( 6, 90, ( int )( ( a1 - a0 ) / ( r > 60.0f ? 3.0f : 5.0f ) ) );
+	const int ends = cap > 0.0f ? 3 : 0;
+	const int num = mid + 2 * ends;
+	idVec2 prev[2], prevT[2];
+
+	GX_LayerColor( layer, opacity );
+	for( int i = 0; i <= num; i++ )
+	{
+		float to, from;
+		if( i < ends )
 		{
-			a = a0 - fa;
-			u = 0.0f;
+			to = a0 + capTo * i / ends;
+			from = from0 + capFrom * i / ends;
 		}
-		else if( s > segs )
+		else if( i > num - ends )
 		{
-			a = a1 + fa;
-			u = 0.0f;
+			to = a1 - capTo * ( num - i ) / ends;
+			from = from1 - capFrom * ( num - i ) / ends;
 		}
 		else
 		{
-			a = a0 + fa + ( a1 - a0 - 2.0f * fa ) * s / segs;
+			const float f = ( float )( i - ends ) / mid;
+			to = a0 + ( ends ? capTo : 0.0f ) + ( a1 - a0 - ( ends ? 2.0f * capTo : 0.0f ) ) * f;
+			from = from0 + ( ends ? capFrom : 0.0f ) + ( from1 - from0 - ( ends ? 2.0f * capFrom : 0.0f ) ) * f;
 		}
-		float sn, cs;
-		idMath::SinCos( DEG2RAD( a ), sn, cs );
-		const idVec2 p( sn * rx, -cs * ry );
-		idVec2 n( sn * ry, -cs * rx );
+		float s, c, sf, cf;
+		idMath::SinCos( DEG2RAD( to ), s, c );
+		idMath::SinCos( DEG2RAD( from ), sf, cf );
+		idVec2 n( s * ry, -c * rx );
 		n.Normalize();
-		if( s > first )
+		const idVec2 base( s * rx, -c * ry );
+		const idVec2 in = base + n * ( ( r0 - ref ) * thick ), out = base + n * ( ( r1 - ref ) * thick );
+		const idVec2 inT( centre + sf * r0, centre - cf * r0 ), outT( centre + sf * r1, centre - cf * r1 );
+		if( i > 0 )
 		{
-			for( int k = 0; k < 3; k++ )
-			{
-				const idVec2 q[4] = { prevP + prevN * w[k], prevP + prevN * w[k + 1], p + n * w[k + 1], p + n * w[k] };
-				const float al[4] = { wa[k] * prevU, wa[k + 1] * prevU, wa[k + 1] * u, wa[k] * u };
-				GW_Quad( q, al );
-			}
+			const idVec2 p[4] = { prev[0], prev[1], out, in };
+			const idVec2 t[4] = { prevT[0], prevT[1], outT, inT };
+			GX_Piece( layer, p, t );
 		}
-		prevP = p;
-		prevN = n;
-		prevU = u;
+		prev[0] = in;
+		prev[1] = out;
+		prevT[0] = inT;
+		prevT[1] = outT;
 	}
 }
 
-static void GX_Arc( float rx, float ry, float a0, float a1, float width, const idVec3& color, float alpha )
+static void GX_Thin( float a0, float a1, float rx, float ry )
 {
-	GW_Color( vec3_origin, 0.42f * alpha );
-	GX_ArcShape( rx, ry, width + 2.2f, a0, a1 );
-	GW_Color( color, alpha );
-	GX_ArcShape( rx, ry, width, a0, a1 );
+	GX_Bend( GX_THIN, a0, a1, rx, ry, 20.0f, 70.0f, 20.4f, 24.9f, 22.4f, 1.0f, 0.0f, 1.0f );
 }
 
-// bar pointing outward, shifted sideways by offset
-static void GX_Tick( float angle, float r0, float r1, float width, float offset, const idVec3& color, float alpha )
+static void GX_Arc( float a0, float a1, float rx, float ry, float thick = 1.0f, float opacity = 1.0f )
+{
+	GX_Bend( GX_ARCS, a0, a1, rx, ry, 13.0f, 77.0f, 13.4f, 19.9f, 16.8f, thick, 3.4f, opacity );
+}
+
+static void GX_Band( float a0, float a1, float rx, float ry, float thick = 1.0f )
+{
+	GX_Bend( GX_BAND, a0, a1, rx, ry, 0.0f, 90.0f, 7.0f, 14.0f, 11.0f, thick, 2.0f, 1.0f );
+}
+
+// a tick pair, moved out and turned but not stretched
+static void GX_Ticks( float angle, float rx, float ry )
 {
 	float s, c;
 	idMath::SinCos( DEG2RAD( angle ), s, c );
-	const idVec2 dir( s, -c ), side( c, s );
-	for( int pass = 0; pass < 2; pass++ )
-	{
-		const float grow = pass ? 0.0f : 1.1f;
-		const float h = width * 0.5f + grow, f = Min( 0.75f, h * 0.9f );
-		const float w[4] = { -h - f, -h + f, h - f, h + f };
-		const float wa[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
-		GW_Color( pass ? color : vec3_origin, pass ? alpha : 0.42f * alpha );
-		for( int k = 0; k < 3; k++ )
-		{
-			const idVec2 in = dir * ( r0 - grow ), out = dir * ( r1 + grow ), s0 = side * ( offset + w[k] ), s1 = side * ( offset + w[k + 1] );
-			const idVec2 p[4] = { in + s0, out + s0, out + s1, in + s1 };
-			const float a[4] = { wa[k], wa[k], wa[k + 1], wa[k + 1] };
-			GW_Quad( p, a );
-		}
-	}
+	const idVec2 at( s * rx, -c * ry ), side( c, s ), out( s, -c );
+	const idVec2 p[4] = { at - side * 3.6f - out * 3.6f, at - side * 3.6f + out * 3.6f, at + side * 3.6f + out * 3.6f, at + side * 3.6f - out * 3.6f };
+	const idVec2 t[4] = { idVec2( 21.4f, 8.4f ), idVec2( 21.4f, 1.2f ), idVec2( 28.6f, 1.2f ), idVec2( 28.6f, 8.4f ) };
+	GX_LayerColor( GX_THIN, 1.0f );
+	GX_Piece( GX_THIN, p, t );
 }
 
-static void GX_Pair( float angle, float r0, float r1, float gap, float width, const idVec3& color, float alpha )
+static void GX_Dot( float x )
 {
-	GX_Tick( angle, r0, r1, width, -gap, color, alpha );
-	GX_Tick( angle, r0, r1, width, gap, color, alpha );
-}
-
-static void GX_Dot( float x, float r, float alpha )
-{
-	const float cx = gw.cx;
-	gw.cx += x * gw.kx;
-	GW_Color( vec3_origin, 0.55f * alpha );
-	GW_Arc( 0.0f, r + 1.2f, 0.0f, 360.0f );
-	GW_Color( idVec3( 0.88f, 0.97f, 0.96f ), alpha );
-	GW_Arc( 0.0f, r, 0.0f, 360.0f );
-	gw.cx = cx;
-}
-
-// arrow head pointing up, one solid shape: its two halves share the middle line
-static void GX_Arrow( float tipY, float halfWidth, float height, float thick, const idVec3& color, float alpha )
-{
-	for( int pass = 0; pass < 2; pass++ )
-	{
-		const float grow = pass ? 0.0f : 1.1f;
-		const float x = halfWidth + grow, slope = height / halfWidth;
-		const float f = 0.9f, y0 = tipY - grow * 1.4f, t = thick + grow * 2.8f;
-		const float y[4] = { y0 - f, y0 + f, y0 + t - f, y0 + t + f };
-		const float ya[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
-		GW_Color( pass ? color : vec3_origin, pass ? alpha : 0.42f * alpha );
-		for( int k = 0; k < 3; k++ )
-		{
-			const float d = slope * x;
-			const idVec2 left[4] = { idVec2( -x, y[k + 1] + d ), idVec2( -x, y[k] + d ), idVec2( 0.0f, y[k] ), idVec2( 0.0f, y[k + 1] ) };
-			const float la[4] = { ya[k + 1], ya[k], ya[k], ya[k + 1] };
-			GW_Quad( left, la );
-			const idVec2 right[4] = { idVec2( 0.0f, y[k + 1] ), idVec2( 0.0f, y[k] ), idVec2( x, y[k] + d ), idVec2( x, y[k + 1] + d ) };
-			GW_Quad( right, la );
-		}
-	}
+	const idVec2 p[4] = { idVec2( x - 3.0f, 3.0f ), idVec2( x - 3.0f, -3.0f ), idVec2( x + 3.0f, -3.0f ), idVec2( x + 3.0f, 3.0f ) };
+	const idVec2 t[4] = { idVec2( 0.0f, 6.0f ), idVec2( 0.0f, 0.0f ), idVec2( 6.0f, 0.0f ), idVec2( 6.0f, 6.0f ) };
+	GX_LayerColor( GX_CROSS, 1.0f );
+	GX_Piece( GX_CROSS, p, t );
 }
 
 // called for every shot: the crosshair jumps outward and settles again
@@ -11978,10 +12002,11 @@ bool idPlayer::GyroCrosshairDraw( bool shown )
 	const float sh = ( float )Max( 1, renderSystem->GetHeight() );
 	gw.cx = renderSystem->GetVirtualWidth() * 0.5f;
 	gw.cy = renderSystem->GetVirtualHeight() * 0.5f;
-	gw.kx = renderSystem->GetVirtualWidth() / sw * sh / 1440.0f;
-	gw.ky = renderSystem->GetVirtualHeight() / 1440.0f;
-	gw.alpha = idMath::ClampFloat( 0.0f, 1.5f, glean_crosshair_opacity.GetFloat() );
-	gw.ramp = declManager->FindMaterial( "_gleanRamp" );
+	gw.kx = renderSystem->GetVirtualWidth() / sw * sh / 960.0f;
+	gw.ky = renderSystem->GetVirtualHeight() / 960.0f;
+	gc.atlas = declManager->FindMaterial( "generated/swf/hud.png" );	// the hud's own pictures
+	gc.w = ( float )Max( 1, gc.atlas->GetImageWidth() );
+	gc.h = ( float )Max( 1, gc.atlas->GetImageHeight() );
 
 	const float aim = ( GyroFocusOn() && glean_focus_crosshair.GetBool() ) ? gf.amount : 0.0f;
 	const bool rapid = gx.style == GX_MACHINEGUN || gx.style == GX_CHAINGUN || gx.style == GX_PLASMA;
@@ -11989,20 +12014,16 @@ bool idPlayer::GyroCrosshairDraw( bool shown )
 
 	// red for a moment when you hit something, timed like the game's own crosshair
 	const int sinceHit = now - gx.hitTime;
-	const float hit = sinceHit < 0 ? 0.0f : 1.0f - idMath::ClampFloat( 0.0f, 1.0f, ( sinceHit - 250 ) / 320.0f );
-	const idVec3 red( 1.0f, 0.12f, 0.10f );
-	idVec3 col = GW_BLUE + ( GW_BRIGHT - GW_BLUE ) * aim;
-	col += ( red - col ) * hit;
-	const idVec3 grey = GW_GREY + ( red - GW_GREY ) * hit;
+	gc.hit = sinceHit < 0 ? 0.0f : 1.0f - idMath::ClampFloat( 0.0f, 1.0f, ( sinceHit - 250 ) / 330.0f );
+	gc.bright = idMath::ClampFloat( 0.0f, 3.0f, glean_crosshair_alpha.GetFloat() ) * ( 1.0f + 0.45f * aim );
 
 	// how far from the centre a shot this many degrees off lands, at the current zoom
 	float fovX = 90.0f, fovY = 74.0f;
 	gameLocal.CalcFov( CalcFov( true ), fovX, fovY );
-	const float perTan = 720.0f / idMath::Tan( DEG2RAD( fovY * 0.5f ) );
+	const float perTan = 480.0f / idMath::Tan( DEG2RAD( fovY * 0.5f ) );
 	const float spread = GyroFocusSpread();
 	#define GX_DEGREES( d ) ( idMath::Sin( DEG2RAD( ( d ) * spread ) ) * perTan )
 	#define GX_MIX( hip, aimed ) ( ( hip ) + ( ( aimed ) - ( hip ) ) * aim )
-	#define GX_LIT( a ) Min( 1.0f, ( a ) + ( 1.0f - ( a ) ) * hit )
 
 	renderSystem->SetGLState( GLS_OVERRIDE | GLS_DEPTHFUNC_LESS | GLS_DEPTHMASK | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA );
 
@@ -12010,51 +12031,63 @@ bool idPlayer::GyroCrosshairDraw( bool shown )
 	{
 		case GX_PISTOL:
 		{
-			const float r = GX_MIX( 15.0f, 10.0f ) + 4.0f * kick;
+			const float r = GX_MIX( 9.5f, 7.5f ) + 2.5f * kick;
 			for( int k = 0; k < 4; k++ )
 			{
-				GX_Arc( r, r, 90.0f * k + 18.0f, 90.0f * k + 72.0f, 2.6f, col, GX_LIT( GX_MIX( 0.75f, 1.0f ) ) );
-				GX_Tick( 90.0f * k, r + 3.0f, r + 8.0f, 1.6f, 0.0f, grey, GX_LIT( 0.8f ) );
+				GX_Band( 90.0f * k, 90.0f * k + 90.0f, r, r );
+				GX_Ticks( 90.0f * k, r + 6.5f, r + 6.5f );
 			}
-			GX_Dot( 0.0f, 1.9f, 1.0f );
+			GX_Dot( 0.0f );
 			break;
 		}
 		case GX_SHOTGUN:
 		{
-			const float r = GX_DEGREES( 11.0f ) + 16.0f * kick;
-			const float q = GX_MIX( 13.0f, 9.0f ) + 4.0f * kick;
+			// as wide as the real spread, but flattened
+			const float rx = GX_DEGREES( 11.0f ) + 10.0f * kick, ry = rx * 0.56f;
+			const float q = GX_MIX( 11.0f, 8.5f ) + 2.5f * kick;
 			for( int k = 0; k < 4; k++ )
 			{
-				GX_Arc( r, r, 90.0f * k + 21.0f, 90.0f * k + 69.0f, 3.4f, col, GX_LIT( GX_MIX( 0.72f, 0.95f ) ) );
-				GX_Pair( 90.0f * k, r - 5.0f, r + 7.0f, 3.0f, 1.6f, grey, GX_LIT( 0.55f ) );
-				GX_Tick( 90.0f * k, q, q + 7.0f, 2.0f, 0.0f, grey, GX_LIT( 0.8f ) );
+				GX_Arc( 90.0f * k + 20.0f, 90.0f * k + 70.0f, rx, ry, 1.15f );
+				GX_Ticks( 90.0f * k, rx - 2.2f, ry - 2.2f );
+				GX_Band( 90.0f * k, 90.0f * k + 90.0f, q, q );
 			}
-			GX_Dot( 0.0f, 1.9f, 1.0f );
+			for( int k = 0; k < 2; k++ )
+			{
+				GX_Thin( 180.0f * k - 16.0f, 180.0f * k - 2.6f, rx, ry );
+				GX_Thin( 180.0f * k + 2.6f, 180.0f * k + 16.0f, rx, ry );
+			}
+			GX_Dot( 0.0f );
 			break;
 		}
 		case GX_DOUBLE:
 		{
-			const float rx = GX_DEGREES( 11.0f ) + 16.0f * kick, ry = GX_DEGREES( 7.5f ) + 12.0f * kick;
-			const float q = GX_MIX( 15.0f, 11.0f ) + 4.0f * kick;
+			const float rx = GX_DEGREES( 11.0f ) + 10.0f * kick, ry = GX_DEGREES( 7.5f ) + 7.0f * kick;
+			const float q = GX_MIX( 11.0f, 8.5f ) + 2.5f * kick;
 			for( int k = 0; k < 2; k++ )
 			{
-				GX_Arc( rx, ry, 180.0f * k + 52.0f, 180.0f * k + 128.0f, 3.8f, col, GX_LIT( GX_MIX( 0.72f, 0.95f ) ) );
-				GX_Arc( rx, ry, 180.0f * k - 14.0f, 180.0f * k + 14.0f, 1.6f, grey, GX_LIT( 0.5f ) );
-				GX_Tick( 180.0f * k + 90.0f, q, q + 9.0f, 2.0f, 0.0f, grey, GX_LIT( 0.8f ) );
+				const float mid = 180.0f * k + 90.0f;
+				GX_Thin( mid - 40.0f, mid + 40.0f, rx + 6.5f, ry + 6.5f );
+				GX_Ticks( mid, rx - 9.0f, rx - 9.0f );
+				GX_Arc( mid - 36.0f, mid + 36.0f, rx, ry, 1.35f );
+				GX_Band( mid - 72.0f, mid + 72.0f, q + 3.5f, q );
 			}
-			GX_Dot( -4.0f, 1.9f, 1.0f );
-			GX_Dot( 4.0f, 1.9f, 1.0f );
+			GX_Dot( -3.6f );
+			GX_Dot( 3.6f );
 			break;
 		}
 		case GX_MACHINEGUN:
 		{
-			const float r = GX_MIX( 22.0f, 17.5f ) + GX_MIX( 9.0f, 5.0f ) * kick;
+			// the original, layer by layer
+			const float size = GX_MIX( 1.0f, 0.72f ), out = GX_MIX( 5.0f, 3.0f ) * kick;
+			const float r = 22.4f * size + out, gap = RAD2DEG( 3.6f / r );
 			for( int k = 0; k < 4; k++ )
 			{
-				GX_Arc( r, r, 90.0f * k + 19.0f, 90.0f * k + 71.0f, 3.4f, col, GX_LIT( GX_MIX( 0.75f, 1.0f ) ) );
-				GX_Pair( 90.0f * k, r - 3.0f, r + 4.0f, 2.2f, 1.4f, grey, GX_LIT( 0.6f ) );
+				GX_Thin( 90.0f * k + gap, 90.0f * k + 90.0f - gap, r, r );
+				GX_Ticks( 90.0f * k, r - 2.2f, r - 2.2f );
+				GX_Arc( 90.0f * k + 13.0f, 90.0f * k + 77.0f, 16.8f * size + out * 0.8f, 16.8f * size + out * 0.8f );
+				GX_Band( 90.0f * k, 90.0f * k + 90.0f, 11.0f * size + out * 0.4f, 11.0f * size + out * 0.4f );
 			}
-			GX_Dot( 0.0f, 1.9f, 1.0f );
+			GX_Dot( 0.0f );
 			break;
 		}
 		case GX_CHAINGUN:
@@ -12064,44 +12097,50 @@ bool idPlayer::GyroCrosshairDraw( bool shown )
 			const bool turning = ( ( usercmd.buttons & BUTTON_ATTACK ) && gun->AmmoInClip() > 0 ) || now - gx.kickTime < 120;
 			gx.spinSpeed += ( ( turning ? 420.0f : 0.0f ) - gx.spinSpeed ) * ( 1.0f - idMath::Exp( -5.0f * dt ) );
 			gx.spin = fmodf( gx.spin + gx.spinSpeed * dt, 60.0f );
-			const float r = GX_DEGREES( 2.5f ) + GX_MIX( 11.0f, 6.6f ) * kick;
+			const float r = GX_DEGREES( 2.5f ) + GX_MIX( 6.0f, 3.6f ) * kick, q = GX_MIX( 9.0f, 7.5f );
+			GX_Thin( 0.0f, 360.0f, r + 5.6f, r + 5.6f );
 			for( int k = 0; k < 6; k++ )
 			{
-				GX_Arc( r, r, 60.0f * k - 19.0f + gx.spin, 60.0f * k + 19.0f + gx.spin, 4.0f, col, GX_LIT( GX_MIX( 0.72f, 0.95f ) ) );
+				GX_Arc( 60.0f * k - 21.0f + gx.spin, 60.0f * k + 21.0f + gx.spin, r, r, 0.85f );
 			}
-			GX_Arc( r + 6.5f, r + 6.5f, 0.0f, 360.0f, 1.1f, grey, GX_LIT( 0.4f ) );
-			GX_Dot( 0.0f, 1.9f, 1.0f );
+			for( int k = 0; k < 4; k++ )
+			{
+				GX_Band( 90.0f * k, 90.0f * k + 90.0f, q, q );
+			}
+			GX_Dot( 0.0f );
 			break;
 		}
 		case GX_PLASMA:
 		{
-			const float r = GX_MIX( 18.0f, 12.0f ) + 5.0f * kick;
+			const float r = GX_MIX( 14.5f, 10.5f ) + 3.0f * kick;
 			for( int k = 0; k < 3; k++ )
 			{
-				GX_Arc( r, r, 120.0f * k - 36.0f, 120.0f * k + 36.0f, 2.8f, col, GX_LIT( GX_MIX( 0.75f, 1.0f ) ) );
-				GX_Tick( 120.0f * k + 60.0f, r - 4.0f, r + 5.0f, 1.8f, 0.0f, grey, GX_LIT( 0.8f ) );
+				GX_Ticks( 120.0f * k + 60.0f, r + 1.0f, r + 1.0f );
+				GX_Arc( 120.0f * k - 38.0f, 120.0f * k + 38.0f, r, r, 0.8f );
+				GX_Band( 120.0f * k + 3.0f, 120.0f * k + 117.0f, r - 5.4f, r - 5.4f, 0.8f );
 			}
-			GX_Dot( 0.0f, 1.9f, 1.0f );
+			GX_Dot( 0.0f );
 			break;
 		}
 		case GX_ROCKET:
 		{
-			const float r = GX_MIX( 31.0f, 23.0f ) + 8.0f * kick;
-			GX_Arc( r, r, -128.0f, 128.0f, 5.0f, col, GX_LIT( GX_MIX( 0.70f, 0.95f ) ) );
-			GX_Arc( r + 7.0f, r + 7.0f, -128.0f, 128.0f, 1.1f, grey, GX_LIT( 0.45f ) );
-			GX_Arrow( r - 4.0f, 7.0f, 6.5f, 4.0f, grey, GX_LIT( 0.85f ) );
-			GX_Dot( 0.0f, 1.6f, 1.0f );
+			const float r = GX_MIX( 21.0f, 16.0f ) + 5.0f * kick;
+			GX_Thin( -150.0f, 150.0f, r + 6.4f, r + 6.4f );
+			GX_Ticks( 180.0f, r + 3.2f, r + 3.2f );
+			GX_Arc( -142.0f, 142.0f, r, r, 1.25f );
+			GX_Dot( 0.0f );
 			break;
 		}
 		case GX_BFG:
 		{
-			const float r = GX_MIX( 40.0f, 30.0f );
+			const float r = GX_MIX( 27.0f, 20.5f ), gap = RAD2DEG( 3.6f / ( r + 7.0f ) );
 			for( int k = 0; k < 3; k++ )
 			{
-				GX_Arc( r, r, 120.0f * k - 47.0f, 120.0f * k + 47.0f, 5.5f, col, GX_LIT( GX_MIX( 0.65f, 0.9f ) ) );
-				GX_Pair( 120.0f * k + 60.0f, r - 6.0f, r + 7.0f, 3.2f, 1.8f, grey, GX_LIT( 0.65f ) );
+				GX_Thin( 120.0f * k - 60.0f + gap, 120.0f * k + 60.0f - gap, r + 7.0f, r + 7.0f );
+				GX_Ticks( 120.0f * k + 60.0f, r + 4.8f, r + 4.8f );
+				GX_Arc( 120.0f * k - 49.0f, 120.0f * k + 49.0f, r, r, 1.35f );
 			}
-			GX_Arc( r - 9.0f, r - 9.0f, 0.0f, 360.0f, 1.4f, grey, GX_LIT( 0.4f ) );
+			GX_Bend( GX_BAND, 0.0f, 360.0f, r - 7.0f, r - 7.0f, 25.0f, 65.0f, 7.0f, 14.0f, 11.0f, 1.0f, 0.0f, 1.0f );
 
 			// the charge, from the number on the gun's own screen; held past full it blows up in half a second
 			float charge = 0.0f;
@@ -12122,18 +12161,20 @@ bool idPlayer::GyroCrosshairDraw( bool shown )
 			{
 				gx.fullTime = now;
 			}
-			if( charge > 0.01f )
+			if( charge > 0.03f )
 			{
 				const bool warn = gx.fullTime != 0 && ( usercmd.buttons & BUTTON_ATTACK ) && ( ( now - gx.fullTime ) / 60 ) % 2 == 0;
-				GX_Arc( r - 9.0f, r - 9.0f, 0.0f, 360.0f * charge, warn ? 5.0f : 3.2f, warn ? red : GW_BRIGHT, 1.0f );
+				const float was = gc.hit;
+				gc.hit = warn ? 1.0f : 0.0f;
+				GX_Arc( 0.0f, 360.0f * charge, r - 6.4f, r - 6.4f, warn ? 0.9f : 0.55f, 1.9f );
+				gc.hit = was;
 			}
-			GX_Dot( 0.0f, 1.6f, 1.0f );
+			GX_Dot( 0.0f );
 			break;
 		}
 	}
 	#undef GX_DEGREES
 	#undef GX_MIX
-	#undef GX_LIT
 	gx.drawTime = now;
 
 	renderSystem->SetGLState( 0 );

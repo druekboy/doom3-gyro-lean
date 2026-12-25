@@ -733,7 +733,8 @@ void idMenuScreen_HUD::SetCombatCursorFocus( float amount, float scale, bool hid
 	static idSWFSpriteInstance* lastCursor = NULL;
 	static float lastAmount = 0.0f;
 	static bool lastHidden = false;
-	if( combatCursor == NULL || ( amount <= 0.0f && lastAmount <= 0.0f && lastCursor == combatCursor && lastHidden == hidden ) )
+	// while hidden it is set every time: the hud's own animation can put it back, as on the first level after starting the game
+	if( combatCursor == NULL || ( amount <= 0.0f && lastAmount <= 0.0f && lastCursor == combatCursor && !hidden && !lastHidden ) )
 	{
 		return;
 	}
