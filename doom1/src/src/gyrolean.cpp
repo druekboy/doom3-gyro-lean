@@ -17,6 +17,7 @@
 #include "gyrolean.h"
 #include "c_cvars.h"
 #include "c_dispatch.h"
+#include "c_bind.h"
 #include "d_event.h"
 #include "d_player.h"
 #include "d_net.h"
@@ -47,6 +48,7 @@ GLCVAR(Bool, glean_classic, true)				// no looking up and down, jumping or crouc
 GLCVAR(Bool, glean_slidehop, true)				// jump, land in a slide, jump out of it: see DoomPlayer.MovePlayer
 GLCVAR(Float, glean_move_walk, 0.5f)			// on foot, 1 = Doom's walking speed
 GLCVAR(Float, glean_move_top, 1.5f)				// fastest you can get by slide hopping
+GLCVAR(Float, glean_move_perfect, 2.f)			// and with one perfectly timed hop after another
 GLCVAR(Float, glean_center_time, 0.18f)			// bringing the gun to the middle of the screen
 GLCVAR(Float, glean_max, 45.f)
 GLCVAR(Float, glean_peek, 16.f)
@@ -75,7 +77,6 @@ GLCVAR(Float, glean_neck_deadzone, 0.12f)
 GLCVAR(Float, glean_stick_curve, 2.f)
 GLCVAR(Float, glean_stick_deadzone, 0.15f)
 GLCVAR(Bool, glean_wheel, true)
-GLCVAR(Int, glean_wheel_key, 0x10)				// Q
 GLCVAR(String, glean_wheel_hide, "BFG9000")		// has its own button
 GLCVAR(Float, glean_wheel_open, 0.5f)
 GLCVAR(Float, glean_wheel_release, 0.25f)
@@ -171,7 +172,7 @@ CVAR(Float, glean_test_lx, 0.f, 0)
 CVAR(Float, glean_test_ly, 0.f, 0)
 CVAR(Float, glean_test_rx, 0.f, 0)
 CVAR(Float, glean_test_ry, 0.f, 0)
-CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = glean_wheel_key; GyroLean_Event(&ev); }
+CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = 0x10; GyroLean_Event(&ev); }
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
 CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
 CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
@@ -595,15 +596,22 @@ static void UpdateNeck(const FPad& pad, float dt, bool can)
 //==========================================================================
 // per frame
 //==========================================================================
+static int heldKeys[4][4];		// keys that hold each of our actions down
+static void AddBinds();
+
 void GyroLean_Frame()
 {
+	if (glean_setup < 3)
+	{
+		AddBinds();
+	}
 	if (glean_setup < 2)
 	{
 		// configs from before these defaults: no crosshair, walking unless you choose to run
 		crosshair = 0;
 		cl_run = false;
-		glean_setup = 2;
 	}
+	if (glean_setup < 3) glean_setup = 3;
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;
@@ -615,9 +623,9 @@ void GyroLean_Frame()
 	AActor* mo = Me();
 	if (paused || menuactive != MENU_Off || ConsoleState != c_up)
 	{
-		if (mo && mo->health > 0) { gl.keyDown = false; gl.center = gl.moves = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
+		if (mo && mo->health > 0) { memset(heldKeys, 0, sizeof(heldKeys)); gl.keyDown = false; gl.center = gl.moves = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
 	}
-	if (!gl.can) gl.center = gl.moves = 0;
+	if (!Playing()) { gl.center = gl.moves = 0; memset(heldKeys, 0, sizeof(heldKeys)); }
 	const float centerStep = (float)dt / std::max(0.01f, *glean_center_time);
 	gl.centered = std::clamp(gl.centered + (gl.center ? centerStep : -centerStep), 0.f, 1.f);
 	// a run lasts until you stop
@@ -679,39 +687,69 @@ bool GyroLean_AimOffset(double& x, double& y)
 //==========================================================================
 // input
 //==========================================================================
+// Our buttons are normal binds, so they can be changed and removed in the menu.
+// Handled here instead of as commands because taps shorter than a tic must count.
+static const char* const actionNames[] = { "+glean_wheel", "+glean_center", "+jump", "+crouch" };
+enum { ACT_Wheel, ACT_Center, ACT_Jump, ACT_Crouch, NUM_ACTS };
+
+static void NoCommand(FCommandLine&, int) {}
+static FConsoleCommand cmdWheelDown("+glean_wheel", NoCommand), cmdWheelUp("-glean_wheel", NoCommand);
+static FConsoleCommand cmdCenterDown("+glean_center", NoCommand), cmdCenterUp("-glean_center", NoCommand);
+
+static bool Held(int action)
+{
+	for (int key : heldKeys[action]) if (key) return true;
+	return false;
+}
+
+static void SetAction(int action, bool down)
+{
+	switch (action)
+	{
+	case ACT_Wheel: gl.keyDown = down; if (down) gl.pressed = true; break;
+	case ACT_Center: gl.center = down; break;
+	case ACT_Jump: gl.moves = down ? gl.moves | 1 : gl.moves & ~1; if (down) gl.movesHit |= 1; break;
+	case ACT_Crouch: gl.moves = down ? gl.moves | 4 : gl.moves & ~4; if (down) gl.movesHit |= 4; break;
+	}
+}
+
+// configs from before these were binds
+static void AddBinds()
+{
+	static const struct { int key; const char* cmd; } binds[] =
+	{
+		{ 0x10, "+glean_wheel" }, { KEY_MOUSE2, "+glean_center" }, { KEY_PAD_LSHOULDER, "+glean_center" },
+		{ 0x39, "+jump" }, { KEY_PAD_X, "+jump" }, { 0x1D, "+crouch" }, { KEY_PAD_B, "+crouch" },
+	};
+	for (auto& b : binds)
+	{
+		const char* now = Bindings.GetBind(b.key);
+		if (!now || (b.key == 0x39 && !stricmp(now, "+use"))) Bindings.SetBind(b.key, b.cmd);
+	}
+}
+
 bool GyroLean_Event(event_t* ev)
 {
 	if (!glean_enabled) return false;
-	if ((ev->type == EV_KeyDown || ev->type == EV_KeyUp) && ev->data1 == glean_wheel_key && glean_wheel)
+	if (ev->type == EV_KeyUp && ev->data1)
 	{
-		if (ev->type == EV_KeyUp) { bool was = gl.keyDown; gl.keyDown = false; return was; }
-		if (!Playing()) return false;
-		gl.keyDown = gl.pressed = true;
-		return true;
+		for (int a = 0; a < NUM_ACTS; a++) for (int& key : heldKeys[a]) if (key == ev->data1)
+		{
+			key = 0;
+			if (!Held(a)) SetAction(a, false);
+			return true;
+		}
 	}
-	const int centerKey = ev->data1 == KEY_MOUSE2 ? 1 : ev->data1 == KEY_PAD_LSHOULDER ? 2 : 0;		// left bumper, however it arrives
-	if (centerKey && ev->type == EV_KeyUp && (gl.center & centerKey))
+	if (ev->type == EV_KeyDown && ev->data1 > 0 && ev->data1 < NUM_KEYS && Playing())
 	{
-		gl.center &= ~centerKey;
-		return true;
-	}
-	if (centerKey && ev->type == EV_KeyDown && Playing())
-	{
-		gl.center |= centerKey;
-		return true;
-	}
-	// jump: Space or X, slide: Left Ctrl or B
-	const int move = !glean_slidehop ? 0 : ev->data1 == 0x39 ? 1 : ev->data1 == KEY_PAD_X ? 2 : ev->data1 == 0x1D ? 4 : ev->data1 == KEY_PAD_B ? 8 : 0;
-	if (move && ev->type == EV_KeyUp && (gl.moves & move))
-	{
-		gl.moves &= ~move;
-		return true;
-	}
-	if (move && ev->type == EV_KeyDown && Playing())
-	{
-		gl.moves |= move;
-		gl.movesHit |= move;
-		return true;
+		const FString& bind = Bindings.GetBinding(ev->data1);
+		for (int a = 0; a < NUM_ACTS; a++)
+		{
+			if (bind.CompareNoCase(actionNames[a]) || (a == ACT_Wheel && !glean_wheel) || (a >= ACT_Jump && !glean_slidehop)) continue;
+			for (int& key : heldKeys[a]) if (!key || key == ev->data1) { key = ev->data1; break; }
+			SetAction(a, true);
+			return true;
+		}
 	}
 	if (ev->type == EV_KeyDown && ev->data1 == KEY_PAD_LTHUMB && Playing() && !glean_slidehop)
 	{
@@ -739,8 +777,33 @@ bool GyroLean_Event(event_t* ev)
 	return false;
 }
 
+#ifndef _WIN32
+// test robot: presses crouch and jump a given number of tics from the landing
+static int botCrouch = -99, botJump = 0, botRelease = 0;
+CCMD(glean_test_bot) { botCrouch = atoi(argv[1]); botJump = atoi(argv[2]); botRelease = atoi(argv[3]); }
+static uint32_t Bot()
+{
+	AActor* mo = Me();
+	static int ground = 0, sinceJump = 99, landIn = 99;
+	const bool on = mo->Z() <= mo->floorz;
+	ground = on ? ground + 1 : 0;
+	sinceJump++;
+	landIn = 0;
+	if (!on) { double z = mo->Z() - mo->floorz, v = mo->Vel.Z; while (z > 0 && landIn < 60) { z += v; v -= mo->Gravity; landIn++; } }
+	const int t = on ? ground - 1 : -landIn;		// tics from the landing
+	uint32_t b = 0;
+	if (t == botJump || (on && ground > 30)) { b |= BT_JUMP; if (sinceJump > 5) sinceJump = 0; }
+	const bool rising = !on && mo->Vel.Z > 0 && botCrouch > -30;
+	if (botCrouch <= -30 || (!rising && t >= -botCrouch * -1 && t < botJump + 1 - botRelease)) b |= BT_CROUCH;
+	return b;
+}
+#endif
+
 uint32_t GyroLean_Buttons()
 {
+#ifndef _WIN32
+	if (botCrouch != -99 && Me()) return Bot();
+#endif
 	const int m = Playing() ? gl.moves | gl.movesHit : 0;
 	gl.movesHit = 0;
 	return (m & 3 ? BT_JUMP : 0) | (m & 12 ? BT_CROUCH : 0);
@@ -828,6 +891,18 @@ bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result)
 	result = P_CheckSight(t1, t2, flags);
 	return true;
 }
+
+//==========================================================================
+// Crouching lowers your head and what enemies can hit, but doesn't let you into places
+// or under crushers that Doom's own marine doesn't fit.
+//==========================================================================
+double GyroLean_Fit(const AActor* actor)
+{
+	return glean_classic && actor->player && actor->player->mo == actor && actor->health > 0 ? std::max(actor->Height, 56.) : actor->Height;
+}
+
+FGyroLeanStand::FGyroLeanStand(AActor* a) : actor(a), height(a->Height) { a->Height = GyroLean_Fit(a); }
+FGyroLeanStand::~FGyroLeanStand() { actor->Height = height; }
 
 //==========================================================================
 // weapon wheel drawing, from Doom's own pictures

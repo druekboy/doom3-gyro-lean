@@ -106,6 +106,7 @@ typedef TMap<int, FUDMFKeys> FUDMFKeyMap;
 class DIntermissionController;
 
 EXTERN_CVAR(Bool, glean_classic)
+EXTERN_CVAR(Bool, glean_slidehop)
 
 struct FLevelLocals
 {
@@ -845,7 +846,7 @@ public:
 	bool IsCrouchingAllowed() const
 	{
 		if (glean_classic)		// Gyro Lean: Doom had none of this
-			return false;
+			return glean_slidehop;
 		if (dmflags & DF_NO_CROUCH)
 			return false;
 		if (dmflags & DF_YES_CROUCH)

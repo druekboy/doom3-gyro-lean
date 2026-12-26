@@ -25,12 +25,16 @@
 class DoomPlayer : PlayerPawn
 {
 	// Gyro Lean: slide hopping in the style of Krunker.
-	// On foot you are slow. Jump, hold slide so that you land in it, and jump out of it again quickly:
-	// every clean landing adds speed. Landing without a slide costs speed, and so does staying in one.
+	// On foot you are slow. Jump, crouch right before you land, and jump again right as you touch down:
+	//  - crouch pressed just before the landing turns it into a slide with a burst of speed. Holding crouch
+	//    all the way gives next to nothing.
+	//  - the closer the jump is to the landing, the more speed it keeps. After a quarter second the slide slows down.
+	//  - both on time is a perfect hop. Only those get past the top speed.
+	//  - letting go of crouch before the jump makes it high and long, jumping out of the crouch keeps it low and quick.
 	const HOP_NOW = 25. / 3;			// Doom's walking speed, units per tic
 	const HOP_JUMP = 7.;
 	const HOP_GAIN = 0.35;				// of what is missing to the top speed
-	int hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
+	int hopTiming, hopChain, hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
 	bool hopLanded, hopSliding;
 	double hopFloor, hopDuck, hopGravity;
 
@@ -44,13 +48,42 @@ class DoomPlayer : PlayerPawn
 		bNoFriction = false;
 		Gravity = Default.Gravity;
 		hopSliding = false;
-		player.crouchviewdelta = 0;
 		Super.DeathThink();
+	}
+
+	bool HopOn()
+	{
+		return CVar.FindCVar('glean_slidehop').GetBool() && !(bNoGravity || bFly || waterlevel >= 2 || Alternative || (player.cheats & (CF_NOCLIP2 | CF_FROZEN | CF_TOTALLYFROZEN)));
+	}
+
+	// unlike the original, jump and crouch may be held together
+	override void CheckCrouch(bool totallyfrozen)
+	{
+		if (!HopOn() || player.health <= 0)
+		{
+			Super.CheckCrouch(totallyfrozen);
+			return;
+		}
+		player.crouching = 0;
+		if (!totallyfrozen)
+		{
+			if (player.cmd.buttons & BT_CROUCH)
+			{
+				if (player.crouchfactor > 0.5) CrouchMove(-1);
+			}
+			else if (player.crouchfactor < 1 && pos.z + Height < ceilingz) CrouchMove(1);
+		}
+		player.crouchoffset = -ViewHeight * (1 - player.crouchfactor);
+	}
+
+	override void CheckJump()
+	{
+		if (!HopOn()) Super.CheckJump();
 	}
 
 	override void MovePlayer()
 	{
-		if (!CVar.FindCVar('glean_slidehop').GetBool() || bNoGravity || bFly || waterlevel >= 2 || Alternative || (player.cheats & (CF_NOCLIP2 | CF_FROZEN | CF_TOTALLYFROZEN)))
+		if (!HopOn())
 		{
 			bNoFriction = false;
 			Gravity = Default.Gravity;
@@ -64,6 +97,7 @@ class DoomPlayer : PlayerPawn
 		player.onground = (pos.z <= floorz) || bOnMobj || bMBFBouncer;
 
 		double walk = HOP_NOW * CVar.FindCVar('glean_move_walk').GetFloat();
+		double most = HOP_NOW * CVar.FindCVar('glean_move_perfect').GetFloat();
 		double top = max(walk, HOP_NOW * CVar.FindCVar('glean_move_top').GetFloat());
 		// where the stick wants to go, 0-1
 		Vector2 wish = AngleToVector(Angle, cmd.forwardmove / 6400.) + AngleToVector(Angle - 90, cmd.sidemove / 6144.);
@@ -95,9 +129,10 @@ class DoomPlayer : PlayerPawn
 
 			if (!hopSliding && hopLanded && slideHeld && hopGround <= 4 && speed > walk * 0.5)
 			{
-				// pressed just before the landing is best; held since long before or a little late is worth less
-				double clean = hopGround > 1 ? 0.6 : hopSlideAge <= 14 ? 1. : 0.6;
-				speed += max(0., top - speed) * HOP_GAIN * clean;
+				// 2: crouch came just before the landing, 1: a bit early or late, 0: simply held down
+				hopTiming = hopGround > 1 ? 1 : hopSlideAge <= 6 ? 2 : hopSlideAge <= 12 ? 1 : 0;
+				if (hopTiming > 0) speed += max(0., top - speed) * (hopTiming == 2 ? HOP_GAIN : 0.2);
+				else speed += (HOP_NOW * 0.75 - speed) * 0.2;		// settles below Doom's normal walk
 				heading = HopTurn(heading, toward, 45);
 				hopSliding = true;
 				hopLanded = false;
@@ -109,7 +144,7 @@ class DoomPlayer : PlayerPawn
 			{
 				hopSlide++;
 				hopLetGo = slideHeld ? 0 : hopLetGo + 1;
-				if (hopSlide > 6) speed *= max(0.93, 0.99 - (hopSlide - 6) * 0.004);
+				if (hopSlide > 9) speed *= max(0.93, 0.99 - (hopSlide - 9) * 0.004);
 				heading = HopTurn(heading, toward, push > 0.1 ? 4 : 0);
 				Vel.xy = AngleToVector(heading, speed);
 				if (hopLetGo > 5 || hopSlide > 35 || speed < walk) hopSliding = false;
@@ -117,10 +152,34 @@ class DoomPlayer : PlayerPawn
 
 			if (hopJumpAge <= 5 && (!hopSliding || hopSlide >= 2) && (hopSliding || !slideHeld || hopGround > 4))
 			{
-				if (!hopSliding && speed > walk) Vel.xy *= max(walk / speed, 0.8);		// no slide: the speed goes
+				double up = HOP_JUMP;
+				if (!hopSliding)
+				{
+					if (speed > walk) Vel.xy *= max(walk / speed, 0.8);		// no slide: the speed goes
+					hopChain = 0;
+				}
+				else
+				{
+					// tics between touching down and pressing jump, either way
+					int off = abs((hopGround - 1) - hopJumpAge);
+					double keep = 1. - 0.015 * clamp(off - 3, 0, 10);
+					if (hopTiming == 2 && off <= 3)
+					{
+						if (speed < most) speed = min(most, speed + HOP_NOW * 0.06);
+						hopChain++;
+						A_StartSound("glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 0.3, ATTN_NORM, min(1.6, 0.95 + 0.05 * hopChain));
+					}
+					else
+					{
+						if (speed > top) speed = top + (speed - top) * 0.5;
+						hopChain = 0;
+					}
+					Vel.xy = AngleToVector(heading, speed * keep);
+					up *= hopLetGo >= 2 ? 1.12 : 0.9;
+				}
 				// low gravity makes a hop slow; a softer push keeps it from going much higher
 				hopGravity = clamp(CVar.FindCVar('glean_hop_gravity').GetFloat(), 0.2, 1.);
-				Vel.z = HOP_JUMP * hopGravity ** 0.35;
+				Vel.z = up * hopGravity ** 0.35;
 				Gravity = Default.Gravity * hopGravity;
 				bOnMobj = false;
 				player.onground = false;
@@ -133,7 +192,7 @@ class DoomPlayer : PlayerPawn
 				// Doom's own way of walking, only slower
 				double friction, movefactor;
 				[friction, movefactor] = GetFriction();
-				double thrust = 25 * movefactor * walk / HOP_NOW;
+				double thrust = 25 * movefactor * walk / HOP_NOW * (player.crouchfactor < 0.75 ? 0.6 : 1.);
 				Vel.xy += wish * thrust;
 				player.Vel += wish * thrust;
 			}
@@ -156,10 +215,6 @@ class DoomPlayer : PlayerPawn
 		}
 		// a jump doesn't get you up anything you couldn't step on before
 		MaxStepHeight = player.onground ? Default.MaxStepHeight : clamp(Default.MaxStepHeight - max(0., pos.z - max(hopFloor, floorz)), 0., Default.MaxStepHeight);
-
-		// eyes go down in a slide
-		hopDuck += clamp((hopSliding ? 16. : 0.) - hopDuck, -4., 4.);
-		player.crouchviewdelta = -hopDuck;
 
 		if (player.onground && push > 0 && !hopSliding) PlayRunning();
 		else PlayIdle();

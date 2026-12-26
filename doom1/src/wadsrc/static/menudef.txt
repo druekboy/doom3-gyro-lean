@@ -517,6 +517,7 @@ OptionMenu "CustomizeControls" protected
 {
 	Title "$CNTRLMNU_TITLE"
 
+	Submenu    "Gyro Lean"             , "GyroLeanControls"
 	Submenu    "$CNTRLMNU_ACTION"      , "ActionControlsMenu"
 	Submenu    "$CNTRLMNU_WEAPONS"     , "WeaponsControlMenu"
 	Submenu    "$CNTRLMNU_INVENTORY"   , "InventoryControlsMenu"
@@ -529,11 +530,31 @@ OptionMenu "CustomizeControls" protected
 	SafeCommand "$OPTMNU_DEFAULTS",		"resetb2defaults"
 }
 
+OptionMenu "GyroLeanControls" protected
+{
+	Title "Gyro Lean controls"
+	ScrollTop 2
+	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
+	StaticText ""
+	Control    "Fire"                       , "+attack"
+	Control    "Use / open"                 , "+use"
+	Control    "Weapon wheel (hold)"        , "+glean_wheel"
+	Control    "Gun to the middle (hold)"   , "+glean_center"
+	Control    "BFG"                        , "use BFG9000"
+	StaticText ""
+	Control    "Jump"                       , "+jump"
+	Control    "Crouch / slide"             , "+crouch"
+	StaticText ""
+	Control    "Map"                        , "togglemap"
+	Control    "Quick save"                 , "quicksave"
+	Control    "Quick load"                 , "quickload"
+}
+
 OptionMenu "ActionControlsMenu" protected
 {
 	Title "$CNTRLMNU_ACTION_TITLE"
 	ScrollTop 2
-	StaticTextSwitchable "$CNTRLMNU_SWITCHTEXT1", "$CNTRLMNU_SWITCHTEXT2", "ControlMessage"
+	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
 
 	StaticText ""
 	Control    "$CNTRLMNU_ATTACK"           , "+attack"
@@ -582,7 +603,7 @@ OptionMenu "ChatControlsMenu" protected
 {
 	Title "$MNU_MULTIPLAYER"
 	ScrollTop 2
-	StaticTextSwitchable "$CNTRLMNU_SWITCHTEXT1", "$CNTRLMNU_SWITCHTEXT2", "ControlMessage"
+	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
 
 	StaticText ""
 	Control    "$CNTRLMNU_SCOREBOARD"       , "+showscores"
@@ -597,7 +618,7 @@ OptionMenu "WeaponsControlMenu" protected
 {
 	Title "$CNTRLMNU_WEAPONS_TITLE"
 	ScrollTop 2
-	StaticTextSwitchable "$CNTRLMNU_SWITCHTEXT1", "$CNTRLMNU_SWITCHTEXT2", "ControlMessage"
+	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
 
 	StaticText ""
 	Control    "$CNTRLMNU_NEXTWEAPON"     , "weapnext"
@@ -626,7 +647,7 @@ OptionMenu "InventoryControlsMenu" protected
 {
 	Title "$CNTRLMNU_INVENTORY_TITLE"
 	ScrollTop 2
-	StaticTextSwitchable "$CNTRLMNU_SWITCHTEXT1", "$CNTRLMNU_SWITCHTEXT2", "ControlMessage"
+	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
 
 	StaticText ""
 	Control    "$CNTRLMNU_USEITEM"      , "invuse"
@@ -699,7 +720,7 @@ OptionMenu "OtherControlsMenu" protected
 {
 	Title "$CNTRLMNU_OTHER_TITLE"
 	ScrollTop 2
-	StaticTextSwitchable "$CNTRLMNU_SWITCHTEXT1", "$CNTRLMNU_SWITCHTEXT2", "ControlMessage"
+	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
 
 	StaticText ""
 	Control    "$CNTRLMNU_AUTOMAP"         , "togglemap"
@@ -740,7 +761,7 @@ OptionMenu "StrifeControlsMenu" protected
 {
 	Title "$CNTRLMNU_POPUPS_TITLE"
 	ScrollTop 2
-	StaticTextSwitchable "$CNTRLMNU_SWITCHTEXT1", "$CNTRLMNU_SWITCHTEXT2", "ControlMessage"
+	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
 
 	StaticText ""
 	Control    "$CNTRLMNU_MISSION" , "showpop 1"
@@ -973,6 +994,7 @@ OptionMenu "VideoOptions" protected
 	Slider "Walking speed",                    glean_move_walk,        0.25, 2, 0.05, 2
 	Slider "Slide hop gravity",                glean_hop_gravity,      0.2, 1, 0.05, 2
 	Slider "Top slide hop speed",              glean_move_top,         0.5, 3, 0.1, 1
+	Slider "Top speed with perfect timing",    glean_move_perfect,     0.5, 4, 0.1, 1
 	Option "Christmas blood",                  glean_xmas,             OnOff
 	Option "Christmas sounds",                 glean_xmas_sound,       OnOff
 	Option "$DSPLYMNU_PUFFTYPE",               cl_pufftype,            PuffTypes
@@ -1951,7 +1973,7 @@ OptionMenu MapControlsMenu protected
 {
 	Title "$MAPCNTRLMNU_TITLE"
 	ScrollTop 2
-	StaticTextSwitchable 	"$CNTRLMNU_SWITCHTEXT1", "$CNTRLMNU_SWITCHTEXT2", "ControlMessage"
+	StaticTextSwitchable 	"Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
 
 	StaticText ""
 	MapControl "$MAPCNTRLMNU_PANLEFT",			"+am_panleft"

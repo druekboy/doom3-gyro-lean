@@ -1973,7 +1973,7 @@ bool P_CheckPosition(AActor *thing, const DVector2 &pos, FCheckPosition &tm, boo
 	{
 		return false;
 	}
-	if (tm.ceilingz - tm.floorz < thing->Height)
+	if (tm.ceilingz - tm.floorz < GyroLean_Fit(thing))
 	{
 		return false;
 	}
@@ -2391,7 +2391,7 @@ bool P_TryMove(AActor *thing, const DVector2 &pos,
 	}
 	if (!(thing->flags & MF_NOCLIP))
 	{
-		if (tm.ceilingz - tm.floorz < thing->Height)
+		if (tm.ceilingz - tm.floorz < GyroLean_Fit(thing))
 		{
 			goto pushline;		// doesn't fit
 		}
@@ -2888,7 +2888,7 @@ bool P_CheckMove(AActor *thing, const DVector2 &pos, FCheckPosition& tm, int fla
 
 	if (!(thing->flags & MF_NOCLIP))
 	{
-		if (tm.ceilingz - tm.floorz < thing->Height)
+		if (tm.ceilingz - tm.floorz < GyroLean_Fit(thing))
 		{
 			return false;
 		}
@@ -3155,7 +3155,7 @@ void FSlide::SlideTraverse(const DVector2 &start, const DVector2 &end)
 		// set openrange, opentop, openbottom
 		P_LineOpening(open, slidemo, li, it.InterceptPoint(in));
 
-		if (open.range < slidemo->Height)
+		if (open.range < GyroLean_Fit(slidemo))
 			goto isblocking;				// doesn't fit
 
 		if (open.top < slidemo->Top())
@@ -6940,6 +6940,7 @@ void PIT_CeilingLower(AActor *thing, FChangePosition *cpos)
 	bool onfloor;
 	double oldz = thing->Z();
 
+	FGyroLeanStand leanStand(thing);
 	onfloor = thing->Z() <= thing->floorz;
 	P_AdjustFloorCeil(thing, cpos);
 
