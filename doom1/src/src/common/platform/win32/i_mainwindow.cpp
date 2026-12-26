@@ -115,6 +115,7 @@ void MainWindow::Create(const FString& caption, int x, int y, int width, int hei
 		LPARAM icon = (LPARAM)GetClassLongPtr(GyroLeanHost(), GCLP_HICON);
 		SendMessage(Window, WM_SETICON, ICON_BIG, icon);
 		SendMessage(Window, WM_SETICON, ICON_SMALL, icon);
+		SetWindowTitle(nullptr);
 		GyroLeanCoverHost(Window);
 		return;
 	}
@@ -211,6 +212,13 @@ void MainWindow::GetLog(std::function<bool(const void* data, uint32_t size, uint
 void MainWindow::SetWindowTitle(const char* caption)
 {
 	std::wstring widecaption;
+	if (GyroLeanHost())
+	{
+		WCHAR name[128] = {};
+		GetWindowTextW(GyroLeanHost(), name, 127);
+		SetWindowTextW(Window, name);
+		return;
+	}
 	if (!caption)
 	{
 		FStringf default_caption("" GAMENAME " %s (%s)", GetVersionString(), GetGitTime());
