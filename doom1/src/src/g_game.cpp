@@ -831,6 +831,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
 
 	mousex = mousey = 0;
 
+	cmd->buttons |= GyroLean_Buttons();
 	GyroLean_Move(forward, side, speed);
 
 	// Build command.

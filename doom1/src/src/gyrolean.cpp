@@ -44,6 +44,9 @@ GLCVAR(Bool, glean_enabled, true)
 GLCVAR(Float, glean_mouse_yaw, 0.0736851f)		// degrees per gyro count: 6 real world sensitivity
 GLCVAR(Float, glean_mouse_pitch, 0.041448f)		// 56.25% of it
 GLCVAR(Bool, glean_classic, true)				// no looking up and down, jumping or crouching; Doom aims at heights itself
+GLCVAR(Bool, glean_slidehop, true)				// jump, land in a slide, jump out of it: see DoomPlayer.MovePlayer
+GLCVAR(Float, glean_move_walk, 0.5f)			// on foot, 1 = Doom's walking speed
+GLCVAR(Float, glean_move_top, 1.5f)				// fastest you can get by slide hopping
 GLCVAR(Float, glean_center_time, 0.18f)			// bringing the gun to the middle of the screen
 GLCVAR(Float, glean_max, 45.f)
 GLCVAR(Float, glean_peek, 16.f)
@@ -115,6 +118,8 @@ static struct
 	// gun held in the middle of the screen
 	int center = 0;
 	float centered = 0;
+	// jump and slide buttons: held, and pressed since the last tic
+	int moves = 0, movesHit = 0;
 	// run toggle
 	bool run = false;
 	float runStop = 0;
@@ -168,6 +173,8 @@ CVAR(Float, glean_test_rx, 0.f, 0)
 CVAR(Float, glean_test_ry, 0.f, 0)
 CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = glean_wheel_key; GyroLean_Event(&ev); }
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
+CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
+CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
 CCMD(glean_test_center) { event_t ev = {}; ev.type = atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = KEY_MOUSE2; GyroLean_Event(&ev); }
 static int testBalls = 0, testHurt = 0;
 CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
@@ -608,9 +615,9 @@ void GyroLean_Frame()
 	AActor* mo = Me();
 	if (paused || menuactive != MENU_Off || ConsoleState != c_up)
 	{
-		if (mo && mo->health > 0) { gl.keyDown = false; gl.center = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
+		if (mo && mo->health > 0) { gl.keyDown = false; gl.center = gl.moves = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
 	}
-	if (!gl.can) gl.center = 0;
+	if (!gl.can) gl.center = gl.moves = 0;
 	const float centerStep = (float)dt / std::max(0.01f, *glean_center_time);
 	gl.centered = std::clamp(gl.centered + (gl.center ? centerStep : -centerStep), 0.f, 1.f);
 	// a run lasts until you stop
@@ -693,7 +700,20 @@ bool GyroLean_Event(event_t* ev)
 		gl.center |= centerKey;
 		return true;
 	}
-	if (ev->type == EV_KeyDown && ev->data1 == KEY_PAD_LTHUMB && Playing())
+	// jump: Space or X, slide: Left Ctrl or B
+	const int move = !glean_slidehop ? 0 : ev->data1 == 0x39 ? 1 : ev->data1 == KEY_PAD_X ? 2 : ev->data1 == 0x1D ? 4 : ev->data1 == KEY_PAD_B ? 8 : 0;
+	if (move && ev->type == EV_KeyUp && (gl.moves & move))
+	{
+		gl.moves &= ~move;
+		return true;
+	}
+	if (move && ev->type == EV_KeyDown && Playing())
+	{
+		gl.moves |= move;
+		gl.movesHit |= move;
+		return true;
+	}
+	if (ev->type == EV_KeyDown && ev->data1 == KEY_PAD_LTHUMB && Playing() && !glean_slidehop)
 	{
 		gl.run = !gl.run;
 		gl.runStop = 0;
@@ -717,6 +737,13 @@ bool GyroLean_Event(event_t* ev)
 		return true;
 	}
 	return false;
+}
+
+uint32_t GyroLean_Buttons()
+{
+	const int m = Playing() ? gl.moves | gl.movesHit : 0;
+	gl.movesHit = 0;
+	return (m & 3 ? BT_JUMP : 0) | (m & 12 ? BT_CROUCH : 0);
 }
 
 bool GyroLean_Running()

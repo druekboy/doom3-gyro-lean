@@ -301,3 +301,6 @@ gleanxmas/jingle1 "sounds/gleanxmas/jingle1.wav"
 gleanxmas/jingle2 "sounds/gleanxmas/jingle2.wav"
 gleanxmas/jingle3 "sounds/gleanxmas/jingle3.wav"
 $random gleanxmas/burst { gleanxmas/jingle1 gleanxmas/jingle2 gleanxmas/jingle3 }
+// Doom's moving stone, for slides
+glean/slide dsstnmov
+$limit glean/slide 1

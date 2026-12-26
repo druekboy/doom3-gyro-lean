@@ -1,0 +1,251 @@
+/*
+** doomplayer.zs
+**
+**
+**
+**---------------------------------------------------------------------------
+**
+** Copyright 1993-1996 id Software
+** Copyright 1999-2016 Marisa Heit
+** Copyright 2006-2016 Christoph Oelckers
+** Copyright 2017-2025 GZDoom Maintainers and Contributors
+** Copyright 2025-2026 UZDoom Maintainers and Contributors
+**
+** SPDX-License-Identifier: GPL-3.0-or-later
+**
+**---------------------------------------------------------------------------
+**
+*/
+
+//===========================================================================
+//
+// Player
+//
+//===========================================================================
+class DoomPlayer : PlayerPawn
+{
+	// Gyro Lean: slide hopping in the style of Krunker.
+	// On foot you are slow. Jump, hold slide so that you land in it, and jump out of it again quickly:
+	// every clean landing adds speed. Landing without a slide costs speed, and so does staying in one.
+	const HOP_NOW = 25. / 3;			// Doom's walking speed, units per tic
+	const HOP_JUMP = 7.;
+	const HOP_GAIN = 0.35;				// of what is missing to the top speed
+	int hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
+	bool hopLanded, hopSliding;
+	double hopFloor, hopDuck;
+
+	static double HopTurn(double from, double to, double most)
+	{
+		return from + clamp(deltaangle(from, to), -most, most);
+	}
+
+	override void DeathThink()
+	{
+		bNoFriction = false;
+		hopSliding = false;
+		player.crouchviewdelta = 0;
+		Super.DeathThink();
+	}
+
+	override void MovePlayer()
+	{
+		if (!CVar.FindCVar('glean_slidehop').GetBool() || bNoGravity || bFly || waterlevel >= 2 || Alternative || (player.cheats & (CF_NOCLIP2 | CF_FROZEN | CF_TOTALLYFROZEN)))
+		{
+			bNoFriction = false;
+			MaxStepHeight = Default.MaxStepHeight;
+			hopSliding = false;
+			Super.MovePlayer();
+			return;
+		}
+		UserCmd cmd = player.cmd;
+		Angle += cmd.yaw * (360. / 65536.);
+		player.onground = (pos.z <= floorz) || bOnMobj || bMBFBouncer;
+
+		double walk = HOP_NOW * CVar.FindCVar('glean_move_walk').GetFloat();
+		double top = max(walk, HOP_NOW * CVar.FindCVar('glean_move_top').GetFloat());
+		// where the stick wants to go, 0-1
+		Vector2 wish = AngleToVector(Angle, cmd.forwardmove / 6400.) + AngleToVector(Angle - 90, cmd.sidemove / 6144.);
+		double push = wish.Length();
+		if (push > 1) { wish /= push; push = 1; }
+
+		bool jumpNow = (cmd.buttons & BT_JUMP) && !(hopOld & BT_JUMP);
+		bool slideHeld = !!(cmd.buttons & BT_CROUCH);
+		hopJumpAge = jumpNow ? 0 : min(hopJumpAge + 1, 99);
+		hopSlideAge = slideHeld && !(hopOld & BT_CROUCH) ? 0 : min(hopSlideAge + 1, 99);
+		if (hopOld == 0 && hopGround == 0 && hopAir == 0) hopJumpAge = max(hopJumpAge, jumpNow ? 0 : 99);
+		hopOld = cmd.buttons & (BT_JUMP | BT_CROUCH);
+
+		double speed = Vel.xy.Length();
+		double heading = speed > 0.1 ? VectorAngle(Vel.x, Vel.y) : Angle;
+		double toward = push > 0.1 ? VectorAngle(wish.x, wish.y) : Angle;
+
+		if (player.onground)
+		{
+			if (hopAir > 0)
+			{
+				hopLanded = hopAir >= 4;		// steps and stairs are not landings
+				hopGround = 0;
+			}
+			hopAir = 0;
+			hopGround = min(hopGround + 1, 99);
+			hopFloor = pos.z;
+
+			if (!hopSliding && hopLanded && slideHeld && hopGround <= 4 && speed > walk * 0.5)
+			{
+				// pressed just before the landing is best; held since long before or a little late is worth less
+				double clean = hopGround > 1 ? 0.6 : hopSlideAge <= 10 ? 1. : 0.6;
+				speed += max(0., top - speed) * HOP_GAIN * clean;
+				heading = HopTurn(heading, toward, 45);
+				hopSliding = true;
+				hopLanded = false;
+				hopSlide = hopLetGo = 0;
+				A_StartSound("glean/slide", CHAN_AUTO, CHANF_DEFAULT, 0.35);
+			}
+
+			if (hopSliding)
+			{
+				hopSlide++;
+				hopLetGo = slideHeld ? 0 : hopLetGo + 1;
+				if (hopSlide > 6) speed *= max(0.93, 0.99 - (hopSlide - 6) * 0.004);
+				heading = HopTurn(heading, toward, push > 0.1 ? 4 : 0);
+				Vel.xy = AngleToVector(heading, speed);
+				if (hopLetGo > 5 || hopSlide > 35 || speed < walk) hopSliding = false;
+			}
+
+			if (hopJumpAge <= 5 && (!hopSliding || hopSlide >= 2) && (hopSliding || !slideHeld || hopGround > 4))
+			{
+				if (!hopSliding && speed > walk) Vel.xy *= max(walk / speed, 0.8);		// no slide: the speed goes
+				Vel.z = HOP_JUMP;
+				bOnMobj = false;
+				player.onground = false;
+				hopJumpAge = 99;
+				hopSliding = hopLanded = false;
+				hopAir = 1;
+			}
+			else if (!hopSliding && !(hopLanded && hopGround <= 3) && push > 0)
+			{
+				// Doom's own way of walking, only slower
+				double friction, movefactor;
+				[friction, movefactor] = GetFriction();
+				double thrust = 25 * movefactor * walk / HOP_NOW;
+				Vel.xy += wish * thrust;
+				player.Vel += wish * thrust;
+			}
+			bNoFriction = hopSliding || !player.onground || (hopLanded && hopGround <= 3);
+		}
+		else
+		{
+			hopAir++;
+			hopSliding = false;
+			bNoFriction = false;
+			if (push > 0.1)
+			{
+				double off = abs(deltaangle(heading, toward));
+				if (speed < walk) Vel.xy += wish * walk * 0.12;
+				else if (off > 100) Vel.xy *= 0.93;						// pulling back brakes
+				else Vel.xy = AngleToVector(HopTurn(heading, toward, 3.5), speed);
+			}
+			player.Vel *= 0.85;		// the gun calms down
+		}
+		// a jump doesn't get you up anything you couldn't step on before
+		MaxStepHeight = player.onground ? Default.MaxStepHeight : clamp(Default.MaxStepHeight - max(0., pos.z - max(hopFloor, floorz)), 0., Default.MaxStepHeight);
+
+		// eyes go down in a slide
+		hopDuck += clamp((hopSliding ? 16. : 0.) - hopDuck, -4., 4.);
+		player.crouchviewdelta = -hopDuck;
+
+		if (player.onground && push > 0 && !hopSliding) PlayRunning();
+		else PlayIdle();
+		if (player.cheats & CF_REVERTPLEASE)
+		{
+			player.cheats &= ~CF_REVERTPLEASE;
+			player.camera = player.mo;
+		}
+	}
+
+	Default
+	{
+		Speed 1;
+		Health 100;
+		Radius 16;
+		Height 56;
+		Mass 100;
+		PainChance 255;
+		Player.DisplayName "Marine";
+		Player.CrouchSprite "PLYC";
+		Player.StartItem "Pistol";
+		Player.StartItem "Fist";
+		Player.StartItem "Clip", 50;
+		Player.WeaponSlot 1, "Fist", "Chainsaw";
+		Player.WeaponSlot 2, "Pistol";
+		Player.WeaponSlot 3, "Shotgun", "SuperShotgun";
+		Player.WeaponSlot 4, "Chaingun";
+		Player.WeaponSlot 5, "RocketLauncher";
+		Player.WeaponSlot 6, "ID24Incinerator", "PlasmaRifle";
+		Player.WeaponSlot 7, "ID24CalamityBlade", "BFG9000";
+
+		Player.ColorRange 112, 127;
+		Player.Colorset 0, "$TXT_COLOR_GREEN",		0x70, 0x7F,  0x72;
+		Player.Colorset 1, "$TXT_COLOR_GRAY",		0x60, 0x6F,  0x62;
+		Player.Colorset 2, "$TXT_COLOR_BROWN",		0x40, 0x4F,  0x42;
+		Player.Colorset 3, "$TXT_COLOR_RED",		0x20, 0x2F,  0x22;
+		// Doom Legacy additions
+		Player.Colorset 4, "$TXT_COLOR_LIGHTGRAY",	0x58, 0x67,  0x5A;
+		Player.Colorset 5, "$TXT_COLOR_LIGHTBROWN",	0x38, 0x47,  0x3A;
+		Player.Colorset 6, "$TXT_COLOR_LIGHTRED",	0xB0, 0xBF,  0xB2;
+		Player.Colorset 7, "$TXT_COLOR_LIGHTBLUE",	0xC0, 0xCF,  0xC2;
+	}
+
+	States
+	{
+	Spawn:
+		PLAY A -1;
+		Loop;
+	See:
+		PLAY ABCD 4;
+		Loop;
+	Missile:
+		PLAY E 12;
+		Goto Spawn;
+	Melee:
+		PLAY F 6 BRIGHT;
+		Goto Missile;
+	Pain:
+		PLAY G 4;
+		PLAY G 4 A_Pain;
+		Goto Spawn;
+	Death:
+		PLAY H 0 A_PlayerSkinCheck("AltSkinDeath");
+	Death1:
+		PLAY H 10;
+		PLAY I 10 A_PlayerScream;
+		PLAY J 10 A_NoBlocking;
+		PLAY KLM 10;
+		PLAY N -1;
+		Stop;
+	XDeath:
+		PLAY O 0 A_PlayerSkinCheck("AltSkinXDeath");
+	XDeath1:
+		PLAY O 5;
+		PLAY P 5 A_XScream;
+		PLAY Q 5 A_NoBlocking;
+		PLAY RSTUV 5;
+		PLAY W -1;
+		Stop;
+	AltSkinDeath:
+		PLAY H 6;
+		PLAY I 6 A_PlayerScream;
+		PLAY JK 6;
+		PLAY L 6 A_NoBlocking;
+		PLAY MNO 6;
+		PLAY P -1;
+		Stop;
+	AltSkinXDeath:
+		PLAY Q 5 A_PlayerScream;
+		PLAY R 0 A_NoBlocking;
+		PLAY R 5 A_SkullPop;
+		PLAY STUVWX 5;
+		PLAY Y -1;
+		Stop;
+	}
+}

@@ -11,6 +11,7 @@ void GyroLean_Frame();										// once per drawn frame, before the view
 void GyroLean_View(FRenderViewpoint& vp);					// moves the camera: lean and neck
 void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw);	// where the gun aims on the screen
 bool GyroLean_Event(event_t* ev);							// true = event used up
+uint32_t GyroLean_Buttons();									// jump and slide
 bool GyroLean_Running();									// run toggled with the left stick click
 void GyroLean_Move(int& forward, int& side, int speed);		// left stick
 void GyroLean_Draw2D();										// weapon wheel
