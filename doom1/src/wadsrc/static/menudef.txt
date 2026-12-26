@@ -971,6 +971,7 @@ OptionMenu "VideoOptions" protected
 	Option "$DSPLYMNU_BLOODTYPE",              cl_bloodtype,           BloodTypes
 	Option "Slide hopping",                    glean_slidehop,         OnOff
 	Slider "Walking speed",                    glean_move_walk,        0.25, 2, 0.05, 2
+	Slider "Slide hop gravity",                glean_hop_gravity,      0.2, 1, 0.05, 2
 	Slider "Top slide hop speed",              glean_move_top,         0.5, 3, 0.1, 1
 	Option "Christmas blood",                  glean_xmas,             OnOff
 	Option "Christmas sounds",                 glean_xmas_sound,       OnOff

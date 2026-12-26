@@ -32,7 +32,7 @@ class DoomPlayer : PlayerPawn
 	const HOP_GAIN = 0.35;				// of what is missing to the top speed
 	int hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
 	bool hopLanded, hopSliding;
-	double hopFloor, hopDuck;
+	double hopFloor, hopDuck, hopGravity;
 
 	static double HopTurn(double from, double to, double most)
 	{
@@ -42,6 +42,7 @@ class DoomPlayer : PlayerPawn
 	override void DeathThink()
 	{
 		bNoFriction = false;
+		Gravity = Default.Gravity;
 		hopSliding = false;
 		player.crouchviewdelta = 0;
 		Super.DeathThink();
@@ -52,6 +53,7 @@ class DoomPlayer : PlayerPawn
 		if (!CVar.FindCVar('glean_slidehop').GetBool() || bNoGravity || bFly || waterlevel >= 2 || Alternative || (player.cheats & (CF_NOCLIP2 | CF_FROZEN | CF_TOTALLYFROZEN)))
 		{
 			bNoFriction = false;
+			Gravity = Default.Gravity;
 			MaxStepHeight = Default.MaxStepHeight;
 			hopSliding = false;
 			Super.MovePlayer();
@@ -89,11 +91,12 @@ class DoomPlayer : PlayerPawn
 			hopAir = 0;
 			hopGround = min(hopGround + 1, 99);
 			hopFloor = pos.z;
+			Gravity = Default.Gravity;
 
 			if (!hopSliding && hopLanded && slideHeld && hopGround <= 4 && speed > walk * 0.5)
 			{
 				// pressed just before the landing is best; held since long before or a little late is worth less
-				double clean = hopGround > 1 ? 0.6 : hopSlideAge <= 10 ? 1. : 0.6;
+				double clean = hopGround > 1 ? 0.6 : hopSlideAge <= 14 ? 1. : 0.6;
 				speed += max(0., top - speed) * HOP_GAIN * clean;
 				heading = HopTurn(heading, toward, 45);
 				hopSliding = true;
@@ -115,7 +118,10 @@ class DoomPlayer : PlayerPawn
 			if (hopJumpAge <= 5 && (!hopSliding || hopSlide >= 2) && (hopSliding || !slideHeld || hopGround > 4))
 			{
 				if (!hopSliding && speed > walk) Vel.xy *= max(walk / speed, 0.8);		// no slide: the speed goes
-				Vel.z = HOP_JUMP;
+				// low gravity makes a hop slow; a softer push keeps it from going much higher
+				hopGravity = clamp(CVar.FindCVar('glean_hop_gravity').GetFloat(), 0.2, 1.);
+				Vel.z = HOP_JUMP * hopGravity ** 0.35;
+				Gravity = Default.Gravity * hopGravity;
 				bOnMobj = false;
 				player.onground = false;
 				hopJumpAge = 99;
@@ -136,6 +142,7 @@ class DoomPlayer : PlayerPawn
 		else
 		{
 			hopAir++;
+			if (pos.z < hopFloor) Gravity = Default.Gravity;		// jumped off something: fall normally
 			hopSliding = false;
 			bNoFriction = false;
 			if (push > 0.1)
@@ -143,7 +150,7 @@ class DoomPlayer : PlayerPawn
 				double off = abs(deltaangle(heading, toward));
 				if (speed < walk) Vel.xy += wish * walk * 0.12;
 				else if (off > 100) Vel.xy *= 0.93;						// pulling back brakes
-				else Vel.xy = AngleToVector(HopTurn(heading, toward, 3.5), speed);
+				else Vel.xy = AngleToVector(HopTurn(heading, toward, 2.5), speed);
 			}
 			player.Vel *= 0.85;		// the gun calms down
 		}

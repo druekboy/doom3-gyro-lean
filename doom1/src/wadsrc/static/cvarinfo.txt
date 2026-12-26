@@ -1,0 +1,2 @@
+// Gyro Lean: gravity while slide hopping, 1 = normal
+server float glean_hop_gravity = 0.5;
