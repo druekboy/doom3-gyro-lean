@@ -2240,9 +2240,9 @@ void P_FakeZMovement(AActor *mo)
 		mo->SetZ(mo->floorz);
 	}
 
-	if (mo->Top() > mo->ceilingz)
+	if (mo->Z() + GyroLean_Head(mo) > mo->ceilingz)
 	{ // hit the ceiling
-		mo->SetZ(mo->ceilingz - mo->Height);
+		mo->SetZ(mo->ceilingz - GyroLean_Head(mo));
 	}
 }
 
@@ -2399,7 +2399,7 @@ bool P_TryMove(AActor *thing, const DVector2 &pos,
 		tm.floatok = true;
 
 		if (!(thing->flags & MF_TELEPORT)
-			&& tm.ceilingz < thing->Top()
+			&& tm.ceilingz < thing->Z() + GyroLean_Head(thing)
 			&& !(thing->flags3 & MF3_CEILINGHUGGER)
 			&& (!(thing->flags2 & MF2_FLY) || !(thing->flags & MF_NOGRAVITY)))
 		{
@@ -2894,7 +2894,7 @@ bool P_CheckMove(AActor *thing, const DVector2 &pos, FCheckPosition& tm, int fla
 		}
 
 		if (!(thing->flags & MF_TELEPORT)
-			&& tm.ceilingz - newz < thing->Height
+			&& tm.ceilingz - newz < GyroLean_Head(thing)
 			&& !(thing->flags3 & MF3_CEILINGHUGGER)
 			&& (!(thing->flags2 & MF2_FLY) || !(thing->flags & MF_NOGRAVITY)))
 		{
@@ -3158,7 +3158,7 @@ void FSlide::SlideTraverse(const DVector2 &start, const DVector2 &end)
 		if (open.range < GyroLean_Fit(slidemo))
 			goto isblocking;				// doesn't fit
 
-		if (open.top < slidemo->Top())
+		if (open.top < slidemo->Z() + GyroLean_Head(slidemo))
 			goto isblocking;				// mobj is too high
 
 		if (open.bottom - slidemo->Z() > slidemo->MaxStepHeight)

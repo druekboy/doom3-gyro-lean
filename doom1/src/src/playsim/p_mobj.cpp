@@ -3165,7 +3165,7 @@ static void P_ZMovement (AActor *mo, double oldfloorz)
 		mo->AdjustFloorClip ();
 	}
 
-	if (mo->Top() > mo->ceilingz)
+	if (mo->Z() + GyroLean_Head(mo) > mo->ceilingz)
 	{ // hit the ceiling
 		if ((!mo->player || !(mo->player->cheats & CF_PREDICTING)) &&
 			mo->Sector->SecActTarget != NULL &&
@@ -3176,10 +3176,10 @@ static void P_ZMovement (AActor *mo, double oldfloorz)
 		P_CheckFor3DCeilingHit(mo, mo->ceilingz, true);
 		// [RH] Need to recheck this because the sector action might have
 		// teleported the actor so it is no longer above the ceiling.
-		if (mo->Top() > mo->ceilingz)
+		if (mo->Z() + GyroLean_Head(mo) > mo->ceilingz)
 		{
 			mo->BlockingCeiling = mo->Sector;
-			mo->SetZ(mo->ceilingz - mo->Height);
+			mo->SetZ(mo->ceilingz - GyroLean_Head(mo));
 			if (wrappedMiko)
 			{
 				mo->Prev.Z = mo->Z();

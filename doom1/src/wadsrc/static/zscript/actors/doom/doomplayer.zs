@@ -71,7 +71,7 @@ class DoomPlayer : PlayerPawn
 			{
 				if (player.crouchfactor > 0.5) CrouchMove(-1);
 			}
-			else if (player.crouchfactor < 1 && pos.z + Height < ceilingz) CrouchMove(1);
+			else if (player.crouchfactor < 1 && pos.z + (player.onground ? Height : Height * 45 / 56) < ceilingz) CrouchMove(1);
 		}
 		player.crouchoffset = -ViewHeight * (1 - player.crouchfactor);
 	}

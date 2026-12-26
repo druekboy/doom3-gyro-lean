@@ -23,6 +23,7 @@ DVector2 GyroLean_Body(const AActor* actor);					// how far the player's body is
 bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result);
 
 double GyroLean_Fit(const AActor* actor);						// room an actor needs to pass
+double GyroLean_Head(const AActor* actor);						// where its head meets the ceiling
 struct FGyroLeanStand { AActor* actor; double height; FGyroLeanStand(AActor* a); ~FGyroLeanStand(); };
 
 // Moves an actor to where it leans for the length of a scope.

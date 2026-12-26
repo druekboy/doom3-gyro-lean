@@ -901,7 +901,20 @@ double GyroLean_Fit(const AActor* actor)
 	return glean_classic && actor->player && actor->player->mo == actor && actor->health > 0 ? std::max(actor->Height, 56.) : actor->Height;
 }
 
-FGyroLeanStand::FGyroLeanStand(AActor* a) : actor(a), height(a->Height) { a->Height = GyroLean_Fit(a); }
+// In a jump you pull your head in: it hits the ceiling just above your eyes (41 of 56 units up) and not
+// 15 units before that. What enemies can hit stays as it is.
+double GyroLean_Head(const AActor* a)
+{
+	const bool tucked = glean_classic && glean_slidehop && a->player && a->player->mo == a && a->health > 0
+		&& a->Z() > a->floorz && !(a->flags & MF_NOGRAVITY) && !(a->flags2 & MF2_ONMOBJ);
+	return tucked ? a->Height * (45. / 56.) : a->Height;
+}
+
+FGyroLeanStand::FGyroLeanStand(AActor* a) : actor(a), height(a->Height)
+{
+	const double head = GyroLean_Head(a);
+	a->Height = head < a->Height ? head : GyroLean_Fit(a);
+}
 FGyroLeanStand::~FGyroLeanStand() { actor->Height = height; }
 
 //==========================================================================
