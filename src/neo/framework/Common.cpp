@@ -1960,7 +1960,7 @@ void idCommonLocal::PerformGameSwitch()
 	}
 
 #if defined(_WIN32)
-	// Gyro Lean: Doom and Doom II run in our own classic Doom, then we are back at this menu
+	// Gyro Lean: Doom and Doom II run in our own classic Doom
 	if( currentGame == DOOM3_BFG && Sys_GyroLeanRunClassic( idealCurrentGame == DOOM2_CLASSIC ? 2 : 1 ) )
 	{
 		idealCurrentGame = DOOM3_BFG;

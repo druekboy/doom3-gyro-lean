@@ -384,7 +384,7 @@ void Sys_ReLaunch()
 Sys_GyroLeanRunClassic
 
 Runs Doom (1) or Doom II (2) in our own classic Doom, next to this exe in "gyrodoom",
-and waits until it is closed. Returns false if it isn't installed.
+and closes this game too when it is closed. Returns false if it isn't installed.
 ========================
 */
 static BOOL CALLBACK GyroLeanFindWindow( HWND wnd, LPARAM param )
@@ -442,6 +442,8 @@ bool Sys_GyroLeanRunClassic( int game )
 	AllowSetForegroundWindow( pi.dwProcessId );
 	Sys_GrabMouseCursor( false );
 	soundSystem->SetMute( true );
+	soundSystem->StopAllSounds();		// also applies the mute, there are no more frames here that would
+	const int startTime = Sys_Milliseconds();
 	IN_DeactivateMouse();
 	SetWindowPos( win32.hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE );
 
@@ -505,8 +507,19 @@ bool Sys_GyroLeanRunClassic( int game )
 			}
 		}
 	}
+	DWORD exitCode = 0;
+	GetExitCodeProcess( pi.hProcess, &exitCode );
 	CloseHandle( pi.hProcess );
 
+	if( exitCode == 0 || Sys_Milliseconds() - startTime > 10000 )
+	{
+		// quitting Doom quits everything
+		ShowWindow( win32.hWnd, SW_HIDE );
+		common->Quit();
+	}
+
+	// it didn't get going: back to the menu
+	ShowWindow( win32.hWnd, SW_SHOW );
 	SetForegroundWindow( win32.hWnd );
 	idKeyInput::ClearStates();
 	Sys_GrabMouseCursor( true );

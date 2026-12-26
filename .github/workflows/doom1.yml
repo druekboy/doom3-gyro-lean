@@ -64,7 +64,7 @@ jobs:
         cp uz/build/soundfonts/* out/soundfonts/ 2>/dev/null || cp uz/soundfont/*.sf2 out/soundfonts/ || true
         cp -r uz/docs/licenses/. out/licenses/ ; cp uz/LICENSE out/licenses/LICENSE-UZDoom.txt
         (cd uz/build && 7z x -y -ooal oalsoft.zip > /dev/null && 7z x -y -osnd sndfile.zip > /dev/null)
-        cp "$(find uz/build/oal -path '*Win64*' -name soft_oal.dll | head -1)" out/openal32.dll
+        cp "$(find uz/build/oal -path '*Win64*' -name soft_oal.dll | head -1)" out/soft_oal.dll  # the name the engine looks for
         cp "$(find uz/build/snd -name sndfile.dll | head -1)" out/ || cp "$(find uz/build/snd -name libsndfile-1.dll | head -1)" out/
         if [ -d gyrolean/doom1/files ]; then cp -r gyrolean/doom1/files/. out/; fi
         ls -la out out/soundfonts

@@ -145,6 +145,7 @@ void MainWindow::ShowGameView()
 void MainWindow::RestoreConView()
 {
 	I_ShutdownInput();		// Make sure the mouse pointer is available.
+	if (GyroLeanHost()) ShowWindowAsync(GyroLeanHost(), SW_HIDE);	// Doom 3 closes with us, don't show its menu again
 	ShowWindow(Window, SW_HIDE);
 
 	// Make sure the progress bar isn't visible.
