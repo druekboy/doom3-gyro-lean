@@ -43,6 +43,8 @@
 GLCVAR(Bool, glean_enabled, true)
 GLCVAR(Float, glean_mouse_yaw, 0.0736851f)		// degrees per gyro count: 6 real world sensitivity
 GLCVAR(Float, glean_mouse_pitch, 0.041448f)		// 56.25% of it
+GLCVAR(Bool, glean_classic, true)				// no looking up and down, jumping or crouching; Doom aims at heights itself
+GLCVAR(Float, glean_center_time, 0.18f)			// bringing the gun to the middle of the screen
 GLCVAR(Float, glean_max, 45.f)
 GLCVAR(Float, glean_peek, 16.f)
 GLCVAR(Float, glean_dip, 3.f)
@@ -110,7 +112,9 @@ static struct
 	int count = 0, pointed = -1;
 	AActor* slots[9] = {};		// only valid while open
 	double openTime = 0;
-	bool sightInside = false;
+	// gun held in the middle of the screen
+	int center = 0;
+	float centered = 0;
 	// run toggle
 	bool run = false;
 	float runStop = 0;
@@ -164,6 +168,24 @@ CVAR(Float, glean_test_rx, 0.f, 0)
 CVAR(Float, glean_test_ry, 0.f, 0)
 CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = glean_wheel_key; GyroLean_Event(&ev); }
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
+CCMD(glean_test_center) { event_t ev = {}; ev.type = atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = KEY_MOUSE2; GyroLean_Event(&ev); }
+static int testBalls = 0, testHurt = 0;
+CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
+{
+	AActor* mo = players[consoleplayer].mo;
+	if (argv.argc() < 2) { Printf("GL balls: damage %d from %d (90 is all of them), offset %.1f\n", 1000 - mo->health, testBalls, gl.offset.XY().Length()); return; }
+	mo->health = players[consoleplayer].health = 1000;
+	testBalls = atoi(argv[1]);
+	AActor* m = nullptr;
+	auto it = mo->Level->GetThinkerIterator<AActor>();
+	while (AActor* a = it.Next()) if (a->flags3 & MF3_ISMONSTER && (!m || a->Distance2D(mo) < m->Distance2D(mo))) m = a;
+	if (m) { m->health = 5000; m->Speed = 0; m->target = nullptr; m->SetIdle(); }
+	for (int i = 0; m && i < testBalls; i++)
+	{
+		AActor* ball = P_SpawnMissile(m, mo, PClass::FindActor("DoomImpBall"));
+		if (ball) { ball->SetDamage(1); }
+	}
+}
 CCMD(glean_test_l3) { event_t ev = {}; ev.type = EV_KeyDown; ev.data1 = KEY_PAD_LTHUMB; GyroLean_Event(&ev); }
 CCMD(glean_test_info)
 {
@@ -351,6 +373,34 @@ static void UpdateLean(AActor* mo, const FPad& pad, float dt, bool can)
 	}
 }
 
+// Where the front sight is in Doom's 320x200 pictures, and the last row of the gun.
+static const struct { const char* cls; float x, y, bottom; } gunSights[] =
+{
+	{ "Pistol", 160, 106, 168 }, { "Shotgun", 163, 108, 168 }, { "SuperShotgun", 164, 113, 168 }, { "Chaingun", 162, 117, 200 },
+	{ "RocketLauncher", 162, 121, 200 }, { "PlasmaRifle", 164.5f, 107, 168 }, { "BFG9000", 166, 116, 200 },
+};
+
+// 0-1: how far the gun is on its way to the middle. sight: its front sight (320x200), zoom: size it needs so that
+// its lower end stays below the screen
+float GyroLean_GunCenter(FVector2& sight, float& zoom)
+{
+	if (gl.centered <= 0) return 0;
+	AActor* gun = players[consoleplayer].ReadyWeapon;
+	if (!gun) return 0;
+	for (auto& g : gunSights)
+	{
+		if (gun->GetClass()->TypeName == FName(g.cls))
+		{
+			sight = { g.x, g.y };
+			const float roll = (float)fabs(sin(GyroLean_GunRoll() * PI / 180));
+			zoom = std::max(1.f, 84.f / (g.bottom - g.y)) * (1 + roll);
+			const float t = gl.centered;
+			return t * t * (3 - 2 * t);
+		}
+	}
+	return 0;
+}
+
 double GyroLean_GunRoll()
 {
 	return gl.gun - CameraLean(gl.lean) * glean_viewroll;
@@ -511,7 +561,7 @@ static void UpdateNeck(const FPad& pad, float dt, bool can)
 	{
 		float r = powf(std::clamp((m - dz) / (1 - dz), 0.f, 1.f), std::clamp<float>(glean_neck_curve, 1.f, 4.f)) / m;
 		tY = x * r * glean_neck_reach_h;
-		tP = y * r * glean_neck_reach_v;
+		tP = glean_classic ? 0 : y * r * glean_neck_reach_v;
 	}
 	float ad = 1 / (1 + 1 / (2 * (float)PI * dt));
 	gl.sVy += ((tY - gl.fY) / dt - gl.sVy) * ad;
@@ -558,8 +608,11 @@ void GyroLean_Frame()
 	AActor* mo = Me();
 	if (paused || menuactive != MENU_Off || ConsoleState != c_up)
 	{
-		if (mo && mo->health > 0) { gl.keyDown = false; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
+		if (mo && mo->health > 0) { gl.keyDown = false; gl.center = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
 	}
+	if (!gl.can) gl.center = 0;
+	const float centerStep = (float)dt / std::max(0.01f, *glean_center_time);
+	gl.centered = std::clamp(gl.centered + (gl.center ? centerStep : -centerStep), 0.f, 1.f);
 	// a run lasts until you stop
 	if (gl.run)
 	{
@@ -629,6 +682,17 @@ bool GyroLean_Event(event_t* ev)
 		gl.keyDown = gl.pressed = true;
 		return true;
 	}
+	const int centerKey = ev->data1 == KEY_MOUSE2 ? 1 : ev->data1 == KEY_PAD_LSHOULDER ? 2 : 0;		// left bumper, however it arrives
+	if (centerKey && ev->type == EV_KeyUp && (gl.center & centerKey))
+	{
+		gl.center &= ~centerKey;
+		return true;
+	}
+	if (centerKey && ev->type == EV_KeyDown && Playing())
+	{
+		gl.center |= centerKey;
+		return true;
+	}
 	if (ev->type == EV_KeyDown && ev->data1 == KEY_PAD_LTHUMB && Playing())
 	{
 		gl.run = !gl.run;
@@ -643,7 +707,7 @@ bool GyroLean_Event(event_t* ev)
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
 		static double restX = 0, restY = 0;
 		const double unit = 4294967296. / 360;
-		const double yaw = -rx * glean_mouse_yaw * unit + restX, pitch = -ry * glean_mouse_pitch * unit + restY;
+		const double yaw = -rx * glean_mouse_yaw * unit + restX, pitch = glean_classic ? 0 : -ry * glean_mouse_pitch * unit + restY;
 		const int iy = (int)llround(yaw), ip = (int)llround(pitch);
 		restX = yaw - iy;
 		restY = pitch - ip;
@@ -707,39 +771,34 @@ FGyroLeanShift FGyroLeanShift::Shooter(AActor* shooter)
 	FGyroLeanShift s;
 	if (shooter && shooter == Me() && glean_enabled && !s_shifted)
 	{
-		// Doom shoots from a little below the eye; from the eye, shots land on the crosshair at any distance
-		const double height = shooter->Center() - shooter->Floorclip + shooter->AttackOffset();
+		// Doom shoots from a little below the eye. When you aim up and down yourself that has to be the eye.
+		const double height = glean_classic ? shooter->player->viewz : shooter->Center() - shooter->Floorclip + shooter->AttackOffset();
 		s.Begin(shooter, gl.offset + DVector3(0, 0, shooter->player->viewz - height));
 	}
 	return s;
 }
 
+// The body enemies see, aim at and hit stands right under the camera.
+DVector2 GyroLean_Body(const AActor* actor)
+{
+	return actor && actor == Me() && glean_enabled && !s_shifted ? gl.offset.XY() : DVector2(0, 0);
+}
+
 FGyroLeanShift FGyroLeanShift::Target(AActor* attacker, AActor* target)
 {
 	FGyroLeanShift s;
-	if (!s_shifted && attacker && target && target == Me() && attacker != target && gl.offset.XY().Length() > 3 && glean_enabled)
-	{
-		// normally your middle, which leans half as far; behind cover, the part that sticks out
-		gl.sightInside = true;
-		const bool body = P_CheckSight(attacker, target, SF_SEEPASTSHOOTABLELINES | SF_IGNOREVISIBILITY);
-		gl.sightInside = false;
-		s.Begin(target, DVector3(gl.offset.XY() * (body ? 0.5 : 1.), 0));
-	}
+	const DVector2 body = GyroLean_Body(target);
+	if (attacker && attacker != target && !body.isZero()) s.Begin(target, DVector3(body, 0));
 	return s;
 }
 
 bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result)
 {
-	if (gl.sightInside || s_shifted || !t1 || !t2 || t2 != Me() || t1 == t2 || !glean_enabled || gl.offset.XY().Length() <= 3) return false;
-	gl.sightInside = true;
+	const DVector2 body = GyroLean_Body(t2);
+	if (!t1 || t1 == t2 || body.isZero()) return false;
+	FGyroLeanShift s;
+	s.Begin(t2, DVector3(body, 0));
 	result = P_CheckSight(t1, t2, flags);
-	if (!result)
-	{
-		FGyroLeanShift s;
-		s.Begin(t2, DVector3(gl.offset.XY(), 0));
-		result = P_CheckSight(t1, t2, flags);
-	}
-	gl.sightInside = false;
 	return true;
 }
 

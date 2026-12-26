@@ -1379,7 +1379,8 @@ bool PIT_CheckThing(FMultiBlockThingsIterator &it, FMultiBlockThingsIterator::Ch
 		return true;	// can't hit thing
 
 	double blockdist = thing->radius + tm.thing->radius;
-	if (fabs(thing->X() - cres.Position.X) >= blockdist || fabs(thing->Y() - cres.Position.Y) >= blockdist)
+	const DVector2 leanBody = (tm.thing->flags & MF_MISSILE) ? GyroLean_Body(thing) : DVector2(0, 0);		// fireballs hit you where you lean
+	if (fabs(thing->X() + leanBody.X - cres.Position.X) >= blockdist || fabs(thing->Y() + leanBody.Y - cres.Position.Y) >= blockdist)
 		return true;
 
 	if ((tm.thing->flags6 & MF6_THRUSPECIES) && (tm.thing->GetSpecies() == thing->GetSpecies()))

@@ -15,8 +15,10 @@ bool GyroLean_Running();									// run toggled with the left stick click
 void GyroLean_Move(int& forward, int& side, int speed);		// left stick
 void GyroLean_Draw2D();										// weapon wheel
 bool GyroLean_AimOffset(double& x, double& y);				// pixels from the middle of the view
+float GyroLean_GunCenter(FVector2& sight, float& zoom);		// left bumper: gun to the middle of the screen
 double GyroLean_GunRoll();									// degrees, relative to the camera
 bool GyroLean_Active();										// controller handled by this code
+DVector2 GyroLean_Body(const AActor* actor);					// how far the player's body is over while leaning
 bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result);
 
 // Moves an actor to where it leans for the length of a scope.
