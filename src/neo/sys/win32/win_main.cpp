@@ -425,10 +425,15 @@ bool Sys_GyroLeanRunClassic( int game )
 	cmdLine.SetNum( args.Length() + 1 );
 	memcpy( cmdLine.Ptr(), args.c_str(), args.Length() + 1 );
 
+	// it opens inside this window
+	SetEnvironmentVariableA( "GLEAN_HOST", va( "%llu", ( unsigned long long )( UINT_PTR )win32.hWnd ) );
+
 	STARTUPINFOA si = {};
 	PROCESS_INFORMATION pi = {};
 	si.cb = sizeof( si );
-	if( !CreateProcessA( exe.c_str(), cmdLine.Ptr(), NULL, NULL, FALSE, 0, NULL, exeDir.c_str(), &si, &pi ) )
+	const BOOL started = CreateProcessA( exe.c_str(), cmdLine.Ptr(), NULL, NULL, FALSE, 0, NULL, exeDir.c_str(), &si, &pi );
+	SetEnvironmentVariableA( "GLEAN_HOST", NULL );
+	if( !started )
 	{
 		idLib::Warning( "Could not start '%s'", exe.c_str() );
 		return false;
@@ -442,6 +447,9 @@ bool Sys_GyroLeanRunClassic( int game )
 
 	// asleep until Doom closes or Windows has something for our window
 	bool handedOver = false;
+	const UINT hostMoved = RegisterWindowMessageA( "GyroLeanHostMoved" );
+	RECT place = {};
+	GetWindowRect( win32.hWnd, &place );
 	for( ;; )
 	{
 		const DWORD wait = MsgWaitForMultipleObjects( 1, &pi.hProcess, FALSE, handedOver ? INFINITE : 100, QS_ALLINPUT );
@@ -469,6 +477,18 @@ bool Sys_GyroLeanRunClassic( int game )
 		{
 			TranslateMessage( &msg );
 			DispatchMessage( &msg );
+		}
+		RECT now;
+		if( GetWindowRect( win32.hWnd, &now ) && !EqualRect( &now, &place ) )
+		{
+			// moved or resized: Doom follows
+			place = now;
+			HWND find[2] = { ( HWND )pi.hProcess, NULL };
+			EnumWindows( GyroLeanFindWindow, ( LPARAM )find );
+			if( find[1] )
+			{
+				PostMessage( find[1], hostMoved, 0, 0 );
+			}
 		}
 		if( win32.activeApp && !wasActive )
 		{
