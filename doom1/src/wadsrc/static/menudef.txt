@@ -1606,7 +1606,7 @@ OptionMenu "HUDOptions" protected
 
 OptionValue GleanStatusBar
 {
-	1, "Slim"
+	1, "Carved"
 	0, "Original"
 }
 

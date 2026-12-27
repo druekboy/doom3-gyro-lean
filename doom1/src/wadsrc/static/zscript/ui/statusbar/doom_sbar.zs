@@ -47,7 +47,7 @@ class DoomStatusBar : BaseStatusBar
 		if (state == HUD_StatusBar)
 		{
 			BeginStatusBar();
-			if (glean_slimbar && screenblocks == 10 && !(automapactive && !viewactive)) DrawSlimBar();
+			if (glean_slimbar && screenblocks == 10 && !(automapactive && !viewactive)) DrawCarvedBar();
 			else DrawMainBar (TicFrac);
 		}
 		else if (state == HUD_Fullscreen)
@@ -177,9 +177,7 @@ class DoomStatusBar : BaseStatusBar
 
 	}
 
-	// Gyro Lean: the bar without its middle, cut from the original picture. The full one is still on the automap.
-
-	static const int AMMOLABEL[] = { 10, 23, 3, 1, 16, 23, 1, 5, 20, 23, 1, 5, 24, 23, 1, 5, 28, 23, 1, 5, 32, 23, 1, 5, 34, 23, 3, 1, 9, 24, 2, 2, 12, 24, 2, 4, 15, 24, 1, 4, 17, 24, 1, 2, 19, 24, 1, 2, 21, 24, 1, 4, 23, 24, 1, 4, 25, 24, 1, 2, 27, 24, 1, 2, 29, 24, 1, 4, 31, 24, 1, 3, 36, 24, 2, 3, 8, 25, 1, 3, 11, 25, 1, 1, 18, 25, 1, 2, 26, 25, 1, 2, 9, 26, 1, 2, 33, 27, 4, 1 };	// the letters in STBAR: x, y, w, h
+	// Gyro Lean: the bar as two old carvings in the corners. The original one is still on the automap.
 
 	private void DrawBarPart(double x, double y, double w, double h, double from, double top = 0, int trans = 0, double alpha = 1)
 	{
@@ -191,75 +189,79 @@ class DoomStatusBar : BaseStatusBar
 	// 100 fills it, what is above fills it again in the brighter colour
 	private void DrawMeter(double x, int amount, String stain)
 	{
-		// a narrower face box
-		DrawBarPart(x, 168, 9, 32, 143);
-		DrawBarPart(x + 9, 168, 8, 32, 171);
-		FillMeter(x + 1, amount, stain);
-		if (amount > 100) FillMeter(x + 1, amount - 100, stain .. "Bonus");
+		Fill(Color(255, 13, 8, 6), x - 1, 170, 19, 30);
+		FillMeter(x, amount, stain);
+		if (amount > 100) FillMeter(x, amount - 100, stain .. "Bonus");
+		// it sits deep in the stone
+		Fill(Color(120, 0, 0, 0), x, 171, 2, 29);
+		Fill(Color(110, 0, 0, 0), x, 171, 17, 2);
 	}
 
 	// the stone of the bar, stained (see TRNSLATE)
 	private void FillMeter(double x, int amount, Name stain)
 	{
 		if (amount <= 0) return;
-		double top = 200 - 30 * min(amount, 100) / 100.;
+		double top = 200 - 29 * min(amount, 100) / 100.;
 		int trans = int(Translate.GetID(stain));
 		// strips of STBAR without letters on them
 		DrawBarPart(x, top, 8, 200 - top, 96, top - 168, trans);
-		DrawBarPart(x + 8, top, 1, 200 - top, 99, top - 168, trans);
-		DrawBarPart(x + 9, top, 6, 200 - top, 40, top - 168, trans);
-		DrawBarPart(x, top, 15, min(1, 200 - top), 143, 0, trans);	// lit edge
+		DrawBarPart(x + 8, top, 3, 200 - top, 98, top - 168, trans);
+		DrawBarPart(x + 11, top, 6, 200 - top, 40, top - 168, trans);
+		DrawBarPart(x, top, 17, min(1, 200 - top), 143, 0, trans);	// lit edge
 	}
 
-	protected void DrawSlimBar()
+	protected void DrawCarvedBar()
 	{
 		double rx, ry, unit, uh;
 		[rx, ry, unit, uh] = StatusbarToRealCoords(0, 0, 320, 200);
-		unit /= 320;
-		double edge = rx / unit;	// from the 4:3 picture to the edge of the screen
-		double left = -edge + clamp(edge, 13, 17), right = 320 + edge - min(edge, 17);
+		double edge = rx * 320 / unit;	// from the 4:3 picture to the edge of the screen
+		double left = -edge, right = 320 + edge;
 
-		DrawBarPart(left, 168, 37, 32, 142);
-		DrawTexture(GetMugShot(5), (left + 1, 168), DI_ITEM_OFFSETS);
-		DrawMeter(left + 37, CPlayer.health, "GleanRed");
-		let armor = BasicArmor(CPlayer.mo.FindInventory("BasicArmor", true));
-		if (armor && armor.SavePercent >= 0.5) DrawMeter(left + 54, armor.Amount, "GleanBlue");
-		else DrawMeter(left + 54, GetArmorAmount(), "GleanGreen");
-		DrawBarPart(left + 70, 168, 1, 32, 319);	// ends like the ammo table
-
-		DrawBarPart(right - 71, 168, 71, 32, 249);
-		static const class<Ammo> types[] = { "Clip", "Shell", "RocketAmmo", "Cell" };
-		for (int i = 0; i < 4; i++)
-		{
-			int amount, most;
-			[amount, most] = GetAmount(types[i]);
-			DrawString(mIndexFont, FormatNumber(amount, 3), (right - 32, 173 + 6 * i), DI_TEXT_ALIGN_RIGHT);
-			DrawString(mIndexFont, FormatNumber(most, 3), (right - 6, 173 + 6 * i), DI_TEXT_ALIGN_RIGHT);
-		}
-
-		Inventory a1 = GetCurrentAmmo();
-		if (a1 != null)
-		{
-			double x = right - 71 - 46;
-			DrawString(mHUDFont, FormatNumber(a1.Amount, 3), (x + 44, 171), DI_TEXT_ALIGN_RIGHT);
-			for (int i = 0; i < AMMOLABEL.Size(); i += 4)
-			{
-				Fill(Color(255, 0, 0, 0), x + AMMOLABEL[i] + 1, 169 + AMMOLABEL[i + 1], AMMOLABEL[i + 2], AMMOLABEL[i + 3]);
-			}
-			for (int i = 0; i < AMMOLABEL.Size(); i += 4)
-			{
-				DrawBarPart(x + AMMOLABEL[i], 168 + AMMOLABEL[i + 1], AMMOLABEL[i + 2], AMMOLABEL[i + 3], AMMOLABEL[i], AMMOLABEL[i + 1]);
-			}
-		}
-
-		// the key boxes, left of the face
-		DrawBarPart(left - 13, 168, 13, 32, 236);
+		// keys
 		static const int order[] = { 2, 3, 1 };	// blue, yellow, red
 		for (int i = 0; i < 3; i++)
 		{
+			double y = 171 + 10 * i;
+			Fill(Color(255, 12, 14, 8), left + 4, y, 10, 8);
 			bool card = CPlayer.mo.CheckKeys(order[i], false, true), skull = CPlayer.mo.CheckKeys(order[i] + 3, false, true);
-			if (card || skull) DrawImage(String.Format("STKEYS%d", (card && skull ? 6 : skull ? 3 : 0) + i), (left - 10, 171 + 10 * i), DI_ITEM_OFFSETS);
+			if (card || skull) DrawImage(String.Format("STKEYS%d", (card && skull ? 6 : skull ? 3 : 0) + i), (left + 5, y), DI_ITEM_OFFSETS);
 		}
+
+		// face in the jaws, health and armor between the ribs
+		Fill(Color(255, 20, 9, 6), left + 21, 171, 37, 29);
+		DrawTexture(GetMugShot(5), (left + 23, 170), DI_ITEM_OFFSETS);
+		DrawMeter(left + 66, CPlayer.health, "GleanRed");
+		let armor = BasicArmor(CPlayer.mo.FindInventory("BasicArmor", true));
+		if (armor && armor.SavePercent >= 0.5) DrawMeter(left + 89, armor.Amount, "GleanBlue");
+		else DrawMeter(left + 89, GetArmorAmount(), "GleanGreen");
+
+		// ammo in the other one's
+		Fill(Color(255, 20, 9, 6), right - 108, 171, 43, 29);
+		Inventory current = GetCurrentAmmo();
+		if (current != null)
+		{
+			String count = FormatNumber(current.Amount, 1);
+			DrawString(mHUDFont, count, (right - 86.5 + 7 * count.Length(), 174), DI_TEXT_ALIGN_RIGHT);
+			DrawImage("GLNAMMO", (right - 102, 192), DI_ITEM_OFFSETS);
+		}
+
+		Fill(Color(255, 15, 11, 8), right - 60, 169, 59, 31);
+		static const class<Ammo> types[] = { "Clip", "Shell", "RocketAmmo", "Cell" };
+		for (int i = 0; i < 4; i++)
+		{
+			double y = 173 + 7 * i;
+			if (current is types[i]) Fill(Color(255, 104, 12, 8), right - 59, y - 1, 57, 7);
+			int amount, most;
+			[amount, most] = GetAmount(types[i]);
+			DrawString(mIndexFont, FormatNumber(amount, 3), (right - 23, y), DI_TEXT_ALIGN_RIGHT);
+			DrawString(mIndexFont, FormatNumber(most, 3), (right - 3, y), DI_TEXT_ALIGN_RIGHT);
+		}
+		DrawImage("GLNTABLE", (right - 57, 173), DI_ITEM_OFFSETS);
+
+		// the stone goes over it. Below 60 health it starts to bleed, at 14 it is covered.
+		int blood = clamp((60 - CPlayer.health) * 15 / 46, 0, 15);
+		DrawImage("GLNCL" .. blood, (left, 150), DI_ITEM_OFFSETS);
+		DrawImage("GLNCR" .. blood, (right - 150, 150), DI_ITEM_OFFSETS);
 	}
 
 	protected virtual void DrawBarKeys()

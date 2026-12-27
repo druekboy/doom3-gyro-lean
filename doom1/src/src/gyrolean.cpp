@@ -48,7 +48,7 @@ GLCVAR(Float, glean_mouse_yaw, 0.0736851f)		// degrees per gyro count: 6 real wo
 GLCVAR(Float, glean_mouse_pitch, 0.041448f)		// 56.25% of it
 GLCVAR(Bool, glean_classic, true)				// no looking up and down, jumping or crouching; Doom aims at heights itself
 GLCVAR(Bool, glean_slidehop, true)				// jump, land in a slide, jump out of it: see DoomPlayer.MovePlayer
-// Status bar without its middle: face, health and armor bars on the left, ammo on the right (DoomStatusBar.DrawSlimBar)
+// Carved status bar in the corners instead of the original one (DoomStatusBar.DrawCarvedBar)
 CUSTOM_CVAR(Bool, glean_slimbar, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 {
 	R_SetViewSize(screenblocks);

@@ -922,10 +922,8 @@ void DBaseStatusBar::RefreshBackground () const
 	y = SBarTop;
 
 	if (x == 0 && y == twod->GetHeight()) return;
-	// slim bar: only a strip of marble at the edges of the screen
-	const bool slim = GyroLean_SlimBar() && !(automapactive && !viewactive);
-	if (x > 0 && slim) x = min(x, (twod->GetWidth() - 2 * x) * 17 / 320);
-	const int side = x;
+	// the carved bar brings its own stone
+	if (GyroLean_SlimBar() && !(automapactive && !viewactive)) return;
 
 	auto tex = GetBorderTexture(primaryLevel);
 
@@ -933,7 +931,7 @@ void DBaseStatusBar::RefreshBackground () const
 
 	if(!CompleteBorder)
 	{
-		if(y < twod->GetHeight() && !slim)
+		if(y < twod->GetHeight())
 		{
 			DrawBorder(twod, tex, x+1, y, twod->GetWidth(), y+1);
 			DrawBorder(twod, tex, x+1, twod->GetHeight()-1, twod->GetWidth(), twod->GetHeight());
@@ -948,7 +946,7 @@ void DBaseStatusBar::RefreshBackground () const
 	{
 		if(!CompleteBorder)
 		{
-			x2 = twod->GetWidth() - side;
+			x2 = twod->GetWidth() - ST_X;
 		}
 		else
 		{

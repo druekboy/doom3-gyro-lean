@@ -3815,6 +3815,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<FileSys::ResourceN
 		StartWindow->Progress();
 		if (StartScreen) StartScreen->Progress(1);
 	}, CheckForHacks, InitBuildTiles);
+	GyroLean_AddTextures();
 	PatchTextures();
 	TexAnim.Init();
 	G_AddBoomHelpScreens();

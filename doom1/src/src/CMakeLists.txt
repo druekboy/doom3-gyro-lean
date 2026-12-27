@@ -797,6 +797,7 @@ set (PCH_SOURCES
 	g_dumpinfo.cpp
 	g_game.cpp
 	gyrolean.cpp
+	gyrolean_hud.cpp
 	g_hub.cpp
 	g_level.cpp
 	gameconfigfile.cpp
