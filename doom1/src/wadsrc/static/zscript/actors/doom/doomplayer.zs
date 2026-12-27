@@ -30,7 +30,8 @@ class DoomPlayer : PlayerPawn
 	//    all the way gives next to nothing.
 	//  - the closer the jump is to the landing, the more speed it keeps. After a quarter second the slide slows down.
 	//  - both on time is a perfect hop. Only those get past the top speed.
-	//  - during a slide you go where you point: any turn, even straight back, keeps all of the speed.
+	//  - during a slide (landing in it too) you go where you point. A turn of up to 90 degrees from the way
+	//    you're moving keeps all of the speed, more than that costs speed, and straight back stops you.
 	//  - letting go of crouch before the jump makes it high and long, jumping out of the crouch keeps it low and quick.
 	const HOP_NOW = 25. / 3;			// Doom's walking speed, units per tic
 	const HOP_JUMP = 7.;
@@ -49,6 +50,13 @@ class DoomPlayer : PlayerPawn
 	static double SlideTurn(double heading, double toward, double push, double turned)
 	{
 		return push >= 0.3 ? toward : heading + turned;
+	}
+
+	// What a turn leaves of the speed: 90 degrees all of it, 135 two thirds, 180 nothing.
+	static double SlideKeep(double from, double to)
+	{
+		double past = (abs(deltaangle(from, to)) - 90) / 90;
+		return past > 0 ? 1. - min(past, 1.) ** 1.5 : 1.;
 	}
 
 	override void DeathThink()
@@ -141,7 +149,9 @@ class DoomPlayer : PlayerPawn
 				hopTiming = hopGround > 1 ? 1 : hopSlideAge <= 6 ? 2 : hopSlideAge <= 12 ? 1 : 0;
 				if (hopTiming > 0) speed += max(0., top - speed) * (hopTiming == 2 ? HOP_GAIN : 0.2);
 				else speed += (HOP_NOW * 0.75 - speed) * 0.2;		// settles below Doom's normal walk
+				double before = heading;
 				heading = SlideTurn(heading, toward, push, 0);
+				speed *= SlideKeep(before, heading);
 				hopSliding = true;
 				hopLanded = false;
 				hopSlide = hopLetGo = 0;
@@ -153,7 +163,9 @@ class DoomPlayer : PlayerPawn
 				hopSlide++;
 				hopLetGo = slideHeld ? 0 : hopLetGo + 1;
 				if (hopSlide > 9) speed *= max(0.93, 0.99 - (hopSlide - 9) * 0.004);
+				double before = heading;
 				heading = SlideTurn(heading, toward, push, hopSlide > 1 ? cmd.yaw * (360. / 65536.) : 0);
+				speed *= SlideKeep(before, heading);
 				Vel.xy = AngleToVector(heading, speed);
 				if (hopLetGo > 5 || hopSlide > 35 || speed < walk) hopSliding = false;
 			}
