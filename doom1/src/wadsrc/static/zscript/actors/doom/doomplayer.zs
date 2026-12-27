@@ -36,7 +36,7 @@ class DoomPlayer : PlayerPawn
 	const HOP_NOW = 25. / 3;			// Doom's walking speed, units per tic
 	const HOP_JUMP = 7.;
 	const HOP_GAIN = 0.35;				// of what is missing to the top speed
-	int hopTiming, hopChain, hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
+	int hopTiming, hopChain, hopTic, hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
 	bool hopLanded, hopSliding;
 	double hopFloor, hopDuck, hopGravity;
 
@@ -65,6 +65,7 @@ class DoomPlayer : PlayerPawn
 		bNoFriction = false;
 		Gravity = Default.Gravity;
 		hopSliding = false;
+		hopChain = 0;
 		Super.DeathThink();
 	}
 
@@ -106,6 +107,7 @@ class DoomPlayer : PlayerPawn
 			Gravity = Default.Gravity;
 			MaxStepHeight = Default.MaxStepHeight;
 			hopSliding = false;
+			hopChain = 0;
 			Super.MovePlayer();
 			return;
 		}
@@ -142,6 +144,7 @@ class DoomPlayer : PlayerPawn
 			hopAir = 0;
 			hopGround = min(hopGround + 1, 99);
 			hopFloor = pos.z;
+			if (!hopSliding && hopGround > 5) hopChain = 0;		// back on foot
 			Gravity = Default.Gravity;
 
 			if (!hopSliding && hopLanded && slideHeld && hopGround <= 4 && speed > walk * 0.5)
@@ -188,7 +191,8 @@ class DoomPlayer : PlayerPawn
 					{
 						if (speed < most) speed = min(most, speed + HOP_NOW * 0.06);
 						hopChain++;
-						A_StartSound("glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 0.42, ATTN_NORM, min(1.6, 0.95 + 0.05 * hopChain));
+						hopTic = Level.maptime;		// for the arrows on the screen
+						A_StartSound("glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 0.66, ATTN_NORM, min(1.6, 0.95 + 0.05 * hopChain));
 					}
 					else
 					{

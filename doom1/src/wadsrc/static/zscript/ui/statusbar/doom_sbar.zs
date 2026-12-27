@@ -23,6 +23,7 @@ class DoomStatusBar : BaseStatusBar
 	HUDFont mIndexFont;
 	HUDFont mAmountFont;
 	InventoryBarState diparms;
+	int hopShown, hopLost, hopLostTic;
 
 
 	override void Init()
@@ -53,6 +54,79 @@ class DoomStatusBar : BaseStatusBar
 		{
 			BeginHUD();
 			DrawFullScreenStuff ();
+		}
+		if (!automapactive || viewactive) DrawHopArrows(TicFrac);
+	}
+
+	// Gyro Lean: an arrow for every perfect slide hop in a row, cut from the stone of the bar
+	const HOP_MOST = 6;
+	const HOP_STEP = 8;
+
+	override void Tick()
+	{
+		Super.Tick();
+		let mo = CPlayer ? DoomPlayer(CPlayer.mo) : null;
+		int chain = mo ? min(mo.hopChain, HOP_MOST) : 0;
+		if (chain < hopShown)
+		{
+			hopLost = hopShown;
+			hopLostTic = Level.maptime;
+		}
+		hopShown = chain;
+	}
+
+	private void DrawHopArrow(double x, double y, Name stain, double seen = 1)
+	{
+		if (seen <= 0) return;
+		for (int i = 0; i < 6; i++) Fill(Color(int(200 * seen), 0, 0, 0), x + i + 1, y + i + 1, 1, 11 - 2 * i);
+		int body = int(Translate.GetID(stain)), lit = int(Translate.GetID("GleanShine"));
+		for (int i = 0; i < 6; i++)
+		{
+			DrawBarPart(x + i, y + i, 1, 11 - 2 * i, 97 + i, 6 + i, body, seen);
+			DrawBarPart(x + i, y + i, 1, 1, 97 + i, 6 + i, lit, seen * 0.5);
+		}
+	}
+
+	private void DrawHopArrows(double frac)
+	{
+		static const Name heat[] = { "GleanRed", "GleanRedBonus", "GleanOrange", "GleanOrange", "GleanGold", "GleanGold" };
+		double now = Level.maptime + frac;
+		if (hopShown > 0)
+		{
+			BeginStatusBar(true);
+			double age = now - DoomPlayer(CPlayer.mo).hopTic;
+			double drop = clamp(1 - age / 5, 0, 1);		// the new one drops in, the others make room
+			bool full = hopShown == HOP_MOST;
+			double x = 160 - hopShown * HOP_STEP / 2. + (full ? 0 : drop * HOP_STEP / 2);
+			for (int i = 0; i < hopShown; i++)
+			{
+				bool last = i == hopShown - 1;
+				double y = 6 - (last ? drop * drop * 14 : 0);
+				Name stain = heat[i];
+				double ahead = 0;
+				if (full)
+				{
+					// all of them: a wave of light runs through, over and over
+					double wave = (now * 0.45 - i) % HOP_MOST;
+					if (wave < 0) wave += HOP_MOST;
+					if (wave < 1.2) { stain = "GleanShine"; ahead = 2; y -= 1; }
+					else stain = wave < 2.4 ? "GleanGold" : wave < 4 ? "GleanOrange" : "GleanRedBonus";
+				}
+				// every hop flashes the whole row
+				if (age < 3 || (last && age < 7)) stain = "GleanShine";
+				DrawHopArrow(x + i * HOP_STEP + ahead, y, stain);
+			}
+		}
+		else if (hopLost > 0 && now >= hopLostTic && now - hopLostTic < 14)
+		{
+			// the row falls apart
+			BeginStatusBar(true);
+			double t = now - hopLostTic;
+			for (int i = 0; i < hopLost; i++)
+			{
+				double late = max(0, t - (hopLost - 1 - i) * 0.7);
+				DrawHopArrow(160 - hopLost * HOP_STEP / 2. + i * HOP_STEP, 6 + late * late * 0.25, "GleanRed", 1 - t / 14);
+			}
 		}
 	}
 
@@ -107,10 +181,10 @@ class DoomStatusBar : BaseStatusBar
 
 	static const int AMMOLABEL[] = { 10, 23, 3, 1, 16, 23, 1, 5, 20, 23, 1, 5, 24, 23, 1, 5, 28, 23, 1, 5, 32, 23, 1, 5, 34, 23, 3, 1, 9, 24, 2, 2, 12, 24, 2, 4, 15, 24, 1, 4, 17, 24, 1, 2, 19, 24, 1, 2, 21, 24, 1, 4, 23, 24, 1, 4, 25, 24, 1, 2, 27, 24, 1, 2, 29, 24, 1, 4, 31, 24, 1, 3, 36, 24, 2, 3, 8, 25, 1, 3, 11, 25, 1, 1, 18, 25, 1, 2, 26, 25, 1, 2, 9, 26, 1, 2, 33, 27, 4, 1 };	// the letters in STBAR: x, y, w, h
 
-	private void DrawBarPart(double x, double y, double w, double h, double from, double top = 0, int trans = 0)
+	private void DrawBarPart(double x, double y, double w, double h, double from, double top = 0, int trans = 0, double alpha = 1)
 	{
 		SetClipRect(x, y, w, h);
-		DrawImage("STBAR", (x - from, y - top), DI_ITEM_OFFSETS, translation: trans);
+		DrawImage("STBAR", (x - from, y - top), DI_ITEM_OFFSETS, alpha, translation: trans);
 		Screen.ClearClipRect();
 	}
 
