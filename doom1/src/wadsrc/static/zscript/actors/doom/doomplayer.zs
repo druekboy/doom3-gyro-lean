@@ -30,8 +30,8 @@ class DoomPlayer : PlayerPawn
 	//    all the way gives next to nothing.
 	//  - the closer the jump is to the landing, the more speed it keeps. After a quarter second the slide slows down.
 	//  - both on time is a perfect hop. Only those get past the top speed.
-	//  - during a slide (landing in it too) you go where you point. A turn of up to 90 degrees from the way
-	//    you're moving keeps all of the speed, more than that costs speed, and straight back stops you.
+	//  - during a slide (landing in it too) you go where you point, at full speed. With glean_slide_limit only
+	//    for turns of up to 90 degrees; more than that costs speed, and straight back stops you.
 	//  - letting go of crouch before the jump makes it high and long, jumping out of the crouch keeps it low and quick.
 	const HOP_NOW = 25. / 3;			// Doom's walking speed, units per tic
 	const HOP_JUMP = 7.;
@@ -55,6 +55,7 @@ class DoomPlayer : PlayerPawn
 	// What a turn leaves of the speed: 90 degrees all of it, 135 two thirds, 180 nothing.
 	static double SlideKeep(double from, double to)
 	{
+		if (!CVar.FindCVar('glean_slide_limit').GetBool()) return 1.;
 		double past = (abs(deltaangle(from, to)) - 90) / 90;
 		return past > 0 ? 1. - min(past, 1.) ** 1.5 : 1.;
 	}
