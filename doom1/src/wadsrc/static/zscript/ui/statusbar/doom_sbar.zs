@@ -107,32 +107,34 @@ class DoomStatusBar : BaseStatusBar
 
 	static const int AMMOLABEL[] = { 10, 23, 3, 1, 16, 23, 1, 5, 20, 23, 1, 5, 24, 23, 1, 5, 28, 23, 1, 5, 32, 23, 1, 5, 34, 23, 3, 1, 9, 24, 2, 2, 12, 24, 2, 4, 15, 24, 1, 4, 17, 24, 1, 2, 19, 24, 1, 2, 21, 24, 1, 4, 23, 24, 1, 4, 25, 24, 1, 2, 27, 24, 1, 2, 29, 24, 1, 4, 31, 24, 1, 3, 36, 24, 2, 3, 8, 25, 1, 3, 11, 25, 1, 1, 18, 25, 1, 2, 26, 25, 1, 2, 9, 26, 1, 2, 33, 27, 4, 1 };	// the letters in STBAR: x, y, w, h
 
-	private void DrawBarPart(double x, double y, double w, double h, double from, double top = 0)
+	private void DrawBarPart(double x, double y, double w, double h, double from, double top = 0, int trans = 0)
 	{
 		SetClipRect(x, y, w, h);
-		DrawImage("STBAR", (x - from, y - top), DI_ITEM_OFFSETS);
+		DrawImage("STBAR", (x - from, y - top), DI_ITEM_OFFSETS, translation: trans);
 		Screen.ClearClipRect();
 	}
 
 	// 100 fills it, what is above fills it again in the brighter colour
-	private void DrawMeter(double x, int amount, int normal, int bonus, int step = 3)
+	private void DrawMeter(double x, int amount, String stain)
 	{
 		// a narrower face box
 		DrawBarPart(x, 168, 9, 32, 143);
 		DrawBarPart(x + 9, 168, 8, 32, 171);
-		FillMeter(x + 1, amount, normal, step);
-		if (amount > 100) FillMeter(x + 1, amount - 100, bonus, step);
+		FillMeter(x + 1, amount, stain);
+		if (amount > 100) FillMeter(x + 1, amount - 100, stain .. "Bonus");
 	}
 
-	private void FillMeter(double x, int amount, int index, int step)
+	// the stone of the bar, stained (see TRNSLATE)
+	private void FillMeter(double x, int amount, Name stain)
 	{
 		if (amount <= 0) return;
-		double h = 30 * min(amount, 100) / 100.;
-		Fill(Screen.PaletteColor(index), x, 200 - h, 15, h);
-		// lit from the top left like the rest of the bar
-		Fill(Screen.PaletteColor(index - 2), x, 200 - h, 1, h);
-		Fill(Screen.PaletteColor(index + step), x + 14, 200 - h, 1, h);
-		Fill(Screen.PaletteColor(index - 2), x, 200 - h, 15, min(h, 1));
+		double top = 200 - 30 * min(amount, 100) / 100.;
+		int trans = int(Translate.GetID(stain));
+		// strips of STBAR without letters on them
+		DrawBarPart(x, top, 8, 200 - top, 96, top - 168, trans);
+		DrawBarPart(x + 8, top, 1, 200 - top, 99, top - 168, trans);
+		DrawBarPart(x + 9, top, 6, 200 - top, 40, top - 168, trans);
+		DrawBarPart(x, top, 15, min(1, 200 - top), 143, 0, trans);	// lit edge
 	}
 
 	protected void DrawSlimBar()
@@ -145,10 +147,11 @@ class DoomStatusBar : BaseStatusBar
 
 		DrawBarPart(left, 168, 37, 32, 142);
 		DrawTexture(GetMugShot(5), (left + 1, 168), DI_ITEM_OFFSETS);
-		DrawMeter(left + 37, CPlayer.health, 183, 176);
+		DrawMeter(left + 37, CPlayer.health, "GleanRed");
 		let armor = BasicArmor(CPlayer.mo.FindInventory("BasicArmor", true));
-		if (armor && armor.SavePercent >= 0.5) DrawMeter(left + 54, armor.Amount, 205, 200, 2);
-		else DrawMeter(left + 54, GetArmorAmount(), 120, 115);
+		if (armor && armor.SavePercent >= 0.5) DrawMeter(left + 54, armor.Amount, "GleanBlue");
+		else DrawMeter(left + 54, GetArmorAmount(), "GleanGreen");
+		DrawBarPart(left + 70, 168, 1, 32, 319);	// ends like the ammo table
 
 		DrawBarPart(right - 71, 168, 71, 32, 249);
 		static const class<Ammo> types[] = { "Clip", "Shell", "RocketAmmo", "Cell" };
