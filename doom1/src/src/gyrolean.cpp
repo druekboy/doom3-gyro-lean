@@ -33,6 +33,7 @@
 #include "p_trace.h"
 #include "r_utility.h"
 #include "s_sound.h"
+#include "sbar.h"
 #include "texturemanager.h"
 #include "v_draw.h"
 #include "v_video.h"
@@ -40,16 +41,21 @@
 #include "vm.h"
 #include "actorinlines.h"
 
+EXTERN_CVAR(Int, screenblocks)
 #define GLCVAR(type, name, value) CVAR(type, name, value, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 GLCVAR(Bool, glean_enabled, true)
 GLCVAR(Float, glean_mouse_yaw, 0.0736851f)		// degrees per gyro count: 6 real world sensitivity
 GLCVAR(Float, glean_mouse_pitch, 0.041448f)		// 56.25% of it
 GLCVAR(Bool, glean_classic, true)				// no looking up and down, jumping or crouching; Doom aims at heights itself
 GLCVAR(Bool, glean_slidehop, true)				// jump, land in a slide, jump out of it: see DoomPlayer.MovePlayer
+// Status bar without its middle: face, health and armor bars on the left, ammo on the right (DoomStatusBar.DrawSlimBar)
+CUSTOM_CVAR(Bool, glean_slimbar, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+{
+	R_SetViewSize(screenblocks);
+}
 GLCVAR(Float, glean_move_walk, 0.5f)			// on foot, 1 = Doom's walking speed
 GLCVAR(Float, glean_move_top, 1.5f)				// fastest you can get by slide hopping
 GLCVAR(Float, glean_move_perfect, 2.f)			// and with one perfectly timed hop after another
-GLCVAR(Float, glean_center_time, 0.18f)			// bringing the gun to the middle of the screen
 GLCVAR(Float, glean_max, 45.f)
 GLCVAR(Float, glean_peek, 16.f)
 GLCVAR(Float, glean_dip, 3.f)
@@ -117,8 +123,6 @@ static struct
 	AActor* slots[9] = {};		// only valid while open
 	double openTime = 0;
 	// gun held in the middle of the screen
-	int center = 0;
-	float centered = 0;
 	// jump and slide buttons: held, and pressed since the last tic
 	int moves = 0, movesHit = 0;
 	// run toggle
@@ -176,7 +180,6 @@ CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
 CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
 CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
-CCMD(glean_test_center) { event_t ev = {}; ev.type = atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = KEY_MOUSE2; GyroLean_Event(&ev); }
 static int testBalls = 0, testHurt = 0;
 CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 {
@@ -381,34 +384,6 @@ static void UpdateLean(AActor* mo, const FPad& pad, float dt, bool can)
 	}
 }
 
-// Where the front sight is in Doom's 320x200 pictures, and the last row of the gun.
-static const struct { const char* cls; float x, y, bottom; } gunSights[] =
-{
-	{ "Pistol", 160, 106, 168 }, { "Shotgun", 163, 108, 168 }, { "SuperShotgun", 164, 113, 168 }, { "Chaingun", 162, 117, 200 },
-	{ "RocketLauncher", 162, 121, 200 }, { "PlasmaRifle", 164.5f, 107, 168 }, { "BFG9000", 166, 116, 200 },
-};
-
-// 0-1: how far the gun is on its way to the middle. sight: its front sight (320x200), zoom: size it needs so that
-// its lower end stays below the screen
-float GyroLean_GunCenter(FVector2& sight, float& zoom)
-{
-	if (gl.centered <= 0) return 0;
-	AActor* gun = players[consoleplayer].ReadyWeapon;
-	if (!gun) return 0;
-	for (auto& g : gunSights)
-	{
-		if (gun->GetClass()->TypeName == FName(g.cls))
-		{
-			sight = { g.x, g.y };
-			const float roll = (float)fabs(sin(GyroLean_GunRoll() * PI / 180));
-			zoom = std::max(1.f, 84.f / (g.bottom - g.y)) * (1 + roll);
-			const float t = gl.centered;
-			return t * t * (3 - 2 * t);
-		}
-	}
-	return 0;
-}
-
 double GyroLean_GunRoll()
 {
 	return gl.gun - CameraLean(gl.lean) * glean_viewroll;
@@ -596,11 +571,19 @@ static void UpdateNeck(const FPad& pad, float dt, bool can)
 //==========================================================================
 // per frame
 //==========================================================================
-static int heldKeys[4][4];		// keys that hold each of our actions down
+static int heldKeys[3][4];		// keys that hold each of our actions down
 static void AddBinds();
 
 void GyroLean_Frame()
 {
+	if (glean_setup < 4)		// aiming with the gun in the middle is gone
+	{
+		for (int key = 0; key < NUM_KEYS; key++)
+		{
+			const char* now = Bindings.GetBind(key);
+			if (now && !stricmp(now, "+glean_center")) Bindings.SetBind(key, "");
+		}
+	}
 	if (glean_setup < 3)
 	{
 		AddBinds();
@@ -611,7 +594,7 @@ void GyroLean_Frame()
 		crosshair = 0;
 		cl_run = false;
 	}
-	if (glean_setup < 3) glean_setup = 3;
+	if (glean_setup < 4) glean_setup = 4;
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;
@@ -623,11 +606,9 @@ void GyroLean_Frame()
 	AActor* mo = Me();
 	if (paused || menuactive != MENU_Off || ConsoleState != c_up)
 	{
-		if (mo && mo->health > 0) { memset(heldKeys, 0, sizeof(heldKeys)); gl.keyDown = false; gl.center = gl.moves = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
+		if (mo && mo->health > 0) { memset(heldKeys, 0, sizeof(heldKeys)); gl.keyDown = false; gl.moves = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
 	}
-	if (!Playing()) { gl.center = gl.moves = 0; memset(heldKeys, 0, sizeof(heldKeys)); }
-	const float centerStep = (float)dt / std::max(0.01f, *glean_center_time);
-	gl.centered = std::clamp(gl.centered + (gl.center ? centerStep : -centerStep), 0.f, 1.f);
+	if (!Playing()) { gl.moves = 0; memset(heldKeys, 0, sizeof(heldKeys)); }
 	// a run lasts until you stop
 	if (gl.run)
 	{
@@ -689,12 +670,11 @@ bool GyroLean_AimOffset(double& x, double& y)
 //==========================================================================
 // Our buttons are normal binds, so they can be changed and removed in the menu.
 // Handled here instead of as commands because taps shorter than a tic must count.
-static const char* const actionNames[] = { "+glean_wheel", "+glean_center", "+jump", "+crouch" };
-enum { ACT_Wheel, ACT_Center, ACT_Jump, ACT_Crouch, NUM_ACTS };
+static const char* const actionNames[] = { "+glean_wheel", "+jump", "+crouch" };
+enum { ACT_Wheel, ACT_Jump, ACT_Crouch, NUM_ACTS };
 
 static void NoCommand(FCommandLine&, int) {}
 static FConsoleCommand cmdWheelDown("+glean_wheel", NoCommand), cmdWheelUp("-glean_wheel", NoCommand);
-static FConsoleCommand cmdCenterDown("+glean_center", NoCommand), cmdCenterUp("-glean_center", NoCommand);
 
 static bool Held(int action)
 {
@@ -707,7 +687,6 @@ static void SetAction(int action, bool down)
 	switch (action)
 	{
 	case ACT_Wheel: gl.keyDown = down; if (down) gl.pressed = true; break;
-	case ACT_Center: gl.center = down; break;
 	case ACT_Jump: gl.moves = down ? gl.moves | 1 : gl.moves & ~1; if (down) gl.movesHit |= 1; break;
 	case ACT_Crouch: gl.moves = down ? gl.moves | 4 : gl.moves & ~4; if (down) gl.movesHit |= 4; break;
 	}
@@ -718,7 +697,7 @@ static void AddBinds()
 {
 	static const struct { int key; const char* cmd; } binds[] =
 	{
-		{ 0x10, "+glean_wheel" }, { KEY_MOUSE2, "+glean_center" }, { KEY_PAD_LSHOULDER, "+glean_center" },
+		{ 0x10, "+glean_wheel" },
 		{ 0x39, "+jump" }, { KEY_PAD_X, "+jump" }, { 0x1D, "+crouch" }, { KEY_PAD_B, "+crouch" },
 	};
 	for (auto& b : binds)
@@ -977,6 +956,11 @@ static void Number(int n, double cx, double cy, int scale, double alpha)
 		DrawPic(t, x + tw / 2, cy, 1e5, 1e5, scale, 0xffffffff, alpha);
 		x += tw;
 	}
+}
+
+bool GyroLean_SlimBar()
+{
+	return glean_slimbar && screenblocks == 10 && StatusBar && StatusBar->IsKindOf(FName("DoomStatusBar"));
 }
 
 void GyroLean_Draw2D()

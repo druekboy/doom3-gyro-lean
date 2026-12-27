@@ -63,7 +63,6 @@ pad_a +use
 pad_y "use BFG9000"
 pad_x +jump
 pad_b +crouch
-lshoulder +glean_center
 pad_start menu_main
 pad_back togglemap
 pad_touchpad togglemap

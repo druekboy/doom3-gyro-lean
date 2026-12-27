@@ -539,7 +539,6 @@ OptionMenu "GyroLeanControls" protected
 	Control    "Fire"                       , "+attack"
 	Control    "Use / open"                 , "+use"
 	Control    "Weapon wheel (hold)"        , "+glean_wheel"
-	Control    "Gun to the middle (hold)"   , "+glean_center"
 	Control    "BFG"                        , "use BFG9000"
 	StaticText ""
 	Control    "Jump"                       , "+jump"
@@ -990,6 +989,7 @@ OptionMenu "VideoOptions" protected
 	Option "$DSPLYMNU_ROCKETTRAILS",           cl_rockettrails,        RocketTrailTypes
 	Option "$DSPLYMNU_ROCKETEXPSTYLE",         addrocketexplosion,     RocketExplosionStyles
 	Option "$DSPLYMNU_BLOODTYPE",              cl_bloodtype,           BloodTypes
+	Option "Status bar",                       glean_slimbar,          GleanStatusBar
 	Option "Slide hopping",                    glean_slidehop,         OnOff
 	Option "Slide turns",                      glean_slide_limit,      GleanSlideTurns
 	Slider "Walking speed",                    glean_move_walk,        0.25, 2, 0.05, 2
@@ -1595,6 +1595,12 @@ OptionMenu "HUDOptions" protected
 	Slider "$DSPLYMNU_MENUDIM",               "dimamount", 0, 1.0, 0.05, 2, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
 	ColorPicker "$DSPLYMNU_DIMCOLOR",         "dimcolor"
 
+}
+
+OptionValue GleanStatusBar
+{
+	1, "Slim"
+	0, "Original"
 }
 
 OptionValue GleanSlideTurns

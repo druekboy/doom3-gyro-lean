@@ -158,13 +158,6 @@ static WeaponPosition2D GetWeaponPosition2D(player_t *player, double ticFrac)
 	WeaponPosition2D w;
 	BobType = PSPB_2D;
 	FVector2 interp = PlayerBob[player - players].Interpolate2D(Net_ModifyFrac(ticFrac));
-	if (player == &players[consoleplayer])
-	{
-		// no swaying while it is held in the middle
-		FVector2 sight;
-		float zoom;
-		interp *= 1 - GyroLean_GunCenter(sight, zoom);
-	}
 	w.bobx = interp.X;
 	w.boby = interp.Y;
 
@@ -538,7 +531,7 @@ bool HUDSprite::GetWeaponRect(HWDrawInfo *di, DPSprite *psp, float sx, float sy,
 
 	// killough 12/98: fix psprite positioning problem
 	ftextureadj = (120.0f / psp->baseScale.Y) - 100.0f; // [XA] scale relative to weapon baseline
-	ftexturemid = 100.f - sy - r.top - psp->GetYAdjust(screenblocks >= 11) - ftextureadj;
+	ftexturemid = 100.f - sy - r.top - psp->GetYAdjust(screenblocks >= 11 || GyroLean_SlimBar()) - ftextureadj;
 
 	// [XA] note: Doom's native 1.2x aspect ratio was originally
 	// handled here by multiplying SCREENWIDTH by 200 instead of
@@ -671,28 +664,12 @@ bool HUDSprite::GetWeaponRect(HWDrawInfo *di, DPSprite *psp, float sx, float sy,
 		double aimx, aimy;
 		GyroLean_AimOffset(aimx, aimy);
 		const double roll = GyroLean_GunRoll() * M_PI / 180;
-		FVector2 sight;
-		float zoom = 1;
-		const float center = GyroLean_GunCenter(sight, zoom);
-		if (aimx != 0 || aimy != 0 || roll != 0 || center > 0)
+		if (aimx != 0 || aimy != 0 || roll != 0)
 		{
-			// where the sight is now and how it gets to the middle
-			const float sightx = viewwindowx + vw / 2 + (sight.X - 160) * scalex;
-			const float sighty = viewwindowy + vh / 2 + (sight.Y - 68 + psp->GetYAdjust(screenblocks >= 11)) * scale;
-			const float midx = viewwindowx + vw / 2, midy = viewwindowy + vh / 2;
-			const float grow = 1 + (zoom - 1) * center;
-			if (center > 0)
-			{
-				for (int i = 0; i < 4; i++)
-				{
-					Vert.v[i].X = sightx + (Vert.v[i].X - sightx) * grow + (midx - sightx) * center;
-					Vert.v[i].Y = sighty + (Vert.v[i].Y - sighty) * grow + (midy - sighty) * center;
-				}
-			}
 			const float c = (float)cos(roll), s = (float)sin(roll);
-			const float px = midx, py = viewwindowy + vh - vh / 2 * center;		// turns around the sight when centered
+			const float px = viewwindowx + vw / 2, py = viewwindowy + vh;
 			// never lift the bottom of the picture into view
-			const float dx = (float)aimx, dy = (float)max(aimy, 0.) + fabsf(s) * vh * 0.3f * (1 - center);
+			const float dx = (float)aimx, dy = (float)max(aimy, 0.) + fabsf(s) * vh * 0.3f;
 			for (int i = 0; i < 4; i++)
 			{
 				const float x = Vert.v[i].X - px, y = Vert.v[i].Y - py;

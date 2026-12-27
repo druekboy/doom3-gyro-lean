@@ -234,7 +234,7 @@ void R_SetViewSize (int blocks)
 
 void R_SetWindow (FRenderViewpoint &viewpoint, FViewWindow &viewwindow, int windowSize, int fullWidth, int fullHeight, int stHeight, bool renderingToCanvas)
 {
-	if (windowSize >= 11)
+	if (windowSize >= 11 || (windowSize == 10 && GyroLean_SlimBar()))	// the slim bar shows the game behind it
 	{
 		viewwidth = fullWidth;
 		freelookviewheight = viewheight = fullHeight;
