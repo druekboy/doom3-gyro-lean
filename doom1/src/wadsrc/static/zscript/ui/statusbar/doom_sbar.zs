@@ -147,7 +147,7 @@ class DoomStatusBar : BaseStatusBar
 		DrawTexture(GetMugShot(5), (left + 1, 168), DI_ITEM_OFFSETS);
 		DrawMeter(left + 37, CPlayer.health, 183, 176);
 		let armor = BasicArmor(CPlayer.mo.FindInventory("BasicArmor", true));
-		if (armor && armor.SavePercent >= 0.5) DrawMeter(left + 54, armor.Amount, 205, 202, 2);
+		if (armor && armor.SavePercent >= 0.5) DrawMeter(left + 54, armor.Amount, 205, 200, 2);
 		else DrawMeter(left + 54, GetArmorAmount(), 120, 115);
 
 		DrawBarPart(right - 71, 168, 71, 32, 249);
