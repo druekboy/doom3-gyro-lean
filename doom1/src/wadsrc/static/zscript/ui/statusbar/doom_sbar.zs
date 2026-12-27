@@ -66,10 +66,10 @@ class DoomStatusBar : BaseStatusBar
 	override void Tick()
 	{
 		Super.Tick();
-		// the carving bleeds below 60 health and is covered at 14; it gets there bit by bit
+		// the carving bleeds from 80 health down and is covered at 14; it gets there bit by bit
 		if (CPlayer)
 		{
-			int blood = clamp((60 - CPlayer.health) * 31 / 46, 0, 31);
+			int blood = CPlayer.health > 80 ? 0 : min(2 + (80 - CPlayer.health) * 29 / 66, 31);
 			carveBlood += clamp(blood - carveBlood, -1, 1);
 		}
 		let mo = CPlayer ? DoomPlayer(CPlayer.mo) : null;
