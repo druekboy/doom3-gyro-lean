@@ -201,6 +201,18 @@ class DoomPlayer : PlayerPawn
 			if (!hopSliding && hopGround > 5) ChainBreak();		// back on foot
 			Gravity = Default.Gravity;
 
+			// acid: no slide, no chain, no speed (unless you wear the suit)
+			if (CurSector.damageamount > 0 && pos.z <= CurSector.floorplane.ZAtPoint(pos.xy) && !FindInventory("PowerIronFeet", true))
+			{
+				hopSliding = hopLanded = false;
+				hopChain = hopKeep = 0;
+				if (speed > walk)
+				{
+					Vel.xy *= walk / speed;
+					speed = walk;
+				}
+			}
+
 			if (!hopSliding && hopLanded && slideHeld && hopGround <= 4 && speed > walk * 0.5)
 			{
 				// 2: crouch came just before the landing, 1: a bit early or late, 0: simply held down

@@ -75,7 +75,8 @@ class DoomStatusBar : BaseStatusBar
 		}
 		let mo = CPlayer ? DoomPlayer(CPlayer.mo) : null;
 		int chain = mo ? min(mo.hopChain, HOP_MOST) : 0;
-		if (chain < hopShown)
+		if (mo && mo.hopSpentTic > 0 && Level.maptime - mo.hopSpentTic < 3) hopLost = 0;	// spent, not lost
+		else if (chain < hopShown)
 		{
 			hopLost = hopShown;
 			hopLostTic = Level.maptime;
@@ -100,6 +101,20 @@ class DoomStatusBar : BaseStatusBar
 	{
 		static const Name heat[] = { "GleanRed", "GleanRedBonus", "GleanOrange", "GleanOrange", "GleanGold", "GleanGold" };
 		double now = Level.maptime + frac;
+		let me = DoomPlayer(CPlayer.mo);
+		if (me && me.hopSpentTic > 0 && now - me.hopSpentTic < 16)
+		{
+			// they go down into the gun, one after the other
+			BeginStatusBar(true);
+			for (int i = 0; i < me.hopSpent; i++)
+			{
+				double t = (now - me.hopSpentTic - i * 0.8) / 7;
+				if (t >= 1) continue;
+				t = max(t, 0) ** 2;
+				double x = 160 - me.hopSpent * HOP_STEP / 2. + i * HOP_STEP;
+				DrawHopArrow(x + (157 - x) * t, 6 + 138 * t, "GleanShine");
+			}
+		}
 		if (hopShown > 0)
 		{
 			BeginStatusBar(true);

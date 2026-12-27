@@ -30,6 +30,17 @@ class GleanChainHandler : StaticEventHandler
 		if (!m || !m.bIsMonster || m.player) return;
 		// what killed it: you, your rocket or your barrel
 		let mo = DoomPlayer(m.target);
-		if (mo && mo.player) mo.ChainKill();
+		if (!mo || !mo.player) return;
+		mo.ChainKill();
+		if (mo.hopBurst > 0 && mo.player.ReadyWeapon is "Chainsaw")		// a charged saw spills health
+		{
+			for (int i = 0; i < 2 + mo.hopSpent; i++)
+			{
+				let b = Actor.Spawn("HealthBonus", m.pos + (0, 0, 24), ALLOW_REPLACE);
+				if (!b) continue;
+				b.ClearCounters();
+				b.vel = (frandom[glean](-4, 4), frandom[glean](-4, 4), frandom[glean](3, 7));
+			}
+		}
 	}
 }

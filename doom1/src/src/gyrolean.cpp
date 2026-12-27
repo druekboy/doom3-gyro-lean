@@ -184,6 +184,7 @@ CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
 CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
 CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL t%d chain %d keep %d hp %d vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Level->maptime, mo->IntVar("hopChain"), mo->IntVar("hopKeep"), mo->health, mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
+CCMD(glean_test_chain) { players[consoleplayer].mo->IntVar("hopChain") = atoi(argv[1]); players[consoleplayer].mo->IntVar("hopKeep") = 200; }
 static int testBalls = 0, testHurt = 0;
 CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 {
@@ -613,6 +614,13 @@ void GyroLean_Frame()
 		}
 		glean_setup = 5;
 	}
+	if (glean_setup < 6)
+	{
+		// spending the arrows goes on the left bumper, free since aiming is gone
+		const char* now = Bindings.GetBind(KEY_PAD_LSHOULDER);
+		if (!now || !*now) Bindings.SetBind(KEY_PAD_LSHOULDER, "+user1");
+		glean_setup = 6;
+	}
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;
@@ -883,6 +891,14 @@ FGyroLeanShift FGyroLeanShift::Target(AActor* attacker, AActor* target)
 	const DVector2 body = GyroLean_Body(target);
 	if (attacker && attacker != target && !body.isZero()) s.Begin(target, DVector3(body, 0));
 	return s;
+}
+
+uint32_t GyroLean_GunGlow(const AActor* owner)
+{
+	static const FName glow("hopGlow"), marine("DoomPlayer");
+	if (!owner || owner != Me() || !owner->IsKindOf(marine)) return 0;
+	const int g = const_cast<AActor*>(owner)->IntVar(glow);
+	return g > 0 ? uint32_t(PalEntry(255, uint8_t(g * 130 / 255), uint8_t(g * 70 / 255), uint8_t(g * 10 / 255))) : 0;
 }
 
 DEFINE_ACTION_FUNCTION(_DoomPlayer, LeanBody)

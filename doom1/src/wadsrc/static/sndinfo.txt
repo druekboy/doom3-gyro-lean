@@ -308,3 +308,6 @@ $limit glean/slide 1
 glean/perfect dsitemup
 // a fireball you leaned away from: its own launch, higher
 glean/dodge dsfirsht
+// spending the arrows: a powerup, and the marine's "no" when there are none
+glean/spend dsgetpow
+glean/nospend dsnoway

@@ -545,6 +545,7 @@ OptionMenu "GyroLeanControls" protected
 	Control    "Crouch / slide"             , "+crouch"
 	StaticText ""
 	Control    "Map"                        , "togglemap"
+	Control    "Spend slide hop arrows"     , "+user1"
 	Control    "Minimap on / off"           , "toggle glean_minimap"
 	Control    "Minimap zoom in"            , "+glean_mapin"
 	Control    "Minimap zoom out"           , "+glean_mapout"

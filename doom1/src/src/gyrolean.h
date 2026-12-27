@@ -18,6 +18,7 @@ void GyroLean_Draw2D();										// weapon wheel
 void GyroLean_AddTextures();									// the carved status bar
 bool GyroLean_SlimBar();										// the carved status bar is on, the view goes behind it
 bool GyroLean_AimOffset(double& x, double& y);				// pixels from the middle of the view
+uint32_t GyroLean_GunGlow(const AActor* owner);					// colour a charged gun glows in, 0 = none
 double GyroLean_GunRoll();									// degrees, relative to the camera
 bool GyroLean_Active();										// controller handled by this code
 DVector2 GyroLean_Body(const AActor* actor);					// how far the player's body is over while leaning

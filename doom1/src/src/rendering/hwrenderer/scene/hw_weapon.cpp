@@ -77,6 +77,7 @@ void HWDrawInfo::DrawPSprite(HUDSprite *huds, FRenderState &state)
 	{
 		state.SetAddColor(0);
 	}
+	if (const uint32_t glow = GyroLean_GunGlow(huds->owner)) state.SetAddColor(glow);
 	state.SetDynLight(huds->dynrgb[0], huds->dynrgb[1], huds->dynrgb[2]);
 	state.EnableBrightmap(!(huds->RenderStyle.Flags & STYLEF_ColorIsFixed));
 
