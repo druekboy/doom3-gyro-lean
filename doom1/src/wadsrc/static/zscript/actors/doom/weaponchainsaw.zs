@@ -52,6 +52,10 @@ class Chainsaw : Weapon
 		SAWG AB 4 A_Saw;
 		SAWG B 0 A_ReFire;
 		Goto Ready;
+	Alt:
+		SAWG ABABABABABABABABABABABABABABABABABAB 1 A_AltSaw;
+		SAWG B 6;
+		Goto Ready;
 	Spawn:
 		CSAW A -1;
 		Stop;

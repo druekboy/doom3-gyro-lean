@@ -8,6 +8,7 @@ struct FRenderViewpoint;
 struct FViewWindow;
 
 void GyroLean_Frame();										// once per drawn frame, before the view
+double GyroLean_WideView(const AActor* camera);				// degrees that the arrows add to the field of view
 void GyroLean_View(FRenderViewpoint& vp);					// moves the camera: lean and neck
 void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw);	// where the gun aims on the screen
 bool GyroLean_Event(event_t* ev);							// true = event used up

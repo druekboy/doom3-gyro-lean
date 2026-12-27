@@ -1,4 +1,4 @@
-// Gyro Lean: spending the chain. One press fires the gun at once, better the more arrows go into it.
+// Gyro Lean: spending the chain. Fire and alt fire together shoot at once, better the more arrows go into it.
 extend class DoomPlayer
 {
 	int hopAsk;						// the button was pressed, for a few tics
@@ -79,6 +79,7 @@ extend class DoomPlayer
 		hopUser = user;
 		if (health > 0 && HopOn())
 		{
+			AltButtons();
 			if (hopAsk > 0)
 			{
 				hopAsk--;

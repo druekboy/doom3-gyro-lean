@@ -53,6 +53,22 @@ class Pistol : DoomWeapon
 		PISG C 4;
 		PISG B 5 A_ReFire;
 		Goto Ready;
+	Alt:
+		PISG A 2;
+		PISG B 2 A_AltPistol;
+		PISG C 1;
+		PISG B 2 A_AltPistol;
+		PISG C 1;
+		PISG B 2 A_AltPistol;
+		PISG C 1;
+		PISG B 2 A_AltPistol;
+		PISG C 1;
+		PISG B 2 A_AltPistol;
+		PISG C 1;
+		PISG B 2 A_AltPistol;
+		PISG C 8;
+		PISG B 6;
+		Goto Ready;
 	Flash:
 		PISF A 7 Bright A_Light1;
 		Goto LightDone;

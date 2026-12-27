@@ -57,6 +57,8 @@ GLCVAR(Bool, glean_minimap, true)
 GLCVAR(Bool, glean_minimap_rotate, false)			// it turns, the arrow points up
 GLCVAR(Float, glean_minimap_zoom, 1.f)
 GLCVAR(Float, glean_minimap_back, 0.f)			// 0 = only the walls, 1 = black
+GLCVAR(Float, glean_speed_fov, 1.f)				// wider view for every arrow, 0 = never
+GLCVAR(Float, glean_speed_lines, 1.f)			// stretched rim of the picture at speed, 0 = never
 GLCVAR(Float, glean_move_walk, 0.5f)			// on foot, 1 = Doom's walking speed
 GLCVAR(Float, glean_move_top, 1.5f)				// fastest you can get by slide hopping
 GLCVAR(Float, glean_move_perfect, 2.f)			// and with one perfectly timed hop after another
@@ -621,6 +623,16 @@ void GyroLean_Frame()
 		if (!now || !*now) Bindings.SetBind(KEY_PAD_LSHOULDER, "+user1");
 		glean_setup = 6;
 	}
+	if (glean_setup < 7)
+	{
+		// alt fire: the left bumper, or the right mouse button that some layouts send for it
+		for (int key : { (int)KEY_PAD_LSHOULDER, (int)KEY_MOUSE2 })
+		{
+			const char* now = Bindings.GetBind(key);
+			if (!now || !*now || !stricmp(now, "+user1")) Bindings.SetBind(key, "+altattack");
+		}
+		glean_setup = 7;
+	}
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;
@@ -891,6 +903,30 @@ FGyroLeanShift FGyroLeanShift::Target(AActor* attacker, AActor* target)
 	const DVector2 body = GyroLean_Body(target);
 	if (attacker && attacker != target && !body.isZero()) s.Begin(target, DVector3(body, 0));
 	return s;
+}
+
+double GyroLean_WideView(const AActor* camera)
+{
+	static double wide = 0, punch = 0, last = 0;
+	static int spent = 0;
+	const double now = I_msTimeF(), dt = std::clamp((now - last) / 1000, 0., 0.1);
+	last = now;
+	static const FName marine("DoomPlayer"), chain("hopChain"), tic("hopSpentTic"), arrows("hopSpent");
+	AActor* mo = Me();
+	if (!mo || camera != mo || glean_speed_fov <= 0 || !mo->IsKindOf(marine)) return wide = punch = 0;
+	if (paused || menuactive != MENU_Off) return wide + punch;
+	const double want = 2. * std::clamp(mo->IntVar(chain), 0, 6) * glean_speed_fov;
+	wide += (want - wide) * (1 - exp(-dt / (want > wide ? 0.12 : 0.35)));
+	if (fabs(want - wide) < 0.02) wide = want;
+	if (mo->IntVar(tic) != spent)
+	{
+		// spending them kicks the view open for a moment
+		spent = mo->IntVar(tic);
+		if (spent > 0 && mo->Level->maptime - spent < 5) punch = 1.5 * mo->IntVar(arrows) * glean_speed_fov;
+	}
+	punch *= exp(-dt / 0.15);
+	if (punch < 0.02) punch = 0;
+	return wide + punch;
 }
 
 uint32_t GyroLean_GunGlow(const AActor* owner)

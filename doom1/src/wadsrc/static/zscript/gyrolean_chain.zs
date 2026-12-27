@@ -51,6 +51,21 @@ class GleanChainHandler : StaticEventHandler
 		}
 	}
 
+	// the picture stretches at speed
+	transient ui double rush;
+
+	override void UiTick()
+	{
+		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
+		double most = DoomPlayer.HOP_NOW * glean_move_perfect, want = 0;
+		if (mo && mo.health > 0 && !automapactive && most > 11) want = clamp((mo.vel.xy.Length() - 10) / (most - 10), 0, 1) * glean_speed_lines;
+		rush += clamp(want - rush, -0.06, 0.05);
+		PPShader.SetEnabled("gleanspeed", rush > 0.02);
+		if (rush <= 0.02) return;
+		PPShader.SetUniform1f("gleanspeed", "strength", rush);
+		PPShader.SetUniform1f("gleanspeed", "time", (Level.maptime % 35000) / 35.);
+	}
+
 	override void WorldThingDied(WorldEvent e)
 	{
 		let m = e.Thing;

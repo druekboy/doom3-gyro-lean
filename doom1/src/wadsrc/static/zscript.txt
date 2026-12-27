@@ -153,6 +153,7 @@ version "5.0.0"
 #include "zscript/gyrolean_xmas.zs"
 #include "zscript/gyrolean_chain.zs"
 #include "zscript/gyrolean_charge.zs"
+#include "zscript/gyrolean_alt.zs"
 
 #include "zscript/actors/raven/artiegg.zs"
 #include "zscript/actors/raven/artitele.zs"

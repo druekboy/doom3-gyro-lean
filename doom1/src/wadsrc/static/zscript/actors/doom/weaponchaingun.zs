@@ -50,6 +50,10 @@ class Chaingun : DoomWeapon
 		CHGG AB 4 A_FireCGun;
 		CHGG B 0 A_ReFire;
 		Goto Ready;
+	Alt:
+		CHGG ABABABABABABABA 1 A_AltSweep;
+		CHGG B 10;
+		Goto Ready;
 	Flash:
 		CHGF A 5 Bright A_Light1;
 		Goto LightDone;

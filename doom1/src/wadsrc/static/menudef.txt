@@ -995,6 +995,8 @@ OptionMenu "VideoOptions" protected
 	Option "$DSPLYMNU_ROCKETEXPSTYLE",         addrocketexplosion,     RocketExplosionStyles
 	Option "$DSPLYMNU_BLOODTYPE",              cl_bloodtype,           BloodTypes
 	Option "Status bar",                       glean_slimbar,          GleanStatusBar
+	Slider "Wider view with arrows",           glean_speed_fov,        0, 2, 0.1, 1
+	Slider "Speed lines",                      glean_speed_lines,      0, 1, 0.1, 1
 	Option "Minimap",                          glean_minimap,          OnOff
 	Option "Minimap turns with you",           glean_minimap_rotate,   OnOff
 	Slider "Minimap background",               glean_minimap_back,     0, 1, 0.05, 2

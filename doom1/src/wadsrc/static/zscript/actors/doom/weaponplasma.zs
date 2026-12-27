@@ -49,6 +49,10 @@ class PlasmaRifle : DoomWeapon
 		PLSG A 3 A_FirePlasma;
 		PLSG B 20 A_ReFire;
 		Goto Ready;
+	Alt:
+		PLSG A 10 A_AltOrb;
+		PLSG B 20;
+		Goto Ready;
 	Flash:
 		PLSF A 4 Bright A_Light1;
 		Goto LightDone;

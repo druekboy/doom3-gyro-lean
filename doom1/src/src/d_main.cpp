@@ -1276,7 +1276,7 @@ void D_Display ()
 		DAngle fov = DAngle::fromDeg(90.);
 		AActor *cam = players[consoleplayer].camera;
 		if (cam)
-			fov = DAngle::fromDeg(cam->GetFOV(I_GetTimeFrac()));
+			fov = DAngle::fromDeg(cam->GetFOV(I_GetTimeFrac()) + GyroLean_WideView(cam));
 
 		R_SetFOV(vp, fov);
 	}
