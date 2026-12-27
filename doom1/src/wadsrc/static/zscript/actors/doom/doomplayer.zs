@@ -39,15 +39,15 @@ class DoomPlayer : PlayerPawn
 	int hopTiming, hopChain, hopTic, hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
 	bool hopLanded, hopSliding;
 	double hopFloor, hopDuck, hopGravity;
-	// The chain: perfect hops and dodges add to it, kills give it time
+	// The chain: perfect hops, dodges and baited monsters add to it, kills give it time
 	int hopKeep;						// tics that nothing breaks it
 	int hopFed, hopDodged;				// when the last kill and the last dodge were
 
 	native static Vector2 LeanBody(Actor mo);	// how far the body is over while leaning
 
-	void ChainAdd()
+	void ChainAdd(int arrows = 1)
 	{
-		hopChain++;
+		hopChain += arrows;
 		hopTic = Level.maptime;		// for the arrows on the screen
 		A_StartSound("glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, min(1.6, 0.95 + 0.05 * hopChain));
 	}
@@ -57,6 +57,14 @@ class DoomPlayer : PlayerPawn
 		if (hopKeep <= 0) hopChain = 0;
 	}
 
+	// a shot you dodged started a fight between two of them
+	void ChainBait()
+	{
+		if (health <= 0 || !HopOn()) return;
+		ChainAdd(2);
+		hopKeep = max(hopKeep, 88);
+	}
+
 	void ChainKill()
 	{
 		hopFed = Level.maptime;
@@ -64,9 +72,9 @@ class DoomPlayer : PlayerPawn
 	}
 
 	// Something that would have hit you flies past because you lean: that is worth an arrow.
-	void CheckDodge(Array<Actor> shots)
+	void CheckDodge(Array<Actor> shots, Array<Actor> dodged)
 	{
-		if (health <= 0 || !HopOn() || Level.maptime - hopDodged < 12) return;
+		if (health <= 0 || !HopOn()) return;
 		Vector2 lean = LeanBody(self);
 		if (lean.Length() < 8) return;
 		for (int i = 0; i < shots.Size(); i++)
@@ -84,11 +92,12 @@ class DoomPlayer : PlayerPawn
 			if (abs(upright.x * way.y - upright.y * way.x) > reach + 8) continue;	// would have missed anyway
 			if (abs(body.x * way.y - body.y * way.x) > reach + 24) continue;
 			if (m.pos.z > pos.z + height + 8 || m.pos.z + m.height < pos.z - 8) continue;
+			dodged.Push(m);
+			if (Level.maptime - hopDodged < 12) continue;		// a volley counts once
 			hopDodged = Level.maptime;
 			ChainAdd();
 			hopKeep = max(hopKeep, 88);
 			m.A_StartSound("glean/dodge", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 1.7);
-			return;
 		}
 	}
 

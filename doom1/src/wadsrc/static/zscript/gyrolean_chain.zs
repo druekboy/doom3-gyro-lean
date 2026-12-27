@@ -1,11 +1,27 @@
-// Gyro Lean: tells the player's chain about kills and about what flies past.
+// Gyro Lean: tells the player's chain about kills, about what flies past and what that hits.
 class GleanChainHandler : StaticEventHandler
 {
 	transient Array<Actor> shots;		// in the air right now
+	transient Array<Actor> dodged;		// those that you leaned away from
+	transient Array<Actor> baited, shooters;	// who was hit by one, and whose it was
 
 	override void WorldLoaded(WorldEvent e)
 	{
 		shots.Clear();
+		dodged.Clear();
+		baited.Clear();
+		shooters.Clear();
+	}
+
+	override void WorldThingDamaged(WorldEvent e)
+	{
+		if (dodged.Size() == 0 || !e.Thing || !e.Thing.bIsMonster || !e.Inflictor || e.Damage <= 0) return;
+		int i = dodged.Find(e.Inflictor);
+		if (i == dodged.Size()) return;
+		dodged.Delete(i);
+		if (!e.Inflictor.target || e.Inflictor.target == e.Thing) return;
+		baited.Push(e.Thing);			// whether it takes offence shows a moment later
+		shooters.Push(e.Inflictor.target);
 	}
 
 	override void WorldThingSpawned(WorldEvent e)
@@ -15,12 +31,23 @@ class GleanChainHandler : StaticEventHandler
 
 	override void WorldTick()
 	{
-		if (shots.Size() == 0) return;
 		let mo = DoomPlayer(players[consoleplayer].mo);
-		if (mo) mo.CheckDodge(shots);
+		for (int i = 0; i < baited.Size(); i++)
+		{
+			let m = baited[i];
+			if (mo && m && shooters[i] && (m.health <= 0 || m.target == shooters[i])) mo.ChainBait();
+		}
+		baited.Clear();
+		shooters.Clear();
+		if (shots.Size() == 0) return;
+		if (mo) mo.CheckDodge(shots, dodged);
 		for (int i = shots.Size() - 1; i >= 0; i--)
 		{
 			if (!shots[i] || !shots[i].bMissile) shots.Delete(i);
+		}
+		for (int i = dodged.Size() - 1; i >= 0; i--)
+		{
+			if (!dodged[i]) dodged.Delete(i);		// an exploding one still counts
 		}
 	}
 
