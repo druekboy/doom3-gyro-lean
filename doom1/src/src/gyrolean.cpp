@@ -45,9 +45,10 @@
 EXTERN_CVAR(Int, screenblocks)
 #define GLCVAR(type, name, value) CVAR(type, name, value, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 GLCVAR(Bool, glean_enabled, true)
-GLCVAR(Float, glean_mouse_yaw, 0.0736851f)		// degrees per gyro count: 6 real world sensitivity
-GLCVAR(Float, glean_mouse_pitch, 0.041448f)		// 56.25% of it
-GLCVAR(Float, glean_sens, 6.f)					// the menu's slider, in real world sensitivity: scales both
+// degrees per count with the mouse sensitivity at Doom's own 2.00; the menu's slider scales it. This is what Doom does,
+// a gyro gets its own
+GLCVAR(Float, glean_mouse_yaw, 0.17578125f)
+GLCVAR(Float, glean_mouse_pitch, 0.17578125f)
 GLCVAR(Bool, glean_classic, true)				// no looking up and down, jumping or crouching; Doom aims at heights itself
 GLCVAR(Bool, glean_slidehop, true)				// jump, land in a slide, jump out of it: see DoomPlayer.MovePlayer
 // Carved status bar in the corners instead of the original one (DoomStatusBar.DrawCarvedBar)
@@ -588,6 +589,13 @@ static void AddBinds();
 
 void GyroLean_Frame()
 {
+	if (glean_setup > 0 && glean_setup < 8)
+	{
+		// from before the menu's slider worked: it was made for a gyro at 6 real world sensitivity, that is 2.00 now
+		glean_mouse_yaw = 0.0736851f;
+		glean_mouse_pitch = 0.041448f;
+		m_sensitivity_x = m_sensitivity_y = 2.f;
+	}
 	if (glean_setup < 4)		// aiming with the gun in the middle is gone
 	{
 		for (int key = 0; key < NUM_KEYS; key++)
@@ -638,6 +646,7 @@ void GyroLean_Frame()
 		}
 		glean_setup = 7;
 	}
+	if (glean_setup < 8) glean_setup = 8;
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;
@@ -787,14 +796,13 @@ bool GyroLean_Event(event_t* ev)
 	}
 	if (ev->type == EV_Mouse && Playing())
 	{
-		double x = ev->x / std::max<float>(0.0001f, m_sensitivity_x), y = ev->y / std::max<float>(0.0001f, m_sensitivity_y);
+		double x = ev->x / 2, y = ev->y / 2;		// already times the sensitivity
 		// the controller turns its aim by the full lean, the camera rolls a little less: turn it back
 		const double rot = (gl.lean - CameraLean(gl.lean) * glean_viewroll) * glean_ocr_aimfix * PI / 180;
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
 		static double restX = 0, restY = 0;
 		const double unit = 4294967296. / 360;
-		const double sens = std::max<double>(glean_sens, 0) / 6;
-		const double yaw = -rx * glean_mouse_yaw * sens * unit + restX, pitch = glean_classic ? 0 : -ry * glean_mouse_pitch * sens * unit + restY;
+		const double yaw = -rx * glean_mouse_yaw * unit + restX, pitch = glean_classic ? 0 : -ry * glean_mouse_pitch * unit + restY;
 		const int iy = (int)llround(yaw), ip = (int)llround(pitch);
 		restX = yaw - iy;
 		restY = pitch - ip;
