@@ -8,6 +8,11 @@
 #include "image.h"
 #include "palettecontainer.h"
 #include "gi.h"
+#include "v_draw.h"
+#include "v_2ddrawer.h"
+#include "g_levellocals.h"
+#include "d_player.h"
+#include <map>
 
 static const int CARVE_W = 128, CARVE_H = 50, GRIPS = 6;
 
@@ -176,4 +181,129 @@ void GyroLean_AddTextures()
 	}
 	add(new FLetterImage(false), "GLNAMMO");
 	add(new FLetterImage(true), "GLNTABLE");
+}
+
+//==========================================================================
+// The gun burns: the old trick of fire that is copied upwards row by row and cools on the way. It starts along
+// the upper edge of the gun, wherever that is on the screen, so it needs nothing for each gun or frame.
+//==========================================================================
+static struct
+{
+	FGameTexture* tex = nullptr;
+	FVector2 at[4];			// upper left, lower left, upper right, lower right
+	float u1, v1, u2, v2;
+	bool fresh = false;
+} gun;
+
+void GyroLean_GunShape(FGameTexture* tex, const FVector2* corners, float u1, float v1, float u2, float v2)
+{
+	gun.tex = tex;
+	std::copy_n(corners, 4, gun.at);
+	gun.u1 = u1; gun.v1 = v1; gun.u2 = u2; gun.v2 = v2;
+	gun.fresh = tex != nullptr;
+}
+
+// for every column of the picture the first row with something in it, -1 = none
+static const TArray<int>& Outline(FGameTexture* tex)
+{
+	static std::map<FGameTexture*, TArray<int>> known;
+	auto found = known.find(tex);
+	if (found != known.end()) return found->second;
+	TArray<int>& top = known[tex];
+	auto image = tex->GetTexture() ? tex->GetTexture()->GetImage() : nullptr;
+	if (!image) return top;
+	const int w = image->GetWidth(), h = image->GetHeight();
+	auto pixels = image->GetPalettedPixels(FImageSource::normal);
+	if (pixels.Size() < unsigned(w * h)) return top;
+	for (int x = 0; x < w; x++)
+	{
+		int y = 0;
+		while (y < h && !pixels[x * h + y]) y++;
+		top.Push(y < h ? y : -1);
+	}
+	return top;
+}
+
+void GyroLean_GunFire()
+{
+	static const int HOT = 36;
+	static const uint8_t ramp[HOT + 1] = { 0, 191, 191, 190, 190, 189, 188, 187, 186, 185, 184, 183, 182, 181, 180, 179, 178, 177, 176, 235, 234, 233, 232,
+		221, 220, 219, 218, 217, 216, 215, 214, 213, 231, 230, 228, 226, 225 };		// Doom's reds, oranges and yellows
+	static TArray<uint8_t> heat;
+	static int cols = 0, rows = 0, last = -1;
+	static uint32_t seed = 1;
+	static bool burning = false;
+	const bool fresh = gun.fresh;
+	gun.fresh = false;
+	bool spent;
+	const double hot = fresh ? GyroLean_GunHeat(spent) : 0;
+	if (hot <= 0 && !burning) return;
+
+	const double cell = twod->GetHeight() / 200.;		// one of Doom's pixels
+	const int w = int(twod->GetWidth() / cell) + 1, h = 200;
+	if (w != cols || h != rows)
+	{
+		cols = w; rows = h;
+		heat.Resize(w * h);
+		std::fill_n(heat.Data(), heat.Size(), 0);
+	}
+	const int now = primaryLevel->maptime;
+	auto dice = [&]() { seed = seed * 1664525 + 1013904223; return seed >> 16; };
+	const int steps = last < 0 || now < last ? 1 : std::min(now - last, 3);
+	last = now;
+	for (int step = 0; step < steps; step++)
+	{
+		burning = false;
+		// everything moves up a row, drifts and cools; faster in the middle of the view, where you aim
+		for (int x = 0; x < w; x++)
+		{
+			const double off = fabs(x + 0.5 - w / 2.) / 14;
+			const int cool = off < 1 ? 5 : 4;
+			for (int y = 0; y < h - 1; y++)
+			{
+				const int r = dice(), from = std::clamp(x + int(r % 3) - 1, 0, w - 1);
+				const int v = heat[(y + 1) * w + from] - int(dice() % cool);
+				heat[y * w + x] = uint8_t(std::max(v, 0));
+				if (v > 0) burning = true;
+			}
+			heat[(h - 1) * w + x] = 0;
+		}
+		if (hot <= 0) continue;
+		const TArray<int>& top = Outline(gun.tex);
+		const int tw = int(top.Size()), th = gun.tex->GetTexelHeight();
+		const FVector2 right = gun.at[2] - gun.at[0], down = gun.at[1] - gun.at[0];
+		if (tw == 0 || right.LengthSquared() < 1) continue;
+		const int across = int(right.Length() / cell) + 1;
+		for (int i = 0; i <= across; i++)
+		{
+			const float f = i / float(across);
+			const int tx = int((gun.u1 + (gun.u2 - gun.u1) * f) * (tw + 2) - 1);
+			if (tx < 0 || tx >= tw || top[tx] < 0) continue;
+			const float g = ((top[tx] + 1.f) / (th + 2) - gun.v1) / (gun.v2 - gun.v1);
+			const FVector2 p = gun.at[0] + right * f + down * std::clamp(g, 0.f, 1.f);
+			const int x = int(p.X / cell), y = int(p.Y / cell);
+			if (x < 0 || x >= w || y < 1) continue;
+			// little of it only smoulders, here and there
+			const bool lit = hot >= 1 || (dice() % 100) < hot * 130;
+			const int v = !lit ? 0 : int(HOT * (spent ? 1. : hot >= 0.4 ? 0.72 + 0.28 * hot : 0.35 + hot));
+			const int lick = v * int(74 + dice() % 27) / 100;		// uneven, so that it flickers
+			for (int k = 0; k < 2; k++) if (y + k < h) heat[(y + k) * w + x] = uint8_t(std::max<int>(heat[(y + k) * w + x], lick));
+			if (v > 0) burning = true;
+		}
+	}
+
+	for (int y = 0; y < h; y++) for (int x = 0; x < w;)
+	{
+		const int v = heat[y * w + x];
+		int run = x + 1;
+		while (run < w && heat[y * w + run] == v) run++;
+		if (v > 3)
+		{
+			PalEntry c = GPalette.BaseColors[ramp[std::min(v, HOT)]];
+			c.a = uint8_t(std::min(235, 60 + v * 8));
+			const int l = int(x * cell), t = int(y * cell);
+			twod->AddColorOnlyQuad(l, t, int(run * cell) - l, int((y + 1) * cell) - t, c);
+		}
+		x = run;
+	}
 }

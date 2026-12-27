@@ -311,3 +311,36 @@ glean/dodge dsfirsht
 // spending the arrows: a powerup, and the marine's "no" when there are none
 glean/spend dsgetpow
 glean/nospend dsnoway
+// one more arrow, six in a row, and losing them (made by doom1/tools/make_sounds.py)
+glean/punch1 "sounds/glean/punch1.wav"
+glean/punch2 "sounds/glean/punch2.wav"
+glean/punch3 "sounds/glean/punch3.wav"
+glean/punch4 "sounds/glean/punch4.wav"
+glean/punch5 "sounds/glean/punch5.wav"
+glean/punchpop "sounds/glean/punchpop.wav"
+glean/riff1 "sounds/glean/riff1.wav"
+glean/riff2 "sounds/glean/riff2.wav"
+glean/riff3 "sounds/glean/riff3.wav"
+glean/riff4 "sounds/glean/riff4.wav"
+glean/riff5 "sounds/glean/riff5.wav"
+glean/riffpop "sounds/glean/riffpop.wav"
+glean/arcade1 "sounds/glean/arcade1.wav"
+glean/arcade2 "sounds/glean/arcade2.wav"
+glean/arcade3 "sounds/glean/arcade3.wav"
+glean/arcade4 "sounds/glean/arcade4.wav"
+glean/arcade5 "sounds/glean/arcade5.wav"
+glean/arcadepop "sounds/glean/arcadepop.wav"
+glean/anvil1 "sounds/glean/anvil1.wav"
+glean/anvil2 "sounds/glean/anvil2.wav"
+glean/anvil3 "sounds/glean/anvil3.wav"
+glean/anvil4 "sounds/glean/anvil4.wav"
+glean/anvil5 "sounds/glean/anvil5.wav"
+glean/anvilpop "sounds/glean/anvilpop.wav"
+glean/turbo "sounds/glean/turbo.wav"
+glean/turbotick "sounds/glean/turbotick.wav"
+glean/winddown "sounds/glean/winddown.wav"
+glean/windtick "sounds/glean/windtick.wav"
+glean/doomhit dspunch
+glean/doompop dsbarexp
+glean/doomlost dsdorcls
+glean/doomtick dspstop

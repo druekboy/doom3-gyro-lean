@@ -1384,6 +1384,7 @@ void D_Display ()
 			{
 				StatusBar->RefreshViewBorder ();
 			}
+			if (!automapactive) GyroLean_GunFire();
 			if (hud_althud && viewheight == SCREENHEIGHT && screenblocks > 10)
 			{
 				StatusBar->DrawBottomStuff (HUD_AltHud);
@@ -1604,6 +1605,7 @@ void D_DoomLoop ()
 			I_StartTic ();
 			D_ProcessEvents();
 			D_Display ();
+			GyroLean_Music();
 			S_UpdateMusic();
 
 			if (gameloop_abort)

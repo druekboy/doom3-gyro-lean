@@ -19,6 +19,10 @@ void GyroLean_Draw2D();										// weapon wheel
 void GyroLean_AddTextures();									// the carved status bar
 bool GyroLean_SlimBar();										// the carved status bar is on, the view goes behind it
 bool GyroLean_AimOffset(double& x, double& y);				// pixels from the middle of the view
+void GyroLean_GunShape(class FGameTexture* tex, const FVector2* corners, float u1, float v1, float u2, float v2);	// where the gun was drawn
+void GyroLean_GunFire();										// its flames, once per frame before the status bar
+double GyroLean_GunHeat(bool& spent);
+void GyroLean_Music();
 uint32_t GyroLean_GunGlow(const AActor* owner);					// colour a charged gun glows in, 0 = none
 double GyroLean_GunRoll();									// degrees, relative to the camera
 bool GyroLean_Active();										// controller handled by this code

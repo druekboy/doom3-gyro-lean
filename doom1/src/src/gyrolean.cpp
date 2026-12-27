@@ -15,6 +15,7 @@
 #include <xinput.h>
 #endif
 #include "gyrolean.h"
+#include <zmusic.h>
 #include "c_cvars.h"
 #include "c_dispatch.h"
 #include "c_bind.h"
@@ -46,6 +47,7 @@ EXTERN_CVAR(Int, screenblocks)
 GLCVAR(Bool, glean_enabled, true)
 GLCVAR(Float, glean_mouse_yaw, 0.0736851f)		// degrees per gyro count: 6 real world sensitivity
 GLCVAR(Float, glean_mouse_pitch, 0.041448f)		// 56.25% of it
+GLCVAR(Float, glean_sens, 6.f)					// the menu's slider, in real world sensitivity: scales both
 GLCVAR(Bool, glean_classic, true)				// no looking up and down, jumping or crouching; Doom aims at heights itself
 GLCVAR(Bool, glean_slidehop, true)				// jump, land in a slide, jump out of it: see DoomPlayer.MovePlayer
 // Carved status bar in the corners instead of the original one (DoomStatusBar.DrawCarvedBar)
@@ -59,6 +61,9 @@ GLCVAR(Float, glean_minimap_zoom, 1.f)
 GLCVAR(Float, glean_minimap_back, 0.f)			// 0 = only the walls, 1 = black
 GLCVAR(Float, glean_speed_fov, 1.f)				// wider view for every arrow, 0 = never
 GLCVAR(Float, glean_speed_lines, 1.f)			// stretched rim of the picture at speed, 0 = never
+GLCVAR(Float, glean_music_speed, 1.25f)			// of the level's music while you have six arrows
+GLCVAR(Int, glean_arrow_sound, 0)				// see DoomPlayer.ChainAdd
+GLCVAR(Int, glean_lost_sound, 0)
 GLCVAR(Float, glean_move_walk, 0.5f)			// on foot, 1 = Doom's walking speed
 GLCVAR(Float, glean_move_top, 1.5f)				// fastest you can get by slide hopping
 GLCVAR(Float, glean_move_perfect, 2.f)			// and with one perfectly timed hop after another
@@ -788,7 +793,8 @@ bool GyroLean_Event(event_t* ev)
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
 		static double restX = 0, restY = 0;
 		const double unit = 4294967296. / 360;
-		const double yaw = -rx * glean_mouse_yaw * unit + restX, pitch = glean_classic ? 0 : -ry * glean_mouse_pitch * unit + restY;
+		const double sens = std::max<double>(glean_sens, 0) / 6;
+		const double yaw = -rx * glean_mouse_yaw * sens * unit + restX, pitch = glean_classic ? 0 : -ry * glean_mouse_pitch * sens * unit + restY;
 		const int iy = (int)llround(yaw), ip = (int)llround(pitch);
 		restX = yaw - iy;
 		restY = pitch - ip;
@@ -915,6 +921,10 @@ double GyroLean_WideView(const AActor* camera)
 	AActor* mo = Me();
 	if (!mo || camera != mo || glean_speed_fov <= 0 || !mo->IsKindOf(marine)) return wide = punch = 0;
 	if (paused || menuactive != MENU_Off) return wide + punch;
+	static int had = 0;
+	const int has = mo->IntVar(chain);
+	if (has >= 6 && had < 6) punch = std::max(punch, 4. * glean_speed_fov);		// the last arrow
+	had = has;
 	const double want = 2. * std::clamp(mo->IntVar(chain), 0, 6) * glean_speed_fov;
 	wide += (want - wide) * (1 - exp(-dt / (want > wide ? 0.12 : 0.35)));
 	if (fabs(want - wide) < 0.02) wide = want;
@@ -929,11 +939,46 @@ double GyroLean_WideView(const AActor* camera)
 	return wide + punch;
 }
 
+// 0 - 1: how much the arrows heat the gun. All six set it on fire, and so does spending them.
+double GyroLean_GunHeat(bool& spent)
+{
+	static const FName marine("DoomPlayer"), chain("hopChain"), fade("hopFadeOf"), glow("hopGlow"), tic("hopSpentTic");
+	AActor* mo = Me();
+	spent = false;
+	if (!mo || mo->health <= 0 || players[consoleplayer].camera != mo || !mo->IsKindOf(marine)) return 0;
+	const int since = mo->Level->maptime - mo->IntVar(tic), g = mo->IntVar(glow);
+	if (g > 0 && mo->IntVar(tic) > 0)
+	{
+		spent = since < 10;
+		return std::max(0.45, g / 255.);
+	}
+	static const double heat[] = { 0, 0, 0, 0.12, 0.2, 0.3, 1 };
+	const double h = heat[std::clamp(mo->IntVar(chain), 0, 6)];
+	return mo->IntVar(fade) > 0 ? std::min(h, 0.3) : h;
+}
+
+// Six arrows: the band plays faster. Called all the time, also in menus and between the levels.
+void GyroLean_Music()
+{
+	static double speed = 1, last = 0;
+	const double now = I_msTimeF(), dt = std::clamp((now - last) / 1000, 0., 0.1);
+	last = now;
+	static const FName marine("DoomPlayer"), chain("hopChain"), fade("hopFadeOf");
+	AActor* mo = gamestate == GS_LEVEL && glean_music_speed > 1 ? Me() : nullptr;
+	const bool full = mo && mo->health > 0 && mo->IsKindOf(marine) && mo->IntVar(chain) >= 6 && mo->IntVar(fade) <= 0;
+	const double want = full ? std::min<double>(glean_music_speed, 2) : 1;
+	if (speed == want) return;
+	speed = want > speed ? std::min(want, speed + dt * 0.8) : std::max(want, speed - dt * 0.4);
+	ZMusic_SetSpeed(speed);
+}
+
 uint32_t GyroLean_GunGlow(const AActor* owner)
 {
 	static const FName glow("hopGlow"), marine("DoomPlayer");
 	if (!owner || owner != Me() || !owner->IsKindOf(marine)) return 0;
-	const int g = const_cast<AActor*>(owner)->IntVar(glow);
+	bool spent;
+	const int now = owner->Level->maptime, flicker = (now * 7 % 5 + now * 3 % 7) * 3;
+	const int g = std::max(const_cast<AActor*>(owner)->IntVar(glow), int(GyroLean_GunHeat(spent) * (105 + flicker)));
 	return g > 0 ? uint32_t(PalEntry(255, uint8_t(g * 130 / 255), uint8_t(g * 70 / 255), uint8_t(g * 10 / 255))) : 0;
 }
 

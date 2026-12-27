@@ -533,10 +533,12 @@ OptionMenu "CustomizeControls" protected
 OptionMenu "GyroLeanControls" protected
 {
 	Title "Gyro Lean controls"
-	ScrollTop 2
+	ScrollTop 3
+	Slider     "Gyro sensitivity (real world)", glean_sens, 1, 15, 0.25, 2
 	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
 	StaticText ""
 	Control    "Fire"                       , "+attack"
+	Control    "Alt fire (with fire: spend arrows)", "+altattack"
 	Control    "Use / open"                 , "+use"
 	Control    "Weapon wheel (hold)"        , "+glean_wheel"
 	Control    "BFG"                        , "use BFG9000"
@@ -545,7 +547,7 @@ OptionMenu "GyroLeanControls" protected
 	Control    "Crouch / slide"             , "+crouch"
 	StaticText ""
 	Control    "Map"                        , "togglemap"
-	Control    "Spend slide hop arrows"     , "+user1"
+	Control    "Spend arrows, one button"   , "+user1"
 	Control    "Minimap on / off"           , "toggle glean_minimap"
 	Control    "Minimap zoom in"            , "+glean_mapin"
 	Control    "Minimap zoom out"           , "+glean_mapout"
@@ -819,8 +821,7 @@ OptionMenu "MouseOptions" protected
 	}
 	Option "$MOUSEMNU_CURSOR",			"vid_cursor", "Cursors"
 	StaticText 	""
-	Slider "$MOUSEMNU_SENSITIVITY_X",	"m_sensitivity_x", 0.1, 8, 0.05, 2
-	Slider "$MOUSEMNU_SENSITIVITY_Y",	"m_sensitivity_y", 0.1, 8, 0.05, 2
+	Slider "Gyro sensitivity (real world)", "glean_sens", 1, 15, 0.25, 2
 	StaticText 	""
 	Slider "$MOUSEMNU_TURNSPEED",		"m_yaw", 0, 2.5, 0.1
 	Slider "$MOUSEMNU_MOUSELOOKSPEED",	"m_pitch", 0, 2.5, 0.1
@@ -997,6 +998,9 @@ OptionMenu "VideoOptions" protected
 	Option "Status bar",                       glean_slimbar,          GleanStatusBar
 	Slider "Wider view with arrows",           glean_speed_fov,        0, 2, 0.1, 1
 	Slider "Speed lines",                      glean_speed_lines,      0, 1, 0.1, 1
+	Option "Arrow sounds",                     glean_arrow_sound,      GleanArrowSounds
+	Option "Losing arrows",                    glean_lost_sound,       GleanLostSounds
+	Slider "Music speed at six arrows",        glean_music_speed,      1, 1.5, 0.05, 2
 	Option "Minimap",                          glean_minimap,          OnOff
 	Option "Minimap turns with you",           glean_minimap_rotate,   OnOff
 	Slider "Minimap background",               glean_minimap_back,     0, 1, 0.05, 2
@@ -1611,6 +1615,22 @@ OptionValue GleanStatusBar
 {
 	1, "Carved"
 	0, "Original"
+}
+
+OptionValue GleanArrowSounds
+{
+	0, "Punch"
+	1, "Riff"
+	2, "Arcade"
+	3, "Anvil"
+	4, "All Doom"
+}
+
+OptionValue GleanLostSounds
+{
+	0, "Turbo"
+	1, "Wind-down"
+	2, "All Doom"
 }
 
 OptionValue GleanSlideTurns

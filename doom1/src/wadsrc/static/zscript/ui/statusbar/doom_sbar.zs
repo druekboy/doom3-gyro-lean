@@ -76,13 +76,14 @@ class DoomStatusBar : BaseStatusBar
 		let mo = CPlayer ? DoomPlayer(CPlayer.mo) : null;
 		int chain = mo ? min(mo.hopChain, HOP_MOST) : 0;
 		if (mo && mo.hopSpentTic > 0 && Level.maptime - mo.hopSpentTic < 3) hopLost = 0;	// spent, not lost
+		else if (mo && chain < hopShown && mo.hopFadeStep > 0 && mo.hopChain < mo.hopFadeFrom && Level.maptime - mo.hopTic > 3) hopLost = 0;	// went one by one
 		else if (chain < hopShown)
 		{
 			hopLost = hopShown;
 			hopLostTic = Level.maptime;
 		}
 		hopShown = chain;
-		hornFire = clamp(hornFire + (chain == HOP_MOST ? 1 : -1), 0, 10);
+		hornFire = clamp(hornFire + (chain == HOP_MOST && mo.hopFadeOf <= 0 ? 1 : -1), 0, 10);
 	}
 
 	private void DrawHopArrow(double x, double y, Name stain, double seen = 1)
@@ -94,6 +95,18 @@ class DoomStatusBar : BaseStatusBar
 		{
 			DrawBarPart(x + i, y + i, 1, 11 - 2 * i, 97 + i, 6 + i, body, seen);
 			DrawBarPart(x + i, y + i, 1, 1, 97 + i, 6 + i, lit, seen * 0.5);
+		}
+	}
+
+	// the last arrow bursts
+	private void DrawHopSparks(double x, double y, double age)
+	{
+		double t = age / 14, open = 1 - (1 - t) ** 3;
+		for (int i = 0; i < 18; i++)
+		{
+			double way = i * 20 + (i * 7) % 11, far = (16 + (i * 13) % 17) * open, big = t < 0.5 ? 2 : 1;
+			Color c = t < 0.25 ? Color(255, 255, 255, 235) : t < 0.6 ? Color(255, 255, 200, 60) : Color(int(255 * (1 - t) / 0.4), 230, 90, 20);
+			Fill(c, int(x + cos(way) * far * 1.4), int(y + sin(way) * far + 10 * t * t), big, big);
 		}
 	}
 
@@ -126,12 +139,31 @@ class DoomStatusBar : BaseStatusBar
 			bool loose = CPlayer.onground && !mo.hopSliding && mo.hopGround > 5 && mo.hopKeep < 35;
 			double seen = loose && Level.maptime % 6 < 3 ? 0.35 : 1;
 			double x = 160 - hopShown * HOP_STEP / 2. + (full ? 0 : drop * HOP_STEP / 2);
+			bool fading = mo.hopFadeOf > 0;
+			if (fading)
+			{
+				full = false;
+				x = 160 - mo.hopFadeFrom * HOP_STEP / 2.;		// the others stay where they are
+				seen = 1;
+			}
+			if (full && mo.hopPopTic > 0 && now - mo.hopPopTic < 14) DrawHopSparks(160 + 2.5 * HOP_STEP + 3, 11, now - mo.hopPopTic);
 			for (int i = 0; i < hopShown; i++)
 			{
 				bool last = i == hopShown - 1;
 				double y = 6 - (last ? drop * drop * 14 : 0);
 				Name stain = heat[i];
-				double ahead = 0;
+				double ahead = 0, here = seen;
+				if (fading)
+				{
+					stain = i < 2 ? "GleanRed" : "GleanRedBonus";
+					if (last)
+					{
+						double t = clamp(1 - (mo.hopFade - frac) / mo.hopFadeOf, 0, 1);
+						here = 1 - t;
+						y = 6 + 5 * t * t;
+						stain = "GleanRed";
+					}
+				}
 				if (full)
 				{
 					// all of them: a wave of light runs through, over and over
@@ -141,8 +173,8 @@ class DoomStatusBar : BaseStatusBar
 					else stain = wave < 2.4 ? "GleanGold" : wave < 4 ? "GleanOrange" : "GleanRedBonus";
 				}
 				// every hop flashes the whole row
-				if (age < 3 || (last && age < 7)) stain = "GleanShine";
-				DrawHopArrow(x + i * HOP_STEP + ahead, y, stain, seen);
+				if (!fading && (age < 3 || (last && age < 7))) stain = "GleanShine";
+				DrawHopArrow(x + i * HOP_STEP + ahead, y, stain, here);
 			}
 		}
 		else if (hopLost > 0 && now >= hopLostTic && now - hopLostTic < 14)

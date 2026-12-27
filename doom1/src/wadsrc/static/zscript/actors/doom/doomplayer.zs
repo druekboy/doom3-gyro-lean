@@ -45,16 +45,74 @@ class DoomPlayer : PlayerPawn
 
 	native static Vector2 LeanBody(Actor mo);	// how far the body is over while leaning
 
+	// Breaking it off lets the arrows go one after the other, faster and faster. A new one in time saves the rest.
+	const HOP_HISS = 5607;				// the sound channel of that
+	int hopFade, hopFadeOf;				// tics until the next one goes, and how many it had; 0 = holding
+	int hopFadeStep, hopFadeFrom, hopPopTic;
+
+	static double HopNote(int arrow)
+	{
+		static const double notes[] = { 1., 1.189, 1.335, 1.498, 1.782 };
+		return notes[clamp(arrow, 1, 5) - 1];
+	}
+
 	void ChainAdd(int arrows = 1)
 	{
+		static const Name kind[] = { "punch", "riff", "arcade", "anvil" };
+		int before = hopChain;
+		ChainHold();
 		hopChain += arrows;
 		hopTic = Level.maptime;		// for the arrows on the screen
-		A_StartSound("glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, min(1.6, 0.95 + 0.05 * hopChain));
+		bool pop = hopChain >= 6 && before < 6;
+		if (pop) hopPopTic = Level.maptime;
+		int set = CVar.FindCVar('glean_arrow_sound').GetInt();
+		double loud = pop ? 1. : 0.7;
+		if (set >= 0 && set < 4) A_StartSound(pop ? "glean/" .. kind[set] .. "pop" : "glean/" .. kind[set] .. clamp(hopChain, 1, 5), CHAN_AUTO, CHANF_DEFAULT, loud);
+		else
+		{
+			A_StartSound(pop ? "glean/doompop" : "glean/doomhit", CHAN_AUTO, CHANF_DEFAULT, loud, ATTN_NORM, pop ? 1.15 : 1.35);
+			A_StartSound(pop ? "glean/spend" : "glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, pop ? 1.2 : 0.95 * HopNote(hopChain));
+		}
+	}
+
+	void ChainHold()
+	{
+		if (hopFadeOf > 0) A_StopSound(HOP_HISS);
+		hopFade = hopFadeOf = 0;
 	}
 
 	void ChainBreak()
 	{
-		if (hopKeep <= 0) hopChain = 0;
+		if (hopKeep > 0 || hopChain <= 0 || hopFadeOf > 0) return;
+		hopChain = hopFadeFrom = min(hopChain, 6);
+		hopFadeStep = 0;
+		hopFade = hopFadeOf = 16;
+		ChainHiss();
+	}
+
+	void ChainHiss()
+	{
+		static const Sound kind[] = { "glean/turbo", "glean/winddown", "glean/doomlost" };
+		A_StartSound(kind[clamp(CVar.FindCVar('glean_lost_sound').GetInt(), 0, 2)], HOP_HISS, CHANF_DEFAULT, 0.4 + 0.1 * min(hopChain, 6));
+	}
+
+	void ChainFade()
+	{
+		static const int wait[] = { 16, 9, 7, 5, 4, 3 };
+		static const Sound kind[] = { "glean/turbotick", "glean/windtick", "glean/doomtick" };
+		if (hopFadeOf <= 0 || --hopFade > 0) return;
+		hopChain--;
+		hopFadeStep++;
+		int set = clamp(CVar.FindCVar('glean_lost_sound').GetInt(), 0, 2);
+		A_StartSound(kind[set], CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, (set == 2 ? 1.5 : 1.2) - 0.08 * hopFadeStep);
+		hopFade = hopFadeOf = hopChain > 0 ? wait[min(hopFadeStep, 5)] : 0;
+	}
+
+	// all of them, at once
+	void ChainDrop()
+	{
+		if (hopChain > 0) ChainHiss();
+		hopChain = hopKeep = hopFade = hopFadeOf = 0;
 	}
 
 	// a shot you dodged started a fight between two of them
@@ -68,7 +126,9 @@ class DoomPlayer : PlayerPawn
 	void ChainKill()
 	{
 		hopFed = Level.maptime;
-		if (hopChain > 0) hopKeep = max(hopKeep, 70);
+		if (hopChain <= 0) return;
+		ChainHold();
+		hopKeep = max(hopKeep, 70);
 	}
 
 	// Something that would have hit you flies past because you lean: that is worth an arrow.
@@ -128,6 +188,7 @@ class DoomPlayer : PlayerPawn
 		Gravity = Default.Gravity;
 		hopSliding = false;
 		hopChain = hopKeep = 0;
+		ChainHold();
 		Super.DeathThink();
 	}
 
@@ -170,10 +231,12 @@ class DoomPlayer : PlayerPawn
 			MaxStepHeight = Default.MaxStepHeight;
 			hopSliding = false;
 			hopChain = 0;
+			ChainHold();
 			Super.MovePlayer();
 			return;
 		}
 		if (hopKeep > 0) hopKeep--;
+		ChainFade();
 		UserCmd cmd = player.cmd;
 		Angle += cmd.yaw * (360. / 65536.);
 		player.onground = (pos.z <= floorz) || bOnMobj || bMBFBouncer;
@@ -214,7 +277,7 @@ class DoomPlayer : PlayerPawn
 			if (CurSector.damageamount > 0 && pos.z <= CurSector.floorplane.ZAtPoint(pos.xy) && !FindInventory("PowerIronFeet", true))
 			{
 				hopSliding = hopLanded = false;
-				hopChain = hopKeep = 0;
+				ChainDrop();
 				if (speed > walk)
 				{
 					Vel.xy *= walk / speed;
