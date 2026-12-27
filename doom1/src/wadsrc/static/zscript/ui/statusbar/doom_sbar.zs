@@ -24,6 +24,7 @@ class DoomStatusBar : BaseStatusBar
 	HUDFont mAmountFont;
 	InventoryBarState diparms;
 	int hopShown, hopLost, hopLostTic;
+	int carveBlood;		// 0 - 31
 
 
 	override void Init()
@@ -65,6 +66,12 @@ class DoomStatusBar : BaseStatusBar
 	override void Tick()
 	{
 		Super.Tick();
+		// the carving bleeds below 60 health and is covered at 14; it gets there bit by bit
+		if (CPlayer)
+		{
+			int blood = clamp((60 - CPlayer.health) * 31 / 46, 0, 31);
+			carveBlood += clamp(blood - carveBlood, -1, 1);
+		}
 		let mo = CPlayer ? DoomPlayer(CPlayer.mo) : null;
 		int chain = mo ? min(mo.hopChain, HOP_MOST) : 0;
 		if (chain < hopShown)
@@ -177,7 +184,7 @@ class DoomStatusBar : BaseStatusBar
 
 	}
 
-	// Gyro Lean: the bar as two old carvings in the corners. The original one is still on the automap.
+	// Gyro Lean: the bar as an old carving in the corners: a demon with your face in its jaws, and its hand on the ammo. The original one is still on the automap.
 
 	private void DrawBarPart(double x, double y, double w, double h, double from, double top = 0, int trans = 0, double alpha = 1)
 	{
@@ -235,15 +242,9 @@ class DoomStatusBar : BaseStatusBar
 		if (armor && armor.SavePercent >= 0.5) DrawMeter(left + 89, armor.Amount, "GleanBlue");
 		else DrawMeter(left + 89, GetArmorAmount(), "GleanGreen");
 
-		// ammo in the other one's
+		// ammo under its hand
 		Fill(Color(255, 20, 9, 6), right - 108, 171, 43, 29);
 		Inventory current = GetCurrentAmmo();
-		if (current != null)
-		{
-			String count = FormatNumber(current.Amount, 1);
-			DrawString(mHUDFont, count, (right - 86.5 + 7 * count.Length(), 174), DI_TEXT_ALIGN_RIGHT);
-			DrawImage("GLNAMMO", (right - 102, 192), DI_ITEM_OFFSETS);
-		}
 
 		Fill(Color(255, 15, 11, 8), right - 60, 169, 59, 31);
 		static const class<Ammo> types[] = { "Clip", "Shell", "RocketAmmo", "Cell" };
@@ -258,10 +259,17 @@ class DoomStatusBar : BaseStatusBar
 		}
 		DrawImage("GLNTABLE", (right - 57, 173), DI_ITEM_OFFSETS);
 
-		// the stone goes over it. Below 60 health it starts to bleed, at 14 it is covered.
-		int blood = clamp((60 - CPlayer.health) * 15 / 46, 0, 15);
-		DrawImage("GLNCL" .. blood, (left, 150), DI_ITEM_OFFSETS);
-		DrawImage("GLNCR" .. blood, (right - 150, 150), DI_ITEM_OFFSETS);
+		// the stone goes over it
+		DrawImage("GLNCL" .. carveBlood / 2, (left, 150), DI_ITEM_OFFSETS);
+		DrawImage("GLNCR" .. carveBlood / 2, (right - 128, 150), DI_ITEM_OFFSETS);
+
+		// but the claws never hide the number
+		if (current != null)
+		{
+			String count = FormatNumber(current.Amount, 1);
+			DrawString(mHUDFont, count, (right - 86.5 + 7 * count.Length(), 175), DI_TEXT_ALIGN_RIGHT);
+			DrawImage("GLNAMMO", (right - 102, 192), DI_ITEM_OFFSETS);
+		}
 	}
 
 	protected virtual void DrawBarKeys()

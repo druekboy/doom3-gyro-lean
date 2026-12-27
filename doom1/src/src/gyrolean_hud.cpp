@@ -9,7 +9,7 @@
 #include "palettecontainer.h"
 #include "gi.h"
 
-static const int CARVE_W = 150, CARVE_H = 50;
+static const int CARVE_W = 128, CARVE_H = 50, GRIPS = 6;
 
 // the colours of Doom's marbles, and its reds
 static const uint8_t stoneColors[] = { 3, 5, 6, 7, 8, 9, 10, 11, 12, 45, 47, 81, 83, 88, 89, 90, 95, 96, 97, 98, 99, 101, 102, 103, 104, 105,
@@ -22,7 +22,8 @@ static FImageSource* GameImage(const char* name, ETextureType type)
 	return tex && tex->isValid() ? tex->GetTexture()->GetImage() : nullptr;
 }
 
-// One side of the carving. level: 0 = clean with dull eyes, LEVELS - 1 = covered in blood with blazing eyes
+// One side of the carving: the demon, or its hand on the ammo.
+// level: 0 = clean, dull eyes, a loose grip. LEVELS - 1 = covered in blood, blazing eyes, jaws closing, claws dug in
 class FCarvedImage : public FImageSource
 {
 	int side, level;
@@ -43,8 +44,8 @@ public:
 		const int lump = fileSystem.CheckNumForFullName("gleancarve.dat");
 		if (lump < 0) return out;
 		auto data = fileSystem.ReadFile(lump);
-		if (data.size() < size_t(CARVE_W * CARVE_H * 4 * 2)) return out;
-		const uint8_t* shape = data.bytes() + side * CARVE_W * CARVE_H * 4;		// light, blood, eyes, solid
+		if (data.size() < size_t(CARVE_W * CARVE_H * 4 * GRIPS * 2)) return out;
+		const uint8_t* shape = data.bytes() + (side * GRIPS + (level * (GRIPS - 1) + LEVELS / 2) / (LEVELS - 1)) * CARVE_W * CARVE_H * 4;		// light, blood, eyes, solid
 
 		auto marble = GameImage("MARBLE1", ETextureType::Wall);
 		TArray<uint8_t> stone;
