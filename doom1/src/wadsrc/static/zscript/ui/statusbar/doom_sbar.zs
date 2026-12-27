@@ -217,7 +217,7 @@ class DoomStatusBar : BaseStatusBar
 		[rx, ry, unit, uh] = StatusbarToRealCoords(0, 0, 320, 200);
 		unit /= 320;
 		double edge = rx / unit;	// from the 4:3 picture to the edge of the screen
-		double left = -edge + min(edge, 17), right = 320 + edge - min(edge, 17);
+		double left = -edge + clamp(edge, 13, 17), right = 320 + edge - min(edge, 17);
 
 		DrawBarPart(left, 168, 37, 32, 142);
 		DrawTexture(GetMugShot(5), (left + 1, 168), DI_ITEM_OFFSETS);
@@ -252,15 +252,13 @@ class DoomStatusBar : BaseStatusBar
 			}
 		}
 
-		// keys only once you have them, in a row above the ammo
+		// the key boxes, left of the face
+		DrawBarPart(left - 13, 168, 13, 32, 236);
 		static const int order[] = { 2, 3, 1 };	// blue, yellow, red
-		double x = right - 9;
-		for (int i = 2; i >= 0; i--)
+		for (int i = 0; i < 3; i++)
 		{
 			bool card = CPlayer.mo.CheckKeys(order[i], false, true), skull = CPlayer.mo.CheckKeys(order[i] + 3, false, true);
-			if (!card && !skull) continue;
-			DrawImage(String.Format("STKEYS%d", (card && skull ? 6 : skull ? 3 : 0) + i), (x, 158), DI_ITEM_OFFSETS);
-			x -= 10;
+			if (card || skull) DrawImage(String.Format("STKEYS%d", (card && skull ? 6 : skull ? 3 : 0) + i), (left - 10, 171 + 10 * i), DI_ITEM_OFFSETS);
 		}
 	}
 

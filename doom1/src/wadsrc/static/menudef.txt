@@ -545,6 +545,10 @@ OptionMenu "GyroLeanControls" protected
 	Control    "Crouch / slide"             , "+crouch"
 	StaticText ""
 	Control    "Map"                        , "togglemap"
+	Control    "Minimap on / off"           , "toggle glean_minimap"
+	Control    "Minimap zoom in"            , "+glean_mapin"
+	Control    "Minimap zoom out"           , "+glean_mapout"
+	Control    "Minimap normal zoom"        , "glean_minimap_zoom 1"
 	Control    "Quick save"                 , "quicksave"
 	Control    "Quick load"                 , "quickload"
 }
@@ -990,6 +994,9 @@ OptionMenu "VideoOptions" protected
 	Option "$DSPLYMNU_ROCKETEXPSTYLE",         addrocketexplosion,     RocketExplosionStyles
 	Option "$DSPLYMNU_BLOODTYPE",              cl_bloodtype,           BloodTypes
 	Option "Status bar",                       glean_slimbar,          GleanStatusBar
+	Option "Minimap",                          glean_minimap,          OnOff
+	Option "Minimap turns with you",           glean_minimap_rotate,   OnOff
+	Slider "Minimap background",               glean_minimap_back,     0, 1, 0.05, 2
 	Option "Slide hopping",                    glean_slidehop,         OnOff
 	Option "Slide turns",                      glean_slide_limit,      GleanSlideTurns
 	Slider "Walking speed",                    glean_move_walk,        0.25, 2, 0.05, 2

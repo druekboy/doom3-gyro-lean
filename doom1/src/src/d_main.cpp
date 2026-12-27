@@ -388,6 +388,7 @@ EXTERN_CVAR (Float, m_pitch)
 EXTERN_CVAR (Float, m_yaw)
 EXTERN_CVAR (Bool, lookstrafe)
 EXTERN_CVAR (Int, screenblocks)
+EXTERN_CVAR(Bool, glean_minimap)
 EXTERN_CVAR (Bool, sv_cheats)
 EXTERN_CVAR (Bool, sv_unlimited_pickup)
 EXTERN_CVAR (Bool, r_drawplayersprites)
@@ -1369,6 +1370,10 @@ void D_Display ()
 			if (automapactive)
 			{
 				primaryLevel->automap->Drawer ((hud_althud && viewheight == SCREENHEIGHT) ? viewheight : StatusBar->GetTopOfStatusbar());
+			}
+			else if (glean_minimap && !demoplayback && gamestate == GS_LEVEL)
+			{
+				primaryLevel->automap->DrawMini();
 			}
 
 			// for timing the statusbar code.

@@ -53,6 +53,10 @@ CUSTOM_CVAR(Bool, glean_slimbar, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 {
 	R_SetViewSize(screenblocks);
 }
+GLCVAR(Bool, glean_minimap, true)
+GLCVAR(Bool, glean_minimap_rotate, false)			// it turns, the arrow points up
+GLCVAR(Float, glean_minimap_zoom, 1.f)
+GLCVAR(Float, glean_minimap_back, 0.f)			// 0 = only the walls, 1 = black
 GLCVAR(Float, glean_move_walk, 0.5f)			// on foot, 1 = Doom's walking speed
 GLCVAR(Float, glean_move_top, 1.5f)				// fastest you can get by slide hopping
 GLCVAR(Float, glean_move_perfect, 2.f)			// and with one perfectly timed hop after another
@@ -122,8 +126,8 @@ static struct
 	int count = 0, pointed = -1;
 	AActor* slots[9] = {};		// only valid while open
 	double openTime = 0;
-	// gun held in the middle of the screen
 	// jump and slide buttons: held, and pressed since the last tic
+	int mapZoom = 0;
 	int moves = 0, movesHit = 0;
 	// run toggle
 	bool run = false;
@@ -176,7 +180,7 @@ CVAR(Float, glean_test_lx, 0.f, 0)
 CVAR(Float, glean_test_ly, 0.f, 0)
 CVAR(Float, glean_test_rx, 0.f, 0)
 CVAR(Float, glean_test_ry, 0.f, 0)
-CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = 0x10; GyroLean_Event(&ev); }
+CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = argv.argc() > 2 ? atoi(argv[2]) : 0x10; GyroLean_Event(&ev); }
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
 CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
 CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
@@ -571,7 +575,7 @@ static void UpdateNeck(const FPad& pad, float dt, bool can)
 //==========================================================================
 // per frame
 //==========================================================================
-static int heldKeys[3][4];		// keys that hold each of our actions down
+static int heldKeys[5][4];		// keys that hold each of our actions down
 static void AddBinds();
 
 void GyroLean_Frame()
@@ -594,7 +598,21 @@ void GyroLean_Frame()
 		crosshair = 0;
 		cl_run = false;
 	}
-	if (glean_setup < 4) glean_setup = 4;
+	if (glean_setup < 5)
+	{
+		// the minimap's keys, where Doom has flying and looking up and down
+		static const struct { int key; const char *old, *cmd; } binds[] =
+		{
+			{ KEY_PGUP, "+moveup", "+glean_mapin" }, { KEY_PGDN, "+lookup", "+glean_mapout" },
+			{ 0xc7, "land", "glean_minimap_zoom 1" }, { 0x32, "", "toggle glean_minimap" },
+		};
+		for (auto& b : binds)
+		{
+			const char* now = Bindings.GetBind(b.key);
+			if (!now || !*now || !stricmp(now, b.old)) Bindings.SetBind(b.key, b.cmd);
+		}
+		glean_setup = 5;
+	}
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;
@@ -606,9 +624,10 @@ void GyroLean_Frame()
 	AActor* mo = Me();
 	if (paused || menuactive != MENU_Off || ConsoleState != c_up)
 	{
-		if (mo && mo->health > 0) { memset(heldKeys, 0, sizeof(heldKeys)); gl.keyDown = false; gl.moves = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
+		if (mo && mo->health > 0) { memset(heldKeys, 0, sizeof(heldKeys)); gl.keyDown = false; gl.moves = gl.mapZoom = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
 	}
-	if (!Playing()) { gl.moves = 0; memset(heldKeys, 0, sizeof(heldKeys)); }
+	if (!Playing()) { gl.moves = gl.mapZoom = 0; memset(heldKeys, 0, sizeof(heldKeys)); }
+	if (gl.mapZoom) glean_minimap_zoom = std::clamp(glean_minimap_zoom * expf(gl.mapZoom * 1.8f * (float)dt), 0.2f, 5.f);
 	// a run lasts until you stop
 	if (gl.run)
 	{
@@ -670,11 +689,14 @@ bool GyroLean_AimOffset(double& x, double& y)
 //==========================================================================
 // Our buttons are normal binds, so they can be changed and removed in the menu.
 // Handled here instead of as commands because taps shorter than a tic must count.
-static const char* const actionNames[] = { "+glean_wheel", "+jump", "+crouch" };
-enum { ACT_Wheel, ACT_Jump, ACT_Crouch, NUM_ACTS };
+static const char* const actionNames[] = { "+glean_wheel", "+jump", "+crouch", "+glean_mapin", "+glean_mapout" };
+enum { ACT_Wheel, ACT_Jump, ACT_Crouch, ACT_MapIn, ACT_MapOut, NUM_ACTS };
 
 static void NoCommand(FCommandLine&, int) {}
 static FConsoleCommand cmdWheelDown("+glean_wheel", NoCommand), cmdWheelUp("-glean_wheel", NoCommand);
+
+static FConsoleCommand cmdInDown("+glean_mapin", NoCommand), cmdInUp("-glean_mapin", NoCommand);
+static FConsoleCommand cmdOutDown("+glean_mapout", NoCommand), cmdOutUp("-glean_mapout", NoCommand);
 
 static bool Held(int action)
 {
@@ -687,6 +709,8 @@ static void SetAction(int action, bool down)
 	switch (action)
 	{
 	case ACT_Wheel: gl.keyDown = down; if (down) gl.pressed = true; break;
+	case ACT_MapIn: gl.mapZoom = down; break;
+	case ACT_MapOut: gl.mapZoom = -(int)down; break;
 	case ACT_Jump: gl.moves = down ? gl.moves | 1 : gl.moves & ~1; if (down) gl.movesHit |= 1; break;
 	case ACT_Crouch: gl.moves = down ? gl.moves | 4 : gl.moves & ~4; if (down) gl.movesHit |= 4; break;
 	}
@@ -724,7 +748,7 @@ bool GyroLean_Event(event_t* ev)
 		const FString& bind = Bindings.GetBinding(ev->data1);
 		for (int a = 0; a < NUM_ACTS; a++)
 		{
-			if (bind.CompareNoCase(actionNames[a]) || (a == ACT_Wheel && !glean_wheel) || (a >= ACT_Jump && !glean_slidehop)) continue;
+			if (bind.CompareNoCase(actionNames[a]) || (a == ACT_Wheel && !glean_wheel) || ((a == ACT_Jump || a == ACT_Crouch) && !glean_slidehop) || (a >= ACT_MapIn && !glean_minimap)) continue;
 			for (int& key : heldKeys[a]) if (!key || key == ev->data1) { key = ev->data1; break; }
 			SetAction(a, true);
 			return true;

@@ -43,10 +43,11 @@ mwheelup weapprev
 
 // Originally just for Heretic, Hexen, and Strife.
 // I can't see why they shouldn't be for Doom or Chex either.
-pgup +moveup
+pgup +glean_mapin
 ins +movedown
-home land
-pgdn +lookup
+home "glean_minimap_zoom 1"
+pgdn +glean_mapout
+m "toggle glean_minimap"
 del +lookdown
 end centerview
 
