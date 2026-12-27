@@ -85,6 +85,37 @@ public:
 	}
 };
 
+// Only the demon's eyes, wide open: drawn over it for a moment when you kill something. grip: how far it has bitten down
+class FEyesImage : public FImageSource
+{
+	int grip;
+public:
+	FEyesImage(int grip) : grip(grip)
+	{
+		Width = CARVE_W;
+		Height = CARVE_H;
+		bUseGamePalette = true;
+	}
+
+	PalettedPixels CreatePalettedPixels(int, int) override
+	{
+		PalettedPixels out(Width * Height);
+		std::fill_n(out.Data(), out.Size(), 0);
+		const int lump = fileSystem.CheckNumForFullName("gleancarve.dat");
+		if (lump < 0) return out;
+		auto data = fileSystem.ReadFile(lump);
+		if (data.size() < size_t(CARVE_W * CARVE_H * 4 * GRIPS * 2)) return out;
+		const uint8_t* shape = data.bytes() + grip * CARVE_W * CARVE_H * 4;
+		auto eye = [&](int x, int y) { return x >= 0 && y >= 0 && x < Width && y < Height ? shape[(y * CARVE_W + x) * 4 + 2] : 0; };
+		for (int x = 0; x < Width; x++) for (int y = 0; y < Height; y++)
+		{
+			const int here = eye(x, y), near = std::max({ eye(x - 1, y), eye(x + 1, y), eye(x, y - 1), eye(x, y + 1) });
+			out[x * Height + y] = here > 100 ? 4 : here > 50 ? 231 : here > 15 ? 216 : near > 50 ? 176 : 0;
+		}
+		return out;
+	}
+};
+
 // The lettering of the status bar without the stone behind it.
 class FLetterImage : public FImageSource
 {
@@ -136,6 +167,12 @@ void GyroLean_AddTextures()
 		FString name;
 		name.Format("GLNC%c%d", side ? 'R' : 'L', level);
 		add(new FCarvedImage(side, level), name.GetChars());
+	}
+	for (int grip = 0; grip < GRIPS; grip++)
+	{
+		FString name;
+		name.Format("GLNCE%d", grip);
+		add(new FEyesImage(grip), name.GetChars());
 	}
 	add(new FLetterImage(false), "GLNAMMO");
 	add(new FLetterImage(true), "GLNTABLE");

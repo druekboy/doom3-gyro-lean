@@ -3,7 +3,7 @@ include "mapinfo/doomitems.txt"
 
 gameinfo
 {
-	addeventhandlers = "GleanXmasHandler"
+	addeventhandlers = "GleanXmasHandler", "GleanChainHandler"
 	titlepage = "TITLEPIC"
 	creditpage = "CREDIT"
 	titlemusic = "$MUSIC_DM2TTL"

@@ -25,6 +25,7 @@ class DoomStatusBar : BaseStatusBar
 	InventoryBarState diparms;
 	int hopShown, hopLost, hopLostTic;
 	int carveBlood;		// 0 - 31
+	int hornFire;		// 0 - 10, a full chain sets the horns on fire
 
 
 	override void Init()
@@ -80,6 +81,7 @@ class DoomStatusBar : BaseStatusBar
 			hopLostTic = Level.maptime;
 		}
 		hopShown = chain;
+		hornFire = clamp(hornFire + (chain == HOP_MOST ? 1 : -1), 0, 10);
 	}
 
 	private void DrawHopArrow(double x, double y, Name stain, double seen = 1)
@@ -104,6 +106,10 @@ class DoomStatusBar : BaseStatusBar
 			double age = now - DoomPlayer(CPlayer.mo).hopTic;
 			double drop = clamp(1 - age / 5, 0, 1);		// the new one drops in, the others make room
 			bool full = hopShown == HOP_MOST;
+			// only a kill or a dodge still holds it together: it flickers before it goes
+			let mo = DoomPlayer(CPlayer.mo);
+			bool loose = CPlayer.onground && !mo.hopSliding && mo.hopGround > 5 && mo.hopKeep < 35;
+			double seen = loose && Level.maptime % 6 < 3 ? 0.35 : 1;
 			double x = 160 - hopShown * HOP_STEP / 2. + (full ? 0 : drop * HOP_STEP / 2);
 			for (int i = 0; i < hopShown; i++)
 			{
@@ -121,7 +127,7 @@ class DoomStatusBar : BaseStatusBar
 				}
 				// every hop flashes the whole row
 				if (age < 3 || (last && age < 7)) stain = "GleanShine";
-				DrawHopArrow(x + i * HOP_STEP + ahead, y, stain);
+				DrawHopArrow(x + i * HOP_STEP + ahead, y, stain, seen);
 			}
 		}
 		else if (hopLost > 0 && now >= hopLostTic && now - hopLostTic < 14)
@@ -262,8 +268,30 @@ class DoomStatusBar : BaseStatusBar
 		}
 		DrawImage("GLNTABLE", (right - 57, 173), DI_ITEM_OFFSETS);
 
+		let mo = DoomPlayer(CPlayer.mo);
+		int grip = (carveBlood / 2 * 5 + 8) / 15;
+		if (hornFire > 0)
+		{
+			// the flame of Doom's short red torches behind each horn, without the stake
+			static const String flame[] = { "SMRTA0", "SMRTB0", "SMRTC0", "SMRTD0" };
+			static const int tall[] = { 73, 68, 68, 74 };
+			for (int i = 0; i < 2; i++)
+			{
+				int f = (Level.maptime / 4 + i * 2) % 4;
+				double base = 161 + grip * 0.7 + (10 - hornFire) * 4;
+				SetClipRect(left + 10 + 41 * i, 100, 19, min(base, 157 + grip * 0.7) - 100);
+				DrawImage(flame[f], (left + 11 + 41 * i, base + 27 - tall[f]), DI_ITEM_LEFT_TOP);
+				Screen.ClearClipRect();
+			}
+		}
+
 		// the stone goes over it
 		DrawImage("GLNCL" .. carveBlood / 2, (left, 150), DI_ITEM_OFFSETS);
+		if (mo && mo.hopFed > 0)		// it feeds on your kills
+		{
+			double flare = 1 - (Level.maptime - mo.hopFed) / 16.;
+			if (flare > 0 && flare <= 1) DrawImage("GLNCE" .. grip, (left, 150), DI_ITEM_OFFSETS, min(1, flare * 1.5));
+		}
 		DrawImage("GLNCR" .. carveBlood / 2, (right - 128, 150), DI_ITEM_OFFSETS);
 
 		// but the claws never hide the number

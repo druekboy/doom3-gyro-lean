@@ -39,6 +39,59 @@ class DoomPlayer : PlayerPawn
 	int hopTiming, hopChain, hopTic, hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
 	bool hopLanded, hopSliding;
 	double hopFloor, hopDuck, hopGravity;
+	// The chain: perfect hops and dodges add to it, kills give it time
+	int hopKeep;						// tics that nothing breaks it
+	int hopFed, hopDodged;				// when the last kill and the last dodge were
+
+	native static Vector2 LeanBody(Actor mo);	// how far the body is over while leaning
+
+	void ChainAdd()
+	{
+		hopChain++;
+		hopTic = Level.maptime;		// for the arrows on the screen
+		A_StartSound("glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, min(1.6, 0.95 + 0.05 * hopChain));
+	}
+
+	void ChainBreak()
+	{
+		if (hopKeep <= 0) hopChain = 0;
+	}
+
+	void ChainKill()
+	{
+		hopFed = Level.maptime;
+		if (hopChain > 0) hopKeep = max(hopKeep, 70);
+	}
+
+	// Something that would have hit you flies past because you lean: that is worth an arrow.
+	void CheckDodge(Array<Actor> shots)
+	{
+		if (health <= 0 || !HopOn() || Level.maptime - hopDodged < 12) return;
+		Vector2 lean = LeanBody(self);
+		if (lean.Length() < 8) return;
+		for (int i = 0; i < shots.Size(); i++)
+		{
+			let m = shots[i];
+			if (!m || !m.bMissile || !m.target || m.target == self || !m.target.bIsMonster) continue;
+			Vector2 way = m.vel.xy - vel.xy;
+			double speed = way.Length();
+			if (speed < 1) continue;
+			way /= speed;
+			Vector2 upright = Vec2To(m), body = upright - lean;
+			double along = body dot way;
+			if (along <= 0 || along > speed) continue;		// it goes past right now
+			double reach = radius + m.radius;
+			if (abs(upright.x * way.y - upright.y * way.x) > reach + 8) continue;	// would have missed anyway
+			if (abs(body.x * way.y - body.y * way.x) > reach + 24) continue;
+			if (m.pos.z > pos.z + height + 8 || m.pos.z + m.height < pos.z - 8) continue;
+			hopDodged = Level.maptime;
+			ChainAdd();
+			hopKeep = max(hopKeep, 88);
+			m.A_StartSound("glean/dodge", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 1.7);
+			return;
+		}
+	}
+
 
 	static double HopTurn(double from, double to, double most)
 	{
@@ -65,7 +118,7 @@ class DoomPlayer : PlayerPawn
 		bNoFriction = false;
 		Gravity = Default.Gravity;
 		hopSliding = false;
-		hopChain = 0;
+		hopChain = hopKeep = 0;
 		Super.DeathThink();
 	}
 
@@ -111,6 +164,7 @@ class DoomPlayer : PlayerPawn
 			Super.MovePlayer();
 			return;
 		}
+		if (hopKeep > 0) hopKeep--;
 		UserCmd cmd = player.cmd;
 		Angle += cmd.yaw * (360. / 65536.);
 		player.onground = (pos.z <= floorz) || bOnMobj || bMBFBouncer;
@@ -144,7 +198,7 @@ class DoomPlayer : PlayerPawn
 			hopAir = 0;
 			hopGround = min(hopGround + 1, 99);
 			hopFloor = pos.z;
-			if (!hopSliding && hopGround > 5) hopChain = 0;		// back on foot
+			if (!hopSliding && hopGround > 5) ChainBreak();		// back on foot
 			Gravity = Default.Gravity;
 
 			if (!hopSliding && hopLanded && slideHeld && hopGround <= 4 && speed > walk * 0.5)
@@ -180,7 +234,7 @@ class DoomPlayer : PlayerPawn
 				if (!hopSliding)
 				{
 					if (speed > walk) Vel.xy *= max(walk / speed, 0.8);		// no slide: the speed goes
-					hopChain = 0;
+					ChainBreak();
 				}
 				else
 				{
@@ -190,14 +244,12 @@ class DoomPlayer : PlayerPawn
 					if (hopTiming == 2 && off <= 3)
 					{
 						if (speed < most) speed = min(most, speed + HOP_NOW * 0.06);
-						hopChain++;
-						hopTic = Level.maptime;		// for the arrows on the screen
-						A_StartSound("glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, min(1.6, 0.95 + 0.05 * hopChain));
+						ChainAdd();
 					}
 					else
 					{
 						if (speed > top) speed = top + (speed - top) * 0.5;
-						hopChain = 0;
+						ChainBreak();
 					}
 					Vel.xy = AngleToVector(heading, speed * keep);
 					up *= hopLetGo >= 2 ? 1.12 : 0.9;

@@ -5123,6 +5123,7 @@ void AActor::Tick ()
 			waterlevel) // Actor must be touching the floor for TERRAIN flats.
 			P_ActorOnSpecialFlat(this, P_GetThingFloorType(this));
 	}
+	else if (player != nullptr && Z() <= floorz) GyroLean_SafeGround(this);
 
 	assert (state != NULL);
 	if (state == NULL)

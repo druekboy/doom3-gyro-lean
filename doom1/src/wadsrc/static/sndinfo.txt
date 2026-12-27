@@ -306,3 +306,5 @@ glean/slide dsstnmov
 $limit glean/slide 1
 // a perfectly timed hop: Doom's item sound
 glean/perfect dsitemup
+// a fireball you leaned away from: its own launch, higher
+glean/dodge dsfirsht

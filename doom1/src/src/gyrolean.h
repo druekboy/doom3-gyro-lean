@@ -21,6 +21,8 @@ bool GyroLean_AimOffset(double& x, double& y);				// pixels from the middle of t
 double GyroLean_GunRoll();									// degrees, relative to the camera
 bool GyroLean_Active();										// controller handled by this code
 DVector2 GyroLean_Body(const AActor* actor);					// how far the player's body is over while leaning
+bool GyroLean_AcidClock(AActor* actor, int interval, bool& due);		// acid keeps its own time for the player
+void GyroLean_SafeGround(const AActor* actor);
 bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result);
 
 double GyroLean_Fit(const AActor* actor);						// room an actor needs to pass

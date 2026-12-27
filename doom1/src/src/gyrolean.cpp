@@ -183,7 +183,7 @@ CVAR(Float, glean_test_ry, 0.f, 0)
 CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = argv.argc() > 2 ? atoi(argv[2]) : 0x10; GyroLean_Event(&ev); }
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
 CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
-CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
+CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL t%d chain %d keep %d hp %d vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Level->maptime, mo->IntVar("hopChain"), mo->IntVar("hopKeep"), mo->health, mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
 static int testBalls = 0, testHurt = 0;
 CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 {
@@ -883,6 +883,41 @@ FGyroLeanShift FGyroLeanShift::Target(AActor* attacker, AActor* target)
 	const DVector2 body = GyroLean_Body(target);
 	if (attacker && attacker != target && !body.isZero()) s.Begin(target, DVector3(body, 0));
 	return s;
+}
+
+DEFINE_ACTION_FUNCTION(_DoomPlayer, LeanBody)
+{
+	PARAM_PROLOGUE;
+	PARAM_OBJECT(actor, AActor);
+	ACTION_RETURN_VEC2(GyroLean_Body(actor));
+}
+
+//==========================================================================
+// Doom's floors hurt whoever stands on them when the level's clock ticks, so a hopper slipped through.
+// For the player the clock starts with the first touch, runs on in the air, and what came due there
+// waits for the landing. Safe ground stops it, but stepping on and off is never worse than staying.
+//==========================================================================
+static struct { FLevelLocals* level = nullptr; int due = 0, last = 0; bool in = false; } acid;
+
+bool GyroLean_AcidClock(AActor* actor, int interval, bool& due)
+{
+	if (multiplayer || !glean_slidehop || !actor || actor != Me()) return false;
+	const int now = actor->Level->maptime;
+	if (acid.level != actor->Level || now < acid.last) { acid = {}; acid.level = actor->Level; acid.last = now - interval; }
+	if (!acid.in) acid.due = max(now, acid.last + interval);
+	acid.in = true;
+	due = now >= acid.due;
+	if (due)
+	{
+		acid.due = max(acid.due + interval, now + interval / 2);
+		acid.last = now;
+	}
+	return true;
+}
+
+void GyroLean_SafeGround(const AActor* actor)
+{
+	if (acid.in && actor == Me()) acid.in = false;
 }
 
 bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result)
