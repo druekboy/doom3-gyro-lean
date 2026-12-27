@@ -192,7 +192,7 @@ class DoomPlayer : PlayerPawn
 						if (speed < most) speed = min(most, speed + HOP_NOW * 0.06);
 						hopChain++;
 						hopTic = Level.maptime;		// for the arrows on the screen
-						A_StartSound("glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 0.66, ATTN_NORM, min(1.6, 0.95 + 0.05 * hopChain));
+						A_StartSound("glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, min(1.6, 0.95 + 0.05 * hopChain));
 					}
 					else
 					{
