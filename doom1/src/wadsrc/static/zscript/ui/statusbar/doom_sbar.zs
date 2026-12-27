@@ -188,6 +188,9 @@ class DoomStatusBar : BaseStatusBar
 
 	private void DrawBarPart(double x, double y, double w, double h, double from, double top = 0, int trans = 0, double alpha = 1)
 	{
+		// an empty clip rectangle clips nothing: leave out what is above the screen
+		if (y < 0) { h += y; top -= y; y = 0; }
+		if (h <= 0.1) return;
 		SetClipRect(x, y, w, h);
 		DrawImage("STBAR", (x - from, y - top), DI_ITEM_OFFSETS, alpha, translation: trans);
 		Screen.ClearClipRect();
