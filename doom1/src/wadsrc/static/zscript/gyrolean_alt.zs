@@ -38,7 +38,23 @@ extend class DoomPlayer
 			if (altNow && hopFireAge > HOP_TOGETHER) PrismThrow();
 			return;
 		}
-		if ((fireNow && hopAltAge <= HOP_TOGETHER) || (altNow && hopFireAge <= HOP_TOGETHER))
+		bool both = (fireNow && hopAltAge <= HOP_TOGETHER) || (altNow && hopFireAge <= HOP_TOGETHER);
+		if (w is "Fist")
+		{
+			// quick lefts and rights come close to that too: in the middle of them you have to hold both
+			if (both && Level.maptime - handTic < FIST_RHYTHM)
+			{
+				handBoth = 1;
+				both = false;
+			}
+			else if (handBoth > 0)
+			{
+				if (!fire || !alt) handBoth = 0;
+				else if (++handBoth > 5) both = true;
+			}
+			if (both) handBoth = 0;
+		}
+		if (both)
 		{
 			hopAsk = 12;
 			hopAltWait = hopAltAsk = 0;
@@ -1317,7 +1333,13 @@ extend class DoomPlayer
 	enum EHand { HAND_Rest, HAND_Drawn, HAND_Strike, HAND_Back }
 	int handPhase[2], handTime[2], handShown[2];
 	double handCharge[2];				// 0 = a jab, up to 1
-	bool handOld[2], handWant[2];
+	bool handOld[2];
+	int handNext;						// the click that is waiting: 0 none, 1 right, 2 left
+	int handTic, handLastUsed;			// when the last punch went out, and from which hand
+	int handHitTic, handHitBy, handCombo;	// hits from alternating hands, each harder than the one before
+	int handBoth;
+	const FIST_RHYTHM = 18;
+	const FIST_GAP = 6;					// no faster than this
 	int handHits[2];
 	Actor handLast;
 	double handBefore;					// speed before the leap
@@ -1337,12 +1359,30 @@ extend class DoomPlayer
 		return false;
 	}
 
+	// one hand at a time. The other one may go as soon as a jab has landed, the same one has to come back first.
+	private bool HandFree(int h)
+	{
+		// (unless the other one went in between)
+		if (handPhase[h] != HAND_Rest && !(handPhase[h] == HAND_Back && handLastUsed != h)) return false;
+		int o = 1 - h;
+		if (handPhase[o] == HAND_Drawn) return false;
+		return handPhase[o] != HAND_Strike || (handCharge[o] <= 0 && handTime[o] >= 2);
+	}
+
+	private double HandLanded(int h)
+	{
+		handCombo = handHitTic > 0 && handHitBy != h && Level.maptime - handHitTic <= FIST_RHYTHM ? min(handCombo + 1, 3) : 0;
+		handHitTic = Level.maptime;
+		handHitBy = h;
+		return 1. + handCombo / 6.;
+	}
+
 	void FistReset()
 	{
 		for (int h = 0; h < 2; h++)
 		{
 			handPhase[h] = HAND_Rest;
-			handWant[h] = false;
+			handNext = 0;
 			if (handShown[h] == 0) continue;
 			handShown[h] = 0;
 			player.SetPsprite(PSP_HANDS + h, null);
@@ -1378,12 +1418,12 @@ extend class DoomPlayer
 		for (int h = 0; h < 2; h++)
 		{
 			bool down = h == 0 ? hopFireOld : hopAltOld;
-			if (down && !handOld[h] && up) handWant[h] = true;
+			if (down && !handOld[h] && up) handNext = h + 1;
 			handOld[h] = down;
 			if (hopSlam > 0 || hopSpentTic == Level.maptime)
 			{
 				// both fists over your head
-				handWant[h] = false;
+				handNext = 0;
 				handPhase[h] = hopSlam > 0 ? HAND_Back : HAND_Rest;
 				handTime[h] = 0;
 				if (hopSlam > 0) ShowHand(h, 1, -18, -34);
@@ -1392,20 +1432,23 @@ extend class DoomPlayer
 			if (player.PendingWeapon != WP_NOCHANGE && handPhase[h] != HAND_Strike)
 			{
 				// a swap doesn't wait
-				handWant[h] = false;
+				handNext = 0;
 				handPhase[h] = HAND_Rest;
 				ShowHand(h, 0, 0, 0);
 				continue;
 			}
+			if (handPhase[h] == HAND_Back && handNext == h + 1 && HandFree(h)) handPhase[h] = HAND_Rest;
 			switch (handPhase[h])
 			{
 			case HAND_Rest:
-				if (!handWant[h])
+				if (handNext != h + 1 || !HandFree(h))
 				{
 					if (handShown[h]) ShowHand(h, 0, 0, 0);
 					break;
 				}
-				handWant[h] = false;
+				handNext = 0;
+				if (handPhase[1 - h] == HAND_Strike) Drop(1 - h, 1);
+				ShowHand(1 - h, 0, 0, 0);		// never two on the screen
 				handPhase[h] = HAND_Drawn;
 				if (main) player.SetPsprite(PSP_WEAPON, player.ReadyWeapon.FindState("Hands"));
 				handTime[h] = 0;
@@ -1421,6 +1464,13 @@ extend class DoomPlayer
 					ShowHand(h, 1, -14 * c + frandom[Fist](-shake, shake), 12 * c + frandom[Fist](-shake, shake));
 					break;
 				}
+				if (Level.maptime - handTic < FIST_GAP && handTic <= Level.maptime)
+				{
+					ShowHand(h, 1, 0, 0);
+					break;
+				}
+				handTic = Level.maptime;
+				handLastUsed = h;
 				handCharge[h] = handTime[h] < FIST_TAP ? 0 : clamp(0.15 + 0.85 * (handTime[h] - FIST_TAP) / (FIST_FULL - FIST_TAP), 0, 1);
 				handPhase[h] = HAND_Strike;
 				handTime[h] = handHits[h] = 0;
@@ -1431,7 +1481,7 @@ extend class DoomPlayer
 				ShowHand(h, handTime[h] < 1 ? 2 : 3, 0, 0);
 				if (handCharge[h] <= 0)
 				{
-					if (handTime[h] == 1) Jab(ult);
+					if (handTime[h] == 1) Jab(h, ult);
 					if (++handTime[h] > 5) Drop(h, 0);
 				}
 				else
@@ -1445,7 +1495,8 @@ extend class DoomPlayer
 				}
 				break;
 			case HAND_Back:
-				ShowHand(h, handTime[h] < 4 ? 2 : 1, 0, max(0, handTime[h] - 4) * 5);
+				if (handPhase[1 - h] == HAND_Drawn || handPhase[1 - h] == HAND_Strike) ShowHand(h, 0, 0, 0);
+				else ShowHand(h, handTime[h] < 4 ? 2 : 1, 0, max(0, handTime[h] - 4) * 5);
 				if (++handTime[h] >= (ult ? 6 : 9))
 				{
 					handPhase[h] = HAND_Rest;
@@ -1462,18 +1513,20 @@ extend class DoomPlayer
 		handTime[h] = time;
 	}
 
-	private void Jab(bool ult)
+	private void Jab(int h, bool ult)
 	{
 		double range = MeleeRange + MELEEDELTA;
+		FTranslatedLineTarget t;
 		if (ult)
 		{
-			PunchThrough(angle, range + 24, AimLineAttack(angle, range + 24, null, 0., ALF_CHECK3D), 1.);
+			double slope = AimLineAttack(angle, range + 24, t, 0., ALF_CHECK3D);
+			PunchThrough(angle, range + 24, slope, t.linetarget ? HandLanded(h) : 1.);
 			return;
 		}
-		int damage = random[Punch](1, 10) * 2 * (FindInventory("PowerStrength") ? 10 : 1);
-		FTranslatedLineTarget t;
-		LineAttack(angle, range, AimLineAttack(angle, range, null, 0., ALF_CHECK3D), damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);
-		if (t.linetarget) A_StartSound("*fist", CHAN_WEAPON);
+		double slope = AimLineAttack(angle, range, t, 0., ALF_CHECK3D), more = t.linetarget ? HandLanded(h) : 1.;
+		int damage = int(random[Punch](5, 12) * 2 * more) * (FindInventory("PowerStrength") ? 10 : 1);
+		LineAttack(angle, range, slope, damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);
+		if (t.linetarget) A_StartSound("*fist", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1. + 0.08 * handCombo);
 	}
 
 	private void Leap(double charge, bool ult)
@@ -1501,10 +1554,11 @@ extend class DoomPlayer
 		if (!t.linetarget || t.linetarget == handLast) return false;
 		let m = t.linetarget;
 		bool full = charge >= 1;
-		if (ult) PunchThrough(angle, range, slope, 1. + 1.2 * charge, full);
+		double more = HandLanded(h);
+		if (ult) PunchThrough(angle, range, slope, (1. + 1.2 * charge) * more, full);
 		else
 		{
-			int damage = int(random[Punch](8, 20) * (2 + 7 * charge)) * (FindInventory("PowerStrength") ? 10 : 1);
+			int damage = int(random[Punch](10, 18) * (2 + 5 * charge) * more) * (FindInventory("PowerStrength") ? 10 : 1);
 			LineAttack(angle, range, slope, damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);
 			A_StartSound("*fist", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1.1 - 0.3 * charge);
 			if (m)
