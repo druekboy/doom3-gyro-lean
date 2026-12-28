@@ -227,8 +227,19 @@ static const TArray<int>& Outline(FGameTexture* tex)
 	return top;
 }
 
+static void FlashBang()
+{
+	static const FName marine("DoomPlayer"), tic("hopFlashTic");
+	AActor* mo = players[consoleplayer].mo;
+	if (!mo || !mo->IsKindOf(marine) || mo->IntVar(tic) <= 0) return;
+	const double t = (mo->Level->maptime + I_GetTimeFrac() - mo->IntVar(tic)) / 16;
+	if (t < 0 || t > 1) return;
+	twod->AddColorOnlyQuad(0, 0, twod->GetWidth(), twod->GetHeight(), PalEntry(uint8_t(215 * (1 - t) * (1 - t)), 255, 250, 232));
+}
+
 void GyroLean_GunFire()
 {
+	FlashBang();
 	static const int HOT = 36;
 	static const uint8_t ramp[HOT + 1] = { 0, 191, 191, 190, 190, 189, 188, 187, 186, 185, 184, 183, 182, 181, 180, 179, 178, 177, 176, 235, 234, 233, 232,
 		221, 220, 219, 218, 217, 216, 215, 214, 213, 231, 230, 228, 226, 225 };		// Doom's reds, oranges and yellows

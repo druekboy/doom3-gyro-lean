@@ -334,3 +334,5 @@ glean/mineout dsswtchx
 // an arrow burnt down, and the last one
 glean/ulttick "sounds/glean/ulttick.wav"
 glean/ultend "sounds/glean/ultend.wav"
+glean/flash "sounds/glean/flash.wav"
+glean/ring "sounds/glean/ring.wav"

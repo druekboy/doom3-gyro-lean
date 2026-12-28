@@ -113,6 +113,8 @@ extend class DoomPlayer
 		Super.PlayerThink();
 		BeamThink();
 		SpinThink();
+		RingThink();
+		ThruThink();
 		TorchThink();
 	}
 

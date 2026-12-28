@@ -32,7 +32,12 @@ extend class DoomPlayer
 		hopAltAge = altNow ? 0 : min(hopAltAge + 1, 99);
 		hopFireOld = fire;
 		hopAltOld = alt;
-		if (!w || AltCost(w) < 0 || hopBeam > 0) return;
+		if (!w || AltCost(w) < 0) return;
+		if (hopBeam > 0)
+		{
+			if (altNow && hopFireAge > HOP_TOGETHER) PrismThrow();
+			return;
+		}
 		if ((fireNow && hopAltAge <= HOP_TOGETHER) || (altNow && hopFireAge <= HOP_TOGETHER))
 		{
 			hopAsk = 12;
@@ -49,11 +54,16 @@ extend class DoomPlayer
 		else if (hopAltWait > 0) ask = --hopAltWait == 0;
 		if (w is "Pistol")
 		{
-			if (ask) TorchSwitch();
+			if (ask)
+			{
+				if (UltOn()) TorchFlash();
+				else TorchSwitch();
+			}
 			return;
 		}
 		if (w is "Chaingun")
 		{
+			if (ask && UltOn() && SpinOut()) return;
 			// held it only spins, see A_Spin
 			if (alt && hopAltWait == 0 && !fire && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
 			return;
@@ -63,6 +73,65 @@ extend class DoomPlayer
 		if (hopAltAsk <= 0) return;
 		hopAltAsk--;
 		if (AltReady()) AltBegin();
+	}
+
+	// --- what alt fire is during a timed ult
+
+	// Pistol: everything the torch has, at once
+	int hopFlashTic;				// when it went off; the engine lights the level for it
+	void TorchFlash()
+	{
+		if (hopUlt <= ULT_ARROW / 2 || Level.maptime - hopFlashTic < 35 * 2 && hopFlashTic > 0) return;
+		hopFlashTic = Level.maptime;
+		A_StartSound("glean/flash", CHAN_AUTO);
+		Array<Actor> seen;
+		let it = BlockThingsIterator.Create(self, 900);
+		while (it.Next())
+		{
+			let m = it.thing;
+			if (!m.bIsMonster || !m.bShootable || m.health <= 0 || Distance2D(m) > 900 || abs(deltaangle(angle, AngleTo(m))) > 50 || !CheckSight(m)) continue;
+			seen.Push(m);
+		}
+		for (int i = 0; i < seen.Size(); i++) GleanStun.Give(seen[i], seen[i].bBoss ? 25 : 70);
+	}
+
+	// Minigun: bullets all around, for a second of the clock
+	int hopRing;					// bullets left of it
+	bool SpinOut()
+	{
+		if (hopUlt <= ULT_ARROW || hopRing > 0) return false;
+		hopUlt -= ULT_ARROW;
+		hopRing = 72;
+		A_StartSound("glean/ring", CHAN_AUTO);
+		return true;
+	}
+
+	void RingThink()
+	{
+		if (hopRing <= 0) return;
+		if (!(player.ReadyWeapon is "Chaingun") || health <= 0)
+		{
+			hopRing = 0;
+			return;
+		}
+		for (int i = 0; i < 6 && hopRing > 0; i++)
+		{
+			double ang = angle + 5 * hopRing-- + frandom[Ring](-2, 2);
+			let b = Spawn("GleanTracer", (pos.xy + AngleToVector(ang, 24), player.viewz - 14), ALLOW_REPLACE);
+			if (b) b.vel = (AngleToVector(ang, 44), 0);
+			LineAttack(ang, 1600, AimLineAttack(ang, 1600), 15 + 5 * random[Ring](1, 3), 'Hitscan', "BulletPuff");
+		}
+		A_StartSound("weapons/chngun", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1.15);
+		if (hopRing % 12 == 0) AltFlash();
+	}
+
+	// Plasma rifle: an orb that hangs still. The beam breaks in it.
+	GleanPrism hopPrism;
+	void PrismThrow()
+	{
+		if (!UltOn()) return;
+		if (hopPrism) hopPrism.Destroy();
+		hopPrism = GleanPrism(SpawnPlayerMissile("GleanPrism"));
 	}
 
 	bool AltReady()
@@ -76,7 +145,7 @@ extend class DoomPlayer
 		State begin = w ? w.FindState("Alt") : null;
 		hopAltAsk = 0;
 		if (!begin || hopCharge > 0) return false;
-		if (!w.CheckAmmo(Weapon.PrimaryFire, false, true, AltCost(w)))
+		if (!UltOn() && !w.CheckAmmo(Weapon.PrimaryFire, false, true, AltCost(w)))
 		{
 			A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.5);
 			return false;
@@ -167,6 +236,12 @@ extend class DoomPlayer
 		if ((hopBeam - BEAM_CHARGE - 1) % 3) return;
 		int damage = 11;
 		Vector2 way = AngleToVector(angle);
+		if (hopPrism)
+		{
+			Vector2 to = Vec2To(hopPrism);
+			double along = to dot way;
+			if (along > 0 && along < hopBeamFar + 20 && abs(to.x * way.y - to.y * way.x) < 40 && CheckSight(hopPrism)) hopPrism.Split(self, damage);
+		}
 		Array<Actor> hit;
 		let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
 		Actor m;
@@ -242,6 +317,11 @@ extend class StateProvider
 	{
 		let mo = DoomPlayer(self);
 		if (!mo) return;
+		if (mo.UltOn())
+		{
+			mo.RunThrough();
+			return;
+		}
 		vel.xy = AngleToVector(angle, clamp(vel.xy.Length(), 14., 20.));
 		if (mo.hopAltStep++ % 2 == 0) A_Saw(flags: SF_NOTURN | SF_NOPULLIN);
 	}
@@ -463,7 +543,12 @@ extend class StateProvider
 	action void A_AltOrb()
 	{
 		let mo = DoomPlayer(self);
-		if (mo && mo.AltPay()) SpawnPlayerMissile("GleanOrb");
+		if (mo && mo.UltOn())
+		{
+			mo.PrismThrow();
+			mo.AltFlash();
+		}
+		else if (mo && mo.AltPay()) SpawnPlayerMissile("GleanOrb");
 	}
 
 	// BFG: hangs in the air and does the work for you
@@ -891,5 +976,237 @@ class GleanThrown : Thinker
 		}
 		last = who.vel.xy;
 		if (age > 8 && now < 3) Destroy();
+	}
+}
+
+extend class DoomPlayer
+{
+	// Chainsaw: nobody stops you, and everyone you pass is cut. They stand aside while you move.
+	bool hopThru;
+	void RunThrough()
+	{
+		vel.xy = AngleToVector(angle, clamp(vel.xy.Length(), 20., 24.));
+		hopThru = true;
+		int step = hopAltStep++;
+		if (step % 2) return;
+		Array<Actor> cut;
+		let it = BlockThingsIterator.Create(self, 80);
+		while (it.Next())
+		{
+			let m = it.thing;
+			if (!m.bIsMonster || !m.bShootable || m.health <= 0 || Distance2D(m) > m.radius + radius + 22) continue;
+			if (m.pos.z > pos.z + height || m.pos.z + m.height < pos.z) continue;
+			cut.Push(m);
+		}
+		for (int i = 0; i < cut.Size(); i++)
+		{
+			let m = cut[i];
+			if (!m) continue;
+			m.SpawnBlood(m.pos + (0, 0, m.height * 0.6), AngleTo(m), 20);
+			m.DamageMobj(self, self, 6 * random[Saw](2, 5), 'Melee');
+		}
+		A_StartSound(cut.Size() ? "weapons/sawhit" : "weapons/sawfull", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1.1);
+	}
+
+	override bool CanCollideWith(Actor other, bool passive)
+	{
+		if (hopThru && other && other.bIsMonster) return false;
+		return Super.CanCollideWith(other, passive);
+	}
+
+	void ThruThink()
+	{
+		if (!hopThru) return;
+		let psp = player.FindPSprite(PSP_WEAPON);
+		State run = player.ReadyWeapon ? player.ReadyWeapon.FindState("Alt") : null;
+		if (player.ReadyWeapon is "Chainsaw" && UltOn() && health > 0 && psp && psp.CurState.InStateSequence(run)) return;
+		// not while still inside of someone
+		let it = BlockThingsIterator.Create(self, 80);
+		while (it.Next())
+		{
+			let m = it.thing;
+			if (m != self && m.bIsMonster && m.bSolid && m.health > 0 && abs(m.pos.x - pos.x) < m.radius + radius && abs(m.pos.y - pos.y) < m.radius + radius) return;
+		}
+		hopThru = false;
+	}
+}
+
+// Stands still and sees nothing.
+class GleanStun : Inventory
+{
+	int left, held;
+
+	static void Give(Actor m, int tics)
+	{
+		let s = GleanStun(m.FindInventory("GleanStun"));
+		if (!s)
+		{
+			m.GiveInventory("GleanStun", 1);
+			s = GleanStun(m.FindInventory("GleanStun"));
+			if (!s) return;
+		}
+		s.left = max(s.left, tics);
+		State pain = m.FindState("Pain");
+		if (pain) m.SetState(pain);
+	}
+
+	override void DoEffect()
+	{
+		Super.DoEffect();
+		if (!owner || owner.health <= 0 || left-- <= 0)
+		{
+			Destroy();
+			return;
+		}
+		if (owner.tics >= 0) owner.tics++;		// its clock stands still
+		owner.reactiontime = 8;
+		if (left % 8 == 0)
+		{
+			double way = left * 23;
+			let s = Actor.Spawn("GleanDaze", owner.pos + (cos(way) * owner.radius * 0.7, sin(way) * owner.radius * 0.7, owner.height + 6), ALLOW_REPLACE);
+		}
+	}
+
+	Default
+	{
+		Inventory.MaxAmount 1;
+		+INVENTORY.UNDROPPABLE
+	}
+}
+
+class GleanDaze : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		+NOINTERACTION
+		RenderStyle "Add";
+		Scale 0.35;
+	}
+	States
+	{
+	Spawn:
+		PUFF A 6 Bright;
+		PUFF B 6 Bright;
+		Stop;
+	}
+}
+
+class GleanPrism : Actor
+{
+	int lit;
+
+	Default
+	{
+		Radius 13;
+		Height 20;
+		Speed 22;
+		Projectile;
+		-ACTIVATEIMPACT
+		-ACTIVATEPCROSS
+		RenderStyle "Add";
+		Alpha 0.8;
+		Scale 1.8;
+		SeeSound "weapons/plasmaf";
+		DeathSound "weapons/plasmax";
+	}
+
+	override void Tick()
+	{
+		Super.Tick();
+		if (isFrozen() || bDestroyed) return;
+		let mo = DoomPlayer(target);
+		if (!mo || !mo.UltOn())
+		{
+			Spawn("GleanBeamHit", pos, ALLOW_REPLACE);
+			Destroy();
+			return;
+		}
+		if (GetAge() == 14) vel = (0, 0, 0);
+		lit = max(0, lit - 1);
+		A_SetScale(1.8 + 0.25 * lit + frandom[Beam](0, 0.15));
+	}
+
+	// passes through people, stops at walls
+	override int SpecialMissileHit(Actor victim)
+	{
+		return 1;
+	}
+
+	void Split(DoomPlayer mo, int damage)
+	{
+		lit = 5;
+		Array<Actor> hit;
+		let it = BlockThingsIterator.Create(self, 512);
+		while (it.Next())
+		{
+			let m = it.thing;
+			if (!m.bIsMonster || !m.bShootable || m.health <= 0 || Distance3D(m) > 512 || !CheckSight(m)) continue;
+			int at = hit.Size();
+			while (at > 0 && Distance3D(hit[at - 1]) > Distance3D(m)) at--;
+			hit.Insert(at, m);
+		}
+		for (int i = 0; i < min(hit.Size(), 8); i++)
+		{
+			let m = hit[i];
+			if (!m) continue;
+			Vector3 way = Vec3To(m) + (0, 0, m.height * 0.5 - 8);
+			int steps = min(int(way.Length() / 11), 40);
+			for (int j = 1; j < steps; j++)
+			{
+				let s = Spawn("GleanRay", Vec3Offset(way.x * j / steps, way.y * j / steps, 8 + way.z * j / steps));
+				if (s) s.A_SetScale(0.95 - 0.45 * j / steps);
+			}
+			Spawn("GleanBeamHit", m.pos + (0, 0, m.height * 0.5), ALLOW_REPLACE);
+			m.DamageMobj(self, mo, damage, 'None');
+		}
+	}
+
+	States
+	{
+	Spawn:
+		PLSS AB 3 Bright;
+		Loop;
+	Death:
+		PLSS A 0 Bright { vel = (0, 0, 0); }
+		Goto Spawn;
+	}
+}
+
+// a piece of a split beam
+class GleanRay : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		+NOINTERACTION
+		RenderStyle "Add";
+		Alpha 0.9;
+	}
+	States
+	{
+	Spawn:
+		PLSS A 3 Bright;
+		Stop;
+	}
+}
+
+class GleanTracer : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		+NOINTERACTION
+		RenderStyle "Add";
+		Scale 0.7;
+	}
+	States
+	{
+	Spawn:
+		PUFF A 9 Bright;
+		Stop;
 	}
 }
