@@ -656,15 +656,15 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	speed = buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run ^ (int)GyroLean_Running();
 
 	// buttons
-	if (buttonMap.ButtonDown(Button_Attack) || buttonMap.ButtonPressed(Button_Attack))     cmd->buttons |= BT_ATTACK;
-	if (buttonMap.ButtonDown(Button_AltAttack) || buttonMap.ButtonPressed(Button_AltAttack))  cmd->buttons |= BT_ALTATTACK;
+	if (buttonMap.DownOrTapped(Button_Attack))     cmd->buttons |= BT_ATTACK;
+	if (buttonMap.DownOrTapped(Button_AltAttack))  cmd->buttons |= BT_ALTATTACK;
 	if (buttonMap.ButtonDown(Button_Use))        cmd->buttons |= BT_USE;
 	if (buttonMap.ButtonDown(Button_Jump))       cmd->buttons |= BT_JUMP;
 	if (buttonMap.ButtonDown(Button_Crouch))     cmd->buttons |= BT_CROUCH;
 	if (buttonMap.ButtonDown(Button_Zoom))       cmd->buttons |= BT_ZOOM;
 	if (buttonMap.ButtonDown(Button_Reload))     cmd->buttons |= BT_RELOAD;
 
-	if (buttonMap.ButtonDown(Button_User1) || buttonMap.ButtonPressed(Button_User1))      cmd->buttons |= BT_USER1;
+	if (buttonMap.DownOrTapped(Button_User1))      cmd->buttons |= BT_USER1;
 	if (buttonMap.ButtonDown(Button_User2))      cmd->buttons |= BT_USER2;
 	if (buttonMap.ButtonDown(Button_User3))      cmd->buttons |= BT_USER3;
 	if (buttonMap.ButtonDown(Button_User4))      cmd->buttons |= BT_USER4;

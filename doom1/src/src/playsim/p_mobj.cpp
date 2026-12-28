@@ -7859,6 +7859,7 @@ AActor *P_SpawnMissileXYZ (DVector3 pos, AActor *source, AActor *dest, PClassAct
 		velocity.Z += (dest->Height - pos.Z + source->Z());
 	}
 	th->Vel = velocity.Resized(speed);
+	GyroLean_Lead(source, dest, th);
 
 	P_SpawnMissileXYZ_ShadowHandling(source,dest,th,pos);
 

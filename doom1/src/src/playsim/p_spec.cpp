@@ -123,7 +123,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType, DVe
 	INTBOOL buttonSuccess;
 	uint8_t special;
 
-	if (!P_TestActivateLine (line, mo, side, activationType, optpos))
+	if (!(activationType == SPAC_Impact && GyroLean_ShotDoor(line, mo, side)) && !P_TestActivateLine (line, mo, side, activationType, optpos))
 	{
 		return false;
 	}

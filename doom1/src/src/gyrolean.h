@@ -37,7 +37,9 @@ bool GyroLean_AcidClock(AActor* actor, int interval, bool& due);		// acid keeps 
 void GyroLean_SafeGround(const AActor* actor);
 bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result);
 
+struct line_t;
 double GyroLean_Fit(const AActor* actor);						// room an actor needs to pass
+double GyroLean_Fit(const AActor* actor, const DVector2& at, const line_t* line = nullptr);		// there: a slide fits under a rising door
 double GyroLean_Head(const AActor* actor);						// where its head meets the ceiling
 struct FGyroLeanStand { AActor* actor; double height; FGyroLeanStand(AActor* a); ~FGyroLeanStand(); };
 
@@ -58,3 +60,7 @@ struct FGyroLeanShift
 	void End();
 };
 void GyroLean_MakeHands();		// the fists, with longer arms
+struct line_t;
+bool GyroLean_ShotDoor(line_t* line, AActor*& shooter, int side);			// a door you can open by hand also opens to your shot
+void GyroLean_Lead(AActor* source, AActor* dest, AActor* missile);		// fireballs aim ahead of a player with arrows
+DAngle GyroLean_Scatter(AActor* shooter, DAngle angle);					// bullets miss a fast player more often

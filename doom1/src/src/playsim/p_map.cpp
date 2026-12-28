@@ -1974,7 +1974,7 @@ bool P_CheckPosition(AActor *thing, const DVector2 &pos, FCheckPosition &tm, boo
 	{
 		return false;
 	}
-	if (tm.ceilingz - tm.floorz < GyroLean_Fit(thing))
+	if (tm.ceilingz - tm.floorz < GyroLean_Fit(thing, pos))
 	{
 		return false;
 	}
@@ -2392,7 +2392,7 @@ bool P_TryMove(AActor *thing, const DVector2 &pos,
 	}
 	if (!(thing->flags & MF_NOCLIP))
 	{
-		if (tm.ceilingz - tm.floorz < GyroLean_Fit(thing))
+		if (tm.ceilingz - tm.floorz < GyroLean_Fit(thing, pos))
 		{
 			goto pushline;		// doesn't fit
 		}
@@ -2889,7 +2889,7 @@ bool P_CheckMove(AActor *thing, const DVector2 &pos, FCheckPosition& tm, int fla
 
 	if (!(thing->flags & MF_NOCLIP))
 	{
-		if (tm.ceilingz - tm.floorz < GyroLean_Fit(thing))
+		if (tm.ceilingz - tm.floorz < GyroLean_Fit(thing, pos))
 		{
 			return false;
 		}
@@ -3156,7 +3156,7 @@ void FSlide::SlideTraverse(const DVector2 &start, const DVector2 &end)
 		// set openrange, opentop, openbottom
 		P_LineOpening(open, slidemo, li, it.InterceptPoint(in));
 
-		if (open.range < GyroLean_Fit(slidemo))
+		if (open.range < GyroLean_Fit(slidemo, slidemo->Pos().XY(), li))
 			goto isblocking;				// doesn't fit
 
 		if (open.top < slidemo->Z() + GyroLean_Head(slidemo))
@@ -4660,6 +4660,7 @@ AActor *P_LineAttack(AActor *t1, DAngle angle, double distance,
 	double sz, double offsetforward, double offsetside)
 {
 	auto leanTarget = FGyroLeanShift::Target(t1->player ? nullptr : t1, t1->target.Get());
+	angle = GyroLean_Scatter(t1, angle);
 	auto leanShooter = FGyroLeanShift::Shooter(t1);
 	if (t1->Level->localEventManager->WorldHitscanPreFired(t1, angle, distance, pitch, damage, damageType, pufftype, flags, sz, offsetforward, offsetside))
 	{

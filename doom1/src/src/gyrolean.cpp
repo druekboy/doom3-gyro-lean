@@ -33,6 +33,11 @@
 #include "c_console.h"
 #include "p_local.h"
 #include "p_trace.h"
+#include "p_lnspec.h"
+#include "p_maputl.h"
+#include "p_spec.h"
+#include "a_doors.h"
+#include "a_keys.h"
 #include "r_utility.h"
 #include "s_sound.h"
 #include "sbar.h"
@@ -216,6 +221,7 @@ CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 		if (ball) { ball->SetDamage(1); }
 	}
 }
+CCMD(glean_test_door) { auto& s = players[consoleplayer].mo->Level->sectors[1]; Printf("GL door %.0f me %.0f vel %.1f high %.0f z %.0f fit %.0f\n", s.ceilingplane.ZatPoint(s.centerspot), players[consoleplayer].mo->X(), players[consoleplayer].mo->Vel.X, players[consoleplayer].mo->Height, players[consoleplayer].mo->Z(), GyroLean_Fit(players[consoleplayer].mo, players[consoleplayer].mo->Pos().XY())); }
 CCMD(glean_test_yaw) { Printf("GL yaw %.2f lean %.1f neck %.1f open %d\n", (players[consoleplayer].mo->Angles.Yaw + DAngle::fromBam(LocalViewAngle)).Normalized360().Degrees(), gl.lean, gl.nY, gl.open); }
 CCMD(glean_test_l3) { event_t ev = {}; ev.type = EV_KeyDown; ev.data1 = KEY_PAD_LTHUMB; GyroLean_Event(&ev); }
 CCMD(glean_test_info)
@@ -257,6 +263,37 @@ CCMD(glean_test_fire)
 	mo->Angles.Yaw = yaw; mo->Angles.Pitch = pit;
 	Printf("GL fire offset %.1f %.1f %.1f: sees %d, enemy hits me %d/100, I hit it %d/100, moved %d\n", gl.offset.X, gl.offset.Y, gl.offset.Z, P_CheckSight(m, mo, 0), hurtMe, hurtIt, before != mo->Pos());
 	m->health = m0; mo->health = players[consoleplayer].health = h0;
+}
+CCMD(glean_test_aim)		// nearest monster at someone running sideways: bullets that hit of 1000, how far fireballs miss
+{
+	AActor* mo = players[consoleplayer].mo; AActor* m = nullptr;
+	auto it = mo->Level->GetThinkerIterator<AActor>();
+	while (AActor* a = it.Next()) if (a->flags3 & MF3_ISMONSTER && (!m || a->Distance2D(mo) < m->Distance2D(mo))) m = a;
+	m->target = mo; m->health = 9999;
+	for (int arrows = 0; arrows <= 6; arrows += 2) for (double v : { 0., 4., 10., 17.5 })
+	{
+		mo->Vel = DVector3(0, v, 0); mo->IntVar("hopHeld") = arrows;
+		mo->health = players[consoleplayer].health = 100000;
+		A_Face(m, mo, nullAngle, DAngle::fromDeg(270), nullAngle, nullAngle, 0, 0);
+		for (int i = 0; i < 1000; i++) mo->Vel = DVector3(0, v, 0), P_LineAttack(m, m->Angles.Yaw + DAngle::fromDeg(((rand() & 255) - (rand() & 255)) * 22.5 / 256), 2048, P_AimLineAttack(m, m->Angles.Yaw, 2048), 1, NAME_Hitscan, NAME_BulletPuff);
+		const int hits = 100000 - mo->health;
+		mo->Vel = DVector3(0, v, 0);
+		int straight = 0, turned = 0, stopped = 0;
+		for (int n = 0; n < 200; n++)
+		{
+			AActor* b = P_SpawnMissile(m, mo, PClass::FindActor("DoomImpBall"));
+			double best[3] = { 9999, 9999, 9999 };
+			for (int t = 0; b && t < 200; t++) for (int k = 0; k < 3; k++)
+			{
+				const double y = k == 0 || t < 15 ? v * t : k == 1 ? v * 15 - v * (t - 15) : v * 15;		// goes on, turns back or stops after 15 tics
+				best[k] = std::min(best[k], (b->Pos().XY() + b->Vel.XY() * t - mo->Pos().XY() - DVector2(0, y)).Length());
+			}
+			straight += best[0] < 22; turned += best[1] < 22; stopped += best[2] < 22;
+			if (b) b->Destroy();
+		}
+		Printf("GL aim arrows %d speed %.1f distance %.0f: bullets %d, fireballs of 200 that hit: straight on %d, turned back %d, stopped %d\n", arrows, v, m->Distance2D(mo), hits, straight, turned, stopped);
+	}
+	mo->Vel = DVector3(0, 0, 0);
 }
 CCMD(glean_test_cover)
 {
@@ -1233,6 +1270,27 @@ double GyroLean_Fit(const AActor* actor)
 	return glean_classic && actor->player && actor->player->mo == actor && actor->health > 0 ? std::max(actor->Height, 56.) : actor->Height;
 }
 
+static bool Rising(sector_t* sec)
+{
+	DSectorEffect* moving = sec ? sec->ceilingdata.Get() : nullptr;
+	DDoor* door = moving ? dyn_cast<DDoor>(moving) : nullptr;
+	return door && door->m_Direction >= 0;
+}
+
+double GyroLean_Fit(const AActor* actor, const DVector2& at, const line_t* line)
+{
+	const double full = GyroLean_Fit(actor);
+	if (full <= actor->Height || !glean_slidehop) return full;
+	if (line) return Rising(line->frontsector) || Rising(line->backsector) ? actor->Height : full;
+	FBoundingBox box(at.X, at.Y, actor->radius);
+	FBlockLinesIterator it(actor->Level, box);
+	while (line_t* ld = it.Next())
+	{
+		if ((Rising(ld->frontsector) || Rising(ld->backsector)) && inRange(box, ld) && BoxOnLineSide(box, ld) == -1) return actor->Height;
+	}
+	return full;
+}
+
 // In a jump you pull your head in: it hits the ceiling just above your eyes (41 of 56 units up) and not
 // 15 units before that. What enemies can hit stays as it is.
 double GyroLean_Head(const AActor* a)
@@ -1362,4 +1420,86 @@ void GyroLean_Draw2D()
 	AActor* ammo = gl.pointed >= 0 && gl.pointed < gl.count ? gl.slots[gl.pointed]->PointerVar<AActor>(NAME_Ammo1) : nullptr;
 	if (ammo) Number(ammo->IntVar(NAME_Amount), cx, cy, scale + 1, items);
 	else DrawPic(Pic(gl.pointed >= 0 ? "CSAWA0" : "PUNGC0", ETextureType::Sprite), cx, cy, r * 1.3, r * 1.1, scale + 1, 0xffffffff, items);
+}
+
+//==========================================================================
+// the levels and the monsters keep up with you
+//==========================================================================
+bool GyroLean_ShotDoor(line_t* line, AActor*& shooter, int side)
+{
+	if (!glean_slidehop || !line->special || side != 0 || !line->backsector || !(line->activation & (SPAC_Use | SPAC_UseThrough))) return false;
+	if (line->flags & ML_SECRET) return false;		// looks like a wall on the map: that is for you to find
+	AActor* who = shooter;
+	if (who && !who->player && (who->flags & MF_MISSILE)) who = who->target;
+	if (!who || !who->player || who->health <= 0) return false;
+	int lock = 0;
+	switch (line->special)
+	{
+	case Door_Open: case Door_Raise: break;
+	case Door_LockedRaise: lock = line->args[3]; break;
+	case Generic_Door: lock = line->args[4]; break;
+	default: return false;
+	}
+	if (line->args[0] != 0) return false;		// opens something somewhere else
+	sector_t* door = line->backsector;
+	if (door->ceilingdata)
+	{
+		// opening or open already, or on its way down: then it goes up again
+		DDoor* moving = dyn_cast<DDoor>(door->ceilingdata.Get());
+		if (!moving || moving->m_Direction != -1 || moving->m_Type != DDoor::doorRaise) return false;
+	}
+	else if (door->CenterCeiling() - door->CenterFloor() > 8) return false;
+	if ((lock && !P_CheckKeys(who, lock, false, true)) || (line->locknumber > 0 && !P_CheckKeys(who, line->locknumber, false, true))) return false;
+	shooter = who;
+	return true;
+}
+
+static double Arrows(AActor* actor)
+{
+	static const FName marine("DoomPlayer"), held("hopHeld");
+	return glean_slidehop && actor && actor->player && actor->health > 0 && actor->IsKindOf(marine) ? clamp(actor->IntVar(held), 0, 6) : 0;
+}
+
+void GyroLean_Lead(AActor* source, AActor* dest, AActor* missile)
+{
+	if (source->player || (missile->flags2 & MF2_SEEKERMISSILE)) return;
+	const double arrows = Arrows(dest) / 6;
+	double speed = missile->Vel.Length();
+	if (arrows <= 0 || speed < 1) return;
+	// the slow ones could never catch you
+	if (speed < 20)		// up to what they do on Nightmare
+	{
+		missile->Vel *= (speed + (20 - speed) * arrows) / speed;
+		speed = missile->Vel.Length();
+	}
+	static FRandom random("GyroLeanLead");
+	const double lead = arrows * (0.7 + 0.35 * random() / 255.);		// not always right: some land where you turn back to
+	const DVector2 to = missile->Vec2To(dest), run = dest->Vel.XY() * lead;
+	// when does it meet someone who runs like that
+	const double a = run.LengthSquared() - speed * speed, b = 2 * (to | run), c = to.LengthSquared();
+	double t = to.Length() / speed;
+	if (fabs(a) > 0.01)
+	{
+		const double d = b * b - 4 * a * c;
+		if (d >= 0)
+		{
+			const double t1 = (-b - sqrt(d)) / (2 * a), t2 = (-b + sqrt(d)) / (2 * a);
+			const double first = std::min(t1, t2), second = std::max(t1, t2);
+			if (first > 0) t = first; else if (second > 0) t = second;
+		}
+	}
+	const DVector2 there = to + run * std::min(t, 45.);
+	if (there.LengthSquared() < 1) return;
+	missile->Vel = DVector3(there.Resized(missile->Vel.XY().Length()), missile->Vel.Z);
+}
+
+DAngle GyroLean_Scatter(AActor* shooter, DAngle angle)
+{
+	AActor* at = shooter->player ? nullptr : shooter->target.Get();
+	static const FName marine("DoomPlayer");
+	if (!glean_slidehop || !at || !at->player || !at->IsKindOf(marine)) return angle;
+	const double off = deltaangle(shooter->Angles.Yaw, angle).Degrees();
+	if (fabs(off) > 30) return angle;
+	const double walk = 25. / 3, speed = at->Vel.XY().Length() / walk;		// as in HOP_NOW
+	return shooter->Angles.Yaw + DAngle::fromDeg(off * (1 + std::clamp((speed - 0.6) / std::max(0.1, glean_move_six - 0.6), 0., 1.)));
 }
