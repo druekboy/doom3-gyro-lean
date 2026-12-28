@@ -1,12 +1,10 @@
-// Gyro Lean: every gun has a second way to fire that costs more. Both buttons together spend the arrows.
+// Gyro Lean: every gun has a second way to fire that costs more. Spending the arrows has its own button (+user1).
 extend class DoomPlayer
 {
-	int hopAltWait;					// tics to see whether the other button comes too
 	int hopAltAsk;					// the alt fire waits for the gun, for so many tics
-	int hopFireAge, hopAltAge;		// tics since either button went down
+	int hopFireAge;					// tics since fire went down
 	bool hopFireOld, hopAltOld;
 	int hopAltStep;
-	const HOP_TOGETHER = 3;			// pressed within so many tics of each other they are one press
 
 	// ammo for one alt fire, -1 = this gun has none
 	static int AltCost(Weapon w)
@@ -20,8 +18,7 @@ extend class DoomPlayer
 		return -1;
 	}
 
-	// Only pressing both at the same moment spends the arrows. Fire never waits for that: it starts, and the other
-	// button takes over before the shot is out. Alt fire alone does wait. With fire held it goes in between.
+	// With fire held alt fire goes in between.
 	void AltButtons()
 	{
 		let w = player.ReadyWeapon;
@@ -29,45 +26,15 @@ extend class DoomPlayer
 		player.cmd.buttons &= ~BT_ALTATTACK;
 		bool fireNow = fire && !hopFireOld, altNow = alt && !hopAltOld;
 		hopFireAge = fireNow ? 0 : min(hopFireAge + 1, 99);
-		hopAltAge = altNow ? 0 : min(hopAltAge + 1, 99);
 		hopFireOld = fire;
 		hopAltOld = alt;
 		if (!w || AltCost(w) < 0) return;
 		if (hopBeam > 0)
 		{
-			if (altNow && hopFireAge > HOP_TOGETHER) PrismThrow();
+			if (altNow) PrismThrow();
 			return;
 		}
-		bool both = (fireNow && hopAltAge <= HOP_TOGETHER) || (altNow && hopFireAge <= HOP_TOGETHER);
-		if (w is "Fist")
-		{
-			// quick lefts and rights come close to that too: in the middle of them you have to hold both
-			if (both && Level.maptime - handTic < FIST_RHYTHM)
-			{
-				handBoth = 1;
-				both = false;
-			}
-			else if (handBoth > 0)
-			{
-				if (!fire || !alt) handBoth = 0;
-				else if (++handBoth > 5) both = true;
-			}
-			if (both) handBoth = 0;
-		}
-		if (both)
-		{
-			hopAsk = 12;
-			hopAltWait = hopAltAsk = 0;
-			hopFireAge = hopAltAge = 99;
-			return;
-		}
-		bool ask = false;
-		if (altNow)
-		{
-			if (fire) ask = true;
-			else hopAltWait = HOP_TOGETHER;
-		}
-		else if (hopAltWait > 0) ask = --hopAltWait == 0;
+		bool ask = altNow;
 		if (w is "Fist") return;		// see FistThink
 		if (w is "Pistol")
 		{
@@ -87,11 +54,11 @@ extend class DoomPlayer
 			}
 			if (hopMount != 0) return;
 			// held it only spins, see A_Spin
-			if (alt && hopAltWait == 0 && !fire && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
+			if (alt && !fire && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
 			return;
 		}
 		if (ask) hopAltAsk = fire ? 50 : 20;
-		else if (alt && !fire && hopAltWait == 0) hopAltAsk = max(hopAltAsk, 1);		// held
+		else if (alt && !fire) hopAltAsk = max(hopAltAsk, 1);		// held
 		if (hopAltAsk <= 0) return;
 		hopAltAsk--;
 		if (AltReady()) AltBegin();
@@ -1337,7 +1304,6 @@ extend class DoomPlayer
 	int handNext;						// the click that is waiting: 0 none, 1 right, 2 left
 	int handTic, handLastUsed;			// when the last punch went out, and from which hand
 	int handHitTic, handHitBy, handCombo;	// hits from alternating hands, each harder than the one before
-	int handBoth;
 	const FIST_RHYTHM = 18;
 	const FIST_GAP = 6;					// no faster than this
 	int handHits[2];

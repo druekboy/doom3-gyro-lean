@@ -645,7 +645,16 @@ void GyroLean_Frame()
 		}
 		glean_setup = 7;
 	}
-	if (glean_setup < 8) glean_setup = 8;
+	if (glean_setup < 9)
+	{
+		// spending the arrows: left stick click, F on a keyboard
+		for (int key : { (int)KEY_PAD_LTHUMB, 0x21 })
+		{
+			const char* now = Bindings.GetBind(key);
+			if (!now || !*now || !stricmp(now, "toggle cl_run")) Bindings.SetBind(key, "+user1");
+		}
+		glean_setup = 9;
+	}
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;
