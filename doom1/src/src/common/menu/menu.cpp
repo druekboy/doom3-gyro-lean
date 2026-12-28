@@ -630,6 +630,39 @@ DEFINE_ACTION_FUNCTION(DMenu, SetMenu)
 //
 //=============================================================================
 
+// Buttons and the cursor share the menu: after a button press the cursor rests for a second, and every
+// further press starts that second again. After that it takes a real move to get it back, because a gyro
+// (or a hand on the mouse) is never quite still.
+static struct
+{
+	bool on = false;
+	uint64_t pressed = 0, since = 0;
+	int x = INT_MIN, y = 0;
+
+	void Press()
+	{
+		on = true;
+		pressed = I_msTime();
+		x = INT_MIN;
+	}
+
+	bool Resting(int mx, int my)
+	{
+		const uint64_t now = I_msTime();
+		if (!on) return false;
+		if (now - pressed < 1000) return true;
+		if (x == INT_MIN || now - since > 250)
+		{
+			x = mx; y = my; since = now;
+			return true;
+		}
+		const double reach = screen->GetHeight() * 0.04;
+		if (hypot(mx - x, my - y) < reach) return true;
+		on = false;
+		return false;
+	}
+} ButtonMode;
+
 bool M_Responder (event_t *ev)
 {
 	int ch = 0;
@@ -695,9 +728,10 @@ bool M_Responder (event_t *ev)
 						LastMousePos.HeldButtons.Delete(LastMousePos.HeldButtons.Find(static_cast<EGUIEvent>(ev->subtype - 1)));
 					}
 
-					// Ignore subtle mouse movements to make the menu less finnicky.
 					if (ev->subtype == EV_GUI_MouseMove)
 					{
+						if (!LastMousePos.HeldButtons.Size() && ButtonMode.Resting(ev->data1, ev->data2)) return true;
+						// Ignore subtle mouse movements to make the menu less finnicky.
 						static const int DormantTimer = GameTicRate * 3;
 						// If the mouse moved < 1% of the screen's height, it's probably the mouse itself bugging out.
 						const float limit = screen->GetHeight() * 0.01f;
@@ -714,6 +748,7 @@ bool M_Responder (event_t *ev)
 						}
 					}
 
+					if (LastMousePos.HeldButtons.Size()) ButtonMode.on = false;		// a click is always meant
 					LastMousePos.LastUpdate = MenuTime;
 				}
 
@@ -826,6 +861,7 @@ bool M_Responder (event_t *ev)
 			}
 			else
 			{
+				ButtonMode.Press();
 				MenuButtons[mkey].PressKey(ch);
 				MenuButtonOrigin[mkey] = fromcontroller;
 				if (mkey <= MKEY_PageDown)
@@ -886,6 +922,7 @@ void M_Ticker (void)
 				if (MenuButtonTickers[i] > 0 &&	--MenuButtonTickers[i] <= 0)
 				{
 					MenuButtonTickers[i] = KEY_REPEAT_RATE;
+					ButtonMode.Press();
 					CurrentMenu->CallMenuEvent(i, MenuButtonOrigin[i]);
 				}
 			}
