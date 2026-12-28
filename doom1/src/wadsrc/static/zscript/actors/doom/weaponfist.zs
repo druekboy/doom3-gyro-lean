@@ -47,11 +47,11 @@ class Fist : Weapon
 		PUNG A 1 A_Raise;
 		Loop;
 	Fire:
-		PUNG B 4;
+		PUNG B 4 A_UltQuick;
 		PUNG C 4 A_Punch;
-		PUNG D 5;
-		PUNG C 4;
-		PUNG B 5 A_ReFire;
+		PUNG D 5 A_UltQuick;
+		PUNG C 4 A_UltQuick;
+		PUNG B 5 { A_UltQuick(); A_ReFire(); }
 		Goto Ready;
 	Alt:
 		PUNG B 3;
@@ -62,9 +62,9 @@ class Fist : Weapon
 		PUNG B 0 A_ReFire;
 		Goto Ready;
 	AltHit:
-		PUNG D 5;
-		PUNG C 4;
-		PUNG B 4;
+		PUNG D 5 A_UltQuick;
+		PUNG C 4 A_UltQuick;
+		PUNG B 4 A_UltQuick;
 		PUNG B 0 A_ReFire;
 		Goto Ready;
 	}
@@ -76,6 +76,16 @@ class Fist : Weapon
 // Code (must be attached to Actor)
 //
 //===========================================================================
+
+extend class StateProvider
+{
+	action void A_UltQuick()
+	{
+		let mo = DoomPlayer(self);
+		let gun = player ? player.FindPSprite(PSP_WEAPON) : null;
+		if (mo && gun && mo.UltOn()) gun.tics = max(1, gun.tics * 2 / 3);
+	}
+}
 
 extend class Actor
 {
@@ -99,11 +109,14 @@ extend class Actor
 			damage *= 10;
 
 		let mo = DoomPlayer(self);
-		int arrows = mo ? mo.TakeCharge() : 0;
-		if (arrows > 0) damage = int(damage * DoomPlayer.ChargeDamage(arrows));
 
 		double ang = angle + Random2[Punch]() * (5.625 / 256);
 		double range = MeleeRange + MELEEDELTA;
+		if (mo && mo.UltOn())
+		{
+			mo.PunchThrough(angle, range + 24, AimLineAttack(angle, range + 24, null, 0., ALF_CHECK3D), 1.);
+			return;
+		}
 		double pitch = AimLineAttack (ang, range, null, 0., ALF_CHECK3D);
 
 		LineAttack (ang, range, pitch, damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);
@@ -113,11 +126,6 @@ extend class Actor
 		{
 			A_StartSound ("*fist", CHAN_WEAPON);
 			angle = t.angleFromSource;
-			if (arrows > 0)
-			{
-				mo.ChargeHit(t.linetarget);
-				mo.ChargeShove(10 + 3.5 * arrows, 3 + 0.5 * arrows);
-			}
 		}
 	}
 

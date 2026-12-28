@@ -100,6 +100,16 @@ class DoomPlayer : PlayerPawn
 		else A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.7);
 	}
 
+	// every kill with the burning fists is worth a second
+	void UltFeed()
+	{
+		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
+		hopUlt = min(hopUlt + ULT_ARROW, ULT_ARROW * HOP_MOST);
+		hopChain = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
+		hopTic = Level.maptime;
+		A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.7);
+	}
+
 	void ChainHold()
 	{
 		if (hopFadeOf > 0) A_StopSound(HOP_HISS);

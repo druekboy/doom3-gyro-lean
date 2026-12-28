@@ -48,19 +48,21 @@ class Pistol : DoomWeapon
 		PISG A 1 A_Raise;
 		Loop;
 	Fire:
+		PISG A 0 A_BigCheck;
 		PISG A 4;
 		PISG B 6 A_FirePistol;
 		PISG C 4;
 		PISG B 5 A_ReFire;
 		Goto Ready;
-	Ult:
-		PISG B 1 A_UltPistol;
-		PISG C 2;
+	Big:
+		PISG A 1;
+		PISG B 3 A_BigShot;
+		PISG CCCCCCCC 1 A_BigSettle;
+		PISG BBBBBB 1 A_BigSettle;
+		PISG AAAA 1 A_BigSettle;
+	BigWait:
+		PISG A 1 A_BigWait;
 		Loop;
-	UltEnd:
-		PISG C 6;
-		PISG B 5 A_ReFire;
-		Goto Ready;
 	Flash:
 		PISF A 7 Bright A_Light1;
 		Goto LightDone;

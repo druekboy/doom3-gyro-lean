@@ -208,7 +208,8 @@ extend class StateProvider
 	// Fist: a leap with a punch at the end of it
 	action void A_AltLunge()
 	{
-		vel.xy = AngleToVector(angle, max(16., vel.xy.Length()));
+		let mo = DoomPlayer(self);
+		vel.xy = AngleToVector(angle, max(mo && mo.UltOn() ? 24. : 16., vel.xy.Length()));
 		vel.z = max(vel.z, 4.);
 	}
 
@@ -220,6 +221,12 @@ extend class StateProvider
 		double range = MeleeRange + 24;
 		double slope = AimLineAttack(angle, range, t, 0., ALF_CHECK3D);
 		if (!t.linetarget) return ResolveState(null);
+		if (mo.UltOn())
+		{
+			mo.PunchThrough(angle, range, slope, 1.5);
+			vel.xy *= 0.3;
+			return ResolveState("AltHit");
+		}
 		int damage = random[Punch](8, 20) * 3;
 		if (FindInventory("PowerStrength")) damage *= 10;
 		LineAttack(angle, range, slope, damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);
@@ -239,29 +246,60 @@ extend class StateProvider
 		if (mo.hopAltStep++ % 2 == 0) A_Saw(flags: SF_NOTURN | SF_NOPULLIN);
 	}
 
-	// Pistol, both buttons: a shot for every arrow, and each goes through the first one it hits
-	action State A_UltPistol()
+	// Pistol, timed: a hand cannon. One heavy bullet for every pull of the trigger, and what a kill leaves of its
+	// damage goes on to whoever stands behind.
+	action State A_BigCheck()
 	{
 		let mo = DoomPlayer(self);
-		if (!mo) return ResolveState(null);
-		if (mo.hopCharge > 0) mo.hopAltStep = mo.TakeCharge();
-		if (mo.hopAltStep-- <= 0) return ResolveState("UltEnd");
-		mo.hopGlow = 255 * mo.hopSpent / 6;
+		if (mo && mo.UltOn()) return ResolveState("Big");
+		return ResolveState(null);
+	}
+
+	action void A_BigShot()
+	{
+		let mo = DoomPlayer(self);
+		if (!mo) return;
 		mo.AltFlash();
-		A_StartSound("weapons/pistol", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 1.25 - 0.05 * mo.hopAltStep);
-		double slope = BulletSlope();
-		int damage = int(10 * DoomPlayer.ChargeDamage(mo.hopSpent));
-		Actor first;
-		for (int i = 0; i < 2; i++)
+		player.mo.PlayAttacking2();
+		A_StartSound("weapons/shotgf", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1.3);
+		A_StartSound("weapons/pistol", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.6);
+		int left = 160;
+		for (int i = 0; i < 24 && left > 0; i++)
 		{
 			FTranslatedLineTarget t;
-			LineAttack(angle, PLAYERMISSILERANGE, slope, damage, 'Hitscan', "BulletPuff", 0, t);
-			if (i > 0 || !t.linetarget) break;
-			first = t.linetarget;
-			if (!first.bShootable) { first = null; continue; }
-			first.bShootable = false;		// steps aside for the second one
+			LineAttack(angle, PLAYERMISSILERANGE, BulletSlope(), left, 'Hitscan', "BulletPuff", 0, t);
+			let m = t.linetarget;
+			if (!m || m.health > 0) break;
+			left = min(left - 1, -m.health);
 		}
-		if (first && first.health > 0) first.bShootable = true;
+		vel.xy -= AngleToVector(angle, 1.5);
+		let gun = player.FindPSprite(PSP_WEAPON);
+		if (gun)
+		{
+			gun.x = frandom[Spin](-3, 3);
+			gun.y = WEAPONTOP + 16;
+		}
+	}
+
+	action void A_BigSettle()
+	{
+		let gun = player.FindPSprite(PSP_WEAPON);
+		if (!gun) return;
+		gun.x *= 0.7;
+		gun.y = WEAPONTOP + (gun.y - WEAPONTOP) * 0.7;
+	}
+
+	// holding on doesn't fire again; a pull that came a moment early counts
+	action State A_BigWait()
+	{
+		let mo = DoomPlayer(self);
+		if (!mo || !(player.cmd.buttons & BT_ATTACK) || player.PendingWeapon != WP_NOCHANGE) return ResolveState("Ready");
+		if (!mo.UltOn())
+		{
+			A_ReFire();
+			return ResolveState(null);
+		}
+		if (mo.hopFireAge <= 7) return ResolveState("Big");
 		return ResolveState(null);
 	}
 
@@ -764,5 +802,94 @@ class GleanSpark : Actor
 		BFS1 A 2 Bright;
 		BFS1 B 2 Bright;
 		Stop;
+	}
+}
+
+// The fists, timed: whoever is hit flies, and what stops him hurts.
+extend class DoomPlayer
+{
+	void PunchThrough(double ang, double range, double slope, double force)
+	{
+		FTranslatedLineTarget t;
+		int damage = int(random[Punch](55, 90) * force * (FindInventory("PowerStrength") ? 2.5 : 1.));
+		LineAttack(ang, range, slope, damage, 'Melee', "GleanPunch", LAF_ISMELEEATTACK, t);
+		let m = t.linetarget;
+		if (!m) return;
+		A_StartSound("*fist", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.75);
+		A_StartSound("weapons/rocklx", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 1.7);
+		if (!m.bIsMonster) return;
+		double weight = clamp(sqrt(200. / max(m.Mass, 1)), 0.45, 1.);
+		Vector2 way = AngleToVector(ang, min(29 * force * weight, 30));
+		m.vel = (way, max(m.vel.z, (3 + 2 * force) * weight));
+		let f = GleanThrown(new("GleanThrown"));
+		f.who = m;
+		f.by = self;
+		f.last = way;
+		f.force = force;
+	}
+}
+
+class GleanPunch : BulletPuff
+{
+	Default
+	{
+		+NOEXTREMEDEATH			// the wall does that
+		+PUFFGETSOWNER
+	}
+}
+
+// follows someone who was punched until something is in the way
+class GleanThrown : Thinker
+{
+	Actor who;
+	DoomPlayer by;
+	Vector2 last;
+	double force;
+	int age;
+
+	void Splat(double speed)
+	{
+		Vector3 way = (last.Unit(), 0);
+		int blood = who.bNoBlood ? 0 : 8;
+		for (int i = 0; i < blood; i++)
+		{
+			let b = Actor.Spawn("Blood", who.pos + (frandom[Splat](-12, 12), frandom[Splat](-12, 12), who.height * frandom[Splat](0.2, 0.9)), ALLOW_REPLACE);
+			if (b) b.vel = (frandom[Splat](-5, 5) - way.x * 4, frandom[Splat](-5, 5) - way.y * 4, frandom[Splat](1, 6));
+		}
+		if (blood) for (int i = 0; i < 12; i++)
+			who.A_SprayDecal(glean_xmas ? "GleanSnowSplat" : "BloodSplat", 96, (0, 0, who.default.height * frandom[Splat](0.3, 1.2)), (way.xy, 0) + (frandom[Splat](-0.9, 0.9), frandom[Splat](-0.9, 0.9), frandom[Splat](-0.3, 0.5)));
+		who.A_StartSound(blood ? "misc/gibbed" : "weapons/rocklx", CHAN_BODY, CHANF_DEFAULT, 1., ATTN_NORM, blood ? 1. : 1.5);
+		bool alive = who.health > 0;
+		if (alive) who.DamageMobj(by, by, int((20 + 3 * speed) * force), 'Melee');
+		if (who && who.health <= 0 && !who.bDontGib)
+		{
+			State burst = who.FindState("XDeath");
+			if (burst && !who.InStateSequence(who.CurState, burst)) who.SetState(burst);
+		}
+	}
+
+	override void Tick()
+	{
+		if (!who || !by || ++age > 45)
+		{
+			Destroy();
+			return;
+		}
+		double now = who.vel.xy.Length(), was = last.Length();
+		if (was > 5 && now < was * 0.5)
+		{
+			let m = who.BlockingMobj;
+			if (m && m != by && m.bIsMonster && m.bShootable && m.health > 0)
+			{
+				// a pin: he takes the blow and some of the speed
+				m.DamageMobj(by, by, int((15 + 2 * was) * force), 'Melee');
+				if (m) m.vel.xy += last * 0.6;
+			}
+			Splat(was);
+			Destroy();
+			return;
+		}
+		last = who.vel.xy;
+		if (age > 8 && now < 3) Destroy();
 	}
 }

@@ -74,6 +74,7 @@ class GleanChainHandler : StaticEventHandler
 		let mo = DoomPlayer(m.target);
 		if (!mo || !mo.player) return;
 		mo.ChainKill();
+		if (mo.UltOn() && mo.player.ReadyWeapon is "Fist") mo.UltFeed();
 		if (mo.UltOn() && mo.player.ReadyWeapon is "Chainsaw")		// a charged saw spills health
 		{
 			for (int i = 0; i < 4; i++)
