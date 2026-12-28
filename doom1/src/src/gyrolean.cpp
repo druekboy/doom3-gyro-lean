@@ -736,15 +736,15 @@ double GyroLean_BeamStage()
 }
 
 // where on the screen the beam ends
-void GyroLean_BeamEnd(double& x, double& y, double& far)
+void GyroLean_BeamEnd(double& x, double& y, double& reach)
 {
 	static const FName pitch("hopBeamPitch"), dist("hopBeamFar");
 	x = viewwindowx + viewwidth / 2. + gl.aimX;
 	y = viewwindowy + viewheight / 2. + gl.aimY;
-	far = 512;
+	reach = 512;
 	if (GyroLean_BeamStage() < 2) return;
 	y += tan(Me()->FloatVar(pitch) * PI / 180) * gl.focal;
-	far = Me()->FloatVar(dist);
+	reach = Me()->FloatVar(dist);
 }
 
 bool GyroLean_AimOffset(double& x, double& y)

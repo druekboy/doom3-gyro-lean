@@ -117,8 +117,8 @@ public:
 		auto eye = [&](int x, int y) { return x >= 0 && y >= 0 && x < Width && y < Height ? shape[(y * CARVE_W + x) * 4 + 2] : 0; };
 		for (int x = 0; x < Width; x++) for (int y = 0; y < Height; y++)
 		{
-			const int here = eye(x, y), near = std::max({ eye(x - 1, y), eye(x + 1, y), eye(x, y - 1), eye(x, y + 1) });
-			out[x * Height + y] = here > 100 ? 4 : here > 50 ? 231 : here > 15 ? 216 : near > 50 ? 176 : 0;
+			const int here = eye(x, y), nearW = std::max({ eye(x - 1, y), eye(x + 1, y), eye(x, y - 1), eye(x, y + 1) });
+			out[x * Height + y] = here > 100 ? 4 : here > 50 ? 231 : here > 15 ? 216 : nearW > 50 ? 176 : 0;
 		}
 		return out;
 	}
@@ -413,8 +413,8 @@ void GyroLean_Beam()
 	if (stage <= 0 || !fresh) return;
 	const double cell = twod->GetHeight() / 200., frame = primaryLevel->maptime + I_GetTimeFrac();
 	const int tic = primaryLevel->maptime;
-	double bx, by, far;
-	GyroLean_BeamEnd(bx, by, far);
+	double bx, by, reach;
+	GyroLean_BeamEnd(bx, by, reach);
 	bx /= cell; by /= cell;
 	const FVector2 mouth = (gun.at[0] + gun.at[2]) * 0.5f + (gun.at[1] - gun.at[0]) * 0.12f;
 	const double ax = mouth.X / cell, ay = mouth.Y / cell, dx = bx - ax, dy = by - ay, len = std::max(sqrt(dx * dx + dy * dy), 1.);
@@ -442,7 +442,7 @@ void GyroLean_Beam()
 			if (t > 0.1 && i < 6 + 20 * stage) dot(int(ax + cos(a) * r), int(ay + sin(a) * r * 0.8), 1, t > 0.6 ? 192 : 198, t);
 		}
 	}
-	const double near = fire ? 15 * grow : 0, tip = std::clamp(700 / std::max(far, 60.), 1.2, 9.) * grow;
+	const double nearW = fire ? 15 * grow : 0, tip = std::clamp(700 / std::max(reach, 60.), 1.2, 9.) * grow;
 	const double glowA = fire ? 17 * grow : 3 + 8 * stage, glowB = fire ? tip * 2.2 + 3 : 0;
 	for (int y = 0; y < h; y++)
 	{
@@ -457,7 +457,7 @@ void GyroLean_Beam()
 				const double px = x + 0.5 - ax, py = y + 0.5 - ay, t = (px * dx + py * dy) / (len * len), n = noise(x, y, tic / 2);
 				if (fire && t > 0 && t < 1)
 				{
-					const double side = (px * dy - py * dx) / len, wide = near + (tip - near) * t, deep = 1 / (1 - 0.94 * t);
+					const double side = (px * dy - py * dx) / len, wide = nearW + (tip - nearW) * t, deep = 1 / (1 - 0.94 * t);
 					const double e = fabs(side) / std::max(wide, 0.7) + (n - 0.5) * 0.3 + 0.08 * sin(deep * 3 - frame * 1.4);
 					if (e < 0.38) { color = 4; alpha = 1; }
 					else if (e < 0.6) { color = 192; alpha = 0.95; }
