@@ -117,7 +117,13 @@ extend class DoomPlayer
 			if (player.ReadyWeapon != hopGun || player.PendingWeapon != WP_NOCHANGE) hopCharge = 0;
 			UltThink();
 		}
-		else hopAsk = hopCharge = hopUlt = 0;
+		else
+		{
+			hopAsk = hopCharge = hopUlt = 0;
+			// without slide hopping the fists still want to know
+			hopFireOld = !!(player.cmd.buttons & BT_ATTACK);
+			hopAltOld = !!(player.cmd.buttons & BT_ALTATTACK);
+		}
 		if (hopBeam > 0) player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH);
 		MountButtons();
 		if (UltOn()) hopGlow = 110 + min(hopUlt, 45) * 3;		// dies down in its last second

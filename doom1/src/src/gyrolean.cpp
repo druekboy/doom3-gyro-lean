@@ -451,7 +451,8 @@ static void UpdateWheel(AActor* mo, const FPad& pad, bool can)
 		{
 			if (gl.open) BuildWheel(mo);
 			if (gl.pointed >= 0 && gl.pointed < gl.count) { Pick(gl.slots[gl.pointed]); gl.hold = true; gl.holdIn = 0; }
-			else Pick(mo->FindInventory(FName("Fist")));		// tapped without the stick
+			else if (AActor* fist = mo->FindInventory(FName("Fist"))) Pick(fist);		// tapped without the stick
+			else if (gl.count == 0) C_DoCommand("weapnext");		// a mod with other guns
 		}
 		gl.open = gl.centerOnly = gl.used = gl.pressed = false;
 		gl.pointed = -1;

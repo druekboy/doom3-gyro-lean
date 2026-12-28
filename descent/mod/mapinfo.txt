@@ -1,0 +1,47 @@
+gameinfo { playerclasses = "HellPlayer"  addeventhandlers = "HellRules", "HellTest"  titlemusic = "D_DM2TTL"  statusbarclass = "HellBar" }
+clearepisodes
+episode HELL { name = "Descend" noskillmenu }
+clearskills
+skill descent { spawnfilter = normal name = "Descend" defaultskill }
+DoomEdNums { 20001 = HellSpot  20002 = HellBigSpot  20003 = HellItemSpot  20004 = HellAltar  20005 = HellGate  20006 = HellStash  20010 = HellFigure  20011 = HellRack  20012 = HellAltarSpot }
+map HELL "The Threshold" { next = "HELL" sky1 = "SKY3" fade = "10 08 08" nointermission allowrespawn cluster = 30 levelnum = 101 }
+map HEND "The other side" { next = "HELL" sky1 = "SKY3" fade = "10 08 08" nointermission allowrespawn cluster = 30 levelnum = 102 }
+map HB1 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 103 }
+map H101 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 104 }
+map H102 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 105 }
+map H103 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 106 }
+map H104 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 107 }
+map H105 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 108 }
+map H106 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 109 }
+map H107 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 110 }
+map H108 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 111 }
+map H109 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 112 }
+map H110 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 113 }
+map H111 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 114 }
+map H112 "The Crypt" { next = "HELL" sky1 = "SKY3" fade = "0c 10 10" nointermission allowrespawn cluster = 31 levelnum = 115 }
+map HB2 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 116 }
+map H201 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 117 }
+map H202 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 118 }
+map H203 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 119 }
+map H204 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 120 }
+map H205 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 121 }
+map H206 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 122 }
+map H207 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 123 }
+map H208 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 124 }
+map H209 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 125 }
+map H210 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 126 }
+map H211 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 127 }
+map H212 "The Furnace" { next = "HELL" sky1 = "SKY3" fade = "24 08 02" nointermission allowrespawn cluster = 32 levelnum = 128 }
+map HB3 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 129 }
+map H301 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 130 }
+map H302 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 131 }
+map H303 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 132 }
+map H304 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 133 }
+map H305 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 134 }
+map H306 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 135 }
+map H307 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 136 }
+map H308 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 137 }
+map H309 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 138 }
+map H310 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 139 }
+map H311 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 140 }
+map H312 "The Flesh" { next = "HELL" sky1 = "SKY3" fade = "20 04 08" nointermission allowrespawn cluster = 33 levelnum = 141 }

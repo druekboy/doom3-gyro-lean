@@ -1,0 +1,5 @@
+version "4.12"
+#include "zs/run.zs"
+#include "zs/guns.zs"
+#include "zs/altar.zs"
+#include "zs/rules.zs"

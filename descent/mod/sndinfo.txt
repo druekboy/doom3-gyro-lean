@@ -1,0 +1,11 @@
+hell/heart	sounds/heart.wav
+hell/drone	sounds/drone.wav
+hell/bell	sounds/bell.wav
+hell/offer	sounds/offer.wav
+hell/gift	sounds/gift.wav
+hell/mark	sounds/mark.wav
+hell/cannon	sounds/cannon.wav
+hell/click	sounds/click.wav
+hell/ping	sounds/click.wav
+$limit hell/heart 2
+$limit hell/ping 6
