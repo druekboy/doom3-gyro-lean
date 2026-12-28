@@ -338,6 +338,7 @@ class DoomPlayer : PlayerPawn
 				hopGround = 0;
 			}
 			hopAir = 0;
+			hopFlung = 0;
 			hopGround = min(hopGround + 1, 99);
 			hopFloor = pos.z;
 			if (!hopSliding && hopGround > 5) ChainBreak();		// back on foot
@@ -463,7 +464,8 @@ class DoomPlayer : PlayerPawn
 			if (pos.z < hopFloor) Gravity = Default.Gravity;		// jumped off something: fall normally
 			hopSliding = false;
 			bNoFriction = false;
-			if (push > 0.1)
+			if (hopFlung > 0) hopFlung--;
+			else if (push > 0.1)
 			{
 				double off = abs(deltaangle(heading, toward));
 				if (speed < walk) Vel.xy += wish * walk * 0.12;

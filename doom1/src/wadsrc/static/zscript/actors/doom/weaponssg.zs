@@ -135,8 +135,7 @@ extend class StateProvider
 		{
 			mo.ChargeShove(5 + 2.5 * arrows, 0.5 * arrows);
 			// and it kicks you the other way
-			vel.xy -= AngleToVector(angle, 5 + 1.5 * arrows);
-			vel.z += 2 + 0.5 * arrows;
+			mo.Kick(5 + 1.5 * arrows, 3 + 0.4 * arrows);
 		}
 	}
 

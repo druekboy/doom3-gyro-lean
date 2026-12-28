@@ -19,6 +19,36 @@ extend class DoomPlayer
 	}
 
 	// With fire held alt fire goes in between.
+	int hopQuickTic;				// Shotgun: when the big one went off
+	int hopFlung;					// tics in which the stick doesn't brake you
+
+	// A gun throws you back: all the way in the air, a little on your feet, hardly at all low on the ground
+	void Kick(double back, double up)
+	{
+		if (pos.z > floorz + 1 && !bOnMobj)
+		{
+			vel.xy -= AngleToVector(angle, back);
+			vel.z = max(vel.z, up);
+			hopFlung = 18;
+		}
+		else if (hopSliding || (player.cmd.buttons & BT_CROUCH) || player.crouchfactor < 0.9) vel.xy -= AngleToVector(angle, back * 0.08);
+		else vel.xy -= AngleToVector(angle, back * 0.4);
+	}
+
+	// ... and them into the wall behind them
+	void ChargeThrow(int arrows)
+	{
+		for (int i = 0; i < hopHits.Size(); i++)
+		{
+			let m = hopHits[i];
+			if (!m) continue;
+			double far = Distance2D(m);
+			if (m.health > 0 && !m.bBoss && m.FindState("Pain")) m.SetStateLabel("Pain");
+			Throw(m, AngleTo(m), (13 + 2 * arrows) * clamp(1.25 - far / 900., 0.35, 1.), 0.4 + 0.1 * arrows, arrows >= 6);
+		}
+		hopHits.Clear();
+	}
+
 	void AltButtons()
 	{
 		let w = player.ReadyWeapon;
@@ -62,6 +92,12 @@ extend class DoomPlayer
 		if (hopAltAsk <= 0) return;
 		hopAltAsk--;
 		if (AltReady()) AltBegin();
+		else if (w is "Shotgun" && ask && hopQuickTic > 0 && Level.maptime - hopQuickTic < 40)
+		{
+			// right after the big one it doesn't wait for the pump: two kicks in a row
+			hopQuickTic = 0;
+			AltBegin();
+		}
 	}
 
 	// --- what alt fire is during a timed ult
@@ -398,8 +434,7 @@ extend class StateProvider
 			if (t.linetarget && Distance2D(t.linetarget) < 160) mo.ChargeHit(t.linetarget);
 		}
 		mo.ChargeShove(5, 1);
-		vel.xy -= AngleToVector(angle, 11);
-		vel.z = max(vel.z, 3.5);
+		mo.Kick(11, 3.5);
 	}
 
 	// Super shotgun: pellets that bounce
