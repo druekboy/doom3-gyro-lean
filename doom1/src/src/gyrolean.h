@@ -56,3 +56,4 @@ struct FGyroLeanShift
 	void Begin(AActor* a, const DVector3& offset);
 	void End();
 };
+void GyroLean_MakeHands();		// the fists, with longer arms

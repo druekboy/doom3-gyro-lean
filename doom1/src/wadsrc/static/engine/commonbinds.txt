@@ -79,6 +79,7 @@ paddle_4 "slot 5"
 mapbind f am_togglefollow
 mapbind g am_togglegrid
 mapbind p am_toggletexture
+mapbind t am_toggletrail
 mapbind m am_setmark
 mapbind c am_clearmarks
 mapbind 0 am_gobig
@@ -97,6 +98,7 @@ mapbind mwheeldown "am_zoom -1.2"
 mapbind pad_x am_togglefollow
 mapbind pad_a am_setmark
 mapbind pad_b am_clearmarks
+mapbind pad_y am_toggletrail
 mapbind dpadright +am_panright
 mapbind dpadleft +am_panleft
 mapbind dpadup +am_panup

@@ -1369,7 +1369,7 @@ void D_Display ()
 			V_DrawBlend(viewsec);
 			if (automapactive)
 			{
-				primaryLevel->automap->Drawer ((hud_althud && viewheight == SCREENHEIGHT) ? viewheight : StatusBar->GetTopOfStatusbar());
+				primaryLevel->automap->Drawer (SCREENHEIGHT);		// the big map has the screen to itself
 			}
 			else if (glean_minimap && !demoplayback && gamestate == GS_LEVEL)
 			{
@@ -1385,7 +1385,13 @@ void D_Display ()
 				StatusBar->RefreshViewBorder ();
 			}
 			if (!automapactive) { GyroLean_GunFire(); GyroLean_Beam(); }
-			if (hud_althud && viewheight == SCREENHEIGHT && screenblocks > 10)
+			if (automapactive && !viewactive)
+			{
+				StatusBar->DrawBottomStuff (HUD_None);
+				StatusBar->CallDraw (HUD_None, vp.TicFrac);
+				StatusBar->DrawTopStuff (HUD_None);
+			}
+			else if (hud_althud && viewheight == SCREENHEIGHT && screenblocks > 10)
 			{
 				StatusBar->DrawBottomStuff (HUD_AltHud);
 				if (DrawFSHUD || automapactive) StatusBar->DrawAltHUD();
@@ -3863,6 +3869,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<FileSys::ResourceN
 	if (StartScreen) StartScreen->LoadingStatus ("Loading graphics", 0x3f);
 	if (StartScreen) StartScreen->Progress(1);
 	StartWindow->Progress();
+	GyroLean_MakeHands();
 	R_Init ();
 
 	if (!batchrun) Printf ("DecalLibrary: Load decals.\n");

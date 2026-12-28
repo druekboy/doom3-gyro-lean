@@ -163,6 +163,8 @@ CVAR(Int, am_showtriggerlines, 0, CVAR_ARCHIVE);
 CVAR(Int, am_showthingsprites, 0, CVAR_ARCHIVE);
 CVAR (Bool, am_showkeys_always, false, CVAR_ARCHIVE);
 EXTERN_CVAR(Bool, glean_minimap_rotate)
+CVAR(Bool, glean_trail, true, CVAR_ARCHIVE)			// dots where you have been, on both maps
+CVAR(Bool, glean_maphelp, true, CVAR_ARCHIVE)		// its buttons, on the big one
 EXTERN_CVAR(Float, glean_minimap_zoom)
 EXTERN_CVAR(Float, glean_minimap_back)
 
@@ -216,6 +218,12 @@ CCMD(am_toggletexture)
 {
 	am_textured = !am_textured;
 	Printf("%s\n", GStrings.GetString(am_textured ? "AMSTR_TEXON" : "AMSTR_TEXOFF"));
+}
+
+CCMD(am_toggletrail)
+{
+	glean_trail = !glean_trail;
+	Printf("Trail %s\n", glean_trail ? "on" : "off");
 }
 
 CCMD(am_setmark)
@@ -1028,6 +1036,8 @@ class DAutomap :public DAutomapBase
 
 	void drawMiniLine(const mline_t *ml, const AMColor &color);
 	void drawTrail();
+	bool clipToMini(TArray<FVector2>& points);
+	void drawHelp();
 
 	// translates between frame-buffer and map distances
 	double FTOM(double x)
@@ -2128,9 +2138,11 @@ void DAutomap::drawSubsectors()
 	bool softlightramp = !V_IsHardwareRenderer() || lm == ELightMode::Doom || lm == ELightMode::DoomDark;
 
 	auto &subsectors = Level->subsectors;
+	const bool turned = mini ? *glean_minimap_rotate : am_rotate == 1 || (am_rotate == 2 && viewactive);
 	for (unsigned i = 0; i < subsectors.Size(); ++i)
 	{
 		auto sub = &subsectors[i];
+		if (mini && (sub->flags & SSECF_HOLE)) continue;
 		if (sub->flags & SSECF_POLYORG)
 		{
 			continue;
@@ -2158,18 +2170,19 @@ void DAutomap::drawSubsectors()
 		{
 			mpoint_t pt = { sub->firstline[j].v1->fX(),
 							sub->firstline[j].v1->fY() };
-			if (am_rotate == 1 || (am_rotate == 2 && viewactive))
+			if (turned)
 			{
 				rotatePoint(&pt.x, &pt.y);
 			}
 			points[j].X = float(f_x + ((pt.x - m_x) * scale));
 			points[j].Y = float(f_y + (f_h - (pt.y - m_y) * scale));
 		}
+		if (mini && !clipToMini(points)) continue;
 
 		FTextureID maptex;
 
 		// Textured mode
-		if (am_textured && !viewactive)
+		if (am_textured && (mini || !viewactive))
 		{
 			alpha = 1.0;
 
@@ -2262,7 +2275,7 @@ void DAutomap::drawSubsectors()
 				rotate(&originpt.x, &originpt.y, rotation);
 			}
 			// Apply the automap's rotation to the texture origin.
-			if (am_rotate == 1 || (am_rotate == 2 && viewactive))
+			if (turned)
 			{
 				rotation = rotation + DAngle::fromDeg(90.) - players[consoleplayer].camera->InterpolatedAngles(r_viewpoint.TicFrac).Yaw;
 				rotatePoint(&originpt.x, &originpt.y);
@@ -3481,6 +3494,7 @@ void DAutomap::Drawer (int bottom)
 
 	drawMarks();
 	showSS();
+	if (!viewactive) drawHelp();
 
 	LastMS = ms;
 }
@@ -3536,7 +3550,9 @@ void DAutomap::DrawMini()
 
 	if (glean_minimap_back > 0) Dim(twod, AMColors[AMColors.Background].RGB, min<float>(glean_minimap_back, 1), f_x, f_y, f_w, f_h);
 	mini = true;
+	if (am_textured) drawSubsectors();
 	drawWalls((Level->flags2 & LEVEL2_ALLMAP) != 0);
+	drawTrail();
 	// the arrow stays small whatever the zoom
 	double tall = 1;
 	for (auto &l : MapArrow) tall = max({ tall, fabs(l.a.x), fabs(l.b.x) });
@@ -3546,13 +3562,98 @@ void DAutomap::DrawMini()
 	std::tie(f_x, f_y, f_w, f_h, scale_mtof, scale_ftom, m_x, m_y, m_x2, m_y2, m_w, m_h, MapPortalGroup) = saved;
 }
 
+// the small map has no edge of its own: cut the floors to it
+bool DAutomap::clipToMini(TArray<FVector2>& points)
+{
+	static TArray<FVector2> cut;
+	const float edge[4] = { (float)f_x, -(float)(f_x + f_w), (float)f_y, -(float)(f_y + f_h) };
+	for (int e = 0; e < 4; e++)
+	{
+		auto in = [&](const FVector2& p) { return (e == 0 ? p.X : e == 1 ? -p.X : e == 2 ? p.Y : -p.Y) - edge[e]; };
+		cut.Clear();
+		for (unsigned i = 0; i < points.Size(); i++)
+		{
+			const FVector2 a = points[i], b = points[(i + 1) % points.Size()];
+			const float da = in(a), db = in(b);
+			if (da >= 0) cut.Push(a);
+			if ((da >= 0) != (db >= 0)) cut.Push(a + (b - a) * (da / (da - db)));
+		}
+		points = cut;
+		if (points.Size() < 3) return false;
+	}
+	return true;
+}
+
+// The buttons of the map. Those that you have bound yourself come before the ones it started with.
+void DAutomap::drawHelp()
+{
+	if (!glean_maphelp) return;
+	static const struct { const char *cmd, *what; } rows[] =
+	{
+		{ "+am_panup", "Move up" }, { "+am_pandown", "Move down" }, { "+am_panleft", "Move left" }, { "+am_panright", "Move right" },
+		{ "+am_zoomin", "Zoom in" }, { "+am_zoomout", "Zoom out" }, { "am_gobig", "Whole map" }, { "am_togglefollow", "Follow you" },
+		{ "toggle am_rotate", "Turn with you" }, { "am_togglegrid", "Grid" }, { "am_toggletexture", "Textures" }, { "am_toggletrail", "Trail" },
+		{ "am_setmark", "Set a mark" }, { "am_clearmarks", "Clear marks" },
+	};
+	static const char* const stock[] = { "f", "g", "p", "t", "m", "c", "0", "rightarrow", "leftarrow", "uparrow", "downarrow", "-", "=", "equals", "kp-", "kp+",
+		"mwheelup", "mwheeldown", "pad_x", "pad_a", "pad_b", "pad_y", "dpadright", "dpadleft", "dpadup", "dpaddown", "lshoulder", "rshoulder" };
+	TArray<FString> what, keys;
+	auto add = [&](FKeyBindings& from, const char* cmd, const char* name)
+	{
+		FString own, other;
+		int n = 0, o = 0;
+		TArray<int> all = from.GetKeysForCommand(cmd);
+		std::stable_partition(all.begin(), all.end(), [](int k) { return k >= KEY_FIRSTJOYBUTTON; });		// the controller first
+		for (int key : all)
+		{
+			FString s = C_NameKeys(&key, 1);
+			bool first = true;
+			for (auto k : stock) if (!s.CompareNoCase(k)) first = false;
+			s.Substitute("_", " ");
+			FString& to = first ? own : other;
+			if ((first ? n : o)++ >= 2) continue;
+			if (to.IsNotEmpty()) to += ", ";
+			to += s;
+		}
+		if (own.IsEmpty()) own = other;
+		if (own.IsEmpty()) return;
+		what.Push(name);
+		keys.Push(own);
+	};
+	for (auto& r : rows)
+	{
+		// panning does nothing while the map follows you
+		if (am_followplayer && !strncmp(r.cmd, "+am_pan", 7)) continue;
+		add(AutomapBindings, r.cmd, r.what);
+	}
+	add(Bindings, "togglemap", "Close the map");
+
+	FFont* font = NewSmallFont;
+	const int scale = max(1, twod->GetHeight() / 540), high = font->GetHeight() + 2, vw = twod->GetWidth() / scale, vh = twod->GetHeight() / scale;
+	int wide = 0, whatw = 0;
+	for (unsigned i = 0; i < what.Size(); i++)
+	{
+		wide = max(wide, font->StringWidth(keys[i]));
+		whatw = max(whatw, font->StringWidth(what[i]));
+	}
+	const int full = whatw + 12 + wide, x = vw - full - 10, y = vh - high * (int)what.Size() - 8;
+	Dim(twod, AMColors[AMColors.Background].RGB, 0.7f, (x - 6) * scale, (y - 5) * scale, (full + 12) * scale, (high * (int)what.Size() + 8) * scale);
+	for (unsigned i = 0; i < what.Size(); i++)
+	{
+		const int yy = y + high * i;
+		DrawText(twod, font, CR_GRAY, x, yy, what[i].GetChars(), DTA_VirtualWidth, vw, DTA_VirtualHeight, vh, DTA_KeepRatio, true, TAG_DONE);
+		DrawText(twod, font, CR_GOLD, x + whatw + 12, yy, keys[i].GetChars(), DTA_VirtualWidth, vw, DTA_VirtualHeight, vh, DTA_KeepRatio, true, TAG_DONE);
+	}
+}
+
 void DAutomap::drawTrail()
 {
-	const int size = max(2, f_h / 200);
+	if (!glean_trail) return;
+	const int size = mini ? max(2, twod->GetHeight() / 360) : max(2, f_h / 200);
 	for (unsigned i = 0; i < trail.Size(); i++)
 	{
 		DVector2 p = trail[i];
-		if (am_rotate == 1 || (am_rotate == 2 && viewactive)) rotatePoint(&p.X, &p.Y);
+		if (mini ? *glean_minimap_rotate : am_rotate == 1 || (am_rotate == 2 && viewactive)) rotatePoint(&p.X, &p.Y);
 		const int x = CXMTOF(p.X) - size / 2, y = CYMTOF(p.Y) - size / 2;
 		if (x < 0 || y < 0 || x + size > f_w || y + size > f_h) continue;
 		// Doom's greens, the oldest darkest

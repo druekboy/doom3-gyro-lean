@@ -1956,6 +1956,8 @@ OptionMenu AutomapOptions protected
 	Option "$AUTOMAPMNU_FOLLOW",				"am_followplayer", "OnOff"
 	Option "$AUTOMAPMNU_OVERLAY",				"am_overlay", "OverlayTypes"
 	Option "$AUTOMAPMNU_TEXTURED",				"am_textured", "OnOff"
+	Option "Trail",								"glean_trail", "OnOff"
+	Option "Show the buttons on the map",		"glean_maphelp", "OnOff"
 	Slider "$AUTOMAPMNU_LINEALPHA",				"am_linealpha", 0.1, 1.0, 0.1, 1
 	Slider "$AUTOMAPMNU_LINETHICKNESS",			"am_linethickness", 1, 8, 1, 0
 	Option "$AUTOMAPMNU_LINEANTIALIASING",		"am_lineantialiasing", "OnOff"
@@ -2016,6 +2018,7 @@ OptionMenu MapControlsMenu protected
 	MapControl "$MAPCNTRLMNU_ROTATE",			"toggle am_rotate"
 	MapControl "$MAPCNTRLMNU_TOGGLEGRID",		"am_togglegrid"
 	MapControl "$MAPCNTRLMNU_TOGGLETEXTURE",	"am_toggletexture"
+	MapControl "Trail on / off",				"am_toggletrail"
 
 	StaticText ""
 	MapControl "$MAPCNTRLMNU_SETMARK",			"am_setmark"

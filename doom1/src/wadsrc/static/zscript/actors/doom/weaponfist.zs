@@ -55,28 +55,28 @@ class Fist : Weapon
 	States
 	{
 	Ready:
-		PUNG A 1 A_FistReady;
+		GHND A 1 A_FistReady;
 		Loop;
 	Hands:
 		TNT1 A 1 A_FistHands;
 		Loop;
 	Deselect:
-		PUNG A 1 A_Lower;
+		GHND A 1 A_Lower;
 		Loop;
 	Select:
-		PUNG A 1 A_Raise;
+		GHND A 1 A_Raise;
 		Loop;
 	Fire:
 		TNT1 A 0;
 		Goto Ready;
 	HandB:
-		PUNG B -1;
+		GHND B -1;
 		Stop;
 	HandC:
-		PUNG C -1;
+		GHND C -1;
 		Stop;
 	HandD:
-		PUNG D -1;
+		GHND D -1;
 		Stop;
 	}
 }

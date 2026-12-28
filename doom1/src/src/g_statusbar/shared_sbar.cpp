@@ -614,7 +614,7 @@ void DBaseStatusBar::DoDrawAutomapHUD(int crdefault, int highlight)
 	StatusbarToRealCoords(x, yy, w, h);
 
 	// Get the y coordinate for the first line of the map name text.
-	y = Scale(GetTopOfStatusbar() - int(h), vheight, twod->GetHeight()) - fheight * numlines;
+	y = (!viewactive ? vheight - textdist : Scale(GetTopOfStatusbar() - int(h), vheight, twod->GetHeight())) - fheight * numlines;
 
 	// Draw the texts centered above the status bar.
 	for (unsigned i = 0; i < numlines; i++)

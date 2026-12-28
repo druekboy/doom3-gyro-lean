@@ -656,6 +656,16 @@ void GyroLean_Frame()
 		}
 		glean_setup = 9;
 	}
+	if (glean_setup < 10)
+	{
+		// the trail on the map
+		for (int key : { 0x14, (int)KEY_PAD_Y })
+		{
+			const char* now = AutomapBindings.GetBind(key);
+			if (!now || !*now) AutomapBindings.SetBind(key, "am_toggletrail");
+		}
+		glean_setup = 10;
+	}
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;

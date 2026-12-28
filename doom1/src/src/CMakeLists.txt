@@ -798,6 +798,7 @@ set (PCH_SOURCES
 	g_game.cpp
 	gyrolean.cpp
 	gyrolean_hud.cpp
+	gyrolean_hands.cpp
 	g_hub.cpp
 	g_level.cpp
 	gameconfigfile.cpp
