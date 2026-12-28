@@ -59,11 +59,13 @@ class Fist : Weapon
 		PUNG DDDDDDDDDDDD 1 A_AltLungeHit;
 		PUNG C 9;		// missed: that takes a moment
 		PUNG B 9;
+		PUNG B 0 A_ReFire;
 		Goto Ready;
 	AltHit:
 		PUNG D 5;
 		PUNG C 4;
 		PUNG B 4;
+		PUNG B 0 A_ReFire;
 		Goto Ready;
 	}
 }

@@ -68,7 +68,7 @@ class SuperShotgun : DoomWeapon
 		SHT2 F 7 A_LoadShotgun2;
 		SHT2 G 6;
 		SHT2 H 6 A_CloseShotgun2;
-		SHT2 A 5;
+		SHT2 A 5 A_ReFire;
 		Goto Ready;
 	// unused states
 		SHT2 B 7;

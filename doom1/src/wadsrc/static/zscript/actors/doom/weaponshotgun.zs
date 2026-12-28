@@ -57,11 +57,12 @@ class Shotgun : DoomWeapon
 		Goto Ready;
 	Alt:
 		SHTG A 3;
-		SHTG A 9 A_AltSlug;
+		SHTG A 9 A_AltBlast;
 		SHTG BC 6;
 		SHTG D 5;
 		SHTG CB 6;
 		SHTG A 10;
+		SHTG A 0 A_ReFire;
 		Goto Ready;
 	Flash:
 		SHTF A 4 Bright A_Light1;

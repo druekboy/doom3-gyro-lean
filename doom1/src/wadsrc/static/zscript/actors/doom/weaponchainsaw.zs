@@ -55,6 +55,7 @@ class Chainsaw : Weapon
 	Alt:
 		SAWG ABABABABABABABABABABABABABABABABABAB 1 A_AltSaw;
 		SAWG B 6;
+		SAWG B 0 A_ReFire;
 		Goto Ready;
 	Spawn:
 		CSAW A -1;

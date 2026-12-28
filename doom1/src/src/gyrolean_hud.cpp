@@ -9,6 +9,7 @@
 #include "palettecontainer.h"
 #include "gi.h"
 #include "v_draw.h"
+#include "i_time.h"
 #include "v_2ddrawer.h"
 #include "g_levellocals.h"
 #include "d_player.h"
@@ -231,15 +232,18 @@ void GyroLean_GunFire()
 	static const int HOT = 36;
 	static const uint8_t ramp[HOT + 1] = { 0, 191, 191, 190, 190, 189, 188, 187, 186, 185, 184, 183, 182, 181, 180, 179, 178, 177, 176, 235, 234, 233, 232,
 		221, 220, 219, 218, 217, 216, 215, 214, 213, 231, 230, 228, 226, 225 };		// Doom's reds, oranges and yellows
+	static const uint8_t cold[HOT + 1] = { 0, 207, 207, 207, 206, 206, 206, 205, 205, 205, 204, 204, 204, 203, 203, 203, 202, 202, 202, 201, 201, 201, 200, 200, 199, 199,
+		198, 198, 197, 197, 196, 195, 194, 193, 192, 192, 4 };			// the plasma's blues
+	static bool blue = false;
 	static TArray<uint8_t> heat;
 	static int cols = 0, rows = 0, last = -1;
 	static uint32_t seed = 1;
 	static bool burning = false;
 	const bool fresh = gun.fresh;
-	gun.fresh = false;
 	bool spent;
 	const double hot = fresh ? GyroLean_GunHeat(spent) : 0;
-	if (hot <= 0 && !burning) return;
+	if (hot <= 0 && !burning) { blue = false; return; }
+	if (GyroLean_BeamStage() > 0) blue = true;
 
 	const double cell = twod->GetHeight() / 200.;		// one of Doom's pixels
 	const int w = int(twod->GetWidth() / cell) + 1, h = 200;
@@ -301,7 +305,7 @@ void GyroLean_GunFire()
 		while (run < w && heat[y * w + run] == v) run++;
 		if (v > 3)
 		{
-			PalEntry c = GPalette.BaseColors[ramp[std::min(v, HOT)]];
+			PalEntry c = GPalette.BaseColors[(blue ? cold : ramp)[std::min(v, HOT)]];
 			c.a = uint8_t(std::min(235, 60 + v * 8));
 			const int l = int(x * cell), t = int(y * cell);
 			twod->AddColorOnlyQuad(l, t, int(run * cell) - l, int((y + 1) * cell) - t, c);
@@ -395,4 +399,88 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 		dot(x, y, 1, GPalette.BaseColors[c], 1);
 	}
 	return 0;
+}
+
+//==========================================================================
+// The plasma rifle's beam, from the muzzle to where it hits. While it charges a thin line shows the way and
+// sparks gather at the muzzle.
+//==========================================================================
+void GyroLean_Beam()
+{
+	const bool fresh = gun.fresh;
+	gun.fresh = false;
+	const double stage = GyroLean_BeamStage();
+	if (stage <= 0 || !fresh) return;
+	const double cell = twod->GetHeight() / 200., frame = primaryLevel->maptime + I_GetTimeFrac();
+	const int tic = primaryLevel->maptime;
+	double bx, by, far;
+	GyroLean_BeamEnd(bx, by, far);
+	bx /= cell; by /= cell;
+	const FVector2 mouth = (gun.at[0] + gun.at[2]) * 0.5f + (gun.at[1] - gun.at[0]) * 0.12f;
+	const double ax = mouth.X / cell, ay = mouth.Y / cell, dx = bx - ax, dy = by - ay, len = std::max(sqrt(dx * dx + dy * dy), 1.);
+	const int w = int(twod->GetWidth() / cell) + 1, h = 200;
+	const bool fire = stage >= 2;
+	// swells when it starts, and thins out at the end
+	const double grow = fire ? std::min({ 1., (stage - 2) * 14 + 0.4, (3 - stage) * 5 + 0.15 }) : stage;
+	auto noise = [](int x, int y, int t) { uint32_t n = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u + uint32_t(t) * 1274126177u; n = (n ^ (n >> 13)) * 1274126177u; return ((n ^ (n >> 16)) & 1023) / 1023.; };
+	auto dot = [&](int x, int y, int run, int color, double alpha)
+	{
+		PalEntry c = GPalette.BaseColors[color];
+		c.a = uint8_t(std::clamp(alpha, 0., 1.) * 255);
+		const int l = int(x * cell), t = int(y * cell);
+		twod->AddColorOnlyQuad(l, t, int((x + run) * cell) - l, int((y + 1) * cell) - t, c);
+	};
+	if (!fire)
+	{
+		// the line, flickering ever faster
+		const int every = stage < 0.4 ? 6 : stage < 0.75 ? 4 : 2;
+		if (tic % every < every / 2 || stage > 0.92)
+			for (int i = 0; i < len; i++) if ((i + tic) % 4) dot(int(ax + dx * i / len), int(ay + dy * i / len), 1, stage > 0.75 ? 4 : 194, 0.25 + 0.5 * stage);
+		for (int i = 0; i < 26; i++)
+		{
+			const double t = fmod(noise(i, 1, 0) + frame / 16, 1.), r = (1 - t) * (24 + 26 * noise(i, 2, 0)), a = noise(i, 3, int(frame / 16 + noise(i, 1, 0))) * M_PI * 2 + t * 1.5;
+			if (t > 0.1 && i < 6 + 20 * stage) dot(int(ax + cos(a) * r), int(ay + sin(a) * r * 0.8), 1, t > 0.6 ? 192 : 198, t);
+		}
+	}
+	const double near = fire ? 15 * grow : 0, tip = std::clamp(700 / std::max(far, 60.), 1.2, 9.) * grow;
+	const double glowA = fire ? 17 * grow : 3 + 8 * stage, glowB = fire ? tip * 2.2 + 3 : 0;
+	for (int y = 0; y < h; y++)
+	{
+		int from = 0, last = 0;
+		double seen = 0;
+		for (int x = 0; x <= w; x++)
+		{
+			int color = 0;
+			double alpha = 0;
+			if (x < w)
+			{
+				const double px = x + 0.5 - ax, py = y + 0.5 - ay, t = (px * dx + py * dy) / (len * len), n = noise(x, y, tic / 2);
+				if (fire && t > 0 && t < 1)
+				{
+					const double side = (px * dy - py * dx) / len, wide = near + (tip - near) * t, deep = 1 / (1 - 0.94 * t);
+					const double e = fabs(side) / std::max(wide, 0.7) + (n - 0.5) * 0.3 + 0.08 * sin(deep * 3 - frame * 1.4);
+					if (e < 0.38) { color = 4; alpha = 1; }
+					else if (e < 0.6) { color = 192; alpha = 0.95; }
+					else if (e < 0.82) { color = 196; alpha = 0.85; }
+					else if (e < 1) { color = 201; alpha = 0.65; }
+					// strands wind around it
+					for (int k = 0; k < 2; k++)
+					{
+						const double s = sin(deep * 2.2 - frame * 0.75 + k * M_PI) * wide * 1.45;
+						if (fabs(side - s) < std::max(0.6, wide * 0.09)) { color = k ? 193 : 195; alpha = 0.9; }
+					}
+				}
+				const double ra = sqrt(px * px + py * py) / glowA + (n - 0.5) * 0.5;
+				if (ra < 1 && ra < (fire ? 1. : 0.95)) { const int c = ra < 0.4 ? 4 : ra < 0.65 ? 193 : 198; if (!color || c < color) { color = c; alpha = ra < 0.65 ? 0.9 : 0.55; } }
+				if (glowB > 0)
+				{
+					const double qx = x + 0.5 - bx, qy = y + 0.5 - by, rb = sqrt(qx * qx + qy * qy) / glowB + (n - 0.5) * 0.6;
+					if (rb < 1) { const int c = rb < 0.5 ? 4 : rb < 0.75 ? 193 : 199; if (!color || c < color) { color = c; alpha = rb < 0.75 ? 0.9 : 0.5; } }
+				}
+			}
+			if (color == last && alpha == seen && x < w) continue;
+			if (last) dot(from, y, x - from, last, seen);
+			from = x; last = color; seen = alpha;
+		}
+	}
 }

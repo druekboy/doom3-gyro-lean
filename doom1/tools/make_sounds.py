@@ -19,9 +19,10 @@ def mix(*parts):
     out = np.zeros(max(int(a * R) + len(x) for a, x in parts))
     for a, x in parts: out[int(a * R):int(a * R) + len(x)] += x
     return out
-def save(name, x, peak=0.95, drive=1.0):
+def save(name, x, peak=0.95, drive=1.0, loop=False):
     x = np.tanh(x * drive); x = x / np.abs(x).max() * peak
-    n = min(len(x), 400); x[-n:] *= np.linspace(1, 0, n)
+    n = min(len(x), 400)
+    if not loop: x[-n:] *= np.linspace(1, 0, n)
     with wave.open(f'{sys.argv[1]}/{name}.wav', 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((x * 32767).astype('<i2').tobytes())
 SCALE = [0, 3, 5, 7, 10, 12]        # minor pentatonic
@@ -70,3 +71,19 @@ save('pop', trill(), .98, 1.5)
 save('kept', kept(), .55, .3)
 save('hiss', hiss('wind'), .72, .3)
 for i in range(6): save(f'fall{i+1}', fall(i, 0), .62, .3)
+
+# THE PLASMA BEAM: a charge that climbs and trembles faster and faster, a roar without a seam, and the power going out
+t = T(1.5); u = t / 1.5
+ph = 2*np.pi*np.cumsum(55 * 2**(u*3.6))/R; trem = .55 + .45*square(2*np.pi*np.cumsum(6 + 34*u**2)/R)
+save('charge', (.6*crush(square(ph, .25)*trem, 4, 4) + .35*saw(ph*.5)*trem + .5*chipnoise(1.5, 900, 9000, 1.2)*u**2) * (.25+.75*u), .8, 1.2)
+def seamless(make, s):          # the end runs into the beginning
+    n = int(R*s); m = int(R*.06); x = make(T(s+.06)); y = x[:n].copy(); k = np.linspace(0, 1, m); y[:m] = x[:m]*k**.5 + x[n:n+m]*(1-k)**.5; return y
+def roar(t):
+    saws = sum(saw(2*np.pi*f0*t) for f0 in (55, 55*1.5, 110, 111, 220)) / 3
+    return np.tanh(1.8*filt(saws, 'low', 2400)) + .55*chipnoise(len(t)/R, 7000, 7000, 1)[:len(t)] + .3*square(2*np.pi*880*t, .25)*(.5+.5*np.sin(2*np.pi*20*t))
+save('beam', seamless(roar, 1.), .75, 1.1, True)
+t = T(.9); ph = glide(t, 700, 35, .2)
+save('beamend', .7*crush(square(ph, .3), 5, 4)*np.exp(-t/.3) + .5*chipnoise(.9, 9000, 700, .2)*np.exp(-t/.22), .7, 1.2)
+# THE MINIGUN'S MOTOR
+def motor(t): return filt(.6*saw(2*np.pi*90*t) + .35*square(2*np.pi*180*t, .3) + .3*np.sin(2*np.pi*1080*t)*(.6+.4*saw(2*np.pi*30*t)) + .25*chipnoise(len(t)/R, 5000, 5000, 1)[:len(t)], 'low', 3500)
+save('spin', seamless(motor, .5), .6, 1.1, True)

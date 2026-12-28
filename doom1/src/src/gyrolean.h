@@ -22,6 +22,10 @@ bool GyroLean_AimOffset(double& x, double& y);				// pixels from the middle of t
 void GyroLean_GunShape(class FGameTexture* tex, const FVector2* corners, float u1, float v1, float u2, float v2);	// where the gun was drawn
 void GyroLean_GunFire();										// its flames, once per frame before the status bar
 double GyroLean_GunHeat(bool& spent);
+AActor* GyroLean_Torch();									// the pistol's light, that works with dynamic lights off too
+double GyroLean_BeamStage();
+void GyroLean_BeamEnd(double& x, double& y, double& far);
+void GyroLean_Beam();											// the plasma rifle's, over the view and under the status bar
 void GyroLean_Music();
 uint32_t GyroLean_GunGlow(const AActor* owner);					// colour a charged gun glows in, 0 = none
 double GyroLean_GunRoll();									// degrees, relative to the camera

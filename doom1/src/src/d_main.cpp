@@ -608,7 +608,7 @@ void D_Render(std::function<void()> action, bool interpolate)
 		{
 			Level->HasDynamicLights = Level->lights || Level->LightProbes.Size() > 0;
 		}
-		else Level->HasDynamicLights = false;	// lights are off so effectively we have none.
+		else Level->HasDynamicLights = GyroLean_Torch() != nullptr;	// lights are off so effectively we have none.
 		if (interpolate) Level->interpolator.DoInterpolations(I_GetTimeFrac());
 		P_FindParticleSubsectors(Level);
 		PO_LinkToSubsectors(Level);
@@ -1384,7 +1384,7 @@ void D_Display ()
 			{
 				StatusBar->RefreshViewBorder ();
 			}
-			if (!automapactive) GyroLean_GunFire();
+			if (!automapactive) { GyroLean_GunFire(); GyroLean_Beam(); }
 			if (hud_althud && viewheight == SCREENHEIGHT && screenblocks > 10)
 			{
 				StatusBar->DrawBottomStuff (HUD_AltHud);

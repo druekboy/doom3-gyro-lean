@@ -51,7 +51,14 @@ class PlasmaRifle : DoomWeapon
 		Goto Ready;
 	Alt:
 		PLSG A 10 A_AltOrb;
-		PLSG B 20;
+		PLSG B 20 A_ReFire;
+		Goto Ready;
+	Ult:
+		PLSG A 1 A_UltBeam;
+		Loop;
+	UltEnd:
+		PLSG B 30;
+		PLSG B 0 A_ReFire;
 		Goto Ready;
 	Flash:
 		PLSF A 4 Bright A_Light1;
@@ -167,7 +174,6 @@ extend class StateProvider
 
 		}
 
-		let mo = DoomPlayer(self);
-		SpawnPlayerMissile (mo && mo.BurstCharge() > 0 ? (class<Actor>)("GleanPlasma") : (class<Actor>)("PlasmaBall"));
+		SpawnPlayerMissile ("PlasmaBall");
 	}
 }

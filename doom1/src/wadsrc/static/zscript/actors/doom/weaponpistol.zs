@@ -53,21 +53,13 @@ class Pistol : DoomWeapon
 		PISG C 4;
 		PISG B 5 A_ReFire;
 		Goto Ready;
-	Alt:
-		PISG A 2;
-		PISG B 2 A_AltPistol;
-		PISG C 1;
-		PISG B 2 A_AltPistol;
-		PISG C 1;
-		PISG B 2 A_AltPistol;
-		PISG C 1;
-		PISG B 2 A_AltPistol;
-		PISG C 1;
-		PISG B 2 A_AltPistol;
-		PISG C 1;
-		PISG B 2 A_AltPistol;
-		PISG C 8;
-		PISG B 6;
+	Ult:
+		PISG B 1 A_UltPistol;
+		PISG C 2;
+		Loop;
+	UltEnd:
+		PISG C 6;
+		PISG B 5 A_ReFire;
 		Goto Ready;
 	Flash:
 		PISF A 7 Bright A_Light1;
@@ -138,27 +130,6 @@ extend class StateProvider
 		}
 
 		A_StartSound ("weapons/pistol", CHAN_WEAPON);
-		let mo = DoomPlayer(self);
-		int arrows = mo ? mo.TakeCharge() : 0;
-		if (arrows > 0)
-		{
-			// through everything in a line: whatever was hit steps aside for the next try
-			double slope = BulletSlope();
-			Array<Actor> through;
-			for (int i = 0; i < 16; i++)
-			{
-				FTranslatedLineTarget t;
-				LineAttack(angle, PLAYERMISSILERANGE, slope, int(5 * random[GunShot](1, 3) * DoomPlayer.ChargeDamage(arrows)), 'Hitscan', "BulletPuff", 0, t);
-				if (!t.linetarget) break;
-				if (t.linetarget.bShootable)
-				{
-					t.linetarget.bShootable = false;
-					through.Push(t.linetarget);
-				}
-			}
-			for (int i = 0; i < through.Size(); i++) if (through[i]) through[i].bShootable = true;
-			return;
-		}
 		GunShot (accurate, "BulletPuff", BulletSlope ());
 	}
 }

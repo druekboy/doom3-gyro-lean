@@ -1,0 +1,31 @@
+// Gyro Lean: the pieces of a mine that gives up, cut from the game's own rocket
+Sprite GLMNA0, 12, 6
+{
+	Offset 6, 6
+	Patch ROCKA0, 0, 0
+}
+Sprite GLMNB0, 12, 6
+{
+	Offset 6, 6
+	Patch ROCKA0, 0, -6
+}
+Sprite GLMNC0, 6, 6
+{
+	Offset 3, 6
+	Patch ROCKA0, 0, -13
+}
+Sprite GLMND0, 6, 6
+{
+	Offset 3, 6
+	Patch ROCKA0, -6, -13
+}
+Sprite GLMNE0, 6, 8
+{
+	Offset 3, 8
+	Patch ROCKA0, 0, -19
+}
+Sprite GLMNF0, 6, 8
+{
+	Offset 3, 8
+	Patch ROCKA0, -6, -19
+}

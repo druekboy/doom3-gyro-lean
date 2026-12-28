@@ -194,6 +194,9 @@ class DoomPlayer : PlayerPawn
 		hopSliding = false;
 		hopChain = hopHeld = hopKeep = 0;
 		ChainHold();
+		BeamStop();
+		SpinThink();
+		TorchThink();
 		Super.DeathThink();
 	}
 
@@ -246,7 +249,7 @@ class DoomPlayer : PlayerPawn
 		Angle += cmd.yaw * (360. / 65536.);
 		player.onground = (pos.z <= floorz) || bOnMobj || bMBFBouncer;
 
-		double walk = HOP_NOW * CVar.FindCVar('glean_move_walk').GetFloat();
+		double walk = HOP_NOW * CVar.FindCVar('glean_move_walk').GetFloat() * (Spinning() ? 0.6 : 1.);		// the minigun weighs you down on foot
 		double top = HopTop();
 		// where the stick wants to go, 0-1
 		Vector2 wish = AngleToVector(Angle, cmd.forwardmove / 6400.) + AngleToVector(Angle - 90, cmd.sidemove / 6144.);

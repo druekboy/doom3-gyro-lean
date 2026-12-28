@@ -324,3 +324,10 @@ glean/fall3 "sounds/glean/fall3.wav"
 glean/fall4 "sounds/glean/fall4.wav"
 glean/fall5 "sounds/glean/fall5.wav"
 glean/fall6 "sounds/glean/fall6.wav"
+// the plasma beam, the minigun's motor, the torch and a mine that gives up
+glean/charge "sounds/glean/charge.wav"
+glean/beam "sounds/glean/beam.wav"
+glean/beamend "sounds/glean/beamend.wav"
+glean/spin "sounds/glean/spin.wav"
+glean/torch dsswtchn
+glean/mineout dsswtchx

@@ -2,64 +2,195 @@
 extend class DoomPlayer
 {
 	int hopAltWait;					// tics to see whether the other button comes too
-	int hopAltAsk;
-	bool hopAltOld, hopAltUsed;
+	int hopAltAsk;					// the alt fire waits for the gun, for so many tics
+	int hopFireAge, hopAltAge;		// tics since either button went down
+	bool hopFireOld, hopAltOld;
 	int hopAltStep;
+	const HOP_TOGETHER = 3;			// pressed within so many tics of each other they are one press
 
 	// ammo for one alt fire, -1 = this gun has none
 	static int AltCost(Weapon w)
 	{
-		if (w is "Fist" || w is "Chainsaw") return 0;
-		if (w is "Pistol") return 6;
+		if (w is "Fist" || w is "Chainsaw" || w is "Pistol" || w is "Chaingun") return 0;
 		if (w is "SuperShotgun") return 4;
 		if (w is "Shotgun") return 3;
-		if (w is "Chaingun") return 15;
 		if (w is "RocketLauncher") return 2;
 		if (w is "PlasmaRifle") return 20;
 		if (w is "BFG9000") return 2 * deh.BFGCells;
 		return -1;
 	}
 
+	// Only pressing both at the same moment spends the arrows. Fire never waits for that: it starts, and the other
+	// button takes over before the shot is out. Alt fire alone does wait. With fire held it goes in between.
 	void AltButtons()
 	{
 		let w = player.ReadyWeapon;
-		if (!w || AltCost(w) < 0) return;
 		bool fire = !!(player.cmd.buttons & BT_ATTACK), alt = !!(player.cmd.buttons & BT_ALTATTACK);
 		player.cmd.buttons &= ~BT_ALTATTACK;
-		if (alt && !hopAltOld)
-		{
-			hopAltWait = 4;
-			hopAltUsed = false;
-		}
+		bool fireNow = fire && !hopFireOld, altNow = alt && !hopAltOld;
+		hopFireAge = fireNow ? 0 : min(hopFireAge + 1, 99);
+		hopAltAge = altNow ? 0 : min(hopAltAge + 1, 99);
+		hopFireOld = fire;
 		hopAltOld = alt;
-		if (fire && !hopAltUsed && (alt || hopAltWait > 0))
+		if (!w || AltCost(w) < 0 || hopBeam > 0) return;
+		if ((fireNow && hopAltAge <= HOP_TOGETHER) || (altNow && hopFireAge <= HOP_TOGETHER))
 		{
-			hopAltUsed = true;
-			hopAltWait = hopAltAsk = 0;
 			hopAsk = 12;
+			hopAltWait = hopAltAsk = 0;
+			hopFireAge = hopAltAge = 99;
+			return;
 		}
-		else if (hopAltWait > 0)
+		bool ask = false;
+		if (altNow)
 		{
-			if (--hopAltWait == 0) hopAltAsk = 10;
+			if (fire) ask = true;
+			else hopAltWait = HOP_TOGETHER;
 		}
-		else if (alt && !hopAltUsed) hopAltAsk = max(hopAltAsk, 1);		// held
-
+		else if (hopAltWait > 0) ask = --hopAltWait == 0;
+		if (w is "Pistol")
+		{
+			if (ask) TorchSwitch();
+			return;
+		}
+		if (w is "Chaingun")
+		{
+			// held it only spins, see A_Spin
+			if (alt && hopAltWait == 0 && !fire && hopBurst <= 0 && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
+			return;
+		}
+		if (ask) hopAltAsk = fire ? 50 : 20;
+		else if (alt && !fire && hopAltWait == 0) hopAltAsk = max(hopAltAsk, 1);		// held
 		if (hopAltAsk <= 0) return;
 		hopAltAsk--;
-		if (!(player.WeaponState & WF_WEAPONREADY) || player.PendingWeapon != WP_NOCHANGE || hopBurst > 0) return;
-		State begin = w.FindState("Alt");
-		if (!begin) return;
+		if (AltReady()) AltBegin();
+	}
+
+	bool AltReady()
+	{
+		return (player.WeaponState & WF_WEAPONREADY) && player.PendingWeapon == WP_NOCHANGE && hopBurst <= 0;
+	}
+
+	bool AltBegin()
+	{
+		let w = player.ReadyWeapon;
+		State begin = w ? w.FindState("Alt") : null;
 		hopAltAsk = 0;
+		if (!begin || hopBurst > 0 || hopCharge > 0) return false;
 		if (!w.CheckAmmo(Weapon.PrimaryFire, false, true, AltCost(w)))
 		{
-			hopAltUsed = true;		// once is enough
 			A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.5);
-			return;
+			return false;
 		}
 		hopAltStep = 0;
 		w.bAltFire = false;
 		PlayAttacking();
 		player.SetPsprite(PSP_WEAPON, begin);
+		return true;
+	}
+
+	// The pistol's torch. The engine moves its light along with the view, see GyroLean_AfterView
+	Actor hopTorch;
+	bool hopTorchOn;
+
+	void TorchSwitch()
+	{
+		hopTorchOn = !hopTorchOn;
+		A_StartSound("glean/torch", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, hopTorchOn ? 1.7 : 1.45);
+	}
+
+	void TorchThink()
+	{
+		bool on = hopTorchOn && health > 0 && player.ReadyWeapon is "Pistol";
+		if (on && !hopTorch) hopTorch = Spawn("GleanTorch", pos);
+		if (!on && hopTorch) hopTorch.Destroy();
+		if (hopTorch) hopTorch.SetOrigin((pos.xy, player.viewz), true);
+	}
+
+	// The minigun's barrels
+	double hopSpin;					// 0 - 1
+	double hopSpinCool;				// tics until the next bullet
+	int hopSpinTic, hopSpinFlip, hopSpinFrame;
+	const HOP_MOTOR = 5608;
+
+	bool Spinning() { return hopSpin > 0 && abs(Level.maptime - hopSpinTic) <= 1; }
+
+	void SpinThink()
+	{
+		if (hopBurst > 0 && player.ReadyWeapon is "Chaingun")
+		{
+			hopSpin = 1;
+			hopSpinTic = Level.maptime;
+		}
+		if (hopSpin <= 0) return;
+		if (!Spinning()) hopSpin -= 1 / 17.;
+		if (hopSpin <= 0 || health <= 0)
+		{
+			hopSpin = 0;
+			A_StopSound(HOP_MOTOR);
+			return;
+		}
+		A_StartSound("glean/spin", HOP_MOTOR, CHANF_LOOPING | CHANF_NOSTOP, 0.5);
+		A_SoundPitch(HOP_MOTOR, 0.45 + 0.75 * hopSpin);
+		A_SoundVolume(HOP_MOTOR, 0.15 + 0.35 * hopSpin);
+	}
+
+	// The plasma rifle's beam: a long charge that nails you down, then everything in front of you goes
+	int hopBeam, hopBeamTic;		// tics since it began, 0 = none
+	double hopBeamFar, hopBeamPitch;
+	const BEAM_CHARGE = 52;
+	const BEAM_ARROW = 12;			// tics for each arrow
+	const HOP_BEAM = 5609;
+
+	void BeamStop()
+	{
+		if (hopBeam <= 0) return;
+		hopBeam = 0;
+		player.extralight = 0;
+		A_StopSound(HOP_BEAM);
+	}
+
+	void BeamThink()
+	{
+		if (hopBeam <= 0) return;
+		if (abs(Level.maptime - hopBeamTic) > 2)		// another level, another gun
+		{
+			BeamStop();
+			return;
+		}
+		double most = hopBeam > BEAM_CHARGE ? 1. : max(2.2, 16 - 1.4 * hopBeam), speed = vel.xy.Length();
+		if (speed > most) vel.xy *= most / speed;
+	}
+
+	void BeamHurt()
+	{
+		FLineTraceData wall;
+		hopBeamPitch += (BulletSlope() - hopBeamPitch) * (hopBeam == BEAM_CHARGE + 1 ? 1. : 0.4);
+		double eye = height * 0.5 + 8;
+		LineTrace(angle, 2048, hopBeamPitch, TRF_THRUACTORS, eye, 0, 0, wall);
+		hopBeamFar = max(32, wall.Distance);
+		if (wall.HitType != TRACE_HitNone) Spawn("GleanBeamHit", wall.HitLocation - (AngleToVector(angle, 6), 0), ALLOW_REPLACE);
+		if ((hopBeam - BEAM_CHARGE - 1) % 3) return;
+		int damage = 10 + 2 * hopSpent;
+		Vector2 way = AngleToVector(angle);
+		Array<Actor> hit;
+		let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
+		Actor m;
+		while (m = Actor(it.Next()))
+		{
+			if (!m.bShootable || m == self || m.health <= 0) continue;
+			Vector2 to = Vec2To(m);
+			double along = to dot way;
+			if (along < 0 || along > hopBeamFar + 40 || abs(to.x * way.y - to.y * way.x) > m.radius + 20) continue;
+			if (abs(m.pos.z + m.height * 0.5 - pos.z - eye) > along * 0.65 + m.height * 0.5 + 24 || !CheckSight(m)) continue;
+			hit.Push(m);
+		}
+		for (int i = 0; i < hit.Size(); i++)
+		{
+			m = hit[i];
+			if (!m) continue;
+			Spawn("GleanBeamHit", m.pos + (frandom[Beam](-8, 8), frandom[Beam](-8, 8), m.height * frandom[Beam](0.3, 0.8)), ALLOW_REPLACE);
+			m.DamageMobj(self, self, damage, 'None');
+		}
 	}
 
 	bool AltPay(bool flash = true)
@@ -113,27 +244,49 @@ extend class StateProvider
 		if (mo.hopAltStep++ % 2 == 0) A_Saw(flags: SF_NOTURN | SF_NOPULLIN);
 	}
 
-	// Pistol: as fast as the finger goes
-	action void A_AltPistol()
+	// Pistol, both buttons: a shot for every arrow, and each goes through the first one it hits
+	action State A_UltPistol()
 	{
 		let mo = DoomPlayer(self);
-		if (!mo || (mo.hopAltStep++ == 0 && !mo.AltPay(false))) return;
+		if (!mo) return ResolveState(null);
+		if (mo.hopCharge > 0) mo.hopAltStep = mo.TakeCharge();
+		if (mo.hopAltStep-- <= 0) return ResolveState("UltEnd");
+		mo.hopGlow = 255 * mo.hopSpent / 6;
 		mo.AltFlash();
-		A_StartSound("weapons/pistol", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1.15);
-		LineAttack(angle + frandom[GunShot](-7, 7), PLAYERMISSILERANGE, BulletSlope(), 5 * random[GunShot](1, 3), 'Hitscan', "BulletPuff");
+		A_StartSound("weapons/pistol", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 1.25 - 0.05 * mo.hopAltStep);
+		double slope = BulletSlope();
+		int damage = int(10 * DoomPlayer.ChargeDamage(mo.hopSpent));
+		Actor first;
+		for (int i = 0; i < 2; i++)
+		{
+			FTranslatedLineTarget t;
+			LineAttack(angle, PLAYERMISSILERANGE, slope, damage, 'Hitscan', "BulletPuff", 0, t);
+			if (i > 0 || !t.linetarget) break;
+			first = t.linetarget;
+			if (!first.bShootable) { first = null; continue; }
+			first.bShootable = false;		// steps aside for the second one
+		}
+		if (first && first.health > 0) first.bShootable = true;
+		return ResolveState(null);
 	}
 
-	// Shotgun: one heavy slug
-	action void A_AltSlug()
+	// Shotgun: everything at once, and it throws you back
+	action void A_AltBlast()
 	{
 		let mo = DoomPlayer(self);
 		if (!mo || !mo.AltPay()) return;
-		A_StartSound("weapons/shotgf", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.75);
-		FTranslatedLineTarget t;
-		LineAttack(angle, PLAYERMISSILERANGE, BulletSlope(), 10 * random[GunShot](14, 20), 'Hitscan', "BulletPuff", 0, t);
-		mo.ChargeHit(t.linetarget);
-		mo.ChargeShove(7, 1);
-		vel.xy -= AngleToVector(angle, 2);
+		A_StartSound("weapons/shotgf", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.8);
+		double slope = BulletSlope();
+		for (int i = 0; i < 16; i++)
+		{
+			double way = frandom[GunShot](0, 360), far = sqrt(frandom[GunShot](0, 1));
+			FTranslatedLineTarget t;
+			LineAttack(angle + 12 * far * cos(way), PLAYERMISSILERANGE, slope + 5 * far * sin(way), 5 * random[GunShot](1, 3), 'Hitscan', "BulletPuff", 0, t);
+			if (t.linetarget && Distance2D(t.linetarget) < 160) mo.ChargeHit(t.linetarget);
+		}
+		mo.ChargeShove(5, 1);
+		vel.xy -= AngleToVector(angle, 11);
+		vel.z = max(vel.z, 3.5);
 	}
 
 	// Super shotgun: pellets that bounce
@@ -149,15 +302,86 @@ extend class StateProvider
 		}
 	}
 
-	// Chaingun: once across everything in front of you
-	action void A_AltSweep()
+	// Minigun: fire starts slowly and gets faster while the barrels spin up, in 0.87 seconds. Alt fire only spins them.
+	action State A_Spin()
 	{
 		let mo = DoomPlayer(self);
-		if (!mo || (mo.hopAltStep == 0 && !mo.AltPay(false))) return;
-		if (mo.hopAltStep % 3 == 0) mo.AltFlash();
-		double ang = angle + 28 - 4 * mo.hopAltStep++ + frandom[GunShot](-1.5, 1.5);
-		A_StartSound("weapons/chngun", CHAN_WEAPON);
-		LineAttack(ang, PLAYERMISSILERANGE, AimLineAttack(ang, 1024), 5 * random[GunShot](1, 3) + 5, 'Hitscan', "BulletPuff");
+		let w = player ? player.ReadyWeapon : null;
+		if (!mo || !w) return ResolveState("Ready");
+		if (mo.BurstCharge() > 0) return ResolveState("Ult");
+		bool fire = !!(player.cmd.buttons & BT_ATTACK) && health > 0, turn = fire || mo.hopAltOld;
+		if (player.PendingWeapon != WP_NOCHANGE) return ResolveState("Ready");
+		mo.hopSpin = clamp(mo.hopSpin + (turn ? 1 / 30. : -1 / 17.), 0, 1);
+		mo.hopSpinTic = Level.maptime;
+		double spin = mo.hopSpin;
+		if (spin <= 0)
+		{
+			player.refire = 0;
+			return ResolveState("Ready");
+		}
+		mo.hopSpinCool = max(mo.hopSpinCool - 1, fire ? -1. : 0.);
+		if (!fire) player.refire = 0;
+		else if (mo.hopSpinCool <= 0)
+		{
+			if (!w.DepleteAmmo(false, true)) return ResolveState("Ready");
+			mo.hopSpinCool += 35 / (6 + 6.7 * spin);
+			A_StartSound("weapons/chngun", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.95 + 0.1 * spin);
+			State flash = w.FindState('Flash');
+			if (flash) player.SetSafeFlash(w, flash, mo.hopSpinFrame);
+			player.mo.PlayAttacking2();
+			double ang = angle;
+			if (player.refire++) ang += Random2[GunShot]() * (5.625 / 256) * (1.2 - 0.7 * spin);
+			LineAttack(ang, PLAYERMISSILERANGE, BulletSlope(), 5 * random[GunShot](1, 3), 'Hitscan', "BulletPuff");
+		}
+		let gun = player.FindPSprite(PSP_WEAPON);
+		if (gun)
+		{
+			gun.x = frandom[Spin](-1, 1) * spin;
+			gun.y = WEAPONTOP + frandom[Spin](0, fire ? 3 : 1) * spin;
+		}
+		if (++mo.hopSpinFlip >= int(5 - 4 * spin))
+		{
+			mo.hopSpinFlip = 0;
+			mo.hopSpinFrame = 1 - mo.hopSpinFrame;
+		}
+		if (mo.hopSpinFrame) return ResolveState("SpinB");
+		return ResolveState("SpinA");
+	}
+
+	action State A_UltBeam()
+	{
+		let mo = DoomPlayer(self);
+		if (!mo || health <= 0) return ResolveState("UltEnd");
+		if (mo.hopCharge > 0)
+		{
+			mo.TakeCharge();
+			mo.hopBeam = 0;
+			A_StartSound("glean/charge", DoomPlayer.HOP_BEAM);
+		}
+		mo.hopBeamTic = Level.maptime;
+		int fired = ++mo.hopBeam - DoomPlayer.BEAM_CHARGE;
+		let gun = player.FindPSprite(PSP_WEAPON);
+		double shake = fired > 0 ? 3 : 1.5 * mo.hopBeam / DoomPlayer.BEAM_CHARGE;
+		if (gun)
+		{
+			gun.x = frandom[Spin](-1, 1) * shake;
+			gun.y = WEAPONTOP + frandom[Spin](0, 1) * shake + (fired > 0 ? 4 : 0);
+		}
+		if (fired <= 0) return ResolveState(null);
+		if (fired > DoomPlayer.BEAM_ARROW * mo.hopSpent)
+		{
+			mo.BeamStop();
+			A_StartSound("glean/beamend", CHAN_WEAPON);
+			return ResolveState("UltEnd");
+		}
+		if (fired == 1)
+		{
+			A_StartSound("glean/beam", DoomPlayer.HOP_BEAM, CHANF_LOOPING);
+			A_StartSound("weapons/bfgx", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, 1.3);
+		}
+		player.extralight = 1 + Level.maptime % 2;
+		mo.BeamHurt();
+		return ResolveState(null);
 	}
 
 	// Rocket launcher: leaves a mine behind you
@@ -235,7 +459,7 @@ class GleanMine : Actor
 	{
 		Super.Tick();
 		int age = GetAge();
-		if (isFrozen() || bDestroyed || age < 20 || age % 3 || InStateSequence(CurState, FindState("Death"))) return;
+		if (isFrozen() || bDestroyed || age < 20 || age % 3 || InStateSequence(CurState, FindState("Death")) || InStateSequence(CurState, FindState("Expire"))) return;
 		if (age == 21) A_StartSound("switches/normbutn", CHAN_BODY);		// live
 		let it = BlockThingsIterator.Create(self, 96);
 		while (it.Next())
@@ -245,7 +469,13 @@ class GleanMine : Actor
 			SetStateLabel("Death");
 			return;
 		}
-		if (age > 35 * 90) SetStateLabel("Death");
+		if (age > 35 * 90) SetStateLabel("Expire");
+	}
+
+	// it is yours: it stings, but it doesn't kill you from full health
+	override int DoSpecialDamage(Actor victim, int damage, Name damagetype)
+	{
+		return victim == target ? min(damage / 5, 20) : damage;
 	}
 
 	States
@@ -266,6 +496,97 @@ class GleanMine : Actor
 		}
 		MISL C 6 Bright;
 		MISL D 4 Bright;
+		Stop;
+	Expire:
+		ROCK A 1
+		{
+			A_StartSound("glean/mineout", CHAN_BODY, CHANF_DEFAULT, 0.6, ATTN_NORM, 1.5);
+			for (int i = 0; i < 6; i++)
+			{
+				let part = Spawn("GleanMinePart", pos + (0, 0, i < 2 ? 18 - 7 * i : i < 4 ? 6 : 1), ALLOW_REPLACE);
+				if (!part) continue;
+				part.frame = i;
+				part.vel = (AngleToVector(i * 60 + random[Mine](0, 30), frandom[Mine](0.6, 1.8)), frandom[Mine](1.5, 4));
+			}
+			Spawn("GleanMineSmoke", pos + (0, 0, 10), ALLOW_REPLACE);
+		}
+		Stop;
+	}
+}
+
+class GleanMinePart : Actor
+{
+	Default
+	{
+		Radius 2;
+		Height 2;
+		BounceType "Doom";
+		BounceFactor 0.4;
+		+NOBLOCKMAP
+		+DROPOFF
+		+NOTELEPORT
+	}
+	States
+	{
+	Spawn:
+		GLMN # 45;
+		GLMN # 1 A_FadeOut(0.06);
+		Wait;
+	}
+}
+
+class GleanMineSmoke : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		RenderStyle "Translucent";
+		Alpha 0.6;
+		VSpeed 0.7;
+	}
+	States
+	{
+	Spawn:
+		PUFF BCD 7;
+		Stop;
+	}
+}
+
+class GleanTorch : SpotLight
+{
+	Default
+	{
+		DynamicLight.SpotInnerAngle 7;
+		DynamicLight.SpotOuterAngle 24;
+		+DYNAMICLIGHT.NOSHADOWMAP
+		+NOINTERACTION
+	}
+
+	override void BeginPlay()
+	{
+		Super.BeginPlay();
+		args[0] = 255;
+		args[1] = 236;
+		args[2] = 196;
+		args[3] = 560;
+	}
+}
+
+class GleanBeamHit : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		+NOINTERACTION
+		RenderStyle "Add";
+		Alpha 0.8;
+	}
+	States
+	{
+	Spawn:
+		PLSE ABCDE 2 Bright;
 		Stop;
 	}
 }

@@ -47,13 +47,19 @@ class Chaingun : DoomWeapon
 		CHGG A 1 A_Raise;
 		Loop;
 	Fire:
+	Spin:
+		CHGG A 0 A_Spin;
+		Goto Ready;
+	SpinA:
+		CHGG A 1;
+		Goto Spin;
+	SpinB:
+		CHGG B 1;
+		Goto Spin;
+	Ult:
 		CHGG AB 4 A_FireCGun;
 		CHGG B 0 A_ReFire;
-		Goto Ready;
-	Alt:
-		CHGG ABABABABABABABA 1 A_AltSweep;
-		CHGG B 10;
-		Goto Ready;
+		Goto Spin;
 	Flash:
 		CHGF A 5 Bright A_Light1;
 		Goto LightDone;
@@ -98,7 +104,7 @@ extend class StateProvider
 			if (flash != null)
 			{
 				// Removed most of the mess that was here in the C++ code because SetSafeFlash already does some thorough validation.
-				State atk = weap.FindState('Fire');
+				State atk = weap.FindState('Ult');
 				let psp = player.GetPSprite(PSP_WEAPON);
 				if (psp)
 				{

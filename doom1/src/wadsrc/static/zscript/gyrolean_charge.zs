@@ -14,9 +14,8 @@ extend class DoomPlayer
 	static int BurstTics(Weapon w)
 	{
 		if (w is "Chaingun") return 18;
-		if (w is "PlasmaRifle") return 12;
 		if (w is "Chainsaw") return 24;
-		if (w is "Fist" || w is "Pistol" || w is "Shotgun" || w is "SuperShotgun" || w is "RocketLauncher" || w is "BFG9000") return 0;
+		if (w is "Fist" || w is "Pistol" || w is "Shotgun" || w is "SuperShotgun" || w is "RocketLauncher" || w is "PlasmaRifle" || w is "BFG9000") return 0;
 		return -1;
 	}
 
@@ -41,7 +40,7 @@ extend class DoomPlayer
 	void SpendChain()
 	{
 		let w = player.ReadyWeapon;
-		if (!w || player.PendingWeapon != WP_NOCHANGE || hopCharge > 0 || hopBurst > 0) return;
+		if (!w || player.PendingWeapon != WP_NOCHANGE || hopCharge > 0 || hopBurst > 0 || hopBeam > 0) return;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		if (!psp || psp.y > WEAPONTOP + 1) return;		// still coming up
 		int tics = BurstTics(w), n = min(hopChain, 6);
@@ -62,7 +61,8 @@ extend class DoomPlayer
 		player.refire = 0;
 		w.bAltFire = false;
 		PlayAttacking();
-		player.SetPsprite(PSP_WEAPON, w.GetAtkState(false));
+		State ult = w.FindState("Ult");
+		player.SetPsprite(PSP_WEAPON, ult ? ult : w.GetAtkState(false));
 		player.BonusCount = max(player.BonusCount, 2 * n);
 		A_StartSound("glean/spend", CHAN_AUTO, CHANF_DEFAULT, 0.4 + 0.1 * n, ATTN_NORM, 0.9 + 0.1 * n);
 	}
@@ -93,9 +93,13 @@ extend class DoomPlayer
 			}
 		}
 		else hopAsk = hopCharge = hopBurst = 0;
-		if (hopCharge > 0 || hopBurst > 0) hopGlow = 255 * hopSpent / 6;
+		if (hopBeam > 0) player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH);
+		if (hopCharge > 0 || hopBurst > 0 || hopBeam > 0) hopGlow = 255 * hopSpent / 6;
 		else hopGlow = max(0, hopGlow - 24);
 		Super.PlayerThink();
+		BeamThink();
+		SpinThink();
+		TorchThink();
 	}
 
 	// what a charged shot hit gets pushed away and loses its step
@@ -159,34 +163,6 @@ class GleanRocket : Rocket
 		MISL C 6 Bright;
 		MISL D 4 Bright;
 		Stop;
-	}
-}
-
-// Jumps from what it hits to what is near.
-class GleanPlasma : PlasmaBall
-{
-	bool jumped;
-
-	override int DoSpecialDamage(Actor victim, int damage, Name damagetype)
-	{
-		let mo = DoomPlayer(target);
-		int n = mo ? mo.hopSpent : 1;
-		damage = int(damage * DoomPlayer.ChargeDamage(n));
-		if (!jumped && victim && victim.bIsMonster)
-		{
-			jumped = true;
-			int more = 1 + n / 3;
-			let it = BlockThingsIterator.Create(victim, 200);
-			while (more > 0 && it.Next())
-			{
-				let m = it.thing;
-				if (m == victim || !m.bIsMonster || !m.bShootable || m.health <= 0 || victim.Distance2D(m) > 200 || !victim.CheckSight(m)) continue;
-				more--;
-				Spawn("GleanArc", m.pos + (0, 0, m.height * 0.5), ALLOW_REPLACE);
-				m.DamageMobj(null, target, max(1, damage / 2), 'None');
-			}
-		}
-		return damage;
 	}
 }
 

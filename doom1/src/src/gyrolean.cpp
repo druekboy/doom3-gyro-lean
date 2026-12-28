@@ -15,6 +15,7 @@
 #include <xinput.h>
 #endif
 #include "gyrolean.h"
+#include "a_dynlight.h"
 #include <zmusic.h>
 #include "c_cvars.h"
 #include "c_dispatch.h"
@@ -125,7 +126,7 @@ static struct
 	float gX = 0, gY = 0, aX = 0, aY = 0, lpX[4] = {}, lpY[4] = {};
 	bool lpReady = false, hold = false;
 	float holdIn = 0;
-	double aimX = 0, aimY = 0;
+	double aimX = 0, aimY = 0, focal = 0;
 	bool aimVisible = true;
 	// wheel
 	bool keyDown = false, pressed = false, open = false, used = false, centerOnly = false;
@@ -690,8 +691,23 @@ void GyroLean_View(FRenderViewpoint& vp)
 	vp.Angles.Pitch = DAngle::fromDeg(std::clamp(vp.Angles.Pitch.Normalized180().Degrees() - gl.nP, -89., 89.));
 }
 
+AActor* GyroLean_Torch()
+{
+	static const FName marine("DoomPlayer"), torch("hopTorch");
+	AActor* mo = gamestate == GS_LEVEL ? Me() : nullptr;
+	return mo && mo->IsKindOf(marine) ? mo->PointerVar<AActor>(torch) : nullptr;
+}
+
 void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw)
 {
+	gl.focal = viewwidth * 0.5 / vw.FocalTangent;
+	// the torch shines where the gun points, on every frame
+	if (AActor* t = GyroLean_Torch()) for (auto light : t->AttachedLights)
+	{
+		light->Pos = vp.Pos - DVector3(0, 0, 6);
+		light->Yaw = vp.Angles.Yaw + DAngle::fromDeg(gl.nY);
+		light->Pitch = DAngle::fromDeg(glean_classic ? 4. : vp.Angles.Pitch.Normalized180().Degrees());
+	}
 	if (!MyView(vp)) return;
 	gl.aimX = gl.aimY = 0;
 	gl.aimVisible = true;
@@ -707,6 +723,28 @@ void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw)
 	const double x = r / f * px, y = -u / f * px;
 	gl.aimX = x * cos(roll) + y * sin(roll);
 	gl.aimY = -x * sin(roll) + y * cos(roll);
+}
+
+// 0 = no beam, up to 1 while it charges, then 2 and a bit less than 3 at its end
+double GyroLean_BeamStage()
+{
+	static const FName marine("DoomPlayer"), beam("hopBeam"), spent("hopSpent");
+	AActor* mo = Me();
+	if (!mo || mo->health <= 0 || !mo->IsKindOf(marine)) return 0;
+	const int t = mo->IntVar(beam);
+	return t <= 52 ? t / 52. : 2 + std::min((t - 52) / (12. * std::max(mo->IntVar(spent), 1)), 0.99);
+}
+
+// where on the screen the beam ends
+void GyroLean_BeamEnd(double& x, double& y, double& far)
+{
+	static const FName pitch("hopBeamPitch"), dist("hopBeamFar");
+	x = viewwindowx + viewwidth / 2. + gl.aimX;
+	y = viewwindowy + viewheight / 2. + gl.aimY;
+	far = 512;
+	if (GyroLean_BeamStage() < 2) return;
+	y += tan(Me()->FloatVar(pitch) * PI / 180) * gl.focal;
+	far = Me()->FloatVar(dist);
 }
 
 bool GyroLean_AimOffset(double& x, double& y)
@@ -795,6 +833,7 @@ bool GyroLean_Event(event_t* ev)
 	if (ev->type == EV_Mouse && Playing())
 	{
 		double x = ev->x / 2, y = ev->y / 2;		// already times the sensitivity
+		if (GyroLean_BeamStage() > 1) { x *= 0.12; y *= 0.12; }		// the beam is heavy
 		// the controller turns its aim by the full lean, the camera rolls a little less: turn it back
 		const double rot = (gl.lean - CameraLean(gl.lean) * glean_viewroll) * glean_ocr_aimfix * PI / 180;
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
@@ -813,6 +852,7 @@ bool GyroLean_Event(event_t* ev)
 }
 
 #ifndef _WIN32
+CCMD(glean_test_dark) { for (auto& sec : players[consoleplayer].mo->Level->sectors) sec.SetLightLevel(atoi(argv[1])); }
 // test robot: presses crouch and jump a given number of tics from the landing
 static int botCrouch = -99, botJump = 0, botRelease = 0;
 CCMD(glean_test_bot) { botCrouch = atoi(argv[1]); botJump = atoi(argv[2]); botRelease = atoi(argv[3]); }
@@ -985,6 +1025,7 @@ uint32_t GyroLean_GunGlow(const AActor* owner)
 	bool spent;
 	const int now = owner->Level->maptime, flicker = (now * 7 % 5 + now * 3 % 7) * 3;
 	const int g = std::max(const_cast<AActor*>(owner)->IntVar(glow), int(GyroLean_GunHeat(spent) * (105 + flicker)));
+	if (g > 0 && GyroLean_BeamStage() > 0) return uint32_t(PalEntry(255, uint8_t(g * 20 / 255), uint8_t(g * 60 / 255), uint8_t(g * 150 / 255)));
 	return g > 0 ? uint32_t(PalEntry(255, uint8_t(g * 130 / 255), uint8_t(g * 70 / 255), uint8_t(g * 10 / 255))) : 0;
 }
 
