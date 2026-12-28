@@ -25,14 +25,15 @@
 class DoomPlayer : PlayerPawn
 {
 	// Gyro Lean: slide hopping in the style of Krunker.
-	// On foot you are slow. Jump, crouch right before you land, and jump again right as you touch down:
+	// On foot you are slow. Jump, press crouch right before you land, let go of it and jump again:
 	//  - crouch pressed just before the landing turns it into a slide with a burst of speed. Holding crouch
 	//    all the way gives next to nothing.
-	//  - the closer the jump is to the landing, the more speed it keeps. After a quarter second the slide slows down.
-	//  - both on time is a perfect hop. Only those get past the top speed.
+	//  - a jump shortly after letting go is a clean one. Right after the landing it earns an arrow, after a longer
+	//    slide it keeps those you have. Everything else costs them.
+	//  - every arrow raises the top speed and lets a slide keep its speed for longer.
 	//  - during a slide (landing in it too) you go where you point, at full speed. With glean_slide_limit only
 	//    for turns of up to 90 degrees; more than that costs speed, and straight back stops you.
-	//  - letting go of crouch before the jump makes it high and long, jumping out of the crouch keeps it low and quick.
+	//  - out of a long slide the jump is high, out of a short one low and quick.
 	const HOP_NOW = 25. / 3;			// Doom's walking speed, units per tic
 	const HOP_JUMP = 7.;
 	const HOP_GAIN = 0.35;				// of what is missing to the top speed
@@ -45,34 +46,42 @@ class DoomPlayer : PlayerPawn
 
 	native static Vector2 LeanBody(Actor mo);	// how far the body is over while leaning
 
-	// Breaking it off lets the arrows go one after the other, faster and faster. A new one in time saves the rest.
+	// hopChain are the arrows you can spend. Spent ones stay as empty ones, that still hold your speed; new ones fill
+	// them again. hopHeld are both together.
+	// Breaking it off lets them go one after the other, faster and faster. A new one in time saves the rest.
 	const HOP_HISS = 5607;				// the sound channel of that
+	const HOP_MOST = 6;
+	int hopHeld, hopGrewTic;
 	int hopFade, hopFadeOf;				// tics until the next one goes, and how many it had; 0 = holding
 	int hopFadeStep, hopFadeFrom, hopPopTic;
+	int hopBleed;						// tics in which the speed that went with an arrow goes
+	bool hopKick;						// a new one pushes
 
-	static double HopNote(int arrow)
+	double HopTop()
 	{
-		static const double notes[] = { 1., 1.189, 1.335, 1.498, 1.782 };
-		return notes[clamp(arrow, 1, 5) - 1];
+		double least = CVar.FindCVar('glean_move_none').GetFloat(), most = CVar.FindCVar('glean_move_six').GetFloat();
+		return HOP_NOW * max(CVar.FindCVar('glean_move_walk').GetFloat(), least + (most - least) * hopHeld / HOP_MOST);
 	}
 
 	void ChainAdd(int arrows = 1)
 	{
-		static const Name kind[] = { "punch", "riff", "arcade", "anvil" };
+		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
 		int before = hopChain;
 		ChainHold();
-		hopChain += arrows;
-		hopTic = Level.maptime;		// for the arrows on the screen
-		bool pop = hopChain >= 6 && before < 6;
-		if (pop) hopPopTic = Level.maptime;
-		int set = CVar.FindCVar('glean_arrow_sound').GetInt();
-		double loud = pop ? 1. : 0.7;
-		if (set >= 0 && set < 4) A_StartSound(pop ? "glean/" .. kind[set] .. "pop" : "glean/" .. kind[set] .. clamp(hopChain, 1, 5), CHAN_AUTO, CHANF_DEFAULT, loud);
-		else
+		hopChain = min(hopChain + arrows, HOP_MOST);
+		if (hopChain > hopHeld)
 		{
-			A_StartSound(pop ? "glean/doompop" : "glean/doomhit", CHAN_AUTO, CHANF_DEFAULT, loud, ATTN_NORM, pop ? 1.15 : 1.35);
-			A_StartSound(pop ? "glean/spend" : "glean/perfect", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, pop ? 1.2 : 0.95 * HopNote(hopChain));
+			hopHeld = hopChain;
+			hopGrewTic = Level.maptime;
 		}
+		hopTic = Level.maptime;		// for the arrows on the screen
+		hopKick = true;
+		if (hopChain == HOP_MOST && before < HOP_MOST)
+		{
+			hopPopTic = Level.maptime;
+			A_StartSound("glean/pop", CHAN_AUTO);
+		}
+		else A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.7);
 	}
 
 	void ChainHold()
@@ -83,36 +92,31 @@ class DoomPlayer : PlayerPawn
 
 	void ChainBreak()
 	{
-		if (hopKeep > 0 || hopChain <= 0 || hopFadeOf > 0) return;
-		hopChain = hopFadeFrom = min(hopChain, 6);
+		if (hopKeep > 0 || hopHeld <= 0 || hopFadeOf > 0) return;
+		hopFadeFrom = hopHeld;
 		hopFadeStep = 0;
 		hopFade = hopFadeOf = 16;
-		ChainHiss();
-	}
-
-	void ChainHiss()
-	{
-		static const Sound kind[] = { "glean/turbo", "glean/winddown", "glean/doomlost" };
-		A_StartSound(kind[clamp(CVar.FindCVar('glean_lost_sound').GetInt(), 0, 2)], HOP_HISS, CHANF_DEFAULT, 0.4 + 0.1 * min(hopChain, 6));
+		A_StartSound("glean/hiss", HOP_HISS, CHANF_DEFAULT, 0.4 + 0.1 * hopHeld);
 	}
 
 	void ChainFade()
 	{
 		static const int wait[] = { 16, 9, 7, 5, 4, 3 };
-		static const Sound kind[] = { "glean/turbotick", "glean/windtick", "glean/doomtick" };
+		static const Sound fall[] = { "glean/fall1", "glean/fall2", "glean/fall3", "glean/fall4", "glean/fall5", "glean/fall6" };
 		if (hopFadeOf <= 0 || --hopFade > 0) return;
-		hopChain--;
+		A_StartSound(fall[clamp(HOP_MOST - hopHeld, 0, 5)], CHAN_AUTO, CHANF_DEFAULT, 0.7);
+		hopHeld--;
+		hopChain = min(hopChain, hopHeld);		// the empty ones go first
 		hopFadeStep++;
-		int set = clamp(CVar.FindCVar('glean_lost_sound').GetInt(), 0, 2);
-		A_StartSound(kind[set], CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, (set == 2 ? 1.5 : 1.2) - 0.08 * hopFadeStep);
-		hopFade = hopFadeOf = hopChain > 0 ? wait[min(hopFadeStep, 5)] : 0;
+		hopBleed = 10;
+		hopFade = hopFadeOf = hopHeld > 0 ? wait[min(hopFadeStep, 5)] : 0;
 	}
 
 	// all of them, at once
 	void ChainDrop()
 	{
-		if (hopChain > 0) ChainHiss();
-		hopChain = hopKeep = hopFade = hopFadeOf = 0;
+		if (hopHeld > 0) A_StartSound("glean/hiss", HOP_HISS, CHANF_DEFAULT, 0.4 + 0.1 * hopHeld);
+		hopChain = hopHeld = hopKeep = hopFade = hopFadeOf = 0;
 	}
 
 	// a shot you dodged started a fight between two of them
@@ -126,7 +130,7 @@ class DoomPlayer : PlayerPawn
 	void ChainKill()
 	{
 		hopFed = Level.maptime;
-		if (hopChain <= 0) return;
+		if (hopHeld <= 0) return;
 		ChainHold();
 		hopKeep = max(hopKeep, 70);
 	}
@@ -187,7 +191,7 @@ class DoomPlayer : PlayerPawn
 		bNoFriction = false;
 		Gravity = Default.Gravity;
 		hopSliding = false;
-		hopChain = hopKeep = 0;
+		hopChain = hopHeld = hopKeep = 0;
 		ChainHold();
 		Super.DeathThink();
 	}
@@ -230,7 +234,7 @@ class DoomPlayer : PlayerPawn
 			Gravity = Default.Gravity;
 			MaxStepHeight = Default.MaxStepHeight;
 			hopSliding = false;
-			hopChain = 0;
+			hopChain = hopHeld = 0;
 			ChainHold();
 			Super.MovePlayer();
 			return;
@@ -242,8 +246,7 @@ class DoomPlayer : PlayerPawn
 		player.onground = (pos.z <= floorz) || bOnMobj || bMBFBouncer;
 
 		double walk = HOP_NOW * CVar.FindCVar('glean_move_walk').GetFloat();
-		double most = HOP_NOW * CVar.FindCVar('glean_move_perfect').GetFloat();
-		double top = max(walk, HOP_NOW * CVar.FindCVar('glean_move_top').GetFloat());
+		double top = HopTop();
 		// where the stick wants to go, 0-1
 		Vector2 wish = AngleToVector(Angle, cmd.forwardmove / 6400.) + AngleToVector(Angle - 90, cmd.sidemove / 6144.);
 		double push = wish.Length();
@@ -259,6 +262,18 @@ class DoomPlayer : PlayerPawn
 		double speed = Vel.xy.Length();
 		double heading = speed > 0.1 ? VectorAngle(Vel.x, Vel.y) : Angle;
 		double toward = push > 0.1 ? VectorAngle(wish.x, wish.y) : Angle;
+
+		if (hopKick && speed > walk * 0.9 && speed < top)
+		{
+			Vel.xy *= (speed + (top - speed) * 0.6) / speed;
+			speed = Vel.xy.Length();
+		}
+		hopKick = false;
+		if (hopBleed > 0 && --hopBleed >= 0 && speed > top)
+		{
+			Vel.xy *= max(top, speed - max(0.3, (speed - top) * 0.25)) / speed;
+			speed = Vel.xy.Length();
+		}
 
 		if (player.onground)
 		{
@@ -297,6 +312,7 @@ class DoomPlayer : PlayerPawn
 				hopSliding = true;
 				hopLanded = false;
 				hopSlide = hopLetGo = 0;
+				if (hopTiming < 2) ChainBreak();
 				A_StartSound("glean/slide", CHAN_AUTO, CHANF_DEFAULT, 0.35);
 			}
 
@@ -304,7 +320,8 @@ class DoomPlayer : PlayerPawn
 			{
 				hopSlide++;
 				hopLetGo = slideHeld ? 0 : hopLetGo + 1;
-				if (hopSlide > 9) speed *= max(0.93, 0.99 - (hopSlide - 9) * 0.004);
+				int hold = 9 + 3 * hopHeld;
+				if (hopSlide > hold) speed *= max(0.93, 0.99 - (hopSlide - hold) * 0.004);
 				double before = heading;
 				heading = SlideTurn(heading, toward, push, hopSlide > 1 ? cmd.yaw * (360. / 65536.) : 0);
 				speed *= SlideKeep(before, heading);
@@ -322,21 +339,22 @@ class DoomPlayer : PlayerPawn
 				}
 				else
 				{
-					// tics between touching down and pressing jump, either way
-					int off = abs((hopGround - 1) - hopJumpAge);
-					double keep = 1. - 0.015 * clamp(off - 3, 0, 10);
-					if (hopTiming == 2 && off <= 3)
+					bool clean = hopLetGo >= 2 && hopTiming == 2, quick = hopGround <= 10;
+					if (!clean)
 					{
-						if (speed < most) speed = min(most, speed + HOP_NOW * 0.06);
-						ChainAdd();
-					}
-					else
-					{
-						if (speed > top) speed = top + (speed - top) * 0.5;
 						ChainBreak();
+						speed *= 1. - 0.015 * clamp(hopGround - 4, 0, 10);
 					}
-					Vel.xy = AngleToVector(heading, speed * keep);
-					up *= hopLetGo >= 2 ? 1.12 : 0.9;
+					else if (quick)
+					{
+						ChainAdd();
+						top = HopTop();
+						speed += max(0., top - speed) * 0.6;
+						hopKick = false;
+					}
+					else if (hopHeld > 0 && hopFadeOf <= 0) A_StartSound("glean/kept", CHAN_AUTO, CHANF_DEFAULT, 0.6);
+					Vel.xy = AngleToVector(heading, speed);
+					up *= hopLetGo >= 2 && !quick ? 1.12 : 0.9;
 				}
 				// low gravity makes a hop slow; a softer push keeps it from going much higher
 				hopGravity = clamp(CVar.FindCVar('glean_hop_gravity').GetFloat(), 0.2, 1.);

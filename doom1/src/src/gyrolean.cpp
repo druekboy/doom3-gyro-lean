@@ -63,11 +63,9 @@ GLCVAR(Float, glean_minimap_back, 0.f)			// 0 = only the walls, 1 = black
 GLCVAR(Float, glean_speed_fov, 1.f)				// wider view for every arrow, 0 = never
 GLCVAR(Float, glean_speed_lines, 1.f)			// stretched rim of the picture at speed, 0 = never
 GLCVAR(Float, glean_music_speed, 1.25f)			// of the level's music while you have six arrows
-GLCVAR(Int, glean_arrow_sound, 0)				// see DoomPlayer.ChainAdd
-GLCVAR(Int, glean_lost_sound, 0)
 GLCVAR(Float, glean_move_walk, 0.5f)			// on foot, 1 = Doom's walking speed
-GLCVAR(Float, glean_move_top, 1.5f)				// fastest you can get by slide hopping
-GLCVAR(Float, glean_move_perfect, 2.f)			// and with one perfectly timed hop after another
+GLCVAR(Float, glean_move_none, 1.2f)				// top speed of slide hopping without arrows
+GLCVAR(Float, glean_move_six, 2.1f)				// and with six
 GLCVAR(Float, glean_max, 45.f)
 GLCVAR(Float, glean_peek, 16.f)
 GLCVAR(Float, glean_dip, 3.f)
@@ -191,8 +189,8 @@ CVAR(Float, glean_test_ry, 0.f, 0)
 CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = argv.argc() > 2 ? atoi(argv[2]) : 0x10; GyroLean_Event(&ev); }
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
 CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
-CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL t%d chain %d keep %d hp %d vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Level->maptime, mo->IntVar("hopChain"), mo->IntVar("hopKeep"), mo->health, mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
-CCMD(glean_test_chain) { players[consoleplayer].mo->IntVar("hopChain") = atoi(argv[1]); players[consoleplayer].mo->IntVar("hopKeep") = 200; }
+CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL t%d held %d chain %d keep %d hp %d vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Level->maptime, mo->IntVar("hopHeld"), mo->IntVar("hopChain"), mo->IntVar("hopKeep"), mo->health, mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
+CCMD(glean_test_chain) { players[consoleplayer].mo->IntVar("hopChain") = players[consoleplayer].mo->IntVar("hopHeld") = atoi(argv[1]); players[consoleplayer].mo->IntVar("hopKeep") = 200; }
 static int testBalls = 0, testHurt = 0;
 CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 {
@@ -925,7 +923,7 @@ double GyroLean_WideView(const AActor* camera)
 	static int spent = 0;
 	const double now = I_msTimeF(), dt = std::clamp((now - last) / 1000, 0., 0.1);
 	last = now;
-	static const FName marine("DoomPlayer"), chain("hopChain"), tic("hopSpentTic"), arrows("hopSpent");
+	static const FName marine("DoomPlayer"), chain("hopChain"), held("hopHeld"), tic("hopSpentTic"), arrows("hopSpent");
 	AActor* mo = Me();
 	if (!mo || camera != mo || glean_speed_fov <= 0 || !mo->IsKindOf(marine)) return wide = punch = 0;
 	if (paused || menuactive != MENU_Off) return wide + punch;
@@ -933,7 +931,7 @@ double GyroLean_WideView(const AActor* camera)
 	const int has = mo->IntVar(chain);
 	if (has >= 6 && had < 6) punch = std::max(punch, 4. * glean_speed_fov);		// the last arrow
 	had = has;
-	const double want = 2. * std::clamp(mo->IntVar(chain), 0, 6) * glean_speed_fov;
+	const double want = 2. * std::clamp(mo->IntVar(held), 0, 6) * glean_speed_fov;
 	wide += (want - wide) * (1 - exp(-dt / (want > wide ? 0.12 : 0.35)));
 	if (fabs(want - wide) < 0.02) wide = want;
 	if (mo->IntVar(tic) != spent)
@@ -971,7 +969,7 @@ void GyroLean_Music()
 	static double speed = 1, last = 0;
 	const double now = I_msTimeF(), dt = std::clamp((now - last) / 1000, 0., 0.1);
 	last = now;
-	static const FName marine("DoomPlayer"), chain("hopChain"), fade("hopFadeOf");
+	static const FName marine("DoomPlayer"), chain("hopHeld"), fade("hopFadeOf");
 	AActor* mo = gamestate == GS_LEVEL && glean_music_speed > 1 ? Me() : nullptr;
 	const bool full = mo && mo->health > 0 && mo->IsKindOf(marine) && mo->IntVar(chain) >= 6 && mo->IntVar(fade) <= 0;
 	const double want = full ? std::min<double>(glean_music_speed, 2) : 1;

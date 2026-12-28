@@ -998,8 +998,6 @@ OptionMenu "VideoOptions" protected
 	Option "Status bar",                       glean_slimbar,          GleanStatusBar
 	Slider "Wider view with arrows",           glean_speed_fov,        0, 2, 0.1, 1
 	Slider "Speed lines",                      glean_speed_lines,      0, 1, 0.1, 1
-	Option "Arrow sounds",                     glean_arrow_sound,      GleanArrowSounds
-	Option "Losing arrows",                    glean_lost_sound,       GleanLostSounds
 	Slider "Music speed at six arrows",        glean_music_speed,      1, 1.5, 0.05, 2
 	Option "Minimap",                          glean_minimap,          OnOff
 	Option "Minimap turns with you",           glean_minimap_rotate,   OnOff
@@ -1008,8 +1006,8 @@ OptionMenu "VideoOptions" protected
 	Option "Slide turns",                      glean_slide_limit,      GleanSlideTurns
 	Slider "Walking speed",                    glean_move_walk,        0.25, 2, 0.05, 2
 	Slider "Slide hop gravity",                glean_hop_gravity,      0.2, 1, 0.05, 2
-	Slider "Top slide hop speed",              glean_move_top,         0.5, 3, 0.1, 1
-	Slider "Top speed with perfect timing",    glean_move_perfect,     0.5, 4, 0.1, 1
+	Slider "Top speed without arrows",         glean_move_none,        0.5, 3, 0.05, 2
+	Slider "Top speed with six arrows",        glean_move_six,         0.5, 4, 0.05, 2
 	Option "Christmas blood",                  glean_xmas,             OnOff
 	Option "Christmas sounds",                 glean_xmas_sound,       OnOff
 	Option "$DSPLYMNU_PUFFTYPE",               cl_pufftype,            PuffTypes
@@ -1615,22 +1613,6 @@ OptionValue GleanStatusBar
 {
 	1, "Carved"
 	0, "Original"
-}
-
-OptionValue GleanArrowSounds
-{
-	0, "Punch"
-	1, "Riff"
-	2, "Arcade"
-	3, "Anvil"
-	4, "All Doom"
-}
-
-OptionValue GleanLostSounds
-{
-	0, "Turbo"
-	1, "Wind-down"
-	2, "All Doom"
 }
 
 OptionValue GleanSlideTurns

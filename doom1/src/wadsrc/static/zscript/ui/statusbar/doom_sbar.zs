@@ -74,9 +74,8 @@ class DoomStatusBar : BaseStatusBar
 			carveBlood += clamp(blood - carveBlood, -1, 1);
 		}
 		let mo = CPlayer ? DoomPlayer(CPlayer.mo) : null;
-		int chain = mo ? min(mo.hopChain, HOP_MOST) : 0;
-		if (mo && mo.hopSpentTic > 0 && Level.maptime - mo.hopSpentTic < 3) hopLost = 0;	// spent, not lost
-		else if (mo && chain < hopShown && mo.hopFadeStep > 0 && mo.hopChain < mo.hopFadeFrom && Level.maptime - mo.hopTic > 3) hopLost = 0;	// went one by one
+		int chain = mo ? min(mo.hopHeld, HOP_MOST) : 0;		// the empty ones count
+		if (mo && chain < hopShown && mo.hopFadeStep > 0 && chain < mo.hopFadeFrom && Level.maptime - mo.hopTic > 3) hopLost = 0;	// went one by one
 		else if (chain < hopShown)
 		{
 			hopLost = hopShown;
@@ -95,6 +94,19 @@ class DoomStatusBar : BaseStatusBar
 		{
 			DrawBarPart(x + i, y + i, 1, 11 - 2 * i, 97 + i, 6 + i, body, seen);
 			DrawBarPart(x + i, y + i, 1, 1, 97 + i, 6 + i, lit, seen * 0.5);
+		}
+	}
+
+	// spent, but it still carries you: only the rim is left
+	private void DrawHopOutline(double x, double y, Name stain, double seen = 1)
+	{
+		if (seen <= 0) return;
+		int body = int(Translate.GetID(stain));
+		for (int i = 0; i < 6; i++)
+		{
+			Fill(Color(int(110 * seen), 0, 0, 0), x + i, y + i, 1, 11 - 2 * i);
+			DrawBarPart(x + i, y + i, 1, i == 0 ? 11 : 1, 97 + i, 6 + i, body, seen);
+			if (i > 0 && i < 5) DrawBarPart(x + i, y + 10 - i, 1, 1, 97 + i, 16 - i, body, seen);
 		}
 	}
 
@@ -124,7 +136,7 @@ class DoomStatusBar : BaseStatusBar
 				double t = (now - me.hopSpentTic - i * 0.8) / 7;
 				if (t >= 1) continue;
 				t = max(t, 0) ** 2;
-				double x = 160 - me.hopSpent * HOP_STEP / 2. + i * HOP_STEP;
+				double x = 160 - max(me.hopHeld, me.hopSpent) * HOP_STEP / 2. + i * HOP_STEP;
 				DrawHopArrow(x + (157 - x) * t, 6 + 138 * t, "GleanShine");
 			}
 		}
@@ -134,11 +146,12 @@ class DoomStatusBar : BaseStatusBar
 			double age = now - DoomPlayer(CPlayer.mo).hopTic;
 			double drop = clamp(1 - age / 5, 0, 1);		// the new one drops in, the others make room
 			bool full = hopShown == HOP_MOST;
+			int filled = min(DoomPlayer(CPlayer.mo).hopChain, hopShown);
 			// only a kill or a dodge still holds it together: it flickers before it goes
 			let mo = DoomPlayer(CPlayer.mo);
 			bool loose = CPlayer.onground && !mo.hopSliding && mo.hopGround > 5 && mo.hopKeep < 35;
 			double seen = loose && Level.maptime % 6 < 3 ? 0.35 : 1;
-			double x = 160 - hopShown * HOP_STEP / 2. + (full ? 0 : drop * HOP_STEP / 2);
+			double x = 160 - hopShown * HOP_STEP / 2. + clamp(1 - (now - mo.hopGrewTic) / 5, 0, 1) * (full ? 0 : HOP_STEP / 2);
 			bool fading = mo.hopFadeOf > 0;
 			if (fading)
 			{
@@ -149,7 +162,7 @@ class DoomStatusBar : BaseStatusBar
 			if (full && mo.hopPopTic > 0 && now - mo.hopPopTic < 14) DrawHopSparks(160 + 2.5 * HOP_STEP + 3, 11, now - mo.hopPopTic);
 			for (int i = 0; i < hopShown; i++)
 			{
-				bool last = i == hopShown - 1;
+				bool last = i == (fading ? hopShown : filled) - 1;
 				double y = 6 - (last ? drop * drop * 14 : 0);
 				Name stain = heat[i];
 				double ahead = 0, here = seen;
@@ -174,7 +187,8 @@ class DoomStatusBar : BaseStatusBar
 				}
 				// every hop flashes the whole row
 				if (!fading && (age < 3 || (last && age < 7))) stain = "GleanShine";
-				DrawHopArrow(x + i * HOP_STEP + ahead, y, stain, here);
+				if (i < filled) DrawHopArrow(x + i * HOP_STEP + ahead, y, stain, here);
+				else DrawHopOutline(x + i * HOP_STEP + ahead, y, stain, here);
 			}
 		}
 		else if (hopLost > 0 && now >= hopLostTic && now - hopLostTic < 14)

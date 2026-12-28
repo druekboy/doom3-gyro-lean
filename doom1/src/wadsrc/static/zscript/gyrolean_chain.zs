@@ -57,7 +57,7 @@ class GleanChainHandler : StaticEventHandler
 	override void UiTick()
 	{
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
-		double most = DoomPlayer.HOP_NOW * glean_move_perfect, want = 0;
+		double most = DoomPlayer.HOP_NOW * glean_move_six, want = 0;
 		if (mo && mo.health > 0 && !automapactive && most > 11) want = clamp((mo.vel.xy.Length() - 10) / (most - 10), 0, 1) * glean_speed_lines;
 		rush += clamp(want - rush, -0.06, 0.05);
 		PPShader.SetEnabled("gleanspeed", rush > 0.02);

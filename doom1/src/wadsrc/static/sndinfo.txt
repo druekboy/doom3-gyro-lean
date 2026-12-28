@@ -304,43 +304,23 @@ $random gleanxmas/burst { gleanxmas/jingle1 gleanxmas/jingle2 gleanxmas/jingle3 
 // Doom's moving stone, for slides
 glean/slide dsstnmov
 $limit glean/slide 1
-// a perfectly timed hop: Doom's item sound
-glean/perfect dsitemup
 // a fireball you leaned away from: its own launch, higher
 glean/dodge dsfirsht
 // spending the arrows: a powerup, and the marine's "no" when there are none
 glean/spend dsgetpow
 glean/nospend dsnoway
-// one more arrow, six in a row, and losing them (made by doom1/tools/make_sounds.py)
-glean/punch1 "sounds/glean/punch1.wav"
-glean/punch2 "sounds/glean/punch2.wav"
-glean/punch3 "sounds/glean/punch3.wav"
-glean/punch4 "sounds/glean/punch4.wav"
-glean/punch5 "sounds/glean/punch5.wav"
-glean/punchpop "sounds/glean/punchpop.wav"
-glean/riff1 "sounds/glean/riff1.wav"
-glean/riff2 "sounds/glean/riff2.wav"
-glean/riff3 "sounds/glean/riff3.wav"
-glean/riff4 "sounds/glean/riff4.wav"
-glean/riff5 "sounds/glean/riff5.wav"
-glean/riffpop "sounds/glean/riffpop.wav"
-glean/arcade1 "sounds/glean/arcade1.wav"
-glean/arcade2 "sounds/glean/arcade2.wav"
-glean/arcade3 "sounds/glean/arcade3.wav"
-glean/arcade4 "sounds/glean/arcade4.wav"
-glean/arcade5 "sounds/glean/arcade5.wav"
-glean/arcadepop "sounds/glean/arcadepop.wav"
-glean/anvil1 "sounds/glean/anvil1.wav"
-glean/anvil2 "sounds/glean/anvil2.wav"
-glean/anvil3 "sounds/glean/anvil3.wav"
-glean/anvil4 "sounds/glean/anvil4.wav"
-glean/anvil5 "sounds/glean/anvil5.wav"
-glean/anvilpop "sounds/glean/anvilpop.wav"
-glean/turbo "sounds/glean/turbo.wav"
-glean/turbotick "sounds/glean/turbotick.wav"
-glean/winddown "sounds/glean/winddown.wav"
-glean/windtick "sounds/glean/windtick.wav"
-glean/doomhit dspunch
-glean/doompop dsbarexp
-glean/doomlost dsdorcls
-glean/doomtick dspstop
+// the arrows (made by doom1/tools/make_sounds.py): one more, six, kept, losing them
+glean/step1 "sounds/glean/step1.wav"
+glean/step2 "sounds/glean/step2.wav"
+glean/step3 "sounds/glean/step3.wav"
+glean/step4 "sounds/glean/step4.wav"
+glean/step5 "sounds/glean/step5.wav"
+glean/pop "sounds/glean/pop.wav"
+glean/kept "sounds/glean/kept.wav"
+glean/hiss "sounds/glean/hiss.wav"
+glean/fall1 "sounds/glean/fall1.wav"
+glean/fall2 "sounds/glean/fall2.wav"
+glean/fall3 "sounds/glean/fall3.wav"
+glean/fall4 "sounds/glean/fall4.wav"
+glean/fall5 "sounds/glean/fall5.wav"
+glean/fall6 "sounds/glean/fall6.wav"

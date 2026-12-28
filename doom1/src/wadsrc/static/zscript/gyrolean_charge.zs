@@ -55,8 +55,7 @@ extend class DoomPlayer
 		hopAsk = 0;
 		hopSpent = n;
 		hopSpentTic = Level.maptime;
-		hopChain = hopKeep = 0;
-		ChainHold();
+		hopChain = 0;			// their speed stays
 		hopGun = w;
 		if (tics > 0) hopBurst = tics * n;
 		else hopCharge = n;

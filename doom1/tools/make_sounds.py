@@ -33,73 +33,40 @@ def punch(f, d=0.075, body=1.):
     stab = (saw(2*np.pi*f*t) + saw(2*np.pi*f*1.006*t) + 0.7*saw(2*np.pi*f*1.5*t)) / 2.7
     bright = filt(stab, 'low', 7000) * env(t, 0.001, d*0.5) + filt(stab, 'low', 1800) * env(t, 0.001, d)
     return 0.95*kick(t) + 0.75*click(t) + 0.8*body*bright
-def punch_pop():
-    t = T(1.1); f = note(220, 5)
-    chord = sum(saw(2*np.pi*f*r*k*t) for r in (1, 1.5, 2, 3) for k in (0.997, 1.004)) / 8
-    sweep = filt(chord, 'low', 9000) * env(t, 0.002, 0.12) + filt(chord, 'low', 2600) * env(t, 0.002, 0.34)
-    snap = sum(np.where(t >= a, filt(noise(t), 'band', [900, 7000]) * np.exp(-np.maximum(t - a, 0) / dd), 0) for a, dd in ((0, .012), (.013, .012), (.027, .13)))
-    boom = np.tanh(3*np.sin(glide(t, 300, 38, 0.05)) * np.exp(-t/0.30))
-    return 1.15*boom + 0.95*snap + 0.95*sweep + 0.35*filt(noise(t), 'high', 6000)*np.exp(-t/0.3)
+def lvl(x,p=.9,drive=1.3): x=np.tanh(x*drive); return x/np.abs(x).max()*p
+# noise the way old consoles made it: random levels held for a while, the hold is its pitch
+def chipnoise(s,f0,f1,d,bits=3):
+    t=T(s); f=f1+(f0-f1)*np.exp(-t/d); step=np.floor(np.cumsum(f)/R).astype(int); return np.round(rng.uniform(-1,1,step[-1]+1)*2**bits)[step]/2**bits
+def stairs(t,levels,s): return np.ceil(np.clip(np.exp(-t/s),0,1)*levels)/levels   # volume in steps, 4 bit like
+f = lambda i: note(220, i)
+def flick(i):
+    t=T(.24); g=f(i)*2; h=np.where(t<.03,g,g*2**(7/12)); ph=2*np.pi*np.cumsum(h)/R
+    return lvl(punch(f(i),.05,.6)[:len(t)]+.5*crush(square(ph,.25),3,4)*np.where(t<.03,1,np.exp(-(t-.03)/.06)),.8)
+# the trill, with the punch under it. tuned to the steps: it ends on their root
+def trill(boom=1.,semis=(0,3,7,12,15,19,24),base=440.,fast=.042):
+    parts=[]
+    for k,s in enumerate(semis):
+        last=k==len(semis)-1; t=T(.8 if last else .05); g=base*2**(s/12); vib=1+(.012*np.sin(2*np.pi*13*t) if last else 0)
+        ph=2*np.pi*np.cumsum(g*vib*np.ones_like(t))/R
+        x=square(ph,.25)+.6*square(ph*(1.4983 if last else .5),.5); parts.append((k*fast,.42*crush(x*(np.exp(-t/.27) if last else 1),3,4)))
+    e=(len(semis)-1)*fast; t=T(.8)
+    snap=filt(noise(t),'band',[900,7000])*np.exp(-t/.1)
+    return mix(*parts,(0,.95*boom*kick(t,320,48,.12)),(0,.6*click(t)),(e,1.2*boom*np.tanh(3*np.sin(glide(t,320,42,.05))*np.exp(-t/.26))),(e,.7*boom*snap))
+def hiss(kind):
+    t=T(.6)
+    if kind=='turbo': x=chipnoise(.6,15000,2600,.13)*stairs(t,12,.15)+.22*square(glide(t,1900,300,.12),.25)*stairs(t,8,.09)
+    if kind=='coarse': x=chipnoise(.6,8000,900,.12,2)*stairs(t,8,.17)
+    if kind=='wind': x=.75*crush(square(glide(t,880,55,.2),.25),5,4)*stairs(t,12,.3)+.45*chipnoise(.6,9000,1200,.14)*stairs(t,8,.09)
+    return lvl(x+.4*kick(t,200,60,.05),.72)
+def fall(i,k):          # the arrow's own sound backwards down the ladder
+    t=T(.15); g=f(5-i)*2; h=np.where(t<.035,g,g*2**(-5/12)); return lvl(.8*crush(square(2*np.pi*np.cumsum(h)/R,.25),4,4)*np.exp(-t/.05)+.6*kick(t,170,50,.04)+.35*chipnoise(.15,6000,1500,.03)*np.exp(-t/.02),.62)
 
-# 2 ARCADE: coins and a level up
-def arcade(f):
-    t = T(0.24); step = np.where(t < 0.045, f, f * 2 ** (7/12))
-    x = square(2*np.pi*np.cumsum(step)/R, 0.25) * np.where(t < 0.045, 1, np.exp(-(t-0.045)/0.07))
-    return 0.6*crush(x, 3, 4) + 0.7*click(t) + 0.6*kick(t, 300, 80, 0.05)
-def arcade_pop():
-    parts = []
-    for k, s in enumerate((0, 4, 7, 12, 16, 19, 24)):
-        t = T(0.05 if k < 6 else 0.7); f = 523.25 * 2 ** (s/12)
-        vib = 1 + (0.012*np.sin(2*np.pi*13*t) if k == 6 else 0)
-        ph = 2*np.pi*np.cumsum(f*vib*np.ones_like(t))/R
-        x = square(ph, 0.25) + 0.6*square(ph*1.4983 if k == 6 else ph*0.5, 0.5)
-        parts.append((k*0.042, 0.4*crush(x * (np.exp(-t/0.25) if k == 6 else 1), 3, 4)))
-    t = T(0.6)
-    return mix(*parts, (0, 0.9*kick(t, 320, 45, 0.16)), (0.252, 1.0*kick(t, 400, 45, 0.2) + 0.8*crush(noise(t), 5, 3)*np.exp(-t/0.09)))
-
-# 3 ANVIL: steel on steel
-def bell(f, t, d, partials=((1,1), (1.83,.8), (2.76,.7), (4.07,.55), (5.4,.45), (7.9,.3))):
-    return sum(a*np.sin(2*np.pi*f*r*t + r*9) * np.exp(-t*(0.6+0.4*r)/d) for r, a in partials) / 2.4
-def anvil(f):
-    t = T(0.42)
-    return 0.85*bell(f*2, t, 0.13) + 1.0*click(t) + 0.8*kick(t, 260, 70, 0.06) + 0.5*filt(noise(t), 'band', [3000, 9000])*np.exp(-t/0.018)
-def anvil_pop():
-    t = T(1.5)
-    x = bell(196, t, 0.8) + 0.8*bell(293.7*2, t, 0.5) + 0.5*bell(196*4.02, t, 0.3)
-    return 0.95*x + 1.3*np.tanh(3*np.sin(glide(t, 240, 34, 0.06))*np.exp(-t/0.28)) + 1.2*click(t) + 0.7*filt(noise(t), 'band', [1500, 9000])*np.exp(-t/0.05)
-
-# 4 RIFF: a palm muted guitar, the last one rings out over a crash
-def string(f, s, damp):
-    n = int(R / f); buf = rng.uniform(-1, 1, n); out = np.zeros(int(R*s))
-    a = 0.
-    for i in range(len(out)):
-        j = i % n; v = buf[j]; out[i] = v; a = (1-damp)*v + damp*a; buf[j] = a * 0.997
-    return out
-def cab(x, gain): return filt(filt(np.tanh(gain*filt(x, 'high', 90)), 'low', 4600, 4), 'high', 70)
-def riff(f):
-    t = T(0.24); x = string(f, 0.24, .35) + string(f*1.4983, 0.24, .35)
-    return 0.95*cab(x * np.exp(-t/0.06), 14) * np.exp(-t/0.075) + 0.7*click(t) + 0.8*kick(t, 200, 55, 0.07)
-def riff_pop():
-    t = T(1.6); f = note(82.41, 5)
-    x = string(f, 1.6, .12) + string(f*1.4983, 1.6, .12) + string(f*2, 1.6, .12)
-    bend = cab(x, 22) * np.minimum(np.exp(-(t-0.35)/0.42), 1)
-    crash = filt(noise(t), 'high', 4200) * np.exp(-t/0.38)
-    return 0.9*bend + 0.4*crash + 1.0*kick(t, 260, 42, 0.18) + 0.8*filt(noise(t), 'band', [700, 6000])*np.exp(-t/0.07)
-
-for name, one, pop, root in (('punch', punch, punch_pop, 220), ('arcade', arcade, arcade_pop, 523.25), ('anvil', anvil, anvil_pop, 311), ('riff', riff, riff_pop, 82.41)):
-    for i in range(5): save(f'{name}{i+1}', one(note(root, i)), 0.8, 1.3)
-    save(f'{name}pop', pop(), 0.98, 1.5)
-
-# losing them. TURBO: the valve blows off, then a flutter for every arrow that goes
-t = T(0.75)
-air = filt(noise(t), 'band', [1400, 9500]) * env(t, 0.006, 0.17) + 0.5*filt(noise(t), 'band', [350, 1400]) * env(t, 0.004, 0.09)
-whistle = np.sin(glide(t, 3300, 700, 0.16)) * env(t, 0.01, 0.12)
-save('turbo', air + 0.14*whistle + 0.35*kick(t, 160, 60, 0.05), 0.8, 1.4)
-t = T(0.13)
-save('turbotick', filt(noise(t), 'band', [900, 5200]) * (env(t, 0.002, 0.016) + 0.75*np.where(t > 0.045, np.exp(-(t-0.045)/0.018), 0)) + 0.3*np.sin(glide(t, 420, 160, 0.03))*np.exp(-t/0.03), 0.7, 1.3)
-# WINDDOWN: a dying engine
-t = T(1.2)
-ph = glide(t, 880, 45, 0.42)
-save('winddown', filt(0.7*saw(ph) + 0.4*square(ph*0.5), 'low', 2600)*env(t, 0.01, 0.42) + 0.25*filt(noise(t), 'band', [500, 3000])*env(t, 0.02, 0.25), 0.7, 1.3)
-t = T(0.16); ph = glide(t, 330, 90, 0.05)
-save('windtick', crush(square(ph, 0.3), 4, 4)*np.exp(-t/0.05) + 0.4*click(t), 0.55)
+# GROWING: the steps start as a pure punch and every arrow adds more arcade, until the trill takes over
+def step(i): return lvl((1-i/5)*lvl(punch(f(i)), .8)[:len(T(.24))] + (i/5+.1)*1.1*flick(i), .6+.05*i)
+def kept():
+    t = T(.13); return lvl(kick(t, 190, 60, .045) + .3*click(t) + .35*crush(square(2*np.pi*f(5)*2*t, .25), 4, 4)*np.exp(-t/.025), .6)
+for i in range(5): save(f'step{i+1}', step(i), .6+.05*i, .3)
+save('pop', trill(), .98, 1.5)
+save('kept', kept(), .55, .3)
+save('hiss', hiss('wind'), .72, .3)
+for i in range(6): save(f'fall{i+1}', fall(i, 0), .62, .3)
