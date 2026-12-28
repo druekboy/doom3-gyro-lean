@@ -13,6 +13,8 @@
 #include "g_levellocals.h"
 #include "d_player.h"
 #include <map>
+#include "vm.h"
+#include "colormatcher.h"
 
 static const int CARVE_W = 128, CARVE_H = 50, GRIPS = 6;
 
@@ -306,4 +308,91 @@ void GyroLean_GunFire()
 		}
 		x = run;
 	}
+}
+
+//==========================================================================
+// The arrows: blades with a stone rim and the game's own lava running in them. A spent one is only a spirit.
+// x, y, dx, dy: where on the screen and how big one of its pixels is. lit: 0 - 1, the light that runs through
+//==========================================================================
+static const int BLADE_W = 14, BLADE_H = 15;
+
+static bool Blade(int x, int y)
+{
+	if (x < 0 || y < 0 || x >= BLADE_W || y >= BLADE_H) return false;
+	const int k = abs(y - 7);
+	return x >= (k < 6 ? 5 - k : 0) && x < 13 - k;
+}
+
+DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
+{
+	PARAM_PROLOGUE;
+	PARAM_FLOAT(left); PARAM_FLOAT(top); PARAM_FLOAT(dx); PARAM_FLOAT(dy);
+	PARAM_INT(index); PARAM_FLOAT(lit); PARAM_FLOAT(seen); PARAM_BOOL(ghost); PARAM_FLOAT(time);
+	static const uint8_t ramp[] = { 191, 189, 187, 185, 183, 181, 179, 177, 176, 235, 234, 233, 232, 220, 218, 216, 214, 212, 231, 229, 227, 225, 4 };
+	static const double heats[] = { .18, .28, .42, .55, .72, .9 };
+	if (seen <= 0) return 0;
+	auto dot = [&](int x, int y, int w, PalEntry c, double alpha)
+	{
+		c.a = uint8_t(std::clamp(alpha * seen, 0., 1.) * 255);
+		const int l = int(left + x * dx), t = int(top + y * dy);
+		twod->AddColorOnlyQuad(l, t, int(left + (x + w) * dx) - l, int(top + (y + 1) * dy) - t, c);
+	};
+	auto rim = [](int x, int y) { return !Blade(x - 1, y) || !Blade(x + 1, y) || !Blade(x, y - 1) || !Blade(x, y + 1); };
+	index = std::clamp(index, 0, 5);
+	if (ghost)
+	{
+		// smoky at the edge and pale inside, so that it shows on dark and on bright; it wavers and breathes
+		const double breath = 0.75 + 0.25 * sin(time * 0.09 + index * 1.1);
+		for (int y = 0; y < BLADE_H; y++)
+		{
+			const int sway = int(lround(1.1 * sin(time * 0.09 + y * 0.5 + index)));
+			for (int x = 0; x < BLADE_W; x++) if (Blade(x, y))
+			{
+				if (rim(x, y)) dot(x + sway, y, 1, PalEntry(70, 80, 100), 0.34 * breath + lit * 0.2);
+				else dot(x + sway, y, 1, PalEntry(168, 188, 214), 0.30 * breath + lit * 0.3);
+			}
+		}
+		return 0;
+	}
+	static FImageSource* lava[4];
+	static TArray<uint8_t> flow[4];
+	static bool looked = false;
+	if (!looked)
+	{
+		looked = true;
+		for (int i = 0; i < 4; i++)
+		{
+			FString name;
+			name.Format("LAVA%d", i + 1);
+			lava[i] = GameImage(name.GetChars(), ETextureType::Flat);
+			if (lava[i]) flow[i] = lava[i]->GetPalettedPixels(FImageSource::normal);
+		}
+	}
+	// its shadow
+	for (int y = 0; y < BLADE_H; y++) for (int x = 0; x < BLADE_W; x++) if (Blade(x, y) && !Blade(x + 1, y + 1)) dot(x + 1, y + 1, 1, PalEntry(0, 0, 0), 0.55);
+	const int now = int(time), f = now / 10 % 4, run = int(time * 0.8);
+	for (int y = 0; y < BLADE_H; y++) for (int x = 0; x < BLADE_W; x++) if (Blade(x, y))
+	{
+		int c;
+		if (rim(x, y))
+		{
+			const bool up = y < BLADE_H / 2;
+			auto level = [&](double v, double more) { return int(std::min(v + lit * more, 255.)); };
+			c = ColorMatcher.Pick(level(up ? 118 : 52, 120), level(up ? 110 : 47, 70), level(up ? 86 : 36, 10));
+		}
+		else
+		{
+			double v = 0.33;
+			if (flow[f].Size())
+			{
+				const int w = lava[f]->GetWidth(), h = lava[f]->GetHeight();
+				const PalEntry p = GPalette.BaseColors[flow[f][((x * 3 - run + index * 17) % w + w) % w * h + (y * 3 + index * 9) % h]];
+				v = (p.r + p.g + p.b) / 765.;
+			}
+			const double heat = heats[index] + (v - 0.33) * 1.5 + lit * 0.5;
+			c = ramp[int(std::clamp(heat, 0., 1.) * (sizeof(ramp) - 1))];
+		}
+		dot(x, y, 1, GPalette.BaseColors[c], 1);
+	}
+	return 0;
 }

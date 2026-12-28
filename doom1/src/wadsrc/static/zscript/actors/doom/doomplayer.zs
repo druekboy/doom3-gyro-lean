@@ -44,6 +44,7 @@ class DoomPlayer : PlayerPawn
 	int hopKeep;						// tics that nothing breaks it
 	int hopFed, hopDodged;				// when the last kill and the last dodge were
 
+	native static clearscope void DrawBlade(double left, double top, double dx, double dy, int index, double lit, double seen, bool ghost, double time);
 	native static Vector2 LeanBody(Actor mo);	// how far the body is over while leaning
 
 	// hopChain are the arrows you can spend. Spent ones stay as empty ones, that still hold your speed; new ones fill
