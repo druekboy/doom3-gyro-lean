@@ -137,7 +137,7 @@ class HellRun : Inventory
 		for (int k = 0; k < KINDS; k++) if (Has(g, k)) n++;
 		return n;
 	}
-	clearscope double Power(int g) { return (1. + 0.12 * soul[g]) * (Count(g) >= SLOTS ? 1.25 : 1.); }
+	clearscope double Power(int g) { return (1. + 0.12 * soul[g]) * (Count(g) >= SLOTS ? 1.25 : 1.) * (way[g] == 2 && !TooHot(g) ? 1. + 0.006 * juice[g] : 1.) * (Gorging(g) ? 1.5 : 1.); }
 
 	// one that this gun doesn't have, and not the other one that is on offer
 	int Roll(int g, int but = -1)
@@ -154,10 +154,11 @@ class HellRun : Inventory
 		if (k < 0) return;
 		aug[g * KINDS + k] = 1;
 		// the side you feed most wins, the last one if it is even
-		int n[4], w = WayOf(g * KINDS + k);
+		int n[4], w = WayOf(g * KINDS + k), was = way[g];
 		for (int i = 0; i < KINDS; i++) if (Has(g, i)) n[WayOf(g * KINDS + i)]++;
 		way[g] = w;
 		for (int i = 1; i < 4; i++) if (n[i] > n[way[g]]) way[g] = i;
+		if (way[g] != was) { juice[g] = 0; if (frenzyGun == g) frenzy = 0; if (lockedGun == g) locked = 0; }
 		if (g == 0 && k == 4)
 		{
 			let r = owner.FindInventory("HellRounds");
@@ -171,6 +172,8 @@ class HellRun : Inventory
 		for (int i = 0; i < 14; i++) aug[i] = 0;
 		for (int i = 0; i < 2; i++) { soul[i] = 0; way[i] = 0; }
 		seen = false;
+		juice[0] = juice[1] = 0;
+		locked = frenzy = 0;
 		used = prompt = shown = "";
 		owner.A_TakeInventory("HellPistol");
 		owner.A_TakeInventory("HellShotgun");
@@ -186,10 +189,97 @@ class HellRun : Inventory
 	}
 
 	int glow;					// a soul just went in
+
+	// What a changed gun lives on. Flesh hungers, the forge heats up, a soul keeps echoes.
+	double juice[2];
+	int calm[2];				// tics since it was fed
+	int locked;					// Forge: too hot to fire
+	int frenzy;					// Flesh: it gorges
+	int frenzyGun, lockedGun;
+	clearscope bool Gorging(int g) { return frenzy > 0 && frenzyGun == g && way[g] == 1; }
+	clearscope bool TooHot(int g) { return locked > 0 && lockedGun == g && way[g] == 2; }
+	int deny;					// for the gauge: that was not enough
+	Actor lastHit;
+	const GORGE_LONG = 210;
+
+	clearscope double Most(int g) { return way[g] == 3 ? 6 : 100; }
+	clearscope static String JuiceName(int w) { return w == 1 ? "Hunger" : w == 2 ? "Heat" : "Echoes"; }
+	clearscope static String JuiceText(int w)
+	{
+		return w == 1 ? "It hungers. Feed it, up close.\nAlt fire bites. When it is full, it gorges."
+			: w == 2 ? "It burns. Hotter hits harder, too hot and it shuts down.\nAlt fire lets it all out."
+			: "It remembers. New targets and kills leave echoes, a miss loses one.\nAlt fire sends them out.";
+	}
+
+	void Feed(int g, double n)
+	{
+		if (!way[g] || TooHot(g)) return;
+		if (n > 0) calm[g] = 0;
+		juice[g] = clamp(juice[g] + n, 0, Most(g));
+	}
+
+	// one demon was hit
+	void Landed(int g, Actor m, double dmg, bool dead, double away)
+	{
+		if (!way[g] || !m || !m.bIsMonster) return;
+		if (way[g] == 1)
+		{
+			if (Gorging(g))
+			{
+				Heal(dead ? 3 : 1);
+				if (dead) frenzy = min(frenzy + 30, GORGE_LONG);
+			}
+			else Feed(g, (min(dmg, 80) * 0.09 + (dead ? 9 : 0)) * (away < 260 ? 1.6 : 0.8));
+		}
+		else if (way[g] == 3 && (dead || m != lastHit)) Feed(g, 1);
+		lastHit = m;
+	}
+
+	// the trigger was pulled
+	void Fired(int g, bool hit)
+	{
+		if (way[g] == 3 && !hit) Feed(g, -1);
+		if (way[g] != 2) return;
+		Feed(g, g ? 21 : Has(0, 4) ? 6.5 : 8.5);
+		if (juice[g] < 100) return;
+		locked = 90;
+		lockedGun = g;
+		owner.A_StartSound("hell/cannon", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, 0.6);
+		owner.A_StartSound("hell/hiss", CHAN_AUTO);
+		owner.DamageMobj(null, null, 6, 'Fire', DMG_NO_ARMOR);
+		owner.A_SetBlend(0xff7010, 0.5, 20);
+	}
+
+	void Heal(int n) { owner.GiveBody(min(n, max(0, (who == WHO_Convict ? 50 : 100) - owner.health)), who == WHO_Convict ? 50 : 100); }
+
+	void Juices()
+	{
+		if (deny > 0) deny--;
+		if (frenzy > 0)
+		{
+			frenzy--;
+			for (int g = 0; g < 2; g++) if (Gorging(g)) juice[g] = 100. * frenzy / GORGE_LONG;
+			if (frenzy % 26 == 0) owner.A_StartSound("hell/heart", 5610, CHANF_DEFAULT, 0.8, ATTN_NORM, 1.5);
+		}
+		if (locked > 0)
+		{
+			locked--;
+			juice[lockedGun] = 100. * locked / 90;
+			if (locked == 0) owner.A_StartSound("hell/click", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.8);
+		}
+		for (int g = 0; g < 2; g++)
+		{
+			calm[g]++;
+			if (way[g] == 1 && !Gorging(g) && calm[g] > (juice[g] >= 96 ? 350 : 140)) juice[g] = max(0, juice[g] - 0.09);
+			if (way[g] == 2 && !TooHot(g) && calm[g] > 30) juice[g] = max(0, juice[g] - 0.32);
+		}
+	}
 	String shown, shown2;
 	int revealTic, revealColor;
-	void Reveal(String a, String b, int c)
+	int revealLong;
+	void Reveal(String a, String b, int c, bool longer = false)
 	{
+		revealLong = longer ? 380 : 175;
 		shown = a;
 		shown2 = b;
 		revealColor = c;
@@ -232,6 +322,7 @@ class HellRun : Inventory
 		if (owner.vel.xy.Length() > 1.5) still = 0;
 		else if (++still == 35 && Has(0, 5) && owner.player && owner.player.ReadyWeapon is "HellPistol") owner.A_StartSound("hell/click", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.6);
 		if (glow > 0) glow--;
+		Juices();
 		if (Level.time % 35 == 0) seconds++;
 	}
 }

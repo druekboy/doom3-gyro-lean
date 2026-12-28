@@ -9,3 +9,4 @@ hell/click	sounds/click.wav
 hell/ping	sounds/click.wav
 $limit hell/heart 2
 $limit hell/ping 6
+hell/hiss	sounds/hiss.wav

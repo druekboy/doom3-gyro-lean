@@ -19,7 +19,7 @@ class HellAltar : HellOffer
 	int phase, gun, wave, waves, late;	// 0 waiting, 1 they come, 2 choose, 3 it changes, 4 spent
 	HellLying lying;
 	Array<Actor> pack;
-	int beat, fed, meal, taken, turn, dim;
+	int beat, fed, meal, taken, turn, dim, was;
 	double swell;
 	const LENGTH = 105;
 	States { Spawn: TNT1 A -1; Stop; }
@@ -168,6 +168,7 @@ class HellAltar : HellOffer
 		if (turn == 1)
 		{
 			lying.now = r.Skin(gun, "Y");
+			was = r.way[gun];
 			r.Give(gun, taken);
 			lying.next = r.Skin(gun, "Y");
 			lying.high = pos.z + 34;
@@ -194,7 +195,7 @@ class HellAltar : HellOffer
 			A_QuakeEx(5, 5, 5, 20, 0, 900, "", 0);
 			for (int i = 0; i < 90; i++) A_SpawnParticle(c[w], SPF_FULLBRIGHT, 40, 5, i * 4, 0, 0, 24, frandom[Hell](2, 9), 0, frandom[Hell](-1, 5), 0, 0, -0.12);
 			bool done = r.Count(gun) >= HellRun.SLOTS;
-			r.Reveal(done ? r.Title(gun) : HellRun.AugName(gun * HellRun.KINDS + taken), done ? "It is no longer yours. You are its." : HellRun.AugText(gun * HellRun.KINDS + taken), HellRun.WayColor(w));
+			r.Reveal(done ? r.Title(gun) : HellRun.AugName(gun * HellRun.KINDS + taken), (done ? "It is no longer yours. You are its." : HellRun.AugText(gun * HellRun.KINDS + taken)) .. (r.way[gun] != was ? "\n\n" .. HellRun.JuiceText(r.way[gun]) : ""), HellRun.WayColor(w), r.way[gun] != was);
 			Glow(90);
 			return;
 		}
@@ -342,6 +343,7 @@ class HellGift : HellOffer
 		else
 		{
 			// from a boss: no waiting
+			int was = r.way[gun];
 			r.Give(gun, kind);
 			r.Arm(gun);
 			who.GiveInventory("HellRounds", 24);
@@ -349,7 +351,7 @@ class HellGift : HellOffer
 			who.A_SetBlend(0xb01000, 0.6, 35);
 			int k = gun * HellRun.KINDS + kind;
 			bool done = r.Count(gun) >= HellRun.SLOTS;
-			r.Reveal(done ? r.Title(gun) : HellRun.AugName(k), done ? "It is no longer yours. You are its." : HellRun.AugText(k), HellRun.WayColor(HellRun.WayOf(k)));
+			r.Reveal(done ? r.Title(gun) : HellRun.AugName(k), (done ? "It is no longer yours. You are its." : HellRun.AugText(k)) .. (r.way[gun] != was ? "\n\n" .. HellRun.JuiceText(r.way[gun]) : ""), HellRun.WayColor(HellRun.WayOf(k)), r.way[gun] != was);
 		}
 		r.prompt = "";
 		if (other) { Spawn("TeleportFog", other.pos - (0, 0, 20)); other.gone = true; other.Destroy(); }

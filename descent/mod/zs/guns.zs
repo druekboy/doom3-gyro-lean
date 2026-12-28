@@ -58,6 +58,157 @@ class HellGun : Weapon
 		return !m || m.health <= 0;
 	}
 
+	// too hot: it hangs there and smokes
+	action State HG_Hot(int g)
+	{
+		let r = HellRun.Of(self);
+		if (!r || !r.TooHot(g))
+		{
+			A_WeaponOffset(0, 32);
+			return ResolveState("Ready");
+		}
+		double dip = min(min(90 - r.locked, 10), min(r.locked, 10));
+		A_WeaponOffset(frandom[Hell](-1, 1), 32 + 3.4 * dip);
+		player.WeaponState |= WF_WEAPONSWITCHOK;
+		if (r.locked % 5 == 0) A_SpawnParticle(0x606060, 0, 24, 7, angle, 22, frandom[Hell](-5, 5), 30, 0, 0, 1.4, 0, 0, 0, 0.6);
+		return ResolveState(null);
+	}
+
+	static bool Before(Actor me, Actor m, double reach, double wide)
+	{
+		return m != me && m.bIsMonster && m.bShootable && m.health > 0 && me.Distance2D(m) - m.radius < reach && abs(deltaangle(me.angle, me.AngleTo(m))) < wide && me.CheckSight(m, SF_IGNOREVISIBILITY);
+	}
+
+	// Alt fire: what the gun has saved up goes out
+	void Spend(HellRun r, int g)
+	{
+		int w = r.way[g];
+		double n = r.juice[g];
+		if (!w)
+		{
+			r.Say("It is still only a gun", "Something at an altar could change that");
+			return;
+		}
+		if (r.TooHot(g) || r.Gorging(g)) return;
+		if (w == 3 ? n < 1 : n < 30)
+		{
+			r.deny = 12;
+			owner.A_StartSound("hell/click", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, 0.7);
+			return;
+		}
+		r.lastGun = g;
+		bool done = w == 1 ? Hunger(r, g, n) : w == 2 ? Vent(r, g, n) : Echoes(r, g, int(n));
+		if (!done) { r.deny = 12; return; }
+		let p = owner.player.FindPSprite(PSP_WEAPON);
+		if (p && p.y <= WEAPONTOP + 16) owner.player.SetPsprite(PSP_WEAPON, FindState("Spend"));
+	}
+
+	bool Hunger(HellRun r, int g, double n)
+	{
+		if (n >= 96)
+		{
+			r.frenzy = HellRun.GORGE_LONG;
+			r.frenzyGun = g;
+			owner.A_StartSound("demon/sight", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.7);
+			owner.A_StartSound("hell/heart", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 1.4);
+			owner.A_SetBlend(0xa00000, 0.6, 40);
+			owner.A_QuakeEx(2, 2, 2, 16, 0, 200, "", 0);
+			return true;
+		}
+		// the nearest one in front: the pistol reaches far, the shotgun takes up to three
+		int most = g ? 3 : 1;
+		Array<Actor> who;
+		let it = BlockThingsIterator.Create(owner, 420);
+		while (it.Next())
+		{
+			let m = it.thing;
+			if (!Before(owner, m, g ? 230 : 380, g ? 45 : 26)) continue;
+			int i = 0;
+			while (i < who.Size() && owner.Distance2D(who[i]) < owner.Distance2D(m)) i++;
+			who.Insert(i, m);
+		}
+		if (!who.Size()) return false;
+		r.Feed(g, -30);
+		owner.A_StartSound("demon/melee", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.8);
+		for (int i = 0; i < min(most, who.Size()); i++)
+		{
+			let m = who[i];
+			Vector3 at = m.pos + (0, 0, m.height * 0.6);
+			Trail(owner.pos + (AngleToVector(owner.angle, 12), 30), at, 0xd01018, 7);
+			Trail(owner.pos + (AngleToVector(owner.angle, 12), 27), at, 0x701010, 5);
+			double pull = clamp(300. / max(m.mass, 1), 0.1, 1.) * 13;
+			if (!m.bBoss) { m.vel.xy += AngleToVector(m.AngleTo(owner), pull); m.vel.z += pull * 0.25; }
+			Hurt(m, g ? 45 : 65, at, owner.AngleTo(m), 'Melee');
+			r.Heal(g ? 6 : 12);
+		}
+		owner.A_SetBlend(0x900000, 0.25, 12);
+		return true;
+	}
+
+	bool Vent(HellRun r, int g, double n)
+	{
+		bool white = n >= 80;
+		double reach = (g ? 250 : 330) * (white ? 1.45 : 1.), wide = (g ? 48 : 30) * (white ? 1.3 : 1.), dmg = n * (g ? 1.35 : 1.1) * (white ? 1.7 : 1.);
+		r.juice[g] = 0;
+		r.calm[g] = 0;
+		owner.A_StartSound("weapons/rocklf", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, white ? 0.6 : 0.9);
+		owner.A_StartSound("hell/hiss", CHAN_AUTO, CHANF_DEFAULT, 0.8);
+		if (white) owner.A_StartSound("hell/cannon", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.8);
+		owner.A_SetBlend(white ? 0xffd080 : 0xff7010, white ? 0.6 : 0.35, 18);
+		owner.A_QuakeEx(white ? 4 : 2, white ? 4 : 2, white ? 4 : 2, 14, 0, 300, "", 0);
+		int flames = white ? 46 : 24;
+		for (int i = 0; i < flames; i++)
+		{
+			double a = owner.angle + frandom[Hell](-wide, wide) * 0.9, v = frandom[Hell](0.35, 1.) * reach / 13;
+			let f = Spawn("HellBlast", owner.pos + (AngleToVector(a, 20), 18 + frandom[Hell](0, 12)));
+			if (f) f.vel = (AngleToVector(a, v), frandom[Hell](-0.6, 1.4));
+		}
+		Array<Actor> who;
+		let it = BlockThingsIterator.Create(owner, reach + 80);
+		while (it.Next()) if (Before(owner, it.thing, reach, wide)) who.Push(it.thing);
+		for (int i = 0; i < who.Size(); i++)
+		{
+			let m = who[i];
+			if (!m) continue;
+			double ang = owner.AngleTo(m), near = 1.2 - 0.5 * owner.Distance2D(m) / reach;
+			HellBurn.Light(m, owner, 1);
+			bool dead = Hurt(m, dmg * near, m.pos + (0, 0, m.height / 2), ang, 'Fire');
+			if (white && m && !m.bBoss) HellThrown.Start(m, owner, ang, 30, dead);
+		}
+		return true;
+	}
+
+	bool Echoes(HellRun r, int g, int n)
+	{
+		Array<Actor> who;
+		let it = BlockThingsIterator.Create(owner, 1300);
+		while (it.Next()) if (Before(owner, it.thing, 1300, 100)) who.Push(it.thing);
+		if (!who.Size()) return false;
+		r.juice[g] = 0;
+		bool full = n >= 6;
+		if (full)
+		{
+			for (int i = 0; i < who.Size(); i++) GleanStun.Give(who[i], who[i].bBoss ? 40 : 140);
+			owner.A_SetBlend(0x5090ff, 0.65, 50);
+			owner.A_StartSound("hell/bell", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 1.6);
+		}
+		else owner.A_SetBlend(0x5090ff, 0.25, 15);
+		owner.A_StartSound("skull/melee", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 1.4);
+		for (int i = 0; i < n; i++)
+		{
+			let e = HellEcho(Spawn("HellEcho", owner.pos + (AngleToVector(owner.angle, 16), 32)));
+			if (!e) continue;
+			e.to = who[(i + random[Hell](0, who.Size() - 1)) % who.Size()];
+			if (i < who.Size()) e.to = who[i];
+			e.gun = self;
+			e.kind = g;
+			e.damage_ = (g ? 48 : 40) * (full ? 1.4 : 1.);
+			double a = owner.angle + (i - (n - 1) / 2.) * 34;
+			e.vel = (AngleToVector(a, 11), 3 + (i % 2) * 2);
+		}
+		return true;
+	}
+
 	Actor Nearest(Vector3 from, double reach, Actor but, Actor eye)
 	{
 		Actor best;
@@ -92,6 +243,7 @@ class HellPistol : HellGun
 	action State HP_Ready()
 	{
 		let r = invoker.Run();
+		if (r && r.TooHot(0)) return ResolveState("Hot");
 		if (CountInv("HellRounds") <= 0) return ResolveState("Reload");
 		// quiet for a while: a full one goes in
 		if (++invoker.depth > 70 && CountInv("HellRounds") < (r && r.Has(0, 4) ? 24 : 12)) { invoker.depth = 0; return ResolveState("Reload"); }
@@ -117,6 +269,7 @@ class HellPistol : HellGun
 		g.depth = 0;
 		int left = CountInv("HellRounds");
 		if (left <= 0) return;
+		bool any = false;
 		TakeInventory("HellRounds", 1, true);
 		r.lastGun = 0;
 		bool last = left == 1 && r.Has(0, 2);
@@ -146,6 +299,7 @@ class HellPistol : HellGun
 				break;
 			}
 			let m = h.HitActor;
+			any |= m && m.bIsMonster;
 			g.Bite(m, dmg, h.HitLocation, ang, 0);
 			if (!last || !m) break;
 			// go on behind it
@@ -153,6 +307,7 @@ class HellPistol : HellGun
 			from = h.HitLocation + way * (m.radius * 2.2);
 			pt = HellPoint(Spawn("HellPoint", from));
 		}
+		r.Fired(0, any);
 	}
 
 	// one bullet in one demon, and everything that comes from it
@@ -174,7 +329,10 @@ class HellPistol : HellGun
 			}
 		}
 		Vector3 mid = m.pos + (0, 0, m.height / 2);
-		if (!Hurt(m, dmg, at, ang)) return;
+		double away = m.Distance2D(owner);
+		bool dead = Hurt(m, dmg, at, ang);
+		if (step == 0) r.Landed(0, m, dmg, dead, away);
+		if (!dead) return;
 		if (r.Has(0, 6)) owner.GiveBody(r.who == HellRun.WHO_Convict ? min(3, max(0, 50 - owner.health)) : 3, r.who == HellRun.WHO_Convict ? 50 : 100);
 		if (step >= 6) return;
 		if (r.Has(0, 3)) Burst(m, mid, step);
@@ -235,6 +393,7 @@ class HellPistol : HellGun
 		PISG A 1 A_Raise;
 		Loop;
 	Fire:
+		PISG A 0 A_JumpIf(invoker.Run() && invoker.Run().TooHot(0), "Hot");
 		PISG A 0 A_JumpIf(CountInv("HellRounds") <= 0, "Reload");
 		PISG A 0 { if (HellRun.Of(self) && HellRun.Of(self).Has(0, 4)) return ResolveState("Pair"); return ResolveState(null); }
 		PISG A 1;
@@ -242,6 +401,14 @@ class HellPistol : HellGun
 		PISG C 3;
 		PISG B 3;
 		PISG A 0 A_ReFire;
+		Goto Ready;
+	Hot:
+		PISG A 1 HG_Hot(0);
+		Loop;
+	Spend:
+		PISG B 3 A_WeaponOffset(0, 12, WOF_ADD);
+		PISG C 4 A_WeaponOffset(0, -8, WOF_ADD);
+		PISG B 4 A_WeaponOffset(0, 32);
 		Goto Ready;
 	Pair:
 		PISG A 0 A_JumpIf(invoker.shots % 2, "PairLeft");
@@ -359,7 +526,7 @@ class HellShotgun : HellGun
 				hit = pt.LineTrace(ang, 1500, pit, 0, 0, 0, 0, h);
 			}
 		}
-		bool gulp = false;
+		bool gulp = false, any = false;
 		for (int k = 0; k < who.Size(); k++)
 		{
 			let m = who[k];
@@ -369,6 +536,7 @@ class HellShotgun : HellGun
 			bool mon = m.bIsMonster;
 			if (r.Has(1, 0) && mon) HellBurn.Light(m, self, 1);
 			bool dead = g.Hurt(m, much[k], at, ang);
+			if (mon) { any = true; r.Landed(1, m, much[k], dead, away); }
 			if (r.Has(1, 3) && m && mon && !m.bBoss) HellThrown.Start(m, self, ang, much[k], dead);
 			if (dead && mon)
 			{
@@ -376,6 +544,7 @@ class HellShotgun : HellGun
 				if (r.Has(1, 5)) r.marrow = min(r.marrow + 1, 10);
 			}
 		}
+		if (!again) r.Fired(1, any);
 		if (gulp && !g.quick)
 		{
 			g.quick = true;
@@ -394,7 +563,7 @@ class HellShotgun : HellGun
 	States
 	{
 	Ready:
-		SHTG A 1 A_WeaponReady;
+		SHTG A 1 { if (invoker.Run() && invoker.Run().TooHot(1)) return ResolveState("Hot"); A_WeaponReady(); return ResolveState(null); }
 		Loop;
 	Deselect:
 		SHTG A 1 A_Lower;
@@ -403,6 +572,7 @@ class HellShotgun : HellGun
 		SHTG A 1 A_Raise;
 		Loop;
 	Fire:
+		SHTG A 0 A_JumpIf(invoker.Run() && invoker.Run().TooHot(1), "Hot");
 		SHTG A 0 A_JumpIf(CountInv("HellShells") <= 0, "Empty");
 		SHTG A 3;
 		SHTG A 4 HS_Blast;
@@ -418,6 +588,14 @@ class HellShotgun : HellGun
 		SHTG CB 5;
 		SHTG A 3;
 		SHTG A 4 A_ReFire;
+		Goto Ready;
+	Hot:
+		SHTG A 1 HG_Hot(1);
+		Loop;
+	Spend:
+		SHTG A 3 A_WeaponOffset(0, 14, WOF_ADD);
+		SHTG A 4 A_WeaponOffset(0, -9, WOF_ADD);
+		SHTG A 4 A_WeaponOffset(0, 32);
 		Goto Ready;
 	Gulp:
 		SHTG A 5;
@@ -530,4 +708,55 @@ class HellThrown : Thinker
 		}
 		last = who.vel.xy;
 	}
+}
+
+class HellBlast : Actor
+{
+	Default { +NOGRAVITY +NOBLOCKMAP +BRIGHT +DONTSPLASH Radius 4; Height 6; RenderStyle "Add"; Alpha 0.95; Scale 0.4; }
+	override void Tick()
+	{
+		Super.Tick();
+		vel *= 0.93;
+		scale *= 1.05;
+	}
+	States { Spawn: FIRE ABCDEFGH 2 Bright A_FadeOut(0.08); Stop; }
+}
+
+class HellEcho : Actor
+{
+	Actor to;
+	HellGun gun;
+	int age, kind;
+	double damage_;
+	Default { +NOGRAVITY +NOBLOCKMAP +NOINTERACTION +BRIGHT RenderStyle "Add"; Scale 0.3; Alpha 0.9; }
+	override void Tick()
+	{
+		Super.Tick();
+		if (++age > 140 || !gun || !gun.owner) { Destroy(); return; }
+		if (age > 9)
+		{
+			if (!to || to.health <= 0)
+			{
+				to = gun.Nearest(pos, 900, null, self);
+				if (!to) { Destroy(); return; }
+			}
+			Vector3 way = to.pos + (0, 0, to.height * 0.6) - pos;
+			double d = way.Length(), v = min(8 + age * 0.9, 34);
+			if (d < v + to.radius)
+			{
+				let r = HellRun.Of(gun.owner);
+				if (r) r.lastGun = kind;
+				to.A_StartSound("hell/ping", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 1.6);
+				for (int i = 0; i < 16; i++) A_SpawnParticle(0x70b8ff, SPF_FULLBRIGHT, 18, 4, i * 22, 0, 0, 0, 4, 0, frandom[Hell](-2, 3));
+				gun.Hurt(to, damage_, pos, atan2(way.y, way.x), 'Bullet');
+				Destroy();
+				return;
+			}
+			vel = vel * 0.6 + way / d * v * 0.4;
+		}
+		SetOrigin(pos + vel, true);
+		A_SpawnParticle(0x60a8ff, SPF_FULLBRIGHT, 16, 5);
+		A_SpawnParticle(0xd0e8ff, SPF_FULLBRIGHT, 8, 3);
+	}
+	States { Spawn: SOUL ABCD 3 Bright; Loop; }
 }

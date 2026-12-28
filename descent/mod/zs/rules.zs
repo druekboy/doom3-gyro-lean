@@ -330,7 +330,7 @@ class HellRules : EventHandler
 
 	void Over() { Level.ChangeLevel("HELL", 0, CHANGELEVEL_NOINTERMISSION | CHANGELEVEL_RESETINVENTORY | CHANGELEVEL_RESETHEALTH); }
 
-	int fallen;
+	int fallen, diedTic;
 	override void WorldTick()
 	{
 		let p = players[consoleplayer];
@@ -340,7 +340,14 @@ class HellRules : EventHandler
 		if (who.health <= 0)
 		{
 			// a run ends with you
-			if (++fallen > 35 * 4 || (fallen > 50 && (p.cmd.buttons & (BT_USE | BT_ATTACK)))) { if (!leaving) { leaving = true; Over(); } }
+			if (fallen == 0)
+			{
+				diedTic = Level.maptime;
+				S_ChangeMusic("");
+				who.A_StopSound(5608);
+				who.A_StartSound("hell/bell", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NONE, 0.5);
+			}
+			if (++fallen > 35 * 25 || (fallen > 190 && (p.cmd.buttons & (BT_USE | BT_ATTACK)))) { if (!leaving) { leaving = true; Over(); } }
 			p.cmd.buttons &= ~(BT_USE | BT_ATTACK);
 			return;
 		}
@@ -348,9 +355,9 @@ class HellRules : EventHandler
 		if (!r) return;
 		bool use = !!(p.cmd.buttons & BT_USE), now = use && !usedOld;
 		usedOld = use;
-		// two guns: alt fire swaps them
+		// alt fire spends what the gun has saved up
 		bool swap = !!(p.cmd.buttons & BT_ALTATTACK);
-		if (swap && !swapOld && p.ReadyWeapon && !r.offered && p.PendingWeapon == WP_NOCHANGE) who.A_SelectWeapon(HellRun.GunClass(p.ReadyWeapon is "HellPistol"));
+		if (swap && !swapOld && p.ReadyWeapon is "HellGun" && p.PendingWeapon == WP_NOCHANGE) HellGun(p.ReadyWeapon).Spend(r, p.ReadyWeapon is "HellShotgun");
 		swapOld = swap;
 		HellOffer near;
 		double least = 132;
@@ -396,6 +403,46 @@ class HellRules : EventHandler
 		Screen.DrawText(f, c, x, y, s, DTA_VirtualWidthF, w, DTA_VirtualHeightF, v, DTA_KeepRatio, true, DTA_Alpha, a);
 	}
 
+	// under the crosshair, over the gun
+	ui void Gauge(HellRun r, double t)
+	{
+		let w = players[consoleplayer].ReadyWeapon;
+		if (!(w is "HellGun")) return;
+		int g = w is "HellShotgun", way = r.way[g];
+		if (!way) return;
+		double u = Screen.GetHeight() / 200., wide = 84, x = Screen.GetWidth() / 2 - wide * u / 2, y = 157 * u, h = 3 * u, n = r.juice[g] / r.Most(g);
+		if (r.deny > 0) x += sin(r.deny * 90) * 2 * u;
+		bool full = r.juice[g] >= r.Most(g) * 0.96 || r.Gorging(g);
+		double beat = 0.5 + 0.5 * sin(t * (full ? 40 : 14));
+		if (way == 3)
+		{
+			// six shards
+			for (int i = 0; i < 6; i++)
+			{
+				double cx = Screen.GetWidth() / 2 + (i - 2.5) * 11 * u + (r.deny > 0 ? sin(r.deny * 90) * 2 * u : 0), cy = 158 * u, s = 4 * u;
+				bool on = i < r.juice[g];
+				for (int k = 0; k < 9; k++)
+				{
+					double q = abs(k - 4) / 4.5, hw = s * (1 - q);
+					Color c = on ? (full ? Color(255, int(150 + 105 * beat), 235, 255) : Color(255, int(70 + 60 * (1 - q)), int(140 + 70 * (1 - q)), 255)) : Color(255, 24, 30, 48);
+					Screen.Dim(c, on ? 0.95 : 0.6, int(cx - hw), int(cy + (k - 4.5) * u), max(1, int(hw * 2)), int(u) + 1);
+				}
+			}
+		}
+		else
+		{
+			Screen.Dim(0x000000, 0.75, int(x - u), int(y - u), int(wide * u + 2 * u), int(h + 2 * u));
+			Color c;
+			if (way == 1) c = full ? Color(255, 255, int(60 * beat), int(50 * beat)) : Color(255, int(120 + 80 * n), 10, 16);
+			else c = r.TooHot(g) ? Color(255, 90, 90, 90) : n > 0.8 ? Color(255, 255, int(200 + 55 * beat), int(90 + 150 * beat)) : Color(255, int(150 + 105 * n), int(40 + 130 * n), 0);
+			Screen.Dim(c, 1, int(x), int(y), int(wide * u * n), int(h));
+			Screen.Dim(0xffffff, 0.45, int(x + wide * u * 0.3), int(y), max(1, int(u * 0.5)), int(h));
+			if (way == 2) Screen.Dim(0xffffff, 0.8, int(x + wide * u * 0.8), int(y - u), max(1, int(u * 0.7)), int(h + 2 * u));
+		}
+		String s = r.TooHot(g) ? "Overheated" : r.Gorging(g) ? "It gorges" : way == 1 && full ? "Full" : way == 2 && n > 0.8 ? "White-hot" : HellRun.JuiceName(way);
+		Text(SmallFont, full || n > 0.8 && way == 2 ? Font.CR_WHITE : HellRun.WayColor(way), 0.5, 0.815, s, 1.05, 0.9, true);
+	}
+
 	override void RenderOverlay(RenderEvent e)
 	{
 		if (automapactive && !viewactive) return;
@@ -417,8 +464,24 @@ class HellRules : EventHandler
 		}
 		if (who.health <= 0)
 		{
-			Text(BigFont, Font.CR_RED, 0.5, 0.36, "You belong to Hell now", 1.5, 1, true);
-			Text(SmallFont, Font.CR_GRAY, 0.5, 0.45, String.Format("Floor %d   -   %d demons   -   %d minutes", Depth() + 1, r.kills, r.seconds / 60), 1.4, 1, true);
+// what goes with you
+			double g0 = Level.maptime - diedTic + e.FracTic;
+			Screen.Dim(0x000000, clamp(g0 / 120, 0, 0.72), 0, 0, Screen.GetWidth(), Screen.GetHeight());
+			Text(BigFont, Font.CR_RED, 0.5, 0.2, "You belong to Hell now", 1.6, clamp((g0 - 25) / 25, 0, 1), true);
+			double y = 0.34;
+			for (int g = 0; g < 2; g++)
+			{
+				if (!r.Count(g)) continue;
+				double a = clamp((g0 - 60 - 45 * g) / 30, 0, 1);
+				Text(BigFont, HellRun.WayColor(r.way[g]), 0.5, y, String.Format("%s%s is lost", r.Count(g) < HellRun.SLOTS ? "Your " : "", r.Title(g)), 1.1, a, true);
+				y += 0.055;
+				String s;
+				for (int k = 0; k < HellRun.KINDS; k++) if (r.Has(g, k)) s = s .. (s == "" ? "" : "   -   ") .. HellRun.AugName(g * HellRun.KINDS + k);
+				Text(SmallFont, Font.CR_GRAY, 0.5, y, s, 1.3, a, true);
+				y += 0.075;
+			}
+			Text(SmallFont, Font.CR_DARKGRAY, 0.5, max(y, 0.44) + 0.02, String.Format("Floor %d   -   %d demons   -   %d minutes", Depth() + 1, r.kills, r.seconds / 60), 1.35, clamp((g0 - 130) / 30, 0, 1), true);
+			if (g0 > 190 && Level.maptime % 40 < 26) Text(SmallFont, Font.CR_GRAY, 0.5, 0.74, "Fire", 1.3, 1, true);
 			return;
 		}
 		if (layer)
@@ -450,12 +513,15 @@ class HellRules : EventHandler
 				y += 0.008;
 			}
 		}
+		if (layer) Gauge(r, t);
 		double seen = t - r.revealTic;
-		if (r.shown != "" && r.revealTic > 0 && seen >= 0 && seen < 175)
+		if (r.shown != "" && r.revealTic > 0 && seen >= 0 && seen < r.revealLong)
 		{
-			double a = clamp(min(seen / 6, (175 - seen) / 40), 0, 1);
+			double a = clamp(min(seen / 6, (r.revealLong - seen) / 40), 0, 1);
 			Text(BigFont, r.revealColor, 0.5, 0.22, r.shown, 2.4 + 0.8 * clamp(1 - seen / 8, 0, 1), a, true);
-			Text(SmallFont, Font.CR_WHITE, 0.5, 0.33, r.shown2, 1.4, a, true);
+			Array<String> l;
+			r.shown2.Split(l, "\n");
+			for (int i = 0; i < l.Size(); i++) Text(SmallFont, i ? Font.CR_GOLD : Font.CR_WHITE, 0.5, 0.33 + 0.035 * i, l[i], 1.4, a, true);
 		}
 		double age = t - r.promptTic;
 		if (r.prompt != "" && age < 70)
@@ -480,6 +546,8 @@ class HellTest : EventHandler
 		if (!r) return;
 		let h = HellRules.Get();
 		if (e.Name == "hell_aug") r.Give(e.Args[0], e.Args[1]);
+		else if (e.Name == "hell_juice") r.juice[e.Args[0]] = e.Args[1];
+		else if (e.Name == "hell_face") who.angle = e.Args[0];
 		else if (e.Name == "hell_who") r.who = e.Args[0];
 		else if (e.Name == "hell_clear")
 		{
@@ -510,7 +578,7 @@ class HellTest : EventHandler
 		}
 		else if (e.Name == "hell_info")
 		{
-			Console.Printf("GL %s layer %d floor %d who %d left %d of %d open %d gun %s hp %d shells %d rounds %d soul %.2f %.2f offered %d marrow %d at %.0f %.0f z %.0f kills %d vel %.1f", Level.MapName, r.layer, r.floor, r.who, h.Left(), h.total, h.open, who.player.ReadyWeapon ? who.player.ReadyWeapon.GetClassName() : 'none', who.health, who.CountInv("HellShells"), who.CountInv("HellRounds"), r.soul[0], r.soul[1], r.offered, r.marrow, who.pos.x, who.pos.y, who.pos.z, r.kills, who.vel.xy.Length());
+			Console.Printf("GL %s layer %d floor %d who %d left %d of %d open %d gun %s hp %d shells %d rounds %d soul %.2f %.2f offered %d juice %.1f/%.1f lock %d fr %d at %.0f %.0f z %.0f kills %d vel %.1f", Level.MapName, r.layer, r.floor, r.who, h.Left(), h.total, h.open, who.player.ReadyWeapon ? who.player.ReadyWeapon.GetClassName() : 'none', who.health, who.CountInv("HellShells"), who.CountInv("HellRounds"), r.soul[0], r.soul[1], r.offered, r.juice[0], r.juice[1], r.locked, r.frenzy, who.pos.x, who.pos.y, who.pos.z, r.kills, who.vel.xy.Length());
 			String s = "GL ";
 			let it = BlockThingsIterator.Create(who, 1500);
 			while (it.Next()) if (it.thing.bIsMonster && it.thing.special2 != 79) { s = s .. it.thing.GetClassName() .. " " .. it.thing.health .. "/" .. (it.thing.target == who) .. "  "; }

@@ -17,3 +17,4 @@ q=t(1.1); save('gift',sum(np.sin(2*np.pi*f*q)*np.exp(-q*5)*(q>s)*1. for f,s in (
 q=t(.22); save('mark',np.sign(np.sin(2*np.pi*(180-300*q)*q))*np.exp(-q*18)+g.normal(size=len(q))*np.exp(-q*50),.6)
 q=t(.5); save('cannon',low(g.normal(size=len(q)),1800)*np.exp(-q*12)*3+thump(70,.5)*1.5,.98)
 q=t(.09); save('click',g.normal(size=len(q))*np.exp(-q*120)+np.sin(2*np.pi*1900*q)*np.exp(-q*90)*.4,.4)
+q=t(1.3); n=g.normal(size=len(q)); save('hiss',(n-low(n,2500))*np.exp(-q*2.6)*np.minimum(1,q*60),.5)
