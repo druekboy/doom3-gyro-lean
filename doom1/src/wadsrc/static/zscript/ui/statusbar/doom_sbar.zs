@@ -58,7 +58,11 @@ class DoomStatusBar : BaseStatusBar
 			BeginHUD();
 			DrawFullScreenStuff ();
 		}
-		if (!automapactive || viewactive) DrawHopArrows(TicFrac);
+		if (!automapactive || viewactive)
+		{
+			DrawHopArrows(TicFrac);
+			DrawSlide();
+		}
 	}
 
 	// Gyro Lean: an arrow for every perfect slide hop in a row, cut from the stone of the bar
@@ -93,6 +97,27 @@ class DoomStatusBar : BaseStatusBar
 		double w = 1, h = 1;
 		[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
 		DoomPlayer.DrawBlade(x, y, w, h, index, clamp(lit, 0, 1), seen, ghost, Level.maptime + hopFrac);
+	}
+
+	// under the arrows while you slide: how high the jump will take you
+	private void DrawSlide()
+	{
+		let mo = DoomPlayer(CPlayer.mo);
+		if (!mo || !mo.hopSliding || mo.hopTiming != 2 || mo.hopSlide <= DoomPlayer.SLIDE_LONG) return;
+		BeginStatusBar(true);
+		int level = DoomPlayer.SlideLevel(mo.hopSlide - mo.hopLetGo);
+		static const int at[] = { DoomPlayer.SLIDE_LONG, DoomPlayer.SLIDE_MID, DoomPlayer.SLIDE_FULL };
+		for (int i = 0; i < 3; i++)
+		{
+			double x = 160 - 17 + i * 12, lit = level > i ? 1 : 0;
+			bool flash = level > i && mo.hopSlide - at[i] < 5;
+			for (int k = 0; k < 5; k++)			// a wedge that points up
+			{
+				Fill(Color(150, 0, 0, 0), x + 5 - k, 24 + k, 2 * k + 1, 1);
+				if (lit > 0) Fill(flash ? Color(255, 255, 255, 220) : i == 2 ? Color(255, 255, 214, 60) : i == 1 ? Color(255, 244, 120, 20) : Color(255, 200, 30, 10), x + 5 - k, 23 + k, 2 * k + 1, 1);
+				else Fill(Color(110, 120, 130, 150), x + 5 - k, 23 + k, 2 * k + 1, 1);
+			}
+		}
 	}
 
 	// The mounted minigun's shield: two plates of the game's own steel that come up beside the gun

@@ -889,7 +889,7 @@ static uint32_t Bot()
 	if (!on) { double z = mo->Z() - mo->floorz, v = mo->Vel.Z; while (z > 0 && landIn < 60) { z += v; v -= mo->Gravity; landIn++; } }
 	const int t = on ? ground - 1 : -landIn;		// tics from the landing
 	uint32_t b = 0;
-	if (t == botJump || (on && ground > 30)) { b |= BT_JUMP; if (sinceJump > 5) sinceJump = 0; }
+	if (t == botJump || (on && ground > std::max(30, botJump + 30))) { b |= BT_JUMP; if (sinceJump > 5) sinceJump = 0; }
 	const bool rising = !on && mo->Vel.Z > 0 && botCrouch > -30;
 	if (botCrouch <= -30 || (!rising && t >= -botCrouch * -1 && t < botJump + 1 - botRelease)) b |= BT_CROUCH;
 	return b;

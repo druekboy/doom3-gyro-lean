@@ -190,20 +190,23 @@ void GyroLean_AddTextures()
 // The gun burns: the old trick of fire that is copied upwards row by row and cools on the way. It starts along
 // the upper edge of the gun, wherever that is on the screen, so it needs nothing for each gun or frame.
 //==========================================================================
-static struct
+static struct FGunShape
 {
 	FGameTexture* tex = nullptr;
 	FVector2 at[4];			// upper left, lower left, upper right, lower right
 	float u1, v1, u2, v2;
 	bool fresh = false;
 } gun;
+static TArray<FGunShape> shapes;		// two when both fists are up
 
 void GyroLean_GunShape(FGameTexture* tex, const FVector2* corners, float u1, float v1, float u2, float v2)
 {
+	if (!gun.fresh) shapes.Clear();
 	gun.tex = tex;
 	std::copy_n(corners, 4, gun.at);
 	gun.u1 = u1; gun.v1 = v1; gun.u2 = u2; gun.v2 = v2;
 	gun.fresh = tex != nullptr;
+	if (tex) shapes.Push(gun);
 }
 
 // for every column of the picture the first row with something in it, -1 = none
@@ -286,26 +289,29 @@ void GyroLean_GunFire()
 			heat[(h - 1) * w + x] = 0;
 		}
 		if (hot <= 0) continue;
-		const TArray<int>& top = Outline(gun.tex);
-		const int tw = int(top.Size()), th = gun.tex->GetTexelHeight();
-		const FVector2 right = gun.at[2] - gun.at[0], down = gun.at[1] - gun.at[0];
-		if (tw == 0 || right.LengthSquared() < 1) continue;
-		const int across = int(right.Length() / cell) + 1;
-		for (int i = 0; i <= across; i++)
+		for (const FGunShape& shape : shapes)
 		{
-			const float f = i / float(across);
-			const int tx = int((gun.u1 + (gun.u2 - gun.u1) * f) * (tw + 2) - 1);
-			if (tx < 0 || tx >= tw || top[tx] < 0) continue;
-			const float g = ((top[tx] + 1.f) / (th + 2) - gun.v1) / (gun.v2 - gun.v1);
-			const FVector2 p = gun.at[0] + right * f + down * std::clamp(g, 0.f, 1.f);
-			const int x = int(p.X / cell), y = int(p.Y / cell);
-			if (x < 0 || x >= w || y < 1) continue;
-			// little of it only smoulders, here and there
-			const bool lit = hot >= 1 || (dice() % 100) < hot * 130;
-			const int v = !lit ? 0 : int(HOT * (spent ? 1. : hot >= 0.4 ? 0.72 + 0.28 * hot : 0.35 + hot));
-			const int lick = v * int(74 + dice() % 27) / 100;		// uneven, so that it flickers
-			for (int k = 0; k < 2; k++) if (y + k < h) heat[(y + k) * w + x] = uint8_t(std::max<int>(heat[(y + k) * w + x], lick));
-			if (v > 0) burning = true;
+			const TArray<int>& top = Outline(shape.tex);
+			const int tw = int(top.Size()), th = shape.tex->GetTexelHeight();
+			const FVector2 right = shape.at[2] - shape.at[0], down = shape.at[1] - shape.at[0];
+			if (tw == 0 || right.LengthSquared() < 1) continue;
+			const int across = int(right.Length() / cell) + 1;
+			for (int i = 0; i <= across; i++)
+			{
+				const float f = i / float(across);
+				const int tx = int((shape.u1 + (shape.u2 - shape.u1) * f) * (tw + 2) - 1);
+				if (tx < 0 || tx >= tw || top[tx] < 0) continue;
+				const float g = ((top[tx] + 1.f) / (th + 2) - shape.v1) / (shape.v2 - shape.v1);
+				const FVector2 p = shape.at[0] + right * f + down * std::clamp(g, 0.f, 1.f);
+				const int x = int(p.X / cell), y = int(p.Y / cell);
+				if (x < 0 || x >= w || y < 1) continue;
+				// little of it only smoulders, here and there
+				const bool lit = hot >= 1 || (dice() % 100) < hot * 130;
+				const int v = !lit ? 0 : int(HOT * (spent ? 1. : hot >= 0.4 ? 0.72 + 0.28 * hot : 0.35 + hot));
+				const int lick = v * int(74 + dice() % 27) / 100;		// uneven, so that it flickers
+				for (int k = 0; k < 2; k++) if (y + k < h) heat[(y + k) * w + x] = uint8_t(std::max<int>(heat[(y + k) * w + x], lick));
+				if (v > 0) burning = true;
+			}
 		}
 	}
 

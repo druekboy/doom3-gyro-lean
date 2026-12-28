@@ -338,3 +338,5 @@ glean/flash "sounds/glean/flash.wav"
 // the minigun's mount: a lift that stops, and a steel door
 glean/mount dspstop
 glean/lock dsdorcls
+// a fist drawn back
+glean/draw dssgcock

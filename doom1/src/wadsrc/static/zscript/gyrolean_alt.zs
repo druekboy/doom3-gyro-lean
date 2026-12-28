@@ -52,6 +52,7 @@ extend class DoomPlayer
 			else hopAltWait = HOP_TOGETHER;
 		}
 		else if (hopAltWait > 0) ask = --hopAltWait == 0;
+		if (w is "Fist") return;		// see FistThink
 		if (w is "Pistol")
 		{
 			if (ask)
@@ -328,38 +329,6 @@ extend class DoomPlayer
 
 extend class StateProvider
 {
-	// Fist: a leap with a punch at the end of it
-	action void A_AltLunge()
-	{
-		let mo = DoomPlayer(self);
-		vel.xy = AngleToVector(angle, max(mo && mo.UltOn() ? 24. : 16., vel.xy.Length()));
-		vel.z = max(vel.z, 4.);
-	}
-
-	action State A_AltLungeHit()
-	{
-		let mo = DoomPlayer(self);
-		if (!mo) return ResolveState(null);
-		FTranslatedLineTarget t;
-		double range = MeleeRange + 24;
-		double slope = AimLineAttack(angle, range, t, 0., ALF_CHECK3D);
-		if (!t.linetarget) return ResolveState(null);
-		if (mo.UltOn())
-		{
-			mo.PunchThrough(angle, range, slope, 1.5);
-			vel.xy *= 0.3;
-			return ResolveState("AltHit");
-		}
-		int damage = random[Punch](8, 20) * 3;
-		if (FindInventory("PowerStrength")) damage *= 10;
-		LineAttack(angle, range, slope, damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);
-		A_StartSound("*fist", CHAN_WEAPON);
-		mo.ChargeHit(t.linetarget);
-		mo.ChargeShove(9, 3);
-		vel.xy *= 0.25;
-		return ResolveState("AltHit");
-	}
-
 	// Chainsaw: forward, whatever is there
 	action void A_AltSaw()
 	{
@@ -944,17 +913,17 @@ class GleanSpark : Actor
 // The fists, timed: whoever is hit flies, and what stops him hurts.
 extend class DoomPlayer
 {
-	void PunchThrough(double ang, double range, double slope, double force)
+	Actor PunchThrough(double ang, double range, double slope, double force, bool full = false)
 	{
 		FTranslatedLineTarget t;
 		int damage = int(random[Punch](55, 90) * force * (FindInventory("PowerStrength") ? 2.5 : 1.));
 		LineAttack(ang, range, slope, damage, 'Melee', "GleanPunch", LAF_ISMELEEATTACK, t);
 		let m = t.linetarget;
-		if (!m) return;
+		if (!m) return null;
 		A_StartSound("*fist", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.75);
 		A_StartSound("weapons/rocklx", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 1.7);
-		if (!m.bIsMonster) return;
-		Throw(m, ang, 29 * force, force);
+		if (m.bIsMonster) Throw(m, ang, 29 * force, force, full);
+		return m;
 	}
 }
 
@@ -1248,8 +1217,7 @@ extend class DoomPlayer
 		if (pos.z < floorz + 8 || bOnMobj || waterlevel >= 2) return;
 		hopSlam = 1;
 		hopSlamTop = pos.z;
-		vel.xy *= 0.35;
-		vel.z = -30;
+		vel.z = -26;				// down and on
 		A_StartSound("weapons/rocklf", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NORM, 0.7);
 	}
 
@@ -1263,11 +1231,17 @@ extend class DoomPlayer
 		}
 		if (pos.z > floorz && !bOnMobj)
 		{
-			vel.z = min(vel.z, -30);
+			vel.z = min(vel.z, -26);
 			return;
 		}
 		hopSlam = 0;
 		hopKeep = max(hopKeep, 35);
+		for (int h = 0; h < 2; h++)
+		{
+			handPhase[h] = HAND_Strike;
+			handCharge[h] = 0;
+			handTime[h] = 2;
+		}
 		// the deeper the fall the bigger the blow
 		double fall = clamp(hopSlamTop - pos.z, 0, 256), reach = 176 + fall * 0.6;
 		A_QuakeEx(4, 4, 5, 14, 0, 500, "", 0);
@@ -1287,7 +1261,8 @@ extend class DoomPlayer
 			if (!m) continue;
 			double close = 1 - 0.6 * max(Distance2D(m) - m.radius, 0) / reach;
 			m.DamageMobj(self, self, int((70 + fall * 0.3) * close), 'Melee');
-			if (m && m.bIsMonster) Throw(m, AngleTo(m), 26 * close, 1.);
+			if (m && m.bIsMonster) Throw(m, AngleTo(m), 26 * close, 1., fall > 90);
+
 		}
 		for (int i = 0; i < 30; i++)
 		{
@@ -1296,8 +1271,15 @@ extend class DoomPlayer
 		}
 	}
 
-	void Throw(Actor m, double ang, double speed, double force)
+	// Bosses don't move. The heavy ones only stagger, unless it was all you had.
+	void Throw(Actor m, double ang, double speed, double force, bool full = false)
 	{
+		if (m.bBoss || m.bDontThrust) return;
+		if (m.Mass >= 1000 && !full)
+		{
+			m.vel.xy += AngleToVector(ang, 4);
+			return;
+		}
 		double weight = clamp(sqrt(200. / max(m.Mass, 1)), 0.45, 1.);
 		Vector2 way = AngleToVector(ang, min(speed * weight, 30));
 		m.vel = (way, max(m.vel.z, (3 + 2 * force) * weight));
@@ -1325,5 +1307,218 @@ class GleanDust : Actor
 	Spawn:
 		PUFF BCD 5;
 		Stop;
+	}
+}
+
+// The two fists. Fire is the right one, alt fire the left. A tap is a jab. Held, the fist is drawn back and charges, on
+// foot you slow down for it, and letting go leaps forward behind it.
+extend class DoomPlayer
+{
+	enum EHand { HAND_Rest, HAND_Drawn, HAND_Strike, HAND_Back }
+	int handPhase[2], handTime[2], handShown[2];
+	double handCharge[2];				// 0 = a jab, up to 1
+	bool handOld[2], handWant[2];
+	int handHits[2];
+	Actor handLast;
+	double handBefore;					// speed before the leap
+	const FIST_TAP = 6;					// tics
+	const FIST_FULL = 28;
+	const PSP_HANDS = 21;				// and 22
+
+	bool FistBusy()
+	{
+		return hopSlam > 0 || handPhase[0] != HAND_Rest || handPhase[1] != HAND_Rest;
+	}
+
+	bool FistCharging()
+	{
+		if (!(player.ReadyWeapon is "Fist")) return false;
+		for (int h = 0; h < 2; h++) if (handPhase[h] == HAND_Drawn && handTime[h] >= FIST_TAP) return true;
+		return false;
+	}
+
+	void FistReset()
+	{
+		for (int h = 0; h < 2; h++)
+		{
+			handPhase[h] = HAND_Rest;
+			handWant[h] = false;
+			if (handShown[h] == 0) continue;
+			handShown[h] = 0;
+			player.SetPsprite(PSP_HANDS + h, null);
+		}
+	}
+
+	private void ShowHand(int h, int frame, double x, double y)
+	{
+		if (handShown[h] != frame)
+		{
+			handShown[h] = frame;
+			State s = frame == 1 ? player.ReadyWeapon.FindState("HandB") : frame == 2 ? player.ReadyWeapon.FindState("HandC") : frame == 3 ? player.ReadyWeapon.FindState("HandD") : null;
+			player.SetPsprite(PSP_HANDS + h, s);
+		}
+		let p = player.FindPSprite(PSP_HANDS + h);
+		if (!p) return;
+		p.bFlip = p.bMirror = h == 0;	// Doom drew the left one
+		p.x = x;
+		p.y = y;
+	}
+
+	void FistThink()
+	{
+		if (!(player.ReadyWeapon is "Fist") || health <= 0 || player.PendingWeapon != WP_NOCHANGE && !FistBusy())
+		{
+			FistReset();
+			handOld[0] = handOld[1] = true;
+			return;
+		}
+		let main = player.FindPSprite(PSP_WEAPON);
+		bool up = main && main.y <= WEAPONTOP + 1;
+		bool ult = UltOn();
+		for (int h = 0; h < 2; h++)
+		{
+			bool down = h == 0 ? hopFireOld : hopAltOld;
+			if (down && !handOld[h] && up) handWant[h] = true;
+			handOld[h] = down;
+			if (hopSlam > 0 || hopSpentTic == Level.maptime)
+			{
+				// both fists over your head
+				handWant[h] = false;
+				handPhase[h] = hopSlam > 0 ? HAND_Back : HAND_Rest;
+				handTime[h] = 0;
+				if (hopSlam > 0) ShowHand(h, 1, -18, -34);
+				continue;
+			}
+			if (player.PendingWeapon != WP_NOCHANGE && handPhase[h] != HAND_Strike)
+			{
+				// a swap doesn't wait
+				handWant[h] = false;
+				handPhase[h] = HAND_Rest;
+				ShowHand(h, 0, 0, 0);
+				continue;
+			}
+			switch (handPhase[h])
+			{
+			case HAND_Rest:
+				if (!handWant[h])
+				{
+					if (handShown[h]) ShowHand(h, 0, 0, 0);
+					break;
+				}
+				handWant[h] = false;
+				handPhase[h] = HAND_Drawn;
+				if (main) player.SetPsprite(PSP_WEAPON, player.ReadyWeapon.FindState("Hands"));
+				handTime[h] = 0;
+			case HAND_Drawn:
+				if (down)
+				{
+					int was = handTime[h];
+					handTime[h] += ult && was >= FIST_TAP ? 2 : 1;
+					double c = clamp((handTime[h] - FIST_TAP) / double(FIST_FULL - FIST_TAP), 0, 1);
+					if (was < FIST_TAP && handTime[h] >= FIST_TAP) A_StartSound("glean/draw", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NORM, 0.8);
+					if (was < FIST_FULL && handTime[h] >= FIST_FULL) A_StartSound("glean/kept", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 1.3);
+					double shake = c * 1.6;
+					ShowHand(h, 1, -14 * c + frandom[Fist](-shake, shake), 12 * c + frandom[Fist](-shake, shake));
+					break;
+				}
+				handCharge[h] = handTime[h] < FIST_TAP ? 0 : clamp(0.15 + 0.85 * (handTime[h] - FIST_TAP) / (FIST_FULL - FIST_TAP), 0, 1);
+				handPhase[h] = HAND_Strike;
+				handTime[h] = handHits[h] = 0;
+				SoundAlert(self);
+				PlayAttacking();
+				if (handCharge[h] > 0) Leap(handCharge[h], ult);
+			case HAND_Strike:
+				ShowHand(h, handTime[h] < 1 ? 2 : 3, 0, 0);
+				if (handCharge[h] <= 0)
+				{
+					if (handTime[h] == 1) Jab(ult);
+					if (++handTime[h] > 5) Drop(h, 0);
+				}
+				else
+				{
+					if (LeapHit(h, ult)) break;
+					if (++handTime[h] > 14)
+					{
+						LeapEnd();
+						Drop(h, -9);			// missed: that takes a moment
+					}
+				}
+				break;
+			case HAND_Back:
+				ShowHand(h, handTime[h] < 4 ? 2 : 1, 0, max(0, handTime[h] - 4) * 5);
+				if (++handTime[h] >= (ult ? 6 : 9))
+				{
+					handPhase[h] = HAND_Rest;
+					ShowHand(h, 0, 0, 0);
+				}
+				break;
+			}
+		}
+	}
+
+	private void Drop(int h, int time)
+	{
+		handPhase[h] = HAND_Back;
+		handTime[h] = time;
+	}
+
+	private void Jab(bool ult)
+	{
+		double range = MeleeRange + MELEEDELTA;
+		if (ult)
+		{
+			PunchThrough(angle, range + 24, AimLineAttack(angle, range + 24, null, 0., ALF_CHECK3D), 1.);
+			return;
+		}
+		int damage = random[Punch](1, 10) * 2 * (FindInventory("PowerStrength") ? 10 : 1);
+		FTranslatedLineTarget t;
+		LineAttack(angle, range, AimLineAttack(angle, range, null, 0., ALF_CHECK3D), damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);
+		if (t.linetarget) A_StartSound("*fist", CHAN_WEAPON);
+	}
+
+	private void Leap(double charge, bool ult)
+	{
+		handBefore = vel.xy.Length();
+		handLast = null;
+		hopKeep = max(hopKeep, 20);
+		vel.xy = AngleToVector(angle, max((ult ? 20. : 13.) + (ult ? 9. : 13.) * charge, handBefore));
+		vel.z = max(vel.z, 2.5 + 2 * charge);
+		A_StartSound("glean/dodge", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 1.3 - 0.4 * charge);
+	}
+
+	private void LeapEnd()
+	{
+		// the leap is not a faster way to travel
+		double speed = vel.xy.Length(), most = max(handBefore, HOP_NOW * 0.6);
+		if (speed > most) vel.xy *= most / speed;
+	}
+
+	private bool LeapHit(int h, bool ult)
+	{
+		double charge = handCharge[h], range = MeleeRange + 24;
+		FTranslatedLineTarget t;
+		double slope = AimLineAttack(angle, range, t, 0., ALF_CHECK3D);
+		if (!t.linetarget || t.linetarget == handLast) return false;
+		let m = t.linetarget;
+		bool full = charge >= 1;
+		if (ult) PunchThrough(angle, range, slope, 1. + 1.2 * charge, full);
+		else
+		{
+			int damage = int(random[Punch](8, 20) * (2 + 7 * charge)) * (FindInventory("PowerStrength") ? 10 : 1);
+			LineAttack(angle, range, slope, damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);
+			A_StartSound("*fist", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1.1 - 0.3 * charge);
+			if (m)
+			{
+				ChargeHit(m);
+				ChargeShove(5 + 6 * charge, 2 + 2 * charge);
+			}
+		}
+		handLast = m;
+		// all you had, with burning fists: on to the next one
+		if (ult && full && ++handHits[h] < 2) return false;
+		LeapEnd();
+		vel.xy *= 0.4;
+		Drop(h, 0);
+		return true;
 	}
 }

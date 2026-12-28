@@ -679,7 +679,7 @@ bool HUDSprite::GetWeaponRect(HWDrawInfo *di, DPSprite *psp, float sx, float sy,
 		}
 	}
 
-	if (psp->GetID() == PSP_WEAPON && di->Viewpoint.camera == players[consoleplayer].mo) GyroLean_GunShape(tex, Vert.v, u1, v1, u2, v2);
+	if ((psp->GetID() == PSP_WEAPON || psp->GetID() == 21 || psp->GetID() == 22) && di->Viewpoint.camera == players[consoleplayer].mo) GyroLean_GunShape(tex, Vert.v, u1, v1, u2, v2);
 
 	auto verts = screen->mVertexData->AllocVertices(4);
 	mx = verts.second;

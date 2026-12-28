@@ -35,10 +35,30 @@ class Fist : Weapon
 		+WEAPON.MELEEWEAPON
 		+WEAPON.NOAUTOSWITCHTO
 	}
+	// Fists: the hands move on their own, see DoomPlayer.FistThink
+	action State A_FistReady()
+	{
+		let mo = DoomPlayer(self);
+		bool busy = mo && mo.FistBusy();
+		if (!busy) A_WeaponReady(WRF_NOFIRE);
+		if (busy) return ResolveState("Hands");
+		return ResolveState(null);
+	}
+
+	action State A_FistHands()
+	{
+		let mo = DoomPlayer(self);
+		if (!mo || !mo.FistBusy()) return ResolveState("Ready");
+		return ResolveState(null);
+	}
+
 	States
 	{
 	Ready:
-		PUNG A 1 A_WeaponReady;
+		PUNG A 1 A_FistReady;
+		Loop;
+	Hands:
+		TNT1 A 1 A_FistHands;
 		Loop;
 	Deselect:
 		PUNG A 1 A_Lower;
@@ -47,26 +67,17 @@ class Fist : Weapon
 		PUNG A 1 A_Raise;
 		Loop;
 	Fire:
-		PUNG B 4 A_UltQuick;
-		PUNG C 4 A_Punch;
-		PUNG D 5 A_UltQuick;
-		PUNG C 4 A_UltQuick;
-		PUNG B 5 { A_UltQuick(); A_ReFire(); }
+		TNT1 A 0;
 		Goto Ready;
-	Alt:
-		PUNG B 3;
-		PUNG C 1 A_AltLunge;
-		PUNG DDDDDDDDDDDD 1 A_AltLungeHit;
-		PUNG C 9;		// missed: that takes a moment
-		PUNG B 9;
-		PUNG B 0 A_ReFire;
-		Goto Ready;
-	AltHit:
-		PUNG D 5 A_UltQuick;
-		PUNG C 4 A_UltQuick;
-		PUNG B 4 A_UltQuick;
-		PUNG B 0 A_ReFire;
-		Goto Ready;
+	HandB:
+		PUNG B -1;
+		Stop;
+	HandC:
+		PUNG C -1;
+		Stop;
+	HandD:
+		PUNG D -1;
+		Stop;
 	}
 }
 
@@ -76,16 +87,6 @@ class Fist : Weapon
 // Code (must be attached to Actor)
 //
 //===========================================================================
-
-extend class StateProvider
-{
-	action void A_UltQuick()
-	{
-		let mo = DoomPlayer(self);
-		let gun = player ? player.FindPSprite(PSP_WEAPON) : null;
-		if (mo && gun && mo.UltOn()) gun.tics = max(1, gun.tics * 2 / 3);
-	}
-}
 
 extend class Actor
 {
@@ -108,15 +109,9 @@ extend class Actor
 		if (FindInventory("PowerStrength"))
 			damage *= 10;
 
-		let mo = DoomPlayer(self);
 
 		double ang = angle + Random2[Punch]() * (5.625 / 256);
 		double range = MeleeRange + MELEEDELTA;
-		if (mo && mo.UltOn())
-		{
-			mo.PunchThrough(angle, range + 24, AimLineAttack(angle, range + 24, null, 0., ALF_CHECK3D), 1.);
-			return;
-		}
 		double pitch = AimLineAttack (ang, range, null, 0., ALF_CHECK3D);
 
 		LineAttack (ang, range, pitch, damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);

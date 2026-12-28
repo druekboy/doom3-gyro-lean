@@ -128,6 +128,7 @@ extend class DoomPlayer
 		SpinThink();
 		MountThink();
 		SlamThink();
+		FistThink();
 		ThruThink();
 		TorchThink();
 	}
@@ -144,6 +145,7 @@ extend class DoomPlayer
 		{
 			let m = hopHits[i];
 			if (!m) continue;
+			if (m.bBoss || m.bDontThrust) continue;
 			double weight = clamp(100. / max(m.Mass, 1), 0.3, 1.2);
 			m.vel.xy += Vec2To(m).Unit() * force * weight;
 			m.vel.z += up * weight;
