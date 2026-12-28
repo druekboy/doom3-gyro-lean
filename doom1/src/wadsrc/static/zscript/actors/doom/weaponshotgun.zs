@@ -105,14 +105,14 @@ extend class StateProvider
 
 		let mo = DoomPlayer(self);
 		int arrows = mo ? mo.TakeCharge() : 0;
-		for (int i = 0; i < 7 + 5 * arrows; i++)		// a wide sweep that takes everyone in front of you along to the wall
+		for (int i = 0; i < 7 + 10 * arrows; i++)		// every arrow is another load, all of it for whoever stands there
 		{
-			GunShot (false, "BulletPuff", pitch, arrows, arrows > 0 ? 1.7 + 0.3 * arrows : 1.);
+			GunShot (false, "BulletPuff", pitch, arrows, arrows > 0 ? 0.75 : 1., 1. + 0.45 * arrows);
 		}
 		if (arrows > 0)
 		{
-			mo.ChargeThrow(arrows);
-			mo.Kick(6 + arrows, 3 + 0.25 * arrows);
+			mo.hopHits.Clear();
+			mo.Kick(5 + 2.5 * arrows, 2 + 0.5 * arrows, arrows);
 			mo.hopQuickTic = Level.maptime;
 		}
 	}

@@ -86,9 +86,9 @@ extend class StateProvider
 	// This is also used by the shotgun and chaingun
 	//===========================================================================
 
-	protected action void GunShot(bool accurate, Class<Actor> pufftype, double pitch, int arrows = 0, double spread = 1.)
+	protected action void GunShot(bool accurate, Class<Actor> pufftype, double pitch, int arrows = 0, double spread = 1., double harder = 1.)
 	{
-		int damage = 5 * random[GunShot](1, 3);
+		int damage = int(5 * random[GunShot](1, 3) * harder);
 		double ang = angle;
 
 		if (!accurate)

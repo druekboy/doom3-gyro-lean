@@ -22,31 +22,51 @@ extend class DoomPlayer
 	int hopQuickTic;				// Shotgun: when the big one went off
 	int hopFlung;					// tics in which the stick doesn't brake you
 
-	// A gun throws you back: all the way in the air, a little on your feet, hardly at all low on the ground
-	void Kick(double back, double up)
+	// A gun throws you back: all the way in the air, less on your feet, least low on the ground.
+	// With arrows behind it, it also stops whatever way you had forward.
+	void Kick(double back, double up, int arrows = 0)
 	{
+		Vector2 way = AngleToVector(angle);
+		if (arrows > 0)
+		{
+			double ahead = vel.xy dot way;
+			if (ahead > 0) vel.xy -= way * ahead * min(1., arrows / 3.);
+			double shake = 1 + arrows * 0.5;
+			A_QuakeEx(shake, shake, shake, 5 + arrows, 0, 64, "", QF_SCALEDOWN);
+		}
 		if (pos.z > floorz + 1 && !bOnMobj)
 		{
-			vel.xy -= AngleToVector(angle, back);
+			vel.xy -= way * back;
 			vel.z = max(vel.z, up);
 			hopFlung = 18;
 		}
-		else if (hopSliding || (player.cmd.buttons & BT_CROUCH) || player.crouchfactor < 0.9) vel.xy -= AngleToVector(angle, back * 0.08);
-		else vel.xy -= AngleToVector(angle, back * 0.4);
+		else if (hopSliding || (player.cmd.buttons & BT_CROUCH) || player.crouchfactor < 0.9) vel.xy -= way * back * (arrows > 0 ? 0.3 : 0.08);
+		else vel.xy -= way * back * (arrows > 0 ? 0.5 : 0.4);
 	}
 
-	// ... and them into the wall behind them
-	void ChargeThrow(int arrows)
+	// ... and everyone close in front of you the other way, into the wall behind them
+	const BLAST_REACH = 340;
+	const BLAST_WIDE = 32;
+	void BlastBack()
 	{
-		for (int i = 0; i < hopHits.Size(); i++)
+		Array<Actor> who;
+		let it = BlockThingsIterator.Create(self, BLAST_REACH + 64);
+		while (it.Next())
 		{
-			let m = hopHits[i];
-			if (!m) continue;
-			double far = Distance2D(m);
-			if (m.health > 0 && !m.bBoss && m.FindState("Pain")) m.SetStateLabel("Pain");
-			Throw(m, AngleTo(m), (13 + 2 * arrows) * clamp(1.25 - far / 900., 0.35, 1.), 0.4 + 0.1 * arrows, arrows >= 6);
+			let m = it.thing;
+			if (m == self || !m.bIsMonster || !m.bShootable || m.health <= 0) continue;
+			double far = Distance2D(m) - m.radius;
+			// someone wide counts from his edge
+			if (far > BLAST_REACH || abs(deltaangle(angle, AngleTo(m))) > BLAST_WIDE + atan2(m.radius, max(far, 16)) || !CheckSight(m, SF_IGNOREVISIBILITY)) continue;
+			who.Push(m);
 		}
-		hopHits.Clear();
+		for (int i = 0; i < who.Size(); i++)
+		{
+			let m = who[i];
+			if (!m) continue;
+			if (m.health > 0 && !m.bBoss && m.FindState("Pain")) m.SetStateLabel("Pain");
+			Throw(m, AngleTo(m), 25 - 9 * clamp((Distance2D(m) - 120) / (BLAST_REACH - 120.), 0, 1), 0.5, false, 25);
+		}
 	}
 
 	void AltButtons()
@@ -419,21 +439,16 @@ extend class StateProvider
 		return ResolveState(null);
 	}
 
-	// Shotgun: everything at once, and it throws you back
+	// Shotgun: a wide blast that throws back whoever is close, and you
 	action void A_AltBlast()
 	{
 		let mo = DoomPlayer(self);
 		if (!mo || !mo.AltPay()) return;
 		A_StartSound("weapons/shotgf", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.8);
+		mo.BlastBack();
 		double slope = BulletSlope();
 		for (int i = 0; i < 16; i++)
-		{
-			double way = frandom[GunShot](0, 360), far = sqrt(frandom[GunShot](0, 1));
-			FTranslatedLineTarget t;
-			LineAttack(angle + 12 * far * cos(way), PLAYERMISSILERANGE, slope + 5 * far * sin(way), 5 * random[GunShot](1, 3), 'Hitscan', "BulletPuff", 0, t);
-			if (t.linetarget && Distance2D(t.linetarget) < 160) mo.ChargeHit(t.linetarget);
-		}
-		mo.ChargeShove(5, 1);
+			LineAttack(angle + mo.BLAST_WIDE * (i - 7.5) / 8. + frandom[GunShot](-2, 2), PLAYERMISSILERANGE, slope + frandom[GunShot](-3, 3), 5 * random[GunShot](1, 3), 'Hitscan', "BulletPuff");
 		mo.Kick(11, 3.5);
 	}
 
@@ -961,7 +976,7 @@ class GleanThrown : Thinker
 	DoomPlayer by;
 	Vector2 last;
 	double force;
-	int age;
+	int age, stun;
 
 	void Splat(double speed)
 	{
@@ -977,6 +992,7 @@ class GleanThrown : Thinker
 		who.A_StartSound(blood ? "misc/gibbed" : "weapons/rocklx", CHAN_BODY, CHANF_DEFAULT, 1., ATTN_NORM, blood ? 1. : 1.5);
 		bool alive = who.health > 0;
 		if (alive) who.DamageMobj(by, by, int((20 + 3 * speed) * force), 'Melee');
+		if (alive && stun > 0 && who && who.health > 0) GleanStun.Give(who, stun);
 		if (who && who.health <= 0 && !who.bDontGib)
 		{
 			State burst = who.FindState("XDeath");
@@ -1290,7 +1306,7 @@ extend class DoomPlayer
 	}
 
 	// Bosses don't move. The heavy ones only stagger, unless it was all you had.
-	void Throw(Actor m, double ang, double speed, double force, bool full = false)
+	void Throw(Actor m, double ang, double speed, double force, bool full = false, int stun = 0)
 	{
 		if (m.bBoss || m.bDontThrust) return;
 		if (m.Mass >= 1000 && !full)
@@ -1306,6 +1322,7 @@ extend class DoomPlayer
 		f.by = self;
 		f.last = way;
 		f.force = force;
+		f.stun = stun;
 	}
 }
 
