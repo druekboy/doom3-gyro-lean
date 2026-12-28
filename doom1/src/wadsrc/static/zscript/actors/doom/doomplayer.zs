@@ -69,6 +69,21 @@ class DoomPlayer : PlayerPawn
 		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
 		int before = hopChain;
 		ChainHold();
+		if (hopUlt > 0)
+		{
+			// time instead of arrows, and the speed still grows
+			hopUlt = min(hopUlt + ULT_MORE * arrows, ULT_ARROW * HOP_MOST);
+			hopChain = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
+			if (hopHeld < HOP_MOST)
+			{
+				hopHeld = min(max(hopHeld, hopChain) + 1, HOP_MOST);
+				hopGrewTic = Level.maptime;
+			}
+			hopTic = Level.maptime;
+			hopKick = true;
+			A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.7);
+			return;
+		}
 		hopChain = min(hopChain + arrows, HOP_MOST);
 		if (hopChain > hopHeld)
 		{
@@ -107,7 +122,7 @@ class DoomPlayer : PlayerPawn
 		if (hopFadeOf <= 0 || --hopFade > 0) return;
 		A_StartSound(fall[clamp(HOP_MOST - hopHeld, 0, 5)], CHAN_AUTO, CHANF_DEFAULT, 0.7);
 		hopHeld--;
-		hopChain = min(hopChain, hopHeld);		// the empty ones go first
+		if (hopUlt <= 0) hopChain = min(hopChain, hopHeld);		// the empty ones go first
 		hopFadeStep++;
 		hopBleed = 10;
 		hopFade = hopFadeOf = hopHeld > 0 ? wait[min(hopFadeStep, 5)] : 0;

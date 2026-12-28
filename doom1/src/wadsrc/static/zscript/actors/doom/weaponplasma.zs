@@ -46,6 +46,7 @@ class PlasmaRifle : DoomWeapon
 		PLSG A 1 A_Raise;
 		Loop;
 	Fire:
+		PLSG A 0 A_UltCheck;
 		PLSG A 3 A_FirePlasma;
 		PLSG B 20 A_ReFire;
 		Goto Ready;
@@ -53,11 +54,11 @@ class PlasmaRifle : DoomWeapon
 		PLSG A 10 A_AltOrb;
 		PLSG B 20 A_ReFire;
 		Goto Ready;
-	Ult:
+	Beam:
 		PLSG A 1 A_UltBeam;
 		Loop;
-	UltEnd:
-		PLSG B 30;
+	BeamEnd:
+		PLSG B 9;
 		PLSG B 0 A_ReFire;
 		Goto Ready;
 	Flash:

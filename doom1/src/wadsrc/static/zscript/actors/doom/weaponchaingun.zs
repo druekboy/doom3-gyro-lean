@@ -56,10 +56,6 @@ class Chaingun : DoomWeapon
 	SpinB:
 		CHGG B 1;
 		Goto Spin;
-	Ult:
-		CHGG AB 4 A_FireCGun;
-		CHGG B 0 A_ReFire;
-		Goto Spin;
 	Flash:
 		CHGF A 5 Bright A_Light1;
 		Goto LightDone;
@@ -89,13 +85,7 @@ extend class StateProvider
 		Weapon weap = player.ReadyWeapon;
 		if (weap != null && invoker == weap && stateinfo != null && stateinfo.mStateType == STATE_Psprite)
 		{
-			let mo = DoomPlayer(self);
-			if (mo && mo.BurstCharge() > 0)
-			{
-				let gun = player.FindPSprite(PSP_WEAPON);		// free and twice as fast
-				if (gun) gun.Tics = 2;
-			}
-			else if (!weap.DepleteAmmo (weap.bAltFire, true))
+			if (!weap.DepleteAmmo (weap.bAltFire, true))
 				return;
 
 			A_StartSound ("weapons/chngun", CHAN_WEAPON);
@@ -104,7 +94,7 @@ extend class StateProvider
 			if (flash != null)
 			{
 				// Removed most of the mess that was here in the C++ code because SetSafeFlash already does some thorough validation.
-				State atk = weap.FindState('Ult');
+				State atk = weap.FindState('Fire');
 				let psp = player.GetPSprite(PSP_WEAPON);
 				if (psp)
 				{

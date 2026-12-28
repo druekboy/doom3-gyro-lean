@@ -190,7 +190,7 @@ CVAR(Float, glean_test_ry, 0.f, 0)
 CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1]) ? EV_KeyDown : EV_KeyUp; ev.data1 = argv.argc() > 2 ? atoi(argv[2]) : 0x10; GyroLean_Event(&ev); }
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
 CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
-CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL t%d held %d chain %d keep %d hp %d vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Level->maptime, mo->IntVar("hopHeld"), mo->IntVar("hopChain"), mo->IntVar("hopKeep"), mo->health, mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
+CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL t%d held %d chain %d ult %d keep %d hp %d vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Level->maptime, mo->IntVar("hopHeld"), mo->IntVar("hopChain"), mo->IntVar("hopUlt"), mo->IntVar("hopKeep"), mo->health, mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
 CCMD(glean_test_chain) { players[consoleplayer].mo->IntVar("hopChain") = players[consoleplayer].mo->IntVar("hopHeld") = atoi(argv[1]); players[consoleplayer].mo->IntVar("hopKeep") = 200; }
 static int testBalls = 0, testHurt = 0;
 CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
@@ -725,14 +725,33 @@ void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw)
 	gl.aimY = -x * sin(roll) + y * cos(roll);
 }
 
-// 0 = no beam, up to 1 while it charges, then 2 and a bit less than 3 at its end
+// 0 = no beam, up to 1 while it charges, 2 when it starts and near 3 when its time runs out
 double GyroLean_BeamStage()
 {
-	static const FName marine("DoomPlayer"), beam("hopBeam"), spent("hopSpent");
+	static const FName marine("DoomPlayer"), beam("hopBeam"), ult("hopUlt");
 	AActor* mo = Me();
 	if (!mo || mo->health <= 0 || !mo->IsKindOf(marine)) return 0;
-	const int t = mo->IntVar(beam);
-	return t <= 52 ? t / 52. : 2 + std::min((t - 52) / (12. * std::max(mo->IntVar(spent), 1)), 0.99);
+	const int t = mo->IntVar(beam), left = mo->IntVar(ult);
+	if (t <= 18) return t / 18.;
+	return left < 12 ? 3 - (left + 1) / 60. : 2 + std::min((t - 18) / 100., 0.5);
+}
+
+// the timed ult of the gun in your hands: tics left, and whether it is the plasma rifle's
+static int UltLeft(bool* plasma = nullptr)
+{
+	static const FName marine("DoomPlayer"), ult("hopUlt"), gun("hopUltGun"), rifle("PlasmaRifle");
+	AActor* mo = Me();
+	if (!mo || mo->health <= 0 || !mo->IsKindOf(marine)) return 0;
+	AActor* w = mo->PointerVar<AActor>(gun);
+	if (!w || w != players[consoleplayer].ReadyWeapon) return 0;
+	if (plasma) *plasma = w->IsKindOf(rifle);
+	return mo->IntVar(ult);
+}
+
+bool GyroLean_BlueFire()
+{
+	bool plasma = false;
+	return UltLeft(&plasma) > 0 && plasma;
 }
 
 // where on the screen the beam ends
@@ -833,7 +852,7 @@ bool GyroLean_Event(event_t* ev)
 	if (ev->type == EV_Mouse && Playing())
 	{
 		double x = ev->x / 2, y = ev->y / 2;		// already times the sensitivity
-		if (GyroLean_BeamStage() > 1) { x *= 0.12; y *= 0.12; }		// the beam is heavy
+		if (GyroLean_BeamStage() > 1) { x *= 0.15; y *= 0.15; }		// the beam is heavy
 		// the controller turns its aim by the full lean, the camera rolls a little less: turn it back
 		const double rot = (gl.lean - CameraLean(gl.lean) * glean_viewroll) * glean_ocr_aimfix * PI / 180;
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
@@ -993,6 +1012,9 @@ double GyroLean_GunHeat(bool& spent)
 	spent = false;
 	if (!mo || mo->health <= 0 || players[consoleplayer].camera != mo || !mo->IsKindOf(marine)) return 0;
 	const int since = mo->Level->maptime - mo->IntVar(tic), g = mo->IntVar(glow);
+	static const FName ult("hopUlt");
+	if (const int left = UltLeft()) return left < 35 ? 0.4 + 0.017 * left : 1;
+	if (mo->IntVar(ult) > 0) return 0.2;		// it burns for another gun
 	if (g > 0 && mo->IntVar(tic) > 0)
 	{
 		spent = since < 10;
@@ -1025,7 +1047,7 @@ uint32_t GyroLean_GunGlow(const AActor* owner)
 	bool spent;
 	const int now = owner->Level->maptime, flicker = (now * 7 % 5 + now * 3 % 7) * 3;
 	const int g = std::max(const_cast<AActor*>(owner)->IntVar(glow), int(GyroLean_GunHeat(spent) * (105 + flicker)));
-	if (g > 0 && GyroLean_BeamStage() > 0) return uint32_t(PalEntry(255, uint8_t(g * 20 / 255), uint8_t(g * 60 / 255), uint8_t(g * 150 / 255)));
+	if (g > 0 && GyroLean_BlueFire()) return uint32_t(PalEntry(255, uint8_t(g * 20 / 255), uint8_t(g * 60 / 255), uint8_t(g * 150 / 255)));
 	return g > 0 ? uint32_t(PalEntry(255, uint8_t(g * 130 / 255), uint8_t(g * 70 / 255), uint8_t(g * 10 / 255))) : 0;
 }
 

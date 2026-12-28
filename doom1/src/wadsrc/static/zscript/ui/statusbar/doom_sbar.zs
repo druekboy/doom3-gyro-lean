@@ -76,7 +76,7 @@ class DoomStatusBar : BaseStatusBar
 			carveBlood += clamp(blood - carveBlood, -1, 1);
 		}
 		let mo = CPlayer ? DoomPlayer(CPlayer.mo) : null;
-		int chain = mo ? min(mo.hopHeld, HOP_MOST) : 0;		// the empty ones count
+		int chain = mo ? min(max(mo.hopHeld, mo.hopChain), HOP_MOST) : 0;		// the empty ones count
 		if (mo && chain < hopShown && mo.hopFadeStep > 0 && chain < mo.hopFadeFrom && Level.maptime - mo.hopTic > 3) hopLost = 0;	// went one by one
 		else if (chain < hopShown)
 		{
@@ -111,7 +111,7 @@ class DoomStatusBar : BaseStatusBar
 		hopFrac = frac;
 		double now = Level.maptime + frac;
 		let me = DoomPlayer(CPlayer.mo);
-		if (me && me.hopSpentTic > 0 && now - me.hopSpentTic < 16)
+		if (me && me.hopUlt <= 0 && me.hopSpentTic > 0 && now - me.hopSpentTic < 16)
 		{
 			// they go down into the gun, one after the other
 			BeginStatusBar(true);
@@ -133,10 +133,10 @@ class DoomStatusBar : BaseStatusBar
 			int filled = min(DoomPlayer(CPlayer.mo).hopChain, hopShown);
 			// only a kill or a dodge still holds it together: it flickers before it goes
 			let mo = DoomPlayer(CPlayer.mo);
-			bool loose = CPlayer.onground && !mo.hopSliding && mo.hopGround > 5 && mo.hopKeep < 35;
+			bool loose = CPlayer.onground && !mo.hopSliding && mo.hopGround > 5 && mo.hopKeep < 35 && mo.hopUlt <= 0;
 			double seen = loose && Level.maptime % 6 < 3 ? 0.35 : 1;
 			double x = 160 - hopShown * HOP_STEP / 2. + clamp(1 - (now - mo.hopGrewTic) / 5, 0, 1) * (full ? 0 : HOP_STEP / 2);
-			bool fading = mo.hopFadeOf > 0;
+			bool fading = mo.hopFadeOf > 0 && !(mo.hopUlt > 0 && mo.hopChain >= mo.hopHeld);
 			if (fading)
 			{
 				full = false;
@@ -168,7 +168,14 @@ class DoomStatusBar : BaseStatusBar
 				}
 				// every hop flashes the whole row
 				if (!fading && (age < 3 || (last && age < 7))) lit = 1;
-				DrawHopArrow(x + i * HOP_STEP + ahead, y, i, lit, here, i >= filled);
+				if (mo.hopUlt > 0 && i == filled - 1)
+				{
+					// this one burns right now, and leaves its ghost
+					double left = ((mo.hopUlt - 1) % DoomPlayer.ULT_ARROW + 1 - frac) / DoomPlayer.ULT_ARROW;
+					DrawHopArrow(x + i * HOP_STEP, y, i, 0, here, true);
+					DrawHopArrow(x + i * HOP_STEP + ahead, y, i, max(lit, 0.75 - left * 0.5 + (Level.maptime % 4 < 2 ? 0.2 : 0)), here * clamp(left * 1.6, 0, 1));
+				}
+				else DrawHopArrow(x + i * HOP_STEP + ahead, y, i, lit, here, i >= filled);
 			}
 		}
 		else if (hopLost > 0 && now >= hopLostTic && now - hopLostTic < 14)

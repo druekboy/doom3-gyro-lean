@@ -55,7 +55,7 @@ extend class DoomPlayer
 		if (w is "Chaingun")
 		{
 			// held it only spins, see A_Spin
-			if (alt && hopAltWait == 0 && !fire && hopBurst <= 0 && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
+			if (alt && hopAltWait == 0 && !fire && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
 			return;
 		}
 		if (ask) hopAltAsk = fire ? 50 : 20;
@@ -67,7 +67,7 @@ extend class DoomPlayer
 
 	bool AltReady()
 	{
-		return (player.WeaponState & WF_WEAPONREADY) && player.PendingWeapon == WP_NOCHANGE && hopBurst <= 0;
+		return (player.WeaponState & WF_WEAPONREADY) && player.PendingWeapon == WP_NOCHANGE;
 	}
 
 	bool AltBegin()
@@ -75,7 +75,7 @@ extend class DoomPlayer
 		let w = player.ReadyWeapon;
 		State begin = w ? w.FindState("Alt") : null;
 		hopAltAsk = 0;
-		if (!begin || hopBurst > 0 || hopCharge > 0) return false;
+		if (!begin || hopCharge > 0) return false;
 		if (!w.CheckAmmo(Weapon.PrimaryFire, false, true, AltCost(w)))
 		{
 			A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.5);
@@ -116,11 +116,6 @@ extend class DoomPlayer
 
 	void SpinThink()
 	{
-		if (hopBurst > 0 && player.ReadyWeapon is "Chaingun")
-		{
-			hopSpin = 1;
-			hopSpinTic = Level.maptime;
-		}
 		if (hopSpin <= 0) return;
 		if (!Spinning()) hopSpin -= 1 / 17.;
 		if (hopSpin <= 0 || health <= 0)
@@ -134,11 +129,11 @@ extend class DoomPlayer
 		A_SoundVolume(HOP_MOTOR, 0.15 + 0.35 * hopSpin);
 	}
 
-	// The plasma rifle's beam: a long charge that nails you down, then everything in front of you goes
+	// The plasma rifle's beam: half a second of charge, then it burns for as long as you hold it and the arrows last.
+	// It nails you down.
 	int hopBeam, hopBeamTic;		// tics since it began, 0 = none
 	double hopBeamFar, hopBeamPitch;
-	const BEAM_CHARGE = 52;
-	const BEAM_ARROW = 12;			// tics for each arrow
+	const BEAM_CHARGE = 18;
 	const HOP_BEAM = 5609;
 
 	void BeamStop()
@@ -157,7 +152,7 @@ extend class DoomPlayer
 			BeamStop();
 			return;
 		}
-		double most = hopBeam > BEAM_CHARGE ? 1. : max(2.2, 16 - 1.4 * hopBeam), speed = vel.xy.Length();
+		double most = hopBeam > BEAM_CHARGE ? 1.6 : max(2.5, 16 - 1.4 * hopBeam), speed = vel.xy.Length();
 		if (speed > most) vel.xy *= most / speed;
 	}
 
@@ -170,7 +165,7 @@ extend class DoomPlayer
 		hopBeamFar = max(32, wall.Distance);
 		if (wall.HitType != TRACE_HitNone) Spawn("GleanBeamHit", wall.HitLocation - (AngleToVector(angle, 6), 0), ALLOW_REPLACE);
 		if ((hopBeam - BEAM_CHARGE - 1) % 3) return;
-		int damage = 10 + 2 * hopSpent;
+		int damage = 11;
 		Vector2 way = AngleToVector(angle);
 		Array<Actor> hit;
 		let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
@@ -308,11 +303,11 @@ extend class StateProvider
 		let mo = DoomPlayer(self);
 		let w = player ? player.ReadyWeapon : null;
 		if (!mo || !w) return ResolveState("Ready");
-		if (mo.BurstCharge() > 0) return ResolveState("Ult");
-		bool fire = !!(player.cmd.buttons & BT_ATTACK) && health > 0, turn = fire || mo.hopAltOld;
+		bool ult = mo.UltOn(), fire = !!(player.cmd.buttons & BT_ATTACK) && health > 0, turn = fire || mo.hopAltOld;
 		if (player.PendingWeapon != WP_NOCHANGE) return ResolveState("Ready");
 		mo.hopSpin = clamp(mo.hopSpin + (turn ? 1 / 30. : -1 / 17.), 0, 1);
 		mo.hopSpinTic = Level.maptime;
+		if (ult && turn) mo.hopSpin = 1;
 		double spin = mo.hopSpin;
 		if (spin <= 0)
 		{
@@ -323,8 +318,8 @@ extend class StateProvider
 		if (!fire) player.refire = 0;
 		else if (mo.hopSpinCool <= 0)
 		{
-			if (!w.DepleteAmmo(false, true)) return ResolveState("Ready");
-			mo.hopSpinCool += 35 / (6 + 6.7 * spin);
+			if (!ult && !w.DepleteAmmo(false, true)) return ResolveState("Ready");
+			mo.hopSpinCool += 35 / (ult ? 25. : 6 + 6.7 * spin);
 			A_StartSound("weapons/chngun", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.95 + 0.1 * spin);
 			State flash = w.FindState('Flash');
 			if (flash) player.SetSafeFlash(w, flash, mo.hopSpinFrame);
@@ -337,7 +332,7 @@ extend class StateProvider
 		if (gun)
 		{
 			gun.x = frandom[Spin](-1, 1) * spin;
-			gun.y = WEAPONTOP + frandom[Spin](0, fire ? 3 : 1) * spin;
+			gun.y = WEAPONTOP + frandom[Spin](0, fire ? (ult ? 6 : 3) : 1) * spin;
 		}
 		if (++mo.hopSpinFlip >= int(5 - 4 * spin))
 		{
@@ -348,18 +343,27 @@ extend class StateProvider
 		return ResolveState("SpinA");
 	}
 
+	action State A_UltCheck()
+	{
+		let mo = DoomPlayer(self);
+		if (mo && mo.UltOn()) return ResolveState("Beam");
+		return ResolveState(null);
+	}
+
 	action State A_UltBeam()
 	{
 		let mo = DoomPlayer(self);
-		if (!mo || health <= 0) return ResolveState("UltEnd");
-		if (mo.hopCharge > 0)
+		if (!mo) return ResolveState("Ready");
+		if (!mo.UltOn() || !(player.cmd.buttons & BT_ATTACK) || health <= 0)
 		{
-			mo.TakeCharge();
-			mo.hopBeam = 0;
-			A_StartSound("glean/charge", DoomPlayer.HOP_BEAM);
+			bool fired = mo.hopBeam > DoomPlayer.BEAM_CHARGE;
+			mo.BeamStop();
+			if (fired) A_StartSound("glean/beamend", CHAN_WEAPON);
+			return ResolveState("BeamEnd");
 		}
 		mo.hopBeamTic = Level.maptime;
 		int fired = ++mo.hopBeam - DoomPlayer.BEAM_CHARGE;
+		if (mo.hopBeam == 1) A_StartSound("glean/charge", DoomPlayer.HOP_BEAM);
 		let gun = player.FindPSprite(PSP_WEAPON);
 		double shake = fired > 0 ? 3 : 1.5 * mo.hopBeam / DoomPlayer.BEAM_CHARGE;
 		if (gun)
@@ -368,12 +372,6 @@ extend class StateProvider
 			gun.y = WEAPONTOP + frandom[Spin](0, 1) * shake + (fired > 0 ? 4 : 0);
 		}
 		if (fired <= 0) return ResolveState(null);
-		if (fired > DoomPlayer.BEAM_ARROW * mo.hopSpent)
-		{
-			mo.BeamStop();
-			A_StartSound("glean/beamend", CHAN_WEAPON);
-			return ResolveState("UltEnd");
-		}
 		if (fired == 1)
 		{
 			A_StartSound("glean/beam", DoomPlayer.HOP_BEAM, CHANF_LOOPING);
@@ -382,6 +380,33 @@ extend class StateProvider
 		player.extralight = 1 + Level.maptime % 2;
 		mo.BeamHurt();
 		return ResolveState(null);
+	}
+
+	// Chainsaw, timed: twice as fast, and it drags you to the next one
+	action void A_UltSaw()
+	{
+		let mo = DoomPlayer(self);
+		if (!mo || !mo.UltOn()) return;
+		let gun = player.FindPSprite(PSP_WEAPON);
+		if (gun) gun.tics = 2;
+		Actor best;
+		double least = 400;
+		let it = BlockThingsIterator.Create(self, 400);
+		while (it.Next())
+		{
+			let m = it.thing;
+			if (!m.bIsMonster || !m.bShootable || m.health <= 0) continue;
+			double d = Distance2D(m) - m.radius;
+			if (d < 40)
+			{
+				best = null;
+				break;				// there is one to cut already
+			}
+			if (d >= least || abs(deltaangle(angle, AngleTo(m))) > 40 || !CheckSight(m)) continue;
+			least = d;
+			best = m;
+		}
+		if (best) vel.xy = Vec2To(best).Unit() * max(13., min(vel.xy.Length(), 18.));
 	}
 
 	// Rocket launcher: leaves a mine behind you

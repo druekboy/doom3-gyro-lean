@@ -243,7 +243,7 @@ void GyroLean_GunFire()
 	bool spent;
 	const double hot = fresh ? GyroLean_GunHeat(spent) : 0;
 	if (hot <= 0 && !burning) { blue = false; return; }
-	if (GyroLean_BeamStage() > 0) blue = true;
+	if (hot > 0) blue = GyroLean_BlueFire();
 
 	const double cell = twod->GetHeight() / 200.;		// one of Doom's pixels
 	const int w = int(twod->GetWidth() / cell) + 1, h = 200;

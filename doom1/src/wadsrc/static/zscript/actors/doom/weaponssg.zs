@@ -116,10 +116,10 @@ extend class StateProvider
 
 		let mo = DoomPlayer(self);
 		int arrows = mo ? mo.TakeCharge() : 0;
-		for (int i = 0 ; i < 20 ; i++)
+		for (int i = 0 ; i < 20 + 6 * arrows ; i++)		// and a wide wall, for everyone
 		{
 			int damage = 5 * random[FireSG2](1, 3);
-			double ang = angle + Random2[FireSG2]() * (11.25 / 256);
+			double ang = angle + Random2[FireSG2]() * (11.25 / 256) * (1 + 0.15 * arrows);
 
 			// Doom adjusts the bullet slope by shifting a random number [-255,255]
 			// left 5 places. At 2048 units away, this means the vertical position
@@ -128,7 +128,6 @@ extend class StateProvider
 			// can deviate by as many as ~7.097 degrees.
 
 			FTranslatedLineTarget t;
-			damage = int(damage * DoomPlayer.ChargeDamage(arrows));
 			LineAttack (ang, PLAYERMISSILERANGE, pitch + Random2[FireSG2]() * (7.097 / 256), damage, 'Hitscan', "BulletPuff", 0, t);
 			if (arrows > 0) mo.ChargeHit(t.linetarget);
 		}

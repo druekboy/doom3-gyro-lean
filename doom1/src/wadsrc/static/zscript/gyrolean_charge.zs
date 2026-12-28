@@ -1,22 +1,43 @@
-// Gyro Lean: spending the chain. Fire and alt fire together shoot at once, better the more arrows go into it.
+// Gyro Lean: spending the chain. Fire and alt fire together, in two ways:
+//  - power: one shot, right away, that is bigger the more arrows go into it
+//  - time: the arrows burn down one by one, a second each, and while they do fire is something else. The clock runs
+//    whether you shoot or not. A new arrow adds half a second.
 extend class DoomPlayer
 {
 	int hopAsk;						// the button was pressed, for a few tics
 	int hopSpent, hopSpentTic;		// arrows in the last charged shot
 	int hopCharge;					// waiting for the shot to leave the gun
-	int hopBurst;					// tics left for the guns that keep firing
+	int hopUlt;						// tics left of a timed one
+	Weapon hopUltGun;
+	const ULT_ARROW = 35;
+	const ULT_MORE = 17;
 	int hopGlow;					// 0 - 255, how bright the gun is
 	Weapon hopGun;
 	bool hopUser;
 	transient Array<Actor> hopHits;
 
-	// tics of firing per arrow, 0 = a single shot, -1 = can't be charged
-	static int BurstTics(Weapon w)
+	enum EUlt { ULT_None, ULT_Power, ULT_Time }
+
+	static int UltKind(Weapon w)
 	{
-		if (w is "Chaingun") return 18;
-		if (w is "Chainsaw") return 24;
-		if (w is "Fist" || w is "Pistol" || w is "Shotgun" || w is "SuperShotgun" || w is "RocketLauncher" || w is "PlasmaRifle" || w is "BFG9000") return 0;
-		return -1;
+		if (w is "Chaingun" || w is "PlasmaRifle" || w is "Chainsaw") return ULT_Time;
+		if (w is "Fist" || w is "Pistol" || w is "Shotgun" || w is "SuperShotgun" || w is "RocketLauncher" || w is "BFG9000") return ULT_Power;
+		return ULT_None;
+	}
+
+	// this gun is in a timed one
+	bool UltOn()
+	{
+		return hopUlt > 0 && hopUltGun && player.ReadyWeapon == hopUltGun;
+	}
+
+	void UltThink()
+	{
+		if (hopUlt <= 0) return;
+		if (--hopUlt == 0) A_StartSound("glean/ultend", CHAN_AUTO, CHANF_DEFAULT, 0.7);
+		int left = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
+		if (left < hopChain && left > 0) A_StartSound("glean/ulttick", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 0.7 + 0.08 * left);
+		hopChain = left;
 	}
 
 	static double ChargeDamage(int arrows)
@@ -32,20 +53,14 @@ extend class DoomPlayer
 		return n;
 	}
 
-	int BurstCharge()
-	{
-		return hopBurst > 0 ? hopSpent : 0;
-	}
-
 	void SpendChain()
 	{
 		let w = player.ReadyWeapon;
-		if (!w || player.PendingWeapon != WP_NOCHANGE || hopCharge > 0 || hopBurst > 0 || hopBeam > 0) return;
+		if (!w || player.PendingWeapon != WP_NOCHANGE || hopCharge > 0 || hopBeam > 0 || UltOn()) return;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		if (!psp || psp.y > WEAPONTOP + 1) return;		// still coming up
-		int tics = BurstTics(w), n = min(hopChain, 6);
-		int cells = w is "BFG9000" ? BFGCells(n) : -1;
-		if (n < 1 || tics < 0 || !w.CheckAmmo(Weapon.PrimaryFire, false, true, cells))
+		int kind = UltKind(w), n = min(hopChain, 6);
+		if (n < 1 || kind == ULT_None || hopUlt > 0 || !w.CheckAmmo(Weapon.PrimaryFire, false, true))
 		{
 			hopAsk = 0;
 			A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.5);
@@ -54,10 +69,17 @@ extend class DoomPlayer
 		hopAsk = 0;
 		hopSpent = n;
 		hopSpentTic = Level.maptime;
-		hopChain = 0;			// their speed stays
-		hopGun = w;
-		if (tics > 0) hopBurst = tics * n;
-		else hopCharge = n;
+		if (kind == ULT_Time)
+		{
+			hopUlt = ULT_ARROW * n;
+			hopUltGun = w;
+		}
+		else
+		{
+			hopChain = 0;		// their speed stays
+			hopGun = w;
+			hopCharge = n;
+		}
 		player.refire = 0;
 		w.bAltFire = false;
 		PlayAttacking();
@@ -65,11 +87,6 @@ extend class DoomPlayer
 		player.SetPsprite(PSP_WEAPON, ult ? ult : w.GetAtkState(false));
 		player.BonusCount = max(player.BonusCount, 2 * n);
 		A_StartSound("glean/spend", CHAN_AUTO, CHANF_DEFAULT, 0.4 + 0.1 * n, ATTN_NORM, 0.9 + 0.1 * n);
-	}
-
-	static int BFGCells(int arrows)
-	{
-		return int(deh.BFGCells * (1 - arrows / 12.));
 	}
 
 	override void PlayerThink()
@@ -85,16 +102,13 @@ extend class DoomPlayer
 				hopAsk--;
 				SpendChain();
 			}
-			if (player.ReadyWeapon != hopGun || player.PendingWeapon != WP_NOCHANGE) hopCharge = hopBurst = 0;
-			if (hopBurst > 0)
-			{
-				hopBurst--;
-				player.cmd.buttons |= BT_ATTACK;		// keeps firing by itself
-			}
+			if (player.ReadyWeapon != hopGun || player.PendingWeapon != WP_NOCHANGE) hopCharge = 0;
+			UltThink();
 		}
-		else hopAsk = hopCharge = hopBurst = 0;
+		else hopAsk = hopCharge = hopUlt = 0;
 		if (hopBeam > 0) player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH);
-		if (hopCharge > 0 || hopBurst > 0 || hopBeam > 0) hopGlow = 255 * hopSpent / 6;
+		if (UltOn()) hopGlow = 110 + min(hopUlt, 45) * 3;		// dies down in its last second
+		else if (hopCharge > 0) hopGlow = 255 * hopSpent / 6;
 		else hopGlow = max(0, hopGlow - 24);
 		Super.PlayerThink();
 		BeamThink();
@@ -140,9 +154,16 @@ class GleanRocket : Rocket
 	void Blast()
 	{
 		int n = Arrows();
-		double reach = 128 * (1 + 0.1 * n);
-		A_SetScale(1 + 0.15 * n);
-		A_Explode(128, int(reach), 0);
+		double reach = 128 * (1 + 0.25 * n);		// up to two and a half times as wide
+		A_SetScale(1 + 0.25 * n);
+		A_Explode(128, int(reach), 0, false, int(reach * 0.35));
+		for (int i = 0; i < 2 * n; i++)
+		{
+			double way = i * 137.5 + random[Boom](0, 40);
+			let b = Spawn("GleanBoom", Vec3Offset(cos(way) * reach * frandom[Boom](0.3, 0.75), sin(way) * reach * frandom[Boom](0.3, 0.75), frandom[Boom](-8, 48)), ALLOW_REPLACE);
+			if (b && target && b.Distance2D(target) < 150) b.Destroy();		// not in your face
+			else if (b) b.tics = 1 + i * 2 / 3 + random[Boom](0, 3);
+		}
 		if (!target || target.health <= 0) return;
 		Vector3 way = target.pos + (0, 0, target.height * 0.5) - pos;
 		double far = way.Length();
@@ -181,6 +202,51 @@ class GleanArc : Actor
 	Spawn:
 		PLSE A 4 Bright A_Scream;
 		PLSE BCDE 4 Bright;
+		Stop;
+	}
+}
+
+// the big rocket's ring of smaller ones, for the eye only
+class GleanBoom : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		DeathSound "weapons/rocklx";
+	}
+	States
+	{
+	Spawn:
+		TNT1 A 1;
+		MISL B 6 Bright { if (random[Boom](0, 2) == 0) A_StartSound("weapons/rocklx", CHAN_BODY, CHANF_DEFAULT, 0.4, ATTN_NORM, 1.3); }
+		MISL C 5 Bright;
+		MISL D 4 Bright;
+		Stop;
+	}
+}
+
+// Every arrow makes it bigger, and its spray hits harder, wider and further.
+class GleanBFGBall : BFGBall
+{
+	int Arrows()
+	{
+		let mo = DoomPlayer(target);
+		return mo ? mo.hopSpent : 1;
+	}
+
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		A_SetScale(1 + 0.2 * Arrows());
+	}
+
+	States
+	{
+	Death:
+		BFE1 AB 8 Bright;
+		BFE1 C 8 Bright A_BFGSpray("BFGExtra", 40 + 6 * Arrows(), 15 + 3 * Arrows(), 90 + 12 * Arrows(), 1024 + 128 * Arrows());
+		BFE1 DEF 8 Bright;
 		Stop;
 	}
 }

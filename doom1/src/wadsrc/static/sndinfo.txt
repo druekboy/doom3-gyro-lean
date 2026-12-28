@@ -331,3 +331,6 @@ glean/beamend "sounds/glean/beamend.wav"
 glean/spin "sounds/glean/spin.wav"
 glean/torch dsswtchn
 glean/mineout dsswtchx
+// an arrow burnt down, and the last one
+glean/ulttick "sounds/glean/ulttick.wav"
+glean/ultend "sounds/glean/ultend.wav"

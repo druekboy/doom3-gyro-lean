@@ -24,6 +24,7 @@ void GyroLean_GunFire();										// its flames, once per frame before the statu
 double GyroLean_GunHeat(bool& spent);
 AActor* GyroLean_Torch();									// the pistol's light, that works with dynamic lights off too
 double GyroLean_BeamStage();
+bool GyroLean_BlueFire();
 void GyroLean_BeamEnd(double& x, double& y, double& reach);
 void GyroLean_Beam();											// the plasma rifle's, over the view and under the status bar
 void GyroLean_Music();

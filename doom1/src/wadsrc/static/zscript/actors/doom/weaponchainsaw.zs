@@ -49,7 +49,8 @@ class Chainsaw : Weapon
 		SAWG C 1 A_Raise;
 		Loop;
 	Fire:
-		SAWG AB 4 A_Saw;
+		SAWG A 4 { A_Saw(); A_UltSaw(); }
+		SAWG B 4 { A_Saw(); A_UltSaw(); }
 		SAWG B 0 A_ReFire;
 		Goto Ready;
 	Alt:
@@ -93,7 +94,7 @@ extend class StateProvider
 		}
 
 		let mo = DoomPlayer(self);
-		if (mo) damage = int(damage * DoomPlayer.ChargeDamage(mo.BurstCharge()));
+		if (mo && mo.UltOn()) damage = damage * 3 / 2;
 
 		double ang = angle + spread_xy * (Random2[Saw]() / 255.);
 		double slope = AimLineAttack (ang, range, t) + spread_z * (Random2[Saw]() / 255.);

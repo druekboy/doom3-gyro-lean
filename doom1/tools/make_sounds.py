@@ -73,9 +73,9 @@ save('hiss', hiss('wind'), .72, .3)
 for i in range(6): save(f'fall{i+1}', fall(i, 0), .62, .3)
 
 # THE PLASMA BEAM: a charge that climbs and trembles faster and faster, a roar without a seam, and the power going out
-t = T(1.5); u = t / 1.5
-ph = 2*np.pi*np.cumsum(55 * 2**(u*3.6))/R; trem = .55 + .45*square(2*np.pi*np.cumsum(6 + 34*u**2)/R)
-save('charge', (.6*crush(square(ph, .25)*trem, 4, 4) + .35*saw(ph*.5)*trem + .5*chipnoise(1.5, 900, 9000, 1.2)*u**2) * (.25+.75*u), .8, 1.2)
+t = T(.52); u = t / .52
+ph = 2*np.pi*np.cumsum(70 * 2**(u*3.6))/R; trem = .55 + .45*square(2*np.pi*np.cumsum(14 + 40*u**2)/R)
+save('charge', (.6*crush(square(ph, .25)*trem, 4, 4) + .35*saw(ph*.5)*trem + .5*chipnoise(.52, 900, 9000, .4)*u**2) * (.35+.65*u), .8, 1.2)
 def seamless(make, s):          # the end runs into the beginning
     n = int(R*s); m = int(R*.06); x = make(T(s+.06)); y = x[:n].copy(); k = np.linspace(0, 1, m); y[:m] = x[:m]*k**.5 + x[n:n+m]*(1-k)**.5; return y
 def roar(t):
@@ -87,3 +87,7 @@ save('beamend', .7*crush(square(ph, .3), 5, 4)*np.exp(-t/.3) + .5*chipnoise(.9, 
 # THE MINIGUN'S MOTOR
 def motor(t): return filt(.6*saw(2*np.pi*90*t) + .35*square(2*np.pi*180*t, .3) + .3*np.sin(2*np.pi*1080*t)*(.6+.4*saw(2*np.pi*30*t)) + .25*chipnoise(len(t)/R, 5000, 5000, 1)[:len(t)], 'low', 3500)
 save('spin', seamless(motor, .5), .6, 1.1, True)
+# A TIMED ULT: the arrow that burns out, and the last of them
+t = T(.09); save('ulttick', .7*crush(square(2*np.pi*660*t, .25), 4, 4)*np.exp(-t/.02) + .4*click(t) + .3*chipnoise(.09, 6000, 2000, .03)*np.exp(-t/.03), .5)
+t = T(.55); ph = glide(t, 520, 60, .13)
+save('ultend', .8*crush(square(ph, .3), 4, 4)*np.exp(-t/.18) + .5*kick(t, 200, 45, .12) + .5*chipnoise(.55, 8000, 600, .12)*np.exp(-t/.14), .7, 1.2)

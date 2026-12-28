@@ -74,9 +74,9 @@ class GleanChainHandler : StaticEventHandler
 		let mo = DoomPlayer(m.target);
 		if (!mo || !mo.player) return;
 		mo.ChainKill();
-		if (mo.hopBurst > 0 && mo.player.ReadyWeapon is "Chainsaw")		// a charged saw spills health
+		if (mo.UltOn() && mo.player.ReadyWeapon is "Chainsaw")		// a charged saw spills health
 		{
-			for (int i = 0; i < 2 + mo.hopSpent; i++)
+			for (int i = 0; i < 4; i++)
 			{
 				let b = Actor.Spawn("HealthBonus", m.pos + (0, 0, 24), ALLOW_REPLACE);
 				if (!b) continue;

@@ -105,9 +105,9 @@ extend class StateProvider
 
 		let mo = DoomPlayer(self);
 		int arrows = mo ? mo.TakeCharge() : 0;
-		for (int i = 0; i < 7; i++)
+		for (int i = 0; i < 7 + 5 * arrows; i++)		// a tight pack of them, all for one
 		{
-			GunShot (false, "BulletPuff", pitch, arrows);
+			GunShot (false, "BulletPuff", pitch, arrows, arrows > 0 ? 0.6 : 1.);
 		}
 		if (arrows > 0) mo.ChargeShove(5 + 2.5 * arrows, 0.5 * arrows);
 	}

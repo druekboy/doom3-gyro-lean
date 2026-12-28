@@ -101,14 +101,16 @@ extend class StateProvider
 			return;
 		}
 		Weapon weap = player.ReadyWeapon;
+		int arrows = 0;
 		if (weap != null && invoker == weap && stateinfo != null && stateinfo.mStateType == STATE_Psprite)
 		{
 			let mo = DoomPlayer(self);
-			if (!weap.DepleteAmmo (weap.bAltFire, true, DoomPlayer.BFGCells(mo ? mo.TakeCharge() : 0), mo != null))
+			arrows = mo ? mo.TakeCharge() : 0;
+			if (!weap.DepleteAmmo (weap.bAltFire, true, deh.BFGCells))
 				return;
 		}
 
-		SpawnPlayerMissile("BFGBall", angle, nofreeaim:sv_nobfgaim);
+		SpawnPlayerMissile(arrows > 0 ? (class<Actor>)("GleanBFGBall") : (class<Actor>)("BFGBall"), angle, nofreeaim:sv_nobfgaim);
 	}
 
 
