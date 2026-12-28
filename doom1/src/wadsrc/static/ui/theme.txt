@@ -1,0 +1,23 @@
+// currently I match the fallbacks in themedata.cpp
+
+accent #c8401a
+
+[light]
+
+
+main   #1c0e0c #ffffff
+header #120707 #ffffff
+button #5a1f12 #ffffff
+hover  #a83a18 #ffffff
+click  #d2571f #ffffff
+border #6b3a2c #3c1c14
+
+[dark]
+
+
+main   #1c0e0c #ffffff
+header #120707 #ffffff
+button #5a1f12 #ffffff
+hover  #a83a18 #ffffff
+click  #d2571f #ffffff
+border #6b3a2c #3c1c14

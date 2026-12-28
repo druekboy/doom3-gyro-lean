@@ -79,7 +79,10 @@ GLCVAR(Float, glean_ocr_soft, 4.f)
 GLCVAR(Float, glean_ocr_aimfix, 1.f)
 GLCVAR(Float, glean_gun_weight, 7.f)
 GLCVAR(Float, glean_gun_bounce, 0.65f)
-GLCVAR(Bool, glean_neck, true)
+GLCVAR(Bool, glean_flick, true)				// right stick: push it to face that way, turn it to turn
+GLCVAR(Float, glean_flick_time, 0.1f)			// seconds
+GLCVAR(Float, glean_flick_edge, 0.8f)			// how far the stick has to be out
+GLCVAR(Bool, glean_neck, false)
 GLCVAR(Float, glean_neck_reach_h, 90.f)
 GLCVAR(Float, glean_neck_reach_v, 20.f)
 GLCVAR(Float, glean_neck_curve, 2.f)
@@ -126,6 +129,10 @@ static struct
 	float gX = 0, gY = 0, aX = 0, aY = 0, lpX[4] = {}, lpY[4] = {};
 	bool lpReady = false, hold = false;
 	float holdIn = 0;
+	// flick stick
+	bool flicking = false;
+	float flickAngle = 0, flickLeft = 0, flickT = 1, flickSoft = 0;
+	int leanKeys = 0;		// 1 = left, 2 = right
 	double aimX = 0, aimY = 0, focal = 0;
 	bool aimVisible = true;
 	// wheel
@@ -209,6 +216,7 @@ CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 		if (ball) { ball->SetDamage(1); }
 	}
 }
+CCMD(glean_test_yaw) { Printf("GL yaw %.2f lean %.1f neck %.1f open %d\n", (players[consoleplayer].mo->Angles.Yaw + DAngle::fromBam(LocalViewAngle)).Normalized360().Degrees(), gl.lean, gl.nY, gl.open); }
 CCMD(glean_test_l3) { event_t ev = {}; ev.type = EV_KeyDown; ev.data1 = KEY_PAD_LTHUMB; GyroLean_Event(&ev); }
 CCMD(glean_test_info)
 {
@@ -305,6 +313,12 @@ bool GyroLean_Active()
 	return Playing();
 }
 
+// 0 = the engine reads the sticks, 1 = it only turns with the right one, 2 = they are all ours
+int GyroLean_StickUse()
+{
+	return !Playing() ? 0 : glean_flick || glean_neck || gl.open || gl.hold ? 2 : 1;
+}
+
 static void Sound(const char* name)
 {
 	if (glean_wheel_sound) S_Sound(CHAN_AUTO, CHANF_UI, name, 0.7f, ATTN_NONE);
@@ -351,7 +365,7 @@ static double Room(AActor* mo, const DVector2& dir, double want)
 
 static void UpdateLean(AActor* mo, const FPad& pad, float dt, bool can)
 {
-	const float target = can ? std::clamp(pad.rt - pad.lt, -1.f, 1.f) * glean_max : 0.f;
+	const float target = can ? std::clamp(pad.rt - pad.lt + !!(gl.leanKeys & 2) - !!(gl.leanKeys & 1), -1.f, 1.f) * glean_max : 0.f;
 	if (dt > 0)
 	{
 		// steady when still, instant when moving fast (One Euro filter)
@@ -506,17 +520,83 @@ static void ResetNeck()
 	gl.lpReady = false;
 }
 
+// some moments are heavy to turn in: the beam, and a mounted gun
+static double TurnWeight()
+{
+	static const FName marine("DoomPlayer"), mount("hopMount");
+	if (GyroLean_BeamStage() > 1) return 0.15;
+	return Me() && Me()->IsKindOf(marine) && Me()->IntVar(mount) > 0 ? 0.5 : 1;
+}
+
+static void Turn(double degrees)		// + = right
+{
+	static double rest = 0;
+	const double a = -degrees * TurnWeight() * (4294967296. / 360) + rest;
+	const int64_t i = llround(a);
+	rest = a - i;
+	LocalKeyboardTurner = false;
+	LocalViewAngle += (int)(uint32_t)i;
+}
+
+// Flick stick (Jibb Smart's): pushing the stick out turns you to where it points, moving it along the rim turns you with it.
+static void UpdateFlick(const FPad& pad, float dt, bool can)
+{
+	const float raw = sqrtf(pad.rx * pad.rx + pad.ry * pad.ry);
+	if (gl.hold)		// after a pick, wait until the stick has come back
+	{
+		if (!can) gl.hold = false;
+		else if (raw < 0.15f) { gl.holdIn += dt; if (gl.holdIn >= 0.12f) gl.hold = false; }
+		else gl.holdIn = 0;
+	}
+	if (!can || !glean_flick || gl.open || gl.hold)
+	{
+		if (gl.open && raw > glean_wheel_open) { gl.hold = true; gl.holdIn = 0; }
+		gl.flicking = false;
+		gl.flickLeft = gl.flickSoft = 0;
+		gl.flickT = 1;
+		return;
+	}
+	if (dt <= 0) return;
+	double turn = 0;
+	const float edge = std::clamp<float>(glean_flick_edge, 0.3f, 0.95f);
+	if (raw >= (gl.flicking ? edge * 0.85f : edge))
+	{
+		const float a = atan2f(pad.rx, pad.ry) * 180 / (float)PI;
+		if (!gl.flicking)
+		{
+			gl.flicking = true;
+			gl.flickLeft = a;
+			gl.flickT = gl.flickSoft = 0;
+		}
+		else
+		{
+			// at once when it moves fast, a little smoothed when it hardly moves
+			const float d = remainderf(a - gl.flickAngle, 360.f), quick = std::clamp((fabsf(d) / dt - 40) / 80, 0.f, 1.f);
+			turn += d * quick;
+			gl.flickSoft += d * (1 - quick);
+		}
+		gl.flickAngle = a;
+	}
+	else gl.flicking = false;
+	if (gl.flickT < 1)
+	{
+		// quick at first, soft at the end
+		const float t = glean_flick_time > 0 ? std::min(1.f, gl.flickT + dt / glean_flick_time) : 1.f;
+		turn += gl.flickLeft * ((1 - gl.flickT) * (1 - gl.flickT) - (1 - t) * (1 - t));
+		gl.flickT = t;
+	}
+	const float s = gl.flickSoft * (dt / (dt + 0.03f));
+	gl.flickSoft -= s;
+	turn += s;
+	if (turn != 0) Turn(turn);
+}
+
 static void UpdateNeck(const FPad& pad, float dt, bool can)
 {
-	if (!can || !glean_neck) { ResetNeck(); gl.hold = false; return; }
+	if (!can || !glean_neck || glean_flick) { ResetNeck(); return; }
 	if (dt <= 0) return;
 	float x = pad.rx, y = pad.ry;
 	const float raw = sqrtf(x * x + y * y), dz = std::clamp<float>(glean_neck_deadzone, 0.f, 0.9f);
-	if (gl.hold)		// after a pick, wait until the stick has come back
-	{
-		if (raw < std::min(0.15f, dz)) { gl.holdIn += dt; if (gl.holdIn >= 0.12f) gl.hold = false; }
-		else gl.holdIn = 0;
-	}
 	if (gl.hold || gl.open) { gl.lpReady = false; gl.gX = gl.aX = x; gl.gY = gl.aY = y; }
 
 	// second order low-pass
@@ -584,11 +664,13 @@ static void UpdateNeck(const FPad& pad, float dt, bool can)
 //==========================================================================
 // per frame
 //==========================================================================
-static int heldKeys[5][4];		// keys that hold each of our actions down
+static int heldKeys[7][4];		// keys that hold each of our actions down
 static void AddBinds();
 
-void GyroLean_Frame()
+// brings older settings up to date, once
+void GyroLean_Setup()
 {
+	if (glean_setup >= 11) return;
 	if (glean_setup > 0 && glean_setup < 8)
 	{
 		// from before the menu's slider worked: it was made for a gyro at 6 real world sensitivity, that is 2.00 now
@@ -666,6 +748,22 @@ void GyroLean_Frame()
 		}
 		glean_setup = 10;
 	}
+	if (glean_setup < 11)
+	{
+		// leaning without a controller, and the right stick turns you instead of only your head
+		for (int key : { 0x2c, 0x2e })
+		{
+			const char* now = Bindings.GetBind(key);
+			if (!now || !*now) Bindings.SetBind(key, key == 0x2c ? "+glean_leanleft" : "+glean_leanright");
+		}
+		glean_neck = false;
+		glean_setup = 11;
+	}
+}
+
+void GyroLean_Frame()
+{
+	GyroLean_Setup();
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
 	gl.lastTime = now;
@@ -673,13 +771,13 @@ void GyroLean_Frame()
 
 	FPad pad = {};
 	const bool have = glean_enabled && ReadPad(pad);
-	gl.can = have && Playing();
+	gl.can = glean_enabled && Playing();
 	AActor* mo = Me();
 	if (paused || menuactive != MENU_Off || ConsoleState != c_up)
 	{
-		if (mo && mo->health > 0) { memset(heldKeys, 0, sizeof(heldKeys)); gl.keyDown = false; gl.moves = gl.mapZoom = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
+		if (mo && mo->health > 0) { memset(heldKeys, 0, sizeof(heldKeys)); gl.keyDown = false; gl.moves = gl.mapZoom = gl.leanKeys = 0; gl.open = gl.centerOnly = false; gl.pointed = -1; return; }	// frozen as it is
 	}
-	if (!Playing()) { gl.moves = gl.mapZoom = 0; memset(heldKeys, 0, sizeof(heldKeys)); }
+	if (!Playing()) { gl.moves = gl.mapZoom = gl.leanKeys = 0; memset(heldKeys, 0, sizeof(heldKeys)); }
 	if (gl.mapZoom) glean_minimap_zoom = std::clamp(glean_minimap_zoom * expf(gl.mapZoom * 1.8f * (float)dt), 0.2f, 5.f);
 	// a run lasts until you stop
 	if (gl.run)
@@ -689,6 +787,7 @@ void GyroLean_Frame()
 	}
 	UpdateLean(mo, pad, (float)dt, gl.can);
 	UpdateWheel(mo, pad, gl.can);
+	UpdateFlick(pad, (float)dt, gl.can);
 	UpdateNeck(pad, (float)dt, gl.can);
 }
 
@@ -798,14 +897,18 @@ bool GyroLean_AimOffset(double& x, double& y)
 //==========================================================================
 // Our buttons are normal binds, so they can be changed and removed in the menu.
 // Handled here instead of as commands because taps shorter than a tic must count.
-static const char* const actionNames[] = { "+glean_wheel", "+jump", "+crouch", "+glean_mapin", "+glean_mapout" };
-enum { ACT_Wheel, ACT_Jump, ACT_Crouch, ACT_MapIn, ACT_MapOut, NUM_ACTS };
+static const char* const actionNames[] = { "+glean_wheel", "+jump", "+crouch", "+glean_mapin", "+glean_mapout", "+glean_leanleft", "+glean_leanright" };
+enum { ACT_Wheel, ACT_Jump, ACT_Crouch, ACT_MapIn, ACT_MapOut, ACT_LeanLeft, ACT_LeanRight, NUM_ACTS };
 
+static_assert(sizeof(heldKeys) / sizeof(heldKeys[0]) == NUM_ACTS);
 static void NoCommand(FCommandLine&, int) {}
 static FConsoleCommand cmdWheelDown("+glean_wheel", NoCommand), cmdWheelUp("-glean_wheel", NoCommand);
 
 static FConsoleCommand cmdInDown("+glean_mapin", NoCommand), cmdInUp("-glean_mapin", NoCommand);
 static FConsoleCommand cmdOutDown("+glean_mapout", NoCommand), cmdOutUp("-glean_mapout", NoCommand);
+
+static FConsoleCommand cmdLeftDown("+glean_leanleft", NoCommand), cmdLeftUp("-glean_leanleft", NoCommand);
+static FConsoleCommand cmdRightDown("+glean_leanright", NoCommand), cmdRightUp("-glean_leanright", NoCommand);
 
 static bool Held(int action)
 {
@@ -820,6 +923,8 @@ static void SetAction(int action, bool down)
 	case ACT_Wheel: gl.keyDown = down; if (down) gl.pressed = true; break;
 	case ACT_MapIn: gl.mapZoom = down; break;
 	case ACT_MapOut: gl.mapZoom = -(int)down; break;
+	case ACT_LeanLeft: gl.leanKeys = (gl.leanKeys & 2) | (int)down; break;
+	case ACT_LeanRight: gl.leanKeys = (gl.leanKeys & 1) | (down ? 2 : 0); break;
 	case ACT_Jump: gl.moves = down ? gl.moves | 1 : gl.moves & ~1; if (down) gl.movesHit |= 1; break;
 	case ACT_Crouch: gl.moves = down ? gl.moves | 4 : gl.moves & ~4; if (down) gl.movesHit |= 4; break;
 	}
@@ -857,7 +962,7 @@ bool GyroLean_Event(event_t* ev)
 		const FString& bind = Bindings.GetBinding(ev->data1);
 		for (int a = 0; a < NUM_ACTS; a++)
 		{
-			if (bind.CompareNoCase(actionNames[a]) || (a == ACT_Wheel && !glean_wheel) || ((a == ACT_Jump || a == ACT_Crouch) && !glean_slidehop) || (a >= ACT_MapIn && !glean_minimap)) continue;
+			if (bind.CompareNoCase(actionNames[a]) || (a == ACT_Wheel && !glean_wheel) || ((a == ACT_Jump || a == ACT_Crouch) && !glean_slidehop) || ((a == ACT_MapIn || a == ACT_MapOut) && !glean_minimap)) continue;
 			for (int& key : heldKeys[a]) if (!key || key == ev->data1) { key = ev->data1; break; }
 			SetAction(a, true);
 			return true;
@@ -872,9 +977,9 @@ bool GyroLean_Event(event_t* ev)
 	if (ev->type == EV_Mouse && Playing())
 	{
 		double x = ev->x / 2, y = ev->y / 2;		// already times the sensitivity
-		if (GyroLean_BeamStage() > 1) { x *= 0.15; y *= 0.15; }		// the beam is heavy
-		static const FName marine("DoomPlayer"), mount("hopMount");
-		if (Me() && Me()->IsKindOf(marine) && Me()->IntVar(mount) > 0) { x *= 0.5; y *= 0.5; }		// and so is a mounted gun
+		const double weight = TurnWeight();
+		x *= weight;
+		y *= weight;
 		// the controller turns its aim by the full lean, the camera rolls a little less: turn it back
 		const double rot = (gl.lean - CameraLean(gl.lean) * glean_viewroll) * glean_ocr_aimfix * PI / 180;
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);

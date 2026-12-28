@@ -23,6 +23,7 @@ void GyroLean_GunShape(class FGameTexture* tex, const FVector2* corners, float u
 void GyroLean_GunFire();										// its flames, once per frame before the status bar
 double GyroLean_GunHeat(bool& spent);
 AActor* GyroLean_Torch();									// the pistol's light, that works with dynamic lights off too
+void GyroLean_Setup();
 double GyroLean_BeamStage();
 bool GyroLean_BlueFire();
 void GyroLean_BeamEnd(double& x, double& y, double& reach);

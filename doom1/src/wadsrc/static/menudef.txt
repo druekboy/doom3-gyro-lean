@@ -353,7 +353,175 @@ DefaultOptionMenu
 	}
 }
 
+//-------------------------------------------------------------------------------------------
+//
+// Doom Zoom's options: what there is to set here, and nothing else. The engine's own menus are
+// still there for mods and can be opened from the console with "openmenu OptionsMenuFull".
+//
+//-------------------------------------------------------------------------------------------
+
 OptionMenu "OptionsMenu" protected
+{
+	Title "$OPTMNU_TITLE"
+	Submenu "Buttons",				"ZoomButtons"
+	Submenu "Aiming",				"ZoomAiming"
+	Submenu "Movement",				"ZoomMovement"
+	StaticText " "
+	Submenu "Picture",				"ZoomPicture"
+	Submenu "Status bar and maps",	"ZoomHud"
+	Submenu "Sound",				"ZoomSound"
+	Submenu "Saving and extras",	"ZoomGame"
+	StaticText " "
+	SafeCommand	"$OPTMNU_DEFAULTS",	"reset2defaults"
+}
+
+OptionMenu "ZoomButtons" protected
+{
+	Title "Buttons"
+	ScrollTop 2
+	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
+	StaticText ""
+	Control    "Fire"                       , "+attack"
+	Control    "Alt fire"                   , "+altattack"
+	Control    "Ult (spends your arrows)"   , "+user1"
+	Control    "Use / open"                 , "+use"
+	StaticText ""
+	Control    "Forward"                    , "+forward"
+	Control    "Back"                       , "+back"
+	Control    "Left"                       , "+moveleft"
+	Control    "Right"                      , "+moveright"
+	Control    "Run"                        , "+speed"
+	Control    "Jump"                       , "+jump"
+	Control    "Crouch / slide"             , "+crouch"
+	Control    "Lean left"                  , "+glean_leanleft"
+	Control    "Lean right"                 , "+glean_leanright"
+	StaticText ""
+	Control    "Weapon wheel (hold)"        , "+glean_wheel"
+	Control    "Next weapon"                , "weapnext"
+	Control    "Previous weapon"            , "weapprev"
+	Control    "Fists, chainsaw"            , "slot 1"
+	Control    "Pistol"                     , "slot 2"
+	Control    "Shotguns"                   , "slot 3"
+	Control    "Chaingun"                   , "slot 4"
+	Control    "Rocket launcher"            , "slot 5"
+	Control    "Plasma rifle"               , "slot 6"
+	Control    "BFG"                        , "use BFG9000"
+	StaticText ""
+	Control    "Map"                        , "togglemap"
+	Control    "Minimap on / off"           , "toggle glean_minimap"
+	Control    "Minimap zoom in"            , "+glean_mapin"
+	Control    "Minimap zoom out"           , "+glean_mapout"
+	Control    "Minimap normal zoom"        , "glean_minimap_zoom 1"
+	Submenu    "Buttons on the map"         , "MapControlsMenu"
+	StaticText ""
+	Control    "Quick save"                 , "quicksave"
+	Control    "Quick load"                 , "quickload"
+	Control    "Screenshot"                 , "screenshot"
+	StaticText ""
+	SafeCommand "Back to the default buttons", "resetb2defaults"
+}
+
+OptionMenu "ZoomAiming" protected
+{
+	Title "Aiming"
+	StaticText "Mouse and gyro", 1
+	Slider "Sensitivity",					"m_sensitivity_x", 0.1, 8, 0.05, 2
+	StaticText " "
+	StaticText "Controller", 1
+	Option "Controller",					"use_joystick", "OnOff"
+	Option "Flick stick",					"glean_flick", "OnOff"
+	Slider "Flick time in seconds",			"glean_flick_time", 0, 0.3, 0.01, 2
+	Slider "Turning speed without flick",	"cl_analog_sensitivity_yaw", 0.1, 4, 0.1, 1
+	Slider "Vibration",						"haptics_strength", 0, 10, 1, 0
+	StaticText " "
+	StaticText "Crosshair", 1
+	Option "Crosshair",						"crosshair", "Crosshairs"
+	Slider "Crosshair size",				"crosshairscale", 0.1, 3.0, 0.1, 1
+}
+
+OptionMenu "ZoomMovement" protected
+{
+	Title "Movement"
+	Option "Slide hopping",					glean_slidehop,		OnOff
+	Option "Slide turns",					glean_slide_limit,	GleanSlideTurns
+	Option "Always run",					cl_run,				OnOff
+	StaticText " "
+	Slider "Walking speed",					glean_move_walk,	0.25, 2, 0.05, 2
+	Slider "Top speed without arrows",		glean_move_none,	0.5, 3, 0.05, 2
+	Slider "Top speed with six arrows",		glean_move_six,		0.5, 4, 0.05, 2
+	Slider "Slide hop gravity",				glean_hop_gravity,	0.2, 1, 0.05, 2
+	StaticText " "
+	Slider "Leaning tilts the view",		glean_viewroll,		0, 1, 0.1, 1
+	Slider "$DSPLYMNU_MOVEBOB",				movebob,			0, 1.0, 0.05, 2
+}
+
+OptionMenu "ZoomPicture" protected
+{
+	Title "Picture"
+	Slider "$DSPLYMNU_FOV",					fov,				75.0, 120.0, 1, 0, "", 0, Gray, 1.0, "$VALFORMAT_DEGREES"
+	Slider "Wider view with arrows",		glean_speed_fov,	0, 2, 0.1, 1
+	Slider "Speed lines",					glean_speed_lines,	0, 1, 0.1, 1
+	Slider "$DSPLYMNU_QUAKEINTENSITY",		r_quakeintensity,	0.0, 1.0, 0.05, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
+	StaticText " "
+	Slider "$DSPLYMNU_GAMMA",				vid_fixgamma,		-1.0, 1.0, 0.01, 2
+	Slider "$DSPLYMNU_CONTRAST",			vid_contrast,		0.5, 2.0, 0.01, 2
+	Slider "$DSPLYMNU_SATURATION",			vid_saturation,		-1.0, 2.0, 0.01, 2
+	StaticText " "
+	Option "$VIDMNU_FULLSCREEN",			vid_fullscreen,		YesNo
+	Option "$DSPLYMNU_VSYNC",				vid_vsync,			OnOff
+	Slider "$VIDMNU_MAXFPS",				vid_maxfps,			35, 500, 1, 0, "", 0, Gray, 1.0, "$VALFORMAT_FPS"
+	Slider "Resolution",					vid_scalefactor,	0.25, 2.0, 0.25, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
+	Option "$VIDMNU_PREFERBACKEND",			vid_preferbackend,	PreferBackend
+}
+
+OptionMenu "ZoomHud" protected
+{
+	Title "Status bar and maps"
+	Option "Status bar",					glean_slimbar,			GleanStatusBar
+	StaticText " "
+	Option "Minimap",						glean_minimap,			OnOff
+	Option "Minimap turns with you",		glean_minimap_rotate,	OnOff
+	Slider "Minimap background",			glean_minimap_back,		0, 1, 0.05, 2
+	StaticText " "
+	Option "Trail",							glean_trail,			OnOff
+	Option "Floors on the map",				am_textured,			OnOff
+	Option "Map turns with you",			am_rotate,				RotateTypes
+	Option "$AUTOMAPMNU_SHOWKEYS_ALWAYS",	am_showkeys_always,		OnOff
+	Option "Show the buttons on the map",	glean_maphelp,			OnOff
+}
+
+OptionMenu "ZoomSound" protected
+{
+	Title "$SNDMNU_TITLE"
+	Slider "$MODMNU_MASTERVOLUME",			snd_mastervolume,		0, 1, 0.01, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
+	Slider "$SNDMNU_SFXVOLUME",				snd_sfxvolume,			0, 1, 0.01, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
+	Slider "$SNDMNU_MUSICVOLUME",			snd_musicvolume,		0, 1, 0.01, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
+	Slider "$SNDMNU_MENUVOLUME",			snd_menuvolume,			0, 1, 0.01, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
+	StaticText " "
+	Slider "Music speed at six arrows",		glean_music_speed,		1, 1.5, 0.05, 2
+	Option "Weapon wheel sounds",			glean_wheel_sound,		OnOff
+	StaticText " "
+	Option "$SNDMNU_BACKGROUND",			i_soundinbackground,	OnOff
+	ifoption(openal)
+	{
+		Option "$OPENALMNU_PLAYBACKDEVICE",	snd_aldevice,			ALDevices
+	}
+}
+
+OptionMenu "ZoomGame" protected
+{
+	Title "Saving and extras"
+	Option "$MISCMNU_ENABLEAUTOSAVES",		disableautosave,		Autosave
+	Option "$MISCMNU_RESTARTONDEATH",		cl_restartondeath,		OnOff
+	Option "$MISCMNU_SAVELOADCONFIRMATION",	saveloadconfirmation,	OnOff
+	Option "$MISCMNU_PAUSEINBACKGROUND",	i_pauseinbackground,	OnOff
+	Option "$OPTMNU_LANGUAGE",				language,				LanguageOptions
+	StaticText " "
+	Option "Christmas blood",				glean_xmas,				OnOff
+	Option "Christmas sounds",				glean_xmas_sound,		OnOff
+}
+
+OptionMenu "OptionsMenuFull" protected
 {
 	Title "$OPTMNU_TITLE"
 	Submenu "$OS_TITLE", "os_Menu"
@@ -517,7 +685,7 @@ OptionMenu "CustomizeControls" protected
 {
 	Title "$CNTRLMNU_TITLE"
 
-	Submenu    "Gyro Lean"             , "GyroLeanControls"
+	Submenu    "Buttons"               , "ZoomButtons"
 	Submenu    "$CNTRLMNU_ACTION"      , "ActionControlsMenu"
 	Submenu    "$CNTRLMNU_WEAPONS"     , "WeaponsControlMenu"
 	Submenu    "$CNTRLMNU_INVENTORY"   , "InventoryControlsMenu"
@@ -528,31 +696,6 @@ OptionMenu "CustomizeControls" protected
 	StaticText ""
 	Option "$CNTRLMNU_LAYOUT",			"cl_defaultconfiguration", "Layouts"
 	SafeCommand "$OPTMNU_DEFAULTS",		"resetb2defaults"
-}
-
-OptionMenu "GyroLeanControls" protected
-{
-	Title "Gyro Lean controls"
-	ScrollTop 2
-	StaticTextSwitchable "Enter or A: change    Backspace, Delete or X: remove all", "Press the new button, or Escape to cancel", "ControlMessage"
-	StaticText ""
-	Control    "Fire"                       , "+attack"
-	Control    "Alt fire", "+altattack"
-	Control    "Ult (spends your arrows)"   , "+user1"
-	Control    "Use / open"                 , "+use"
-	Control    "Weapon wheel (hold)"        , "+glean_wheel"
-	Control    "BFG"                        , "use BFG9000"
-	StaticText ""
-	Control    "Jump"                       , "+jump"
-	Control    "Crouch / slide"             , "+crouch"
-	StaticText ""
-	Control    "Map"                        , "togglemap"
-	Control    "Minimap on / off"           , "toggle glean_minimap"
-	Control    "Minimap zoom in"            , "+glean_mapin"
-	Control    "Minimap zoom out"           , "+glean_mapout"
-	Control    "Minimap normal zoom"        , "glean_minimap_zoom 1"
-	Control    "Quick save"                 , "quicksave"
-	Control    "Quick load"                 , "quickload"
 }
 
 OptionMenu "ActionControlsMenu" protected
@@ -995,21 +1138,6 @@ OptionMenu "VideoOptions" protected
 	Option "$DSPLYMNU_ROCKETTRAILS",           cl_rockettrails,        RocketTrailTypes
 	Option "$DSPLYMNU_ROCKETEXPSTYLE",         addrocketexplosion,     RocketExplosionStyles
 	Option "$DSPLYMNU_BLOODTYPE",              cl_bloodtype,           BloodTypes
-	Option "Status bar",                       glean_slimbar,          GleanStatusBar
-	Slider "Wider view with arrows",           glean_speed_fov,        0, 2, 0.1, 1
-	Slider "Speed lines",                      glean_speed_lines,      0, 1, 0.1, 1
-	Slider "Music speed at six arrows",        glean_music_speed,      1, 1.5, 0.05, 2
-	Option "Minimap",                          glean_minimap,          OnOff
-	Option "Minimap turns with you",           glean_minimap_rotate,   OnOff
-	Slider "Minimap background",               glean_minimap_back,     0, 1, 0.05, 2
-	Option "Slide hopping",                    glean_slidehop,         OnOff
-	Option "Slide turns",                      glean_slide_limit,      GleanSlideTurns
-	Slider "Walking speed",                    glean_move_walk,        0.25, 2, 0.05, 2
-	Slider "Slide hop gravity",                glean_hop_gravity,      0.2, 1, 0.05, 2
-	Slider "Top speed without arrows",         glean_move_none,        0.5, 3, 0.05, 2
-	Slider "Top speed with six arrows",        glean_move_six,         0.5, 4, 0.05, 2
-	Option "Christmas blood",                  glean_xmas,             OnOff
-	Option "Christmas sounds",                 glean_xmas_sound,       OnOff
 	Option "$DSPLYMNU_PUFFTYPE",               cl_pufftype,            PuffTypes
 	Slider "$DSPLYMNU_MAXPARTICLES",           r_maxparticles,         100, 10000, 100, 0
 	Slider "$DSPLYMNU_MAXDECALS",              cl_maxdecals,           0, 10000, 100, 0

@@ -1611,6 +1611,7 @@ void D_DoomLoop ()
 			I_StartTic ();
 			D_ProcessEvents();
 			D_Display ();
+			GyroLean_Setup();
 			GyroLean_Music();
 			S_UpdateMusic();
 

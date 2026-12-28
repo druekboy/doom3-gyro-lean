@@ -285,6 +285,7 @@ FXInputController::~FXInputController()
 //==========================================================================
 
 bool GyroLean_Active();
+int GyroLean_StickUse();
 
 void FXInputController::ProcessInput()
 {
@@ -308,8 +309,8 @@ void FXInputController::ProcessInput()
 	{
 		Attached();
 	}
-	static bool lastLean[4];
-	const bool lean = GyroLean_Active();
+	static int lastLean[4];
+	const int lean = GyroLean_StickUse();
 	bool changed = Index >= 0 && Index < 4 && lastLean[Index] != lean;
 	if (changed) lastLean[Index] = lean;
 	if ((state.dwPacketNumber == LastPacketNumber && !changed) || !Enabled)
@@ -318,7 +319,8 @@ void FXInputController::ProcessInput()
 	}
 	if (lean)
 	{
-		state.Gamepad.sThumbLX = state.Gamepad.sThumbLY = state.Gamepad.sThumbRX = state.Gamepad.sThumbRY = 0;
+		state.Gamepad.sThumbLX = state.Gamepad.sThumbLY = state.Gamepad.sThumbRY = 0;
+		if (lean > 1) state.Gamepad.sThumbRX = 0;
 		state.Gamepad.bLeftTrigger = state.Gamepad.bRightTrigger = 0;
 	}
 

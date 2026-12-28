@@ -8,3 +8,9 @@ d +moveright
 space +jump
 ctrl +crouch
 q +glean_wheel
+z +glean_leanleft
+c +glean_leanright
+mouse2 +altattack
+lshoulder +altattack
+lthumb +user1
+f +user1
