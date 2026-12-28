@@ -16,6 +16,10 @@ on:
 env:
   UZDOOM_TAG: 5.0.4
 
+concurrency:
+  group: doom1
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
