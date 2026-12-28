@@ -335,4 +335,6 @@ glean/mineout dsswtchx
 glean/ulttick "sounds/glean/ulttick.wav"
 glean/ultend "sounds/glean/ultend.wav"
 glean/flash "sounds/glean/flash.wav"
-glean/ring "sounds/glean/ring.wav"
+// the minigun's mount: a lift that stops, and a steel door
+glean/mount dspstop
+glean/lock dsdorcls

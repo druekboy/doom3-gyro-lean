@@ -118,7 +118,7 @@ class DoomPlayer : PlayerPawn
 
 	void ChainBreak()
 	{
-		if (hopKeep > 0 || hopHeld <= 0 || hopFadeOf > 0) return;
+		if (hopKeep > 0 || hopHeld <= 0 || hopFadeOf > 0 || hopMount != 0) return;
 		hopFadeFrom = hopHeld;
 		hopFadeStep = 0;
 		hopFade = hopFadeOf = 16;

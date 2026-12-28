@@ -63,7 +63,12 @@ extend class DoomPlayer
 		}
 		if (w is "Chaingun")
 		{
-			if (ask && UltOn() && SpinOut()) return;
+			if (ask && UltOn())
+			{
+				MountToggle();
+				return;
+			}
+			if (hopMount != 0) return;
 			// held it only spins, see A_Spin
 			if (alt && hopAltWait == 0 && !fire && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
 			return;
@@ -81,7 +86,9 @@ extend class DoomPlayer
 	int hopFlashTic;				// when it went off; the engine lights the level for it
 	void TorchFlash()
 	{
-		if (hopUlt <= ULT_ARROW / 2 || Level.maptime - hopFlashTic < 35 * 2 && hopFlashTic > 0) return;
+		// not one after the other, and it costs some of the clock
+		if (hopUlt <= ULT_ARROW / 2 || (hopFlashTic > 0 && abs(Level.maptime - hopFlashTic) < 35 * 4)) return;
+		hopUlt -= ULT_ARROW / 2;
 		hopFlashTic = Level.maptime;
 		A_StartSound("glean/flash", CHAN_AUTO);
 		Array<Actor> seen;
@@ -95,34 +102,75 @@ extend class DoomPlayer
 		for (int i = 0; i < seen.Size(); i++) GleanStun.Give(seen[i], seen[i].bBoss ? 25 : 70);
 	}
 
-	// Minigun: bullets all around, for a second of the clock
-	int hopRing;					// bullets left of it
-	bool SpinOut()
+	// Minigun: it goes on a mount. You can't walk, but it is as fast as it gets, hardly spreads, pushes whoever it hits
+	// and its shield takes a third of what comes from the front. The other button or a jump ends it.
+	int hopMount;					// tics into setting it up, MOUNT_UP = it stands, below 0 = packing up
+	double hopMountDip;
+	bool hopMountHop;
+	const MOUNT_UP = 18;
+	const MOUNT_DOWN = 8;
+
+	bool Mounted() { return hopMount == MOUNT_UP; }
+
+	void MountToggle()
 	{
-		if (hopUlt <= ULT_ARROW || hopRing > 0) return false;
-		hopUlt -= ULT_ARROW;
-		hopRing = 72;
-		A_StartSound("glean/ring", CHAN_AUTO);
-		return true;
+		if (hopMount < 0) return;
+		if (hopMount == 0)
+		{
+			hopMount = 1;
+			ChainHold();
+			A_StartSound("glean/mount", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, 1.2);
+		}
+		else MountEnd(false);
 	}
 
-	void RingThink()
+	void MountEnd(bool hop)
 	{
-		if (hopRing <= 0) return;
-		if (!(player.ReadyWeapon is "Chaingun") || health <= 0)
+		if (hopMount <= 0) return;
+		hopMount = -MOUNT_DOWN;
+		hopMountHop = hop;
+		hopKeep = max(hopKeep, 35);		// time to get going again
+		A_StartSound("glean/mount", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 1.5);
+	}
+
+	// before the move
+	void MountButtons()
+	{
+		if (hopMount == 0) return;
+		UserCmd cmd = player.cmd;
+		if ((cmd.buttons & BT_JUMP) && !(hopMountOld & BT_JUMP) && hopMount > 0) MountEnd(true);
+		hopMountOld = cmd.buttons;
+		if (!UltOn() || player.PendingWeapon != WP_NOCHANGE) MountEnd(false);
+		player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH);
+		player.cmd.forwardmove = player.cmd.sidemove = 0;
+		vel.xy *= 0.5;
+		if (hopMount > 0 && !player.onground) vel.z = min(vel.z, -18);
+		else if (hopMount != MOUNT_UP)
 		{
-			hopRing = 0;
-			return;
+			hopMount++;
+			if (hopMount == MOUNT_UP)
+			{
+				A_StartSound("glean/lock", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.8);
+				A_QuakeEx(2, 2, 2, 8, 0, 64, "", 0);
+			}
+			if (hopMount == 0 && hopMountHop) player.cmd.buttons |= BT_JUMP;
 		}
-		for (int i = 0; i < 6 && hopRing > 0; i++)
-		{
-			double ang = angle + 5 * hopRing-- + frandom[Ring](-2, 2);
-			let b = Spawn("GleanTracer", (pos.xy + AngleToVector(ang, 24), player.viewz - 14), ALLOW_REPLACE);
-			if (b) b.vel = (AngleToVector(ang, 44), 0);
-			LineAttack(ang, 1600, AimLineAttack(ang, 1600), 15 + 5 * random[Ring](1, 3), 'Hitscan', "BulletPuff");
-		}
-		A_StartSound("weapons/chngun", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1.15);
-		if (hopRing % 12 == 0) AltFlash();
+	}
+	int hopMountOld;
+
+	void MountThink()
+	{
+		double want = hopMount > 0 ? 9. * hopMount / MOUNT_UP : hopMount < 0 ? -9. * hopMount / MOUNT_DOWN : 0;
+		if (health <= 0) want = hopMount = 0;
+		player.viewheight -= want - hopMountDip;
+		hopMountDip = want;
+	}
+
+	override int DamageMobj(Actor inflictor, Actor source, int damage, Name mod, int flags, double angle)
+	{
+		Actor from = inflictor ? inflictor : source;
+		if (Mounted() && from && from != self && damage > 1 && abs(deltaangle(self.angle, AngleTo(from))) < 65) damage = damage * 2 / 3;
+		return Super.DamageMobj(inflictor, source, damage, mod, flags, angle);
 	}
 
 	// Plasma rifle: an orb that hangs still. The beam breaks in it.
@@ -421,7 +469,8 @@ extend class StateProvider
 		let mo = DoomPlayer(self);
 		let w = player ? player.ReadyWeapon : null;
 		if (!mo || !w) return ResolveState("Ready");
-		bool ult = mo.UltOn(), fire = !!(player.cmd.buttons & BT_ATTACK) && health > 0, turn = fire || mo.hopAltOld;
+		bool ult = mo.UltOn(), up = mo.Mounted();
+		bool fire = !!(player.cmd.buttons & BT_ATTACK) && health > 0 && (mo.hopMount == 0 || up), turn = fire || mo.hopAltOld;
 		if (player.PendingWeapon != WP_NOCHANGE) return ResolveState("Ready");
 		mo.hopSpin = clamp(mo.hopSpin + (turn ? 1 / 30. : -1 / 17.), 0, 1);
 		mo.hopSpinTic = Level.maptime;
@@ -437,20 +486,22 @@ extend class StateProvider
 		else if (mo.hopSpinCool <= 0)
 		{
 			if (!ult && !w.DepleteAmmo(false, true)) return ResolveState("Ready");
-			mo.hopSpinCool += 35 / (ult ? 25. : 6 + 6.7 * spin);
+			mo.hopSpinCool += 35 / (ult ? (up ? 35. : 25.) : 6 + 6.7 * spin);
 			A_StartSound("weapons/chngun", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.95 + 0.1 * spin);
 			State flash = w.FindState('Flash');
 			if (flash) player.SetSafeFlash(w, flash, mo.hopSpinFrame);
 			player.mo.PlayAttacking2();
 			double ang = angle;
-			if (player.refire++) ang += Random2[GunShot]() * (5.625 / 256) * (1.2 - 0.7 * spin);
-			LineAttack(ang, PLAYERMISSILERANGE, BulletSlope(), 5 * random[GunShot](1, 3), 'Hitscan', "BulletPuff");
+			if (player.refire++) ang += Random2[GunShot]() * (5.625 / 256) * (up ? 0.2 : 1.2 - 0.7 * spin);
+			FTranslatedLineTarget t;
+			LineAttack(ang, PLAYERMISSILERANGE, BulletSlope(), 5 * random[GunShot](1, 3), 'Hitscan', "BulletPuff", 0, t);
+			if (up && t.linetarget && t.linetarget.bIsMonster) t.linetarget.vel.xy += AngleToVector(ang, 0.5 * sqrt(100. / max(t.linetarget.Mass, 100)));
 		}
 		let gun = player.FindPSprite(PSP_WEAPON);
 		if (gun)
 		{
 			gun.x = frandom[Spin](-1, 1) * spin;
-			gun.y = WEAPONTOP + frandom[Spin](0, fire ? (ult ? 6 : 3) : 1) * spin;
+			gun.y = WEAPONTOP + frandom[Spin](0, fire ? (up ? 3 : ult ? 6 : 3) : 1) * spin;
 		}
 		if (++mo.hopSpinFlip >= int(5 - 4 * spin))
 		{
@@ -1189,24 +1240,6 @@ class GleanRay : Actor
 	{
 	Spawn:
 		PLSS A 3 Bright;
-		Stop;
-	}
-}
-
-class GleanTracer : Actor
-{
-	Default
-	{
-		+NOBLOCKMAP
-		+NOGRAVITY
-		+NOINTERACTION
-		RenderStyle "Add";
-		Scale 0.7;
-	}
-	States
-	{
-	Spawn:
-		PUFF A 9 Bright;
 		Stop;
 	}
 }

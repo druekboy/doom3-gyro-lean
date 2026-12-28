@@ -853,6 +853,8 @@ bool GyroLean_Event(event_t* ev)
 	{
 		double x = ev->x / 2, y = ev->y / 2;		// already times the sensitivity
 		if (GyroLean_BeamStage() > 1) { x *= 0.15; y *= 0.15; }		// the beam is heavy
+		static const FName marine("DoomPlayer"), mount("hopMount");
+		if (Me() && Me()->IsKindOf(marine) && Me()->IntVar(mount) > 0) { x *= 0.5; y *= 0.5; }		// and so is a mounted gun
 		// the controller turns its aim by the full lean, the camera rolls a little less: turn it back
 		const double rot = (gl.lean - CameraLean(gl.lean) * glean_viewroll) * glean_ocr_aimfix * PI / 180;
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
@@ -871,6 +873,7 @@ bool GyroLean_Event(event_t* ev)
 }
 
 #ifndef _WIN32
+CCMD(glean_test_hp) { players[consoleplayer].health = players[consoleplayer].mo->health = atoi(argv[1]); }
 CCMD(glean_test_dark) { for (auto& sec : players[consoleplayer].mo->Level->sectors) sec.SetLightLevel(atoi(argv[1])); }
 // test robot: presses crouch and jump a given number of tics from the landing
 static int botCrouch = -99, botJump = 0, botRelease = 0;

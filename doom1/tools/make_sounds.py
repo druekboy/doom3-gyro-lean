@@ -91,6 +91,5 @@ save('spin', seamless(motor, .5), .6, 1.1, True)
 t = T(.09); save('ulttick', .7*crush(square(2*np.pi*660*t, .25), 4, 4)*np.exp(-t/.02) + .4*click(t) + .3*chipnoise(.09, 6000, 2000, .03)*np.exp(-t/.03), .5)
 t = T(.55); ph = glide(t, 520, 60, .13)
 save('ultend', .8*crush(square(ph, .3), 4, 4)*np.exp(-t/.18) + .5*kick(t, 200, 45, .12) + .5*chipnoise(.55, 8000, 600, .12)*np.exp(-t/.14), .7, 1.2)
-# ALT FIRE IN AN ULT: the flash (a crack, then ringing ears), and the ring of bullets winding up
+# ALT FIRE IN AN ULT: the flash (a crack, then ringing ears)
 t = T(1.3); save('flash', 1.2*click(t) + .9*kick(t, 400, 60, .08) + .9*filt(noise(t), 'high', 1800)*np.exp(-t/.05) + .28*np.sin(2*np.pi*3150*t)*np.minimum(t/.03, 1)*np.exp(-t/.4), .85, 1.3)
-t = T(.45); save('ring', .6*crush(square(2*np.pi*np.cumsum(180 + 900*(t/.45)**2)/R, .3), 4, 4)*np.exp(-t/.3) + .5*chipnoise(.45, 3000, 9000, .2)*np.exp(-t/.2) + .6*kick(t, 260, 55, .1), .7, 1.2)

@@ -31,9 +31,20 @@ extend class DoomPlayer
 		return hopUlt > 0 && hopUltGun && player.ReadyWeapon == hopUltGun;
 	}
 
+	// the clock stands still while all you can do is wait for the gun
+	bool UltWaits()
+	{
+		if (!UltOn()) return false;
+		if (hopBeam > 0 && hopBeam <= BEAM_CHARGE) return true;
+		if (hopMount != 0 && hopMount != MOUNT_UP) return true;
+		let psp = player.FindPSprite(PSP_WEAPON);
+		State raise = hopUltGun.FindState("Select");
+		return psp && psp.CurState && raise && psp.CurState.InStateSequence(raise);
+	}
+
 	void UltThink()
 	{
-		if (hopUlt <= 0) return;
+		if (hopUlt <= 0 || UltWaits()) return;
 		if (--hopUlt == 0) A_StartSound("glean/ultend", CHAN_AUTO, CHANF_DEFAULT, 0.7);
 		int left = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
 		if (left < hopChain && left > 0) A_StartSound("glean/ulttick", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 0.7 + 0.08 * left);
@@ -107,13 +118,14 @@ extend class DoomPlayer
 		}
 		else hopAsk = hopCharge = hopUlt = 0;
 		if (hopBeam > 0) player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH);
+		MountButtons();
 		if (UltOn()) hopGlow = 110 + min(hopUlt, 45) * 3;		// dies down in its last second
 		else if (hopCharge > 0) hopGlow = 255 * hopSpent / 6;
 		else hopGlow = max(0, hopGlow - 24);
 		Super.PlayerThink();
 		BeamThink();
 		SpinThink();
-		RingThink();
+		MountThink();
 		ThruThink();
 		TorchThink();
 	}
@@ -247,7 +259,7 @@ class GleanBFGBall : BFGBall
 	{
 	Death:
 		BFE1 AB 8 Bright;
-		BFE1 C 8 Bright A_BFGSpray("BFGExtra", 40 + 6 * Arrows(), 15 + 3 * Arrows(), 90 + 12 * Arrows(), 1024 + 128 * Arrows());
+		BFE1 C 8 Bright A_BFGSpray("BFGExtra", 40 + 4 * Arrows(), 15 + int(1.5 * Arrows()), 90 + 12 * Arrows(), 1024 + 128 * Arrows());
 		BFE1 DEF 8 Bright;
 		Stop;
 	}

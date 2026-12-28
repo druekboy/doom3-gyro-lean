@@ -48,6 +48,7 @@ class DoomStatusBar : BaseStatusBar
 
 		if (state == HUD_StatusBar)
 		{
+			if (!automapactive || viewactive) DrawMount();
 			BeginStatusBar();
 			if (glean_slimbar && screenblocks == 10 && !(automapactive && !viewactive)) DrawCarvedBar();
 			else DrawMainBar (TicFrac);
@@ -92,6 +93,30 @@ class DoomStatusBar : BaseStatusBar
 		double w = 1, h = 1;
 		[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
 		DoomPlayer.DrawBlade(x, y, w, h, index, clamp(lit, 0, 1), seen, ghost, Level.maptime + hopFrac);
+	}
+
+	// The mounted minigun's shield: two plates of the game's own steel that come up beside the gun
+	private void DrawMount()
+	{
+		let mo = DoomPlayer(CPlayer.mo);
+		if (!mo || mo.hopMount == 0) return;
+		double up = mo.hopMount > 0 ? mo.hopMount / double(DoomPlayer.MOUNT_UP) : -mo.hopMount / double(DoomPlayer.MOUNT_DOWN);
+		up = 1 - (1 - up) ** 2;
+		BeginStatusBar(true);
+		for (int side = -1; side <= 1; side += 2)
+		{
+			for (int i = 0; i < 58; i += 2)
+			{
+				// lower on the outside, with a notch for the barrels
+				double top = 200 - (62 - (i > 30 ? (i - 30) * 1.1 : 0) - (i < 8 ? 8 - i : 0)) * up, x = side < 0 ? 160 - 34 - i - 2 : 160 + 34 + i;
+				SetClipRect(x, top, 2, 200 - top);
+				DrawImage("SUPPORT2", (side < 0 ? 160 - 34 - 64 : 160 + 34, 200 - 62 * up), DI_ITEM_LEFT_TOP);
+				Screen.ClearClipRect();
+				Fill(Color(70 + (i > 40 ? 3 * (i - 40) : 0), 0, 0, 0), x, top, 2, 200 - top);
+				Fill(Color(150, 0, 0, 0), x, top, 2, 1);
+				Fill(Color(110, 210, 205, 190), x, top + 1, 2, 1);
+			}
+		}
 	}
 
 	// the last arrow bursts
