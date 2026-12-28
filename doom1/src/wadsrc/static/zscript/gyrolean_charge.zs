@@ -36,7 +36,7 @@ extend class DoomPlayer
 	{
 		if (!UltOn()) return false;
 		if (hopBeam > 0 && hopBeam <= BEAM_CHARGE) return true;
-		if (hopMount != 0 && hopMount != MOUNT_UP) return true;
+		if ((hopMount != 0 && hopMount != MOUNT_UP) || hopSlam > 0) return true;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		State raise = hopUltGun.FindState("Select");
 		return psp && psp.CurState && raise && psp.CurState.InStateSequence(raise);
@@ -84,6 +84,7 @@ extend class DoomPlayer
 		{
 			hopUlt = ULT_ARROW * n;
 			hopUltGun = w;
+			if (w is "Fist") SlamStart();
 		}
 		else
 		{
@@ -126,6 +127,7 @@ extend class DoomPlayer
 		BeamThink();
 		SpinThink();
 		MountThink();
+		SlamThink();
 		ThruThink();
 		TorchThink();
 	}

@@ -954,14 +954,7 @@ extend class DoomPlayer
 		A_StartSound("*fist", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.75);
 		A_StartSound("weapons/rocklx", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 1.7);
 		if (!m.bIsMonster) return;
-		double weight = clamp(sqrt(200. / max(m.Mass, 1)), 0.45, 1.);
-		Vector2 way = AngleToVector(ang, min(29 * force * weight, 30));
-		m.vel = (way, max(m.vel.z, (3 + 2 * force) * weight));
-		let f = GleanThrown(new("GleanThrown"));
-		f.who = m;
-		f.by = self;
-		f.last = way;
-		f.force = force;
+		Throw(m, ang, 29 * force, force);
 	}
 }
 
@@ -1240,6 +1233,97 @@ class GleanRay : Actor
 	{
 	Spawn:
 		PLSS A 3 Bright;
+		Stop;
+	}
+}
+
+// The fists, set off in the air: straight down, and whoever is near when you land flies.
+extend class DoomPlayer
+{
+	int hopSlam;					// tics of falling + 1
+	double hopSlamTop;
+
+	void SlamStart()
+	{
+		if (pos.z < floorz + 8 || bOnMobj || waterlevel >= 2) return;
+		hopSlam = 1;
+		hopSlamTop = pos.z;
+		vel.xy *= 0.35;
+		vel.z = -30;
+		A_StartSound("weapons/rocklf", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NORM, 0.7);
+	}
+
+	void SlamThink()
+	{
+		if (hopSlam <= 0) return;
+		if (health <= 0 || ++hopSlam > 70 || waterlevel >= 2)
+		{
+			hopSlam = 0;
+			return;
+		}
+		if (pos.z > floorz && !bOnMobj)
+		{
+			vel.z = min(vel.z, -30);
+			return;
+		}
+		hopSlam = 0;
+		hopKeep = max(hopKeep, 35);
+		// the deeper the fall the bigger the blow
+		double fall = clamp(hopSlamTop - pos.z, 0, 256), reach = 176 + fall * 0.6;
+		A_QuakeEx(4, 4, 5, 14, 0, 500, "", 0);
+		A_StartSound("weapons/rocklx", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.75);
+		A_StartSound("glean/lock", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.6);
+		Array<Actor> hit;
+		let it = BlockThingsIterator.Create(self, reach + 64);
+		while (it.Next())
+		{
+			let m = it.thing;
+			if (m == self || !m.bShootable || m.health <= 0 || Distance2D(m) - m.radius > reach || abs(m.pos.z - pos.z) > 72 || !CheckSight(m)) continue;
+			hit.Push(m);
+		}
+		for (int i = 0; i < hit.Size(); i++)
+		{
+			let m = hit[i];
+			if (!m) continue;
+			double close = 1 - 0.6 * max(Distance2D(m) - m.radius, 0) / reach;
+			m.DamageMobj(self, self, int((70 + fall * 0.3) * close), 'Melee');
+			if (m && m.bIsMonster) Throw(m, AngleTo(m), 26 * close, 1.);
+		}
+		for (int i = 0; i < 30; i++)
+		{
+			let d = Spawn("GleanDust", pos + (AngleToVector(i * 12, 20), 4), ALLOW_REPLACE);
+			if (d) d.vel = (AngleToVector(i * 12, reach / 14), frandom[Slam](0, 1.5));
+		}
+	}
+
+	void Throw(Actor m, double ang, double speed, double force)
+	{
+		double weight = clamp(sqrt(200. / max(m.Mass, 1)), 0.45, 1.);
+		Vector2 way = AngleToVector(ang, min(speed * weight, 30));
+		m.vel = (way, max(m.vel.z, (3 + 2 * force) * weight));
+		let f = GleanThrown(new("GleanThrown"));
+		f.who = m;
+		f.by = self;
+		f.last = way;
+		f.force = force;
+	}
+}
+
+class GleanDust : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		+NOINTERACTION
+		RenderStyle "Translucent";
+		Alpha 0.7;
+		Scale 1.6;
+	}
+	States
+	{
+	Spawn:
+		PUFF BCD 5;
 		Stop;
 	}
 }
