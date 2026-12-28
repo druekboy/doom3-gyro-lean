@@ -49,12 +49,14 @@ class DoomPlayer : PlayerPawn
 
 	// hopChain are the arrows you can spend. Spent ones stay as empty ones, that still hold your speed; new ones fill
 	// them again. hopHeld are both together.
-	// Breaking it off lets them go one after the other, faster and faster. A new one in time saves the rest.
+	// Breaking it off gives a moment, longer the more there are. Then they go one after the other, faster and faster.
+	// A new one in time saves the rest.
 	const HOP_HISS = 5607;				// the sound channel of that
 	const HOP_MOST = 6;
 	int hopHeld, hopGrewTic;
 	int hopFade, hopFadeOf;				// tics until the next one goes, and how many it had; 0 = holding
 	int hopFadeStep, hopFadeFrom, hopPopTic;
+	int hopGrace, hopIdle;				// tics before the first one goes; tics on foot that a kill has covered
 	int hopBleed;						// tics in which the speed that went with an arrow goes
 	bool hopKick;						// a new one pushes
 	bool hopOverEdge;					// slid off something, still holding on
@@ -129,22 +131,30 @@ class DoomPlayer : PlayerPawn
 	void ChainHold()
 	{
 		if (hopFadeOf > 0) A_StopSound(HOP_HISS);
-		hopFade = hopFadeOf = 0;
+		hopFade = hopFadeOf = hopGrace = hopIdle = 0;
 	}
 
 	void ChainBreak()
 	{
-		if (hopKeep > 0 || hopHeld <= 0 || hopFadeOf > 0 || hopMount != 0 || FistCharging()) return;
+		if (hopHeld <= 0 || hopFadeOf > 0 || hopGrace > 0 || hopMount != 0 || FistCharging()) return;
+		if (hopKeep > 0) hopIdle++;
+		else hopGrace = max(18 + 9 * hopHeld - hopIdle, 9);		// 0.75 to 2 seconds
+	}
+
+	private void ChainFall()
+	{
 		hopFadeFrom = hopHeld;
 		hopFadeStep = 0;
-		hopFade = hopFadeOf = 16;
+		hopFade = hopFadeOf = 26;
 		A_StartSound("glean/hiss", HOP_HISS, CHANF_DEFAULT, 0.4 + 0.1 * hopHeld);
 	}
 
 	void ChainFade()
 	{
-		static const int wait[] = { 16, 9, 7, 5, 4, 3 };
+		static const int wait[] = { 26, 21, 17, 15, 14, 12 };
 		static const Sound fall[] = { "glean/fall1", "glean/fall2", "glean/fall3", "glean/fall4", "glean/fall5", "glean/fall6" };
+		if (hopSliding && hopTiming == 2 && (hopOld & BT_CROUCH) || hopMount != 0 || FistCharging()) return;		// holding on
+		if (hopGrace > 0 && hopKeep <= 0 && --hopGrace == 0) ChainFall();
 		if (hopFadeOf <= 0 || --hopFade > 0) return;
 		A_StartSound(fall[clamp(HOP_MOST - hopHeld, 0, 5)], CHAN_AUTO, CHANF_DEFAULT, 0.7);
 		hopHeld--;
@@ -158,7 +168,7 @@ class DoomPlayer : PlayerPawn
 	void ChainDrop()
 	{
 		if (hopHeld > 0) A_StartSound("glean/hiss", HOP_HISS, CHANF_DEFAULT, 0.4 + 0.1 * hopHeld);
-		hopChain = hopHeld = hopKeep = hopFade = hopFadeOf = 0;
+		hopChain = hopHeld = hopKeep = hopFade = hopFadeOf = hopGrace = hopIdle = 0;
 	}
 
 	// a shot you dodged started a fight between two of them

@@ -181,10 +181,10 @@ class DoomStatusBar : BaseStatusBar
 			double drop = clamp(1 - age / 5, 0, 1);		// the new one drops in, the others make room
 			bool full = hopShown == HOP_MOST;
 			int filled = min(DoomPlayer(CPlayer.mo).hopChain, hopShown);
-			// only a kill or a dodge still holds it together: it flickers before it goes
+			// the rhythm is gone: they tremble, harder and harder, before the first one goes
 			let mo = DoomPlayer(CPlayer.mo);
-			bool loose = CPlayer.onground && !mo.hopSliding && mo.hopGround > 5 && mo.hopKeep < 35 && mo.hopUlt <= 0;
-			double seen = loose && Level.maptime % 6 < 3 ? 0.35 : 1;
+			bool loose = mo.hopGrace > 0 && mo.hopUlt <= 0;
+			double seen = loose && mo.hopGrace < 14 && Level.maptime % 4 < 2 ? 0.5 : 1;
 			double x = 160 - hopShown * HOP_STEP / 2. + clamp(1 - (now - mo.hopGrewTic) / 5, 0, 1) * (full ? 0 : HOP_STEP / 2);
 			bool fading = mo.hopFadeOf > 0 && !(mo.hopUlt > 0 && mo.hopChain >= mo.hopHeld);
 			if (fading)
@@ -199,6 +199,7 @@ class DoomStatusBar : BaseStatusBar
 				bool last = i == (fading ? hopShown : filled) - 1;
 				double y = HOP_TOP - (last ? drop * drop * 14 : 0);
 				double lit = 0, ahead = 0, here = seen;
+				if (loose && (Level.maptime / (mo.hopGrace < 26 ? 1 : 2) + i) % 2) y += 1;
 				if (fading)
 				{
 					if (last)
