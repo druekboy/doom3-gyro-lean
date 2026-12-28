@@ -143,11 +143,12 @@ public:
 		auto bar = GameImage("STBAR", ETextureType::MiscPatch);
 		if (!bar || bar->GetWidth() < 320 || bar->GetHeight() < 32) return out;
 		auto pixels = bar->GetPalettedPixels(normal);
+		const int middle = (bar->GetWidth() - 320) / 2;		// the re-release has a wider one
 		auto letters = [&](int fromx, int fromy, int w, int h, int tox, int toy, int color)
 		{
 			for (int x = 0; x < w; x++) for (int y = 0; y < h; y++)
 			{
-				const uint8_t i = pixels[(fromx + x) * bar->GetHeight() + fromy + y];
+				const uint8_t i = pixels[(middle + fromx + x) * bar->GetHeight() + fromy + y];
 				const PalEntry c = GPalette.BaseColors[i];
 				if (std::min({ c.r, c.g, c.b }) >= 131) out[(tox + x) * Height + toy + y] = color ? color : i;
 			}
