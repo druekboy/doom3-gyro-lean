@@ -60,7 +60,7 @@ class GleanChainHandler : StaticEventHandler
 	{
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
 		double most = DoomPlayer.HOP_NOW * glean_move_six, want = 0;
-		if (mo && mo.health > 0 && !automapactive && most > 11) want = clamp((mo.vel.xy.Length() - 10) / (most - 10), 0, 1) * glean_speed_lines;
+		if (mo && mo.health > 0 && !automapactive && most > 11) want = clamp((mo.vel.xy.Length() - 9) / (most * 0.88 - 9), 0, 1) ** 0.7 * glean_speed_lines;
 		rush += clamp(want - rush, -0.06, 0.05);
 		PPShader.SetEnabled("gleanspeed", rush > 0.02);
 		if (rush <= 0.02) return;

@@ -426,6 +426,8 @@ OptionMenu "ZoomAiming" protected
 	Title "Aiming"
 	StaticText "Mouse and gyro", 1
 	Slider "Sensitivity",					"m_sensitivity_x", 0.1, 8, 0.05, 2
+	Option "Look up and down",				"glean_look", "OnOff"
+	Option "Invert up and down",			"invertmouse", "OnOff"
 	StaticText " "
 	StaticText "Controller", 1
 	Option "Controller",					"use_joystick", "OnOff"
@@ -459,7 +461,7 @@ OptionMenu "ZoomPicture" protected
 {
 	Title "Picture"
 	Slider "$DSPLYMNU_FOV",					fov,				75.0, 120.0, 1, 0, "", 0, Gray, 1.0, "$VALFORMAT_DEGREES"
-	Slider "Wider view with arrows",		glean_speed_fov,	0, 2, 0.1, 1
+	Option "View widens with arrows",		glean_speed_fov,	GleanWideView
 	Slider "Speed lines",					glean_speed_lines,	0, 1, 0.1, 1
 	Slider "$DSPLYMNU_QUAKEINTENSITY",		r_quakeintensity,	0.0, 1.0, 0.05, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
 	StaticText " "
@@ -1741,6 +1743,13 @@ OptionValue GleanStatusBar
 {
 	1, "Carved"
 	0, "Original"
+}
+
+OptionValue GleanWideView
+{
+	0, "None"
+	1, "Standard"
+	2, "Dramatic"
 }
 
 OptionValue GleanSlideTurns

@@ -66,7 +66,7 @@ GLCVAR(Bool, glean_minimap, true)
 GLCVAR(Bool, glean_minimap_rotate, false)			// it turns, the arrow points up
 GLCVAR(Float, glean_minimap_zoom, 1.f)
 GLCVAR(Float, glean_minimap_back, 0.f)			// 0 = only the walls, 1 = black
-GLCVAR(Float, glean_speed_fov, 1.f)				// wider view for every arrow, 0 = never
+GLCVAR(Float, glean_speed_fov, 2.f)				// the view widens with the arrows: 0 = never, 1 = standard, 2 = dramatic
 GLCVAR(Float, glean_speed_lines, 1.f)			// stretched rim of the picture at speed, 0 = never
 GLCVAR(Float, glean_music_speed, 1.25f)			// of the level's music while you have six arrows
 GLCVAR(Float, glean_move_walk, 0.5f)			// on foot, 1 = Doom's walking speed
@@ -87,6 +87,8 @@ GLCVAR(Float, glean_gun_bounce, 0.65f)
 GLCVAR(Bool, glean_flick, true)				// right stick: push it to face that way, turn it to turn
 GLCVAR(Float, glean_flick_time, 0.1f)			// seconds
 GLCVAR(Float, glean_flick_edge, 0.8f)			// how far the stick has to be out
+GLCVAR(Bool, glean_look, true)					// look up and down, with your eyes only: the gun stays Doom's
+GLCVAR(Float, glean_look_max, 35.f)
 GLCVAR(Bool, glean_neck, false)
 GLCVAR(Float, glean_neck_reach_h, 90.f)
 GLCVAR(Float, glean_neck_reach_v, 20.f)
@@ -135,6 +137,7 @@ static struct
 	bool lpReady = false, hold = false;
 	float holdIn = 0;
 	// flick stick
+	float look = 0;			// degrees, + = down
 	bool flicking = false;
 	float flickAngle = 0, flickLeft = 0, flickT = 1, flickSoft = 0;
 	int leanKeys = 0;		// 1 = left, 2 = right
@@ -710,7 +713,7 @@ static void AddBinds();
 // brings older settings up to date, once
 void GyroLean_Setup()
 {
-	if (glean_setup >= 11) return;
+	if (glean_setup >= 12) return;
 	if (glean_setup > 0 && glean_setup < 8)
 	{
 		// from before the menu's slider worked: it was made for a gyro at 6 real world sensitivity, that is 2.00 now
@@ -799,6 +802,12 @@ void GyroLean_Setup()
 		glean_neck = false;
 		glean_setup = 11;
 	}
+	if (glean_setup < 12)
+	{
+		// it was a slider, now there are three steps
+		glean_speed_fov = glean_speed_fov < 0.25f ? 0.f : glean_speed_fov < 1.f ? 1.f : 2.f;
+		glean_setup = 12;
+	}
 }
 
 void GyroLean_Frame()
@@ -827,6 +836,14 @@ void GyroLean_Frame()
 	}
 	UpdateLean(mo, pad, (float)dt, gl.can);
 	UpdateWheel(mo, pad, gl.can);
+	// eyes level again: in a new level, when you die, or when it is off
+	static FString lookMap;
+	static int lookTime = 0;
+	const auto level = Me() ? Me()->Level : nullptr;
+	if (!level || !glean_look || !glean_classic || level->maptime < lookTime || lookMap.Compare(level->MapName)) gl.look = 0;
+	else if (Me()->health <= 0) gl.look *= exp(-(float)dt * 4);
+	lookTime = level ? level->maptime : 0;
+	if (level && lookMap.Compare(level->MapName)) lookMap = level->MapName;
 	UpdateFlick(pad, (float)dt, gl.can);
 	UpdateNeck(pad, (float)dt, gl.can);
 }
@@ -847,7 +864,7 @@ void GyroLean_View(FRenderViewpoint& vp)
 	}
 	vp.Angles.Roll += DAngle::fromDeg(CameraLean(gl.lean) * glean_viewroll);
 	vp.Angles.Yaw -= DAngle::fromDeg(gl.nY);
-	vp.Angles.Pitch = DAngle::fromDeg(std::clamp(vp.Angles.Pitch.Normalized180().Degrees() - gl.nP, -89., 89.));
+	vp.Angles.Pitch = DAngle::fromDeg(std::clamp(vp.Angles.Pitch.Normalized180().Degrees() - gl.nP + gl.look, -89., 89.));
 }
 
 AActor* GyroLean_Torch()
@@ -865,12 +882,12 @@ void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw)
 	{
 		light->Pos = vp.Pos - DVector3(0, 0, 6);
 		light->Yaw = vp.Angles.Yaw + DAngle::fromDeg(gl.nY);
-		light->Pitch = DAngle::fromDeg(glean_classic ? 4. : vp.Angles.Pitch.Normalized180().Degrees());
+		light->Pitch = DAngle::fromDeg(glean_classic ? 4. + gl.look : vp.Angles.Pitch.Normalized180().Degrees());
 	}
 	if (!MyView(vp)) return;
 	gl.aimX = gl.aimY = 0;
 	gl.aimVisible = true;
-	if (gl.nY == 0 && gl.nP == 0) return;
+	if (gl.nY == 0 && gl.nP == 0 && gl.look == 0) return;
 	// the gun's direction in the camera's axes
 	const double camYaw = vp.Angles.Yaw.Radians(), camPitch = -vp.Angles.Pitch.Normalized180().Radians(), roll = vp.Angles.Roll.Radians();
 	const double yaw = camYaw + gl.nY * PI / 180;
@@ -923,6 +940,14 @@ void GyroLean_BeamEnd(double& x, double& y, double& reach)
 	if (GyroLean_BeamStage() < 2) return;
 	y += tan(Me()->FloatVar(pitch) * PI / 180) * gl.focal;
 	reach = Me()->FloatVar(dist);
+}
+
+// where the gun is drawn: it follows a turned head, but looking up and down only moves your eyes over it
+void GyroLean_GunOffset(double& x, double& y)
+{
+	const bool turned = gl.nY != 0 || gl.nP != 0;
+	x = turned ? gl.aimX : 0;
+	y = turned ? gl.aimY : 0;
 }
 
 bool GyroLean_AimOffset(double& x, double& y)
@@ -1017,6 +1042,7 @@ bool GyroLean_Event(event_t* ev)
 	if (ev->type == EV_Mouse && Playing())
 	{
 		double x = ev->x / 2, y = ev->y / 2;		// already times the sensitivity
+		if (glean_classic && fabs(m_sensitivity_y) > 0.01f) y *= fabs(m_sensitivity_x / m_sensitivity_y);		// there is only one
 		const double weight = TurnWeight();
 		x *= weight;
 		y *= weight;
@@ -1024,6 +1050,11 @@ bool GyroLean_Event(event_t* ev)
 		const double rot = (gl.lean - CameraLean(gl.lean) * glean_viewroll) * glean_ocr_aimfix * PI / 180;
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
 		static double restX = 0, restY = 0;
+		if (glean_look && glean_classic)
+		{
+			const float most = std::clamp<float>(glean_look_max, 0.f, 60.f);
+			gl.look = std::clamp<float>(gl.look + float(ry * glean_mouse_yaw), -most, most);
+		}
 		const double unit = 4294967296. / 360;
 		const double yaw = -rx * glean_mouse_yaw * unit + restX, pitch = glean_classic ? 0 : -ry * glean_mouse_pitch * unit + restY;
 		const int iy = (int)llround(yaw), ip = (int)llround(pitch);
@@ -1154,18 +1185,21 @@ double GyroLean_WideView(const AActor* camera)
 	AActor* mo = Me();
 	if (!mo || camera != mo || glean_speed_fov <= 0 || !mo->IsKindOf(marine)) return wide = punch = 0;
 	if (paused || menuactive != MENU_Off) return wide + punch;
+	// degrees for 0 to 6 arrows, and how far the sixth and spending them kick it open
+	static const double standard[] = { 0, 2, 4, 6, 8, 10, 12 }, dramatic[] = { 0, 3, 6.5, 10.5, 15, 20.5, 27 };
+	const bool more = glean_speed_fov > 1.5f;
 	static int had = 0;
 	const int has = mo->IntVar(chain);
-	if (has >= 6 && had < 6) punch = std::max(punch, 4. * glean_speed_fov);		// the last arrow
+	if (has >= 6 && had < 6) punch = std::max(punch, more ? 9. : 4.);		// the last arrow
 	had = has;
-	const double want = 2. * std::clamp(mo->IntVar(held), 0, 6) * glean_speed_fov;
+	const double want = (more ? dramatic : standard)[std::clamp(mo->IntVar(held), 0, 6)];
 	wide += (want - wide) * (1 - exp(-dt / (want > wide ? 0.12 : 0.35)));
 	if (fabs(want - wide) < 0.02) wide = want;
 	if (mo->IntVar(tic) != spent)
 	{
 		// spending them kicks the view open for a moment
 		spent = mo->IntVar(tic);
-		if (spent > 0 && mo->Level->maptime - spent < 5) punch = 1.5 * mo->IntVar(arrows) * glean_speed_fov;
+		if (spent > 0 && mo->Level->maptime - spent < 5) punch = (more ? 2.6 : 1.5) * mo->IntVar(arrows);
 	}
 	punch *= exp(-dt / 0.15);
 	if (punch < 0.02) punch = 0;

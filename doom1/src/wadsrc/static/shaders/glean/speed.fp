@@ -1,4 +1,4 @@
-// Gyro Lean: at high speed the rim of the picture is pulled outwards, in Doom sized pixels.
+// Gyro Lean: at high speed the rim of the picture is pulled outwards, in Doom sized pixels, and streaks shoot past.
 // The middle, where you aim, and the column with the gun stay as they are.
 float hash(float a, float b) { return fract(sin(a * 12.9898 + b * 78.233) * 43758.5453); }
 
@@ -10,16 +10,20 @@ void main()
 	vec2 half_ = res * 0.5;
 	vec2 d = (floor(TexCoord * res / cell) + 0.5) * cell - half_;
 	float r = length(d / half_);
-	float ray = floor((atan(d.y, d.x) / 6.2831853 + 0.5) * 300.0);
-	float t = floor(time * 14.0);
-	float start = mix(1.15 - 0.4 * strength, 1.3, hash(ray + 7.0, t));
+	float ray = floor((atan(d.y, d.x) / 6.2831853 + 0.5) * 260.0);
+	float t = floor(time * 16.0);
+	float start = mix(1.05 - 0.5 * strength, 1.2, hash(ray + 7.0, t));
 	float side = abs(d.x) / half_.x;
-	if (hash(ray, t) < 1.0 - 0.6 * strength || r < start || side < 0.45)
+	float clear = 0.42 - 0.08 * strength;
+	if (hash(ray, t) < 1.0 - 0.8 * strength || r < start || side < clear)
 	{
 		FragColor = plain;
 		return;
 	}
 	vec4 pulled = texture(InputTexture, (half_ + d * (start / r)) / res);
-	float seen = clamp((r - start) * 7.0, 0.0, 1.0) * clamp((side - 0.45) * 6.0, 0.0, 1.0) * (0.55 + 0.45 * strength);
-	FragColor = vec4(mix(plain.rgb, pulled.rgb * 1.12, seen), plain.a);
+	float seen = clamp((r - start) * 8.0, 0.0, 1.0) * clamp((side - clear) * 7.0, 0.0, 1.0) * (0.6 + 0.4 * strength);
+	// some of them carry light of their own, so that they show in the dark too
+	float spark = step(0.5, hash(ray + 31.0, t)) * (0.3 + 0.7 * strength) * (0.35 + 0.65 * hash(ray + 3.0, t + 5.0));
+	vec3 streak = pulled.rgb * (1.12 + 0.3 * strength) + vec3(0.46, 0.38, 0.27) * spark;
+	FragColor = vec4(mix(plain.rgb, streak, seen), plain.a);
 }

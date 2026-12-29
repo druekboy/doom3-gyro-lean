@@ -663,7 +663,7 @@ bool HUDSprite::GetWeaponRect(HWDrawInfo *di, DPSprite *psp, float sx, float sy,
 	if (di->Viewpoint.camera == players[consoleplayer].mo)
 	{
 		double aimx, aimy;
-		GyroLean_AimOffset(aimx, aimy);
+		GyroLean_GunOffset(aimx, aimy);
 		const double roll = GyroLean_GunRoll() * M_PI / 180;
 		if (aimx != 0 || aimy != 0 || roll != 0)
 		{

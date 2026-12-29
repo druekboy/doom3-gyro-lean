@@ -18,6 +18,7 @@ void GyroLean_Move(int& forward, int& side, int speed);		// left stick
 void GyroLean_Draw2D();										// weapon wheel
 void GyroLean_AddTextures();									// the carved status bar
 bool GyroLean_SlimBar();										// the carved status bar is on, the view goes behind it
+void GyroLean_GunOffset(double& x, double& y);
 bool GyroLean_AimOffset(double& x, double& y);				// pixels from the middle of the view
 void GyroLean_GunShape(class FGameTexture* tex, const FVector2* corners, float u1, float v1, float u2, float v2);	// where the gun was drawn
 void GyroLean_GunFire();										// its flames, once per frame before the status bar
