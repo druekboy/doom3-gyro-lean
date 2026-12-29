@@ -26,19 +26,18 @@ for i, c in enumerate(HUES):
         if n == 6: put(a, 1, 1, W)
         save(f'GNB{i}{"ABC"[f]}0', a)
     a = blank(4); a[:] = (*lit(c, .75), 255); save(f'GNB{i}D0', a)
-# CHEVRONS: the arrows themselves
-def blade(x, y):
-    if not (0 <= x < 14 and 0 <= y < 15): return False
-    k = abs(y - 7); return (5 - k if k < 6 else 0) <= x < 13 - k
-for i, c in enumerate(HUES):
-    a = blank(16, 17)
-    for y in range(-1, 16):
-        for x in range(-1, 15):
-            if blade(x, y):
-                rim = not (blade(x-1,y) and blade(x+1,y) and blade(x,y-1) and blade(x,y+1))
-                put(a, x+1, y+1, (lit(c,.55) if y < 7 else dim(c,.5)) if rim else lit(c,.45) if y < 5 else c if y < 10 else dim(c,.78))
-            elif any(blade(x+dx, y+dy) for dx, dy in ((1,0),(-1,0),(0,1),(0,-1))): put(a, x+1, y+1, (8, 4, 14))
-    save(f'GNA{i}A0', a)
+# CHEVRONS: the arrows themselves, neon tubes in a steel frame (the engine draws the ones above the view: FTube)
+from scipy.ndimage import distance_transform_edt as edt
+def tube(i):
+    w, h = 30, 32; yy, xx = np.mgrid[0:h, 0:w].astype(float); X, Y = xx - 1, yy - 1; k = abs(Y - 14.5); hue = np.array(HUES[i], float)
+    on = (X >= np.where(k < 11, 10.5 - k, 0)) & (X < 26.5 - k) & (k < 15) & (X >= 0); deep = edt(on); mid = abs(X - (18.6 - k)); along = k / 14.5
+    gy, gx = np.gradient(edt(np.pad(on, 2))[2:-2, 2:-2]); light = np.floor(np.clip(.5 + (gx * .45 + gy * .75) * .6, 0, 1) * 6 + .5) / 6
+    c = np.array([78, 82, 98.]) * (.35 + 1.65 * light[..., None]) + hue * .28; inner = deep > 2
+    c[inner] = (np.array([20, 16, 30.]) + hue * (np.floor(np.clip(1 - mid / 6.5, 0, 1) * 5 + .5) / 5 * .75)[..., None])[inner]
+    t = (mid < 2.6) & (along < .84) & inner; c[t] = hue; c[t & (mid < 2.1)] = hue * .85 + 255 * .15; c[t & (mid < 1.1)] = hue * .15 + 255 * .85
+    cap = (mid < 2.9) & (along >= .78) & (along < .9) & (deep > 1.5); c[cap] = (176, 164, 120)
+    a = np.zeros((h, w, 4)); a[..., :3] = np.clip(c, 0, 255); a[on, 3] = 255; a[(~on) & (edt(~on) <= 1.01)] = (8, 4, 14, 255); return a
+for i in range(6): save(f'GNA{i}A0', tube(i))
 # from here on once for every number of arrows: that many colours
 for AR in range(1, 7):
     rng = np.random.default_rng(6)

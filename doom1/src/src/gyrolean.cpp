@@ -1344,6 +1344,8 @@ double GyroLean_WideView(const AActor* camera)
 }
 
 // 0 - 1: how much the arrows heat the gun. All six set it on fire, and so does spending them.
+int GyroLean_UltLeft() { return UltLeft(); }
+
 double GyroLean_GunHeat(bool& spent)
 {
 	static const FName marine("DoomPlayer"), chain("hopChain"), fade("hopFadeOf"), glow("hopGlow"), tic("hopSpentTic");
@@ -1353,7 +1355,11 @@ double GyroLean_GunHeat(bool& spent)
 	const int since = mo->Level->maptime - mo->IntVar(tic), g = mo->IntVar(glow);
 	static const FName ult("hopUlt");
 	static const FName wind("hopWind"), of("hopWindOf");
-	if (const int w = mo->IntVar(wind)) return std::min(1., 0.45 + 0.55 * w / std::max(6., 5. * mo->IntVar(of)));
+	if (mo->IntVar(wind) > 0)
+	{
+		static const FName locked("hopLocked");
+		return 0.1 + 0.9 * mo->IntVar(locked) / std::max(1, mo->IntVar(of));
+	}
 	if (const int left = UltLeft()) return left < 35 ? 0.4 + 0.017 * left : 1;
 	if (mo->IntVar(ult) > 0) return 0.2;		// it burns for another gun
 	if (g > 0 && mo->IntVar(tic) > 0)
@@ -1393,7 +1399,7 @@ uint32_t GyroLean_GunGlow(const AActor* owner)
 	if (g <= 0) return 0;
 	static const FName power("hopPower");
 	const PalEntry c = GyroLean_HueMix(fmod(now * 0.12, std::max(1, const_cast<AActor*>(owner)->IntVar(power) - 1)));
-	return uint32_t(PalEntry(255, uint8_t(c.r * g / 1100), uint8_t(c.g * g / 1100), uint8_t(c.b * g / 1100)));
+	return uint32_t(PalEntry(255, uint8_t(c.r * g / 1700), uint8_t(c.g * g / 1700), uint8_t(c.b * g / 1700)));
 }
 
 // the arcade is on: 1 = you see it

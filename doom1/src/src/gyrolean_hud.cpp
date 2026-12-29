@@ -188,8 +188,7 @@ void GyroLean_AddTextures()
 }
 
 //==========================================================================
-// The gun burns: the old trick of fire that is copied upwards row by row and cools on the way. It starts along
-// the upper edge of the gun, wherever that is on the screen, so it needs nothing for each gun or frame.
+// Where the gun is on the screen, whatever gun it is: hw_weapon.cpp says so while it draws it.
 //==========================================================================
 static struct FGunShape
 {
@@ -208,27 +207,6 @@ void GyroLean_GunShape(FGameTexture* tex, const FVector2* corners, float u1, flo
 	gun.u1 = u1; gun.v1 = v1; gun.u2 = u2; gun.v2 = v2;
 	gun.fresh = tex != nullptr;
 	if (tex) shapes.Push(gun);
-}
-
-// for every column of the picture the first row with something in it, -1 = none
-static const TArray<int>& Outline(FGameTexture* tex)
-{
-	static std::map<FGameTexture*, TArray<int>> known;
-	auto found = known.find(tex);
-	if (found != known.end()) return found->second;
-	TArray<int>& top = known[tex];
-	auto image = tex->GetTexture() ? tex->GetTexture()->GetImage() : nullptr;
-	if (!image) return top;
-	const int w = image->GetWidth(), h = image->GetHeight();
-	auto pixels = image->GetPalettedPixels(FImageSource::normal);
-	if (pixels.Size() < unsigned(w * h)) return top;
-	for (int x = 0; x < w; x++)
-	{
-		int y = 0;
-		while (y < h && !pixels[x * h + y]) y++;
-		top.Push(y < h ? y : -1);
-	}
-	return top;
 }
 
 static void FlashBang()
@@ -284,157 +262,413 @@ PalEntry GyroLean_HueMix(double at)
 	return Mix(GyroLean_Hue(int(f)), GyroLean_Hue(int(f) + 1), at - f);
 }
 
-// Bands of colour run up the gun: its own picture again, piece by piece in another colour, added on top.
-// A flash of white runs along whenever an arrow locks in.
-static void GunBands(double hot, bool spent)
+//==========================================================================
+// The gun and the arrows' power. While you hold arrows it can't keep its shape: slices of it jump aside, its colours come
+// apart, blocks break off and snap back, lightning crosses it; more of everything with every arrow.
+// An ult: it is quiet, then each arrow that locks in turns more of it into its double from the arcade, and brings a
+// colour and something new with it. So it stays as long as the ult runs.
+// All of it is drawn in Doom's pixels over the gun, from whatever picture the gun has right now.
+//==========================================================================
+int GyroLean_UltLeft();
+
+static uint32_t Hash(uint32_t a, uint32_t b = 0, uint32_t c = 0)
 {
-	static const FName marine("DoomPlayer"), lock("hopLockTic");
-	AActor* mo = players[consoleplayer].mo;
-	const double cell = twod->GetHeight() / 200., now = primaryLevel->maptime + I_GetTimeFrac();
-	const double since = mo && mo->IsKindOf(marine) && mo->IntVar(lock) > 0 ? now - mo->IntVar(lock) : 99;
-	const double strong = hot * hot * 0.5 + (since >= 0 && since < 6 ? (1 - since / 6) * 0.3 : 0);
-	if (strong < 0.03) return;
-	const int tall = 7, step = int(floor(now * (0.35 + 0.5 * hot)));		// in Doom's pixels
-	for (const FGunShape& shape : shapes)
+	uint32_t h = a * 374761393u + b * 668265263u + c * 2147483647u + 1013904223u;
+	h = (h ^ (h >> 13)) * 1274126177u;
+	return h ^ (h >> 16);
+}
+static double Chance(uint32_t a, uint32_t b = 0, uint32_t c = 0) { return (Hash(a, b, c) & 0xffff) / 65536.; }
+
+// a picture's pixels, column by column
+static const TArray<uint8_t>& Pixels(FGameTexture* tex)
+{
+	static std::map<FGameTexture*, TArray<uint8_t>> known;
+	auto found = known.find(tex);
+	if (found != known.end()) return found->second;
+	TArray<uint8_t>& p = known[tex];
+	auto image = tex->GetTexture() ? tex->GetTexture()->GetImage() : nullptr;
+	if (!image || image->GetWidth() != tex->GetTexelWidth() || image->GetHeight() != tex->GetTexelHeight()) return p;
+	auto pixels = image->GetPalettedPixels(FImageSource::normal);
+	const unsigned size = image->GetWidth() * image->GetHeight();
+	if (pixels.Size() < size) return p;
+	p.Resize(size);
+	std::copy_n(pixels.Data(), size, p.Data());
+	return p;
+}
+
+static struct FGunPower
+{
+	static const int H = 200;
+	int w = 0, x0 = 0, x1 = 0, y0 = 0;		// what of the screen it covers
+	double cell = 1, now = 0;
+	int tic = 0;
+	TArray<uint8_t> is, will;				// 0 = nothing here, else the palette's colour
+	TArray<uint8_t> ring;					// how far from the gun, 9 = further than it matters
+	TArray<int> top;
+
+	void Quad(double x, double y, double wide, double high, PalEntry c, double alpha = 1)
 	{
-		const FVector2 down = shape.at[1] - shape.at[0];
-		const int tw = shape.tex->GetTexelWidth(), th = shape.tex->GetTexelHeight();
-		if (fabs(down.Y) < 1) continue;
-		float u1 = (shape.u1 * (tw + 2) - 1) / tw, u2 = (shape.u2 * (tw + 2) - 1) / tw;
-		const float v1 = (shape.v1 * (th + 2) - 1) / th, v2 = (shape.v2 * (th + 2) - 1) / th;
-		if (fabs(v2 - v1) < 1e-4f || fabs(u2 - u1) < 1e-4f) continue;
-		// not the empty rim around the picture: the texture would begin again there
-		const float edge = 0.5f / th, g_top = std::clamp((edge - v1) / (v2 - v1), 0.f, 1.f), g_end = std::clamp((1 - edge - v1) / (v2 - v1), 0.f, 1.f);
-		const float du = 0.5f / tw, lo = std::min(u1, u2) < 0 ? du : std::min(u1, u2), hi = std::max(u1, u2) > 1 ? 1 - du : std::max(u1, u2);
-		const float s0 = ((u1 < u2 ? lo : hi) - u1) / (u2 - u1), s1 = ((u1 < u2 ? hi : lo) - u1) / (u2 - u1);
-		const FVector2 across = shape.at[2] - shape.at[0];
-		const float uu = u2 - u1;
-		u2 = u1 + uu * s1; u1 = u1 + uu * s0;
-		const int first = int(floor(shape.at[0].Y / cell)), last = int(ceil(shape.at[1].Y / cell));
-		int y = first;
-		while (y < last && y < 200)
+		c.a = uint8_t(std::clamp(alpha, 0., 1.) * 255);
+		if (!c.a) return;
+		const int l = int(x * cell), t = int(y * cell);
+		twod->AddColorOnlyQuad(l, t, int((x + wide) * cell) - l, int((y + high) * cell) - t, c);
+	}
+
+	int At(const TArray<uint8_t>& from, int x, int y) const { return x < 0 || x >= w || y < 0 || y >= H ? 0 : from[y * w + x]; }
+
+	static double Light(int color)
+	{
+		const PalEntry c = GPalette.BaseColors[color];
+		return std::max({ c.r, c.g, c.b }) / 255.;
+	}
+
+	// the gun as it stands on the screen
+	bool Look()
+	{
+		cell = twod->GetHeight() / double(H);
+		w = int(twod->GetWidth() / cell) + 1;
+		is.Resize(w * H);
+		std::fill_n(is.Data(), is.Size(), 0);
+		x0 = w; x1 = -1; y0 = H;
+		for (const FGunShape& shape : shapes)
 		{
-			const int band = int(floor((y + step) / double(tall)));
-			const int end = std::min(band * tall + tall - step, last);
-			const float g0 = std::clamp(float((y * cell - shape.at[0].Y) / down.Y), g_top, g_end), g1 = std::clamp(float((end * cell - shape.at[0].Y) / down.Y), g_top, g_end);
-			if (g1 <= g0) { y = end; continue; }
-			const FVector2 l0 = shape.at[0] + across * s0 + down * g0, l1 = shape.at[0] + across * s0 + down * g1, r0 = shape.at[0] + across * s1 + down * g0, r1 = shape.at[0] + across * s1 + down * g1;
-			const float w0 = v1 + (v2 - v1) * g0, w1 = v1 + (v2 - v1) * g1;
-			FVector4 v[] = { { l0.X, l0.Y, u1, w0 }, { l1.X, l1.Y, u1, w1 }, { r1.X, r1.Y, u2, w1 }, { l0.X, l0.Y, u1, w0 }, { r1.X, r1.Y, u2, w1 }, { r0.X, r0.Y, u2, w0 } };
-			// the light that an arrow sends up the barrel
-			const double wave = since >= 0 && since < 9 ? std::max(0., 1 - fabs((last - y) - since * 16) / 14) : 0;
-			PalEntry c = Mix(Lit(band), PalEntry(255, 255, 255, 255), std::max(wave, spent ? 0.7 : 0.));
-			// the picture in that colour keeps its light and dark, a little flat colour shows on black steel too
-			c.a = uint8_t(255 * std::clamp(strong * 1.5 + wave * 0.5, 0., 1.));
-			twod->AddPoly(shape.tex, v, 6, nullptr, 0, NO_TRANSLATION, c, LegacyRenderStyles[STYLE_Add], nullptr);
-			c.a = uint8_t(255 * std::clamp(strong * 0.55 + wave * 0.35, 0., 1.));
-			twod->AddPoly(shape.tex, v, 6, nullptr, 0, NO_TRANSLATION, c, LegacyRenderStyles[STYLE_Stencil], nullptr);
-			y = end;
+			const TArray<uint8_t>& pix = Pixels(shape.tex);
+			const int tw = shape.tex->GetTexelWidth(), th = shape.tex->GetTexelHeight();
+			const double wide = shape.at[2].X - shape.at[0].X, high = shape.at[1].Y - shape.at[0].Y;
+			if (!pix.Size() || fabs(wide) < 1 || fabs(high) < 1) continue;
+			const int l = std::max(0, int(std::min(shape.at[0].X, shape.at[2].X) / cell)), r = std::min(w - 1, int(std::max(shape.at[0].X, shape.at[2].X) / cell));
+			const int t = std::max(0, int(shape.at[0].Y / cell)), b = std::min(H - 1, int(shape.at[1].Y / cell));
+			for (int y = t; y <= b; y++) for (int x = l; x <= r; x++)
+			{
+				const double f = ((x + 0.5) * cell - shape.at[0].X) / wide, g = ((y + 0.5) * cell - shape.at[0].Y) / high;
+				if (f < 0 || f >= 1 || g < 0 || g >= 1) continue;
+				const int tx = int(floor((shape.u1 + (shape.u2 - shape.u1) * f) * (tw + 2) - 1)), ty = int(floor((shape.v1 + (shape.v2 - shape.v1) * g) * (th + 2) - 1));
+				if (tx < 0 || ty < 0 || tx >= tw || ty >= th) continue;
+				const uint8_t c = pix[tx * th + ty];
+				if (!c) continue;
+				is[y * w + x] = c;
+				x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y);
+			}
+		}
+		if (x1 < x0) return false;
+		top.Resize(w);
+		for (int x = 0; x < w; x++)
+		{
+			top[x] = -1;
+			if (x < x0 || x > x1) continue;
+			for (int y = y0; y < H && top[x] < 0; y++) if (is[y * w + x]) top[x] = y;
+		}
+		return true;
+	}
+
+	// a place on its upper edge, 0 = left, 1 = right
+	bool Edge(double f, double& x, double& y) const
+	{
+		int c = x0 + int(f * (x1 - x0));
+		for (int i = 0; i < 8 && top[c] < 0; i++) c = std::min(c + 1, x1);
+		if (top[c] < 0) return false;
+		x = c;
+		y = top[c];
+		return true;
+	}
+
+	void Bolt(double ax, double ay, double bx, double by, uint32_t seed, PalEntry c, double alpha)
+	{
+		static const int N = 9;
+		const double far = std::max(1., hypot(bx - ax, by - ay)), nx = (by - ay) / far, ny = -(bx - ax) / far, side = ny > 0 ? -1 : 1, bow = 3 + Chance(seed, 77) * 9;
+		double px = ax, py = ay;
+		for (int i = 1; i <= N; i++)
+		{
+			const double f = i / double(N), out = sin(f * M_PI) * bow * side;
+			double x = ax + (bx - ax) * f + nx * out, y = ay + (by - ay) * f + ny * out;
+			if (i < N) { x += Chance(seed, i) * 7 - 3.5; y += Chance(seed, i, 1) * 7 - 3.5; }
+			const int steps = std::max(1, int(std::max(fabs(x - px), fabs(y - py))));
+			for (int k = 0; k < steps; k++)
+			{
+				const int lx = int(px + (x - px) * k / steps), ly = int(py + (y - py) * k / steps);
+				Quad(lx - 1, ly, 3, 1, c, alpha * 0.55);
+				Quad(lx, ly - 1, 1, 3, c, alpha * 0.55);
+				Quad(lx, ly, 1, 1, PalEntry(255, 255, 255, 255), alpha);
+			}
+			px = x; py = y;
+		}
+		Quad(int(ax) - 1, int(ay) - 1, 3, 3, PalEntry(255, 255, 255, 255), alpha);
+		Quad(int(bx) - 1, int(by) - 1, 3, 3, PalEntry(255, 255, 255, 255), alpha);
+	}
+
+	void Lightning(int many, double often)
+	{
+		for (int i = 0; i < many; i++)
+		{
+			// each stands for three tics, then jumps
+			const uint32_t slot = (tic + i * 2) / 3, seed = Hash(slot, i, 5);
+			if (Chance(seed, 1) > often) continue;
+			const double a = Chance(seed, 2), reach = 0.18 + 0.32 * Chance(seed, 3), b = a + reach < 1 ? a + reach : a - reach;
+			double ax, ay, bx, by;
+			if (!Edge(a, ax, ay) || !Edge(b, bx, by)) continue;
+			if (Chance(seed, 4) < 0.4) by = std::min(by + 8 + 26 * Chance(seed, 6), H - 4.);		// some strike the gun itself
+			Bolt(ax, ay, bx, by, seed, Lit(i + slot), (tic + i * 2) % 3 == 2 ? 0.6 : 1);
 		}
 	}
-}
+
+	// blocks break off and snap back. far: how far they get
+	void Loose(int many, double far)
+	{
+		for (int i = 0; i < many; i++)
+		{
+			const double life = now / (26 + i % 5 * 4) + Chance(i, 9);
+			const uint32_t turn = uint32_t(floor(life));
+			const double f = life - floor(life);
+			if (f > 0.8) continue;
+			double x, y;
+			if (!Edge(Chance(i, turn, 3), x, y)) continue;
+			// slowly out, and back like on a string
+			const double out = f < 0.6 ? sin(f / 0.6 * M_PI / 2) : 1 - pow((f - 0.6) / 0.2, 2), go = out * far * (0.4 + 0.6 * Chance(i, turn, 4));
+			const double way = (Chance(i, turn, 5) - 0.5) * 2 + (x < (x0 + x1) / 2. ? -0.5 : 0.5);
+			const int size = 1 + Hash(i, turn, 6) % 3;
+			const int lx = int(x + way * go), ly = int(y - go * 0.8);
+			const PalEntry c = Lit(Hash(i, turn, 7) % 6);
+			Quad(lx, ly, size, size, c);
+			if (size > 1) Quad(lx, ly, size, 1, Mix(c, PalEntry(255, 255, 255, 255), 0.6));
+		}
+	}
+
+	void Unstable(int n, bool dying)
+	{
+		static const int every[] = { 0, 84, 62, 46, 36, 28, 21 }, lasts[] = { 0, 3, 4, 6, 7, 8, 9 }, blocks[] = { 0, 2, 5, 9, 14, 20, 28 }, bolts[] = { 0, 0, 0, 1, 2, 3, 5 };
+		const bool calm = glean_arcade != 1;
+		const uint32_t turn = tic / every[n];
+		// bursts that never come quite in time
+		const int at = tic % every[n] - int(Chance(turn, 21) * (every[n] - lasts[n]));
+		const bool burst = !calm && (at >= 0 && at < lasts[n] || dying && tic % 5 < 2);
+		const uint32_t slot = tic / 2;
+		// the colours come apart
+		const int split = burst ? 1 + (n + 1) / 2 : n >= 3 ? 1 : 0;
+		if (split) for (int s = -1; s <= 1; s += 2)
+		{
+			const PalEntry c = Lit(turn + (s > 0 ? n / 2 + 1 : 0));
+			const int off = s * split;
+			for (int y = y0; y < H; y++) for (int x = std::max(0, x0 + off); x <= std::min(w - 1, x1 + off);)
+			{
+				const int from = At(is, x - off, y);
+				if (!from || is[y * w + x]) { x++; continue; }
+				int run = x + 1;
+				while (run < w && !is[y * w + run] && At(is, run - off, y)) run++;
+				Quad(x, y, run - x, 1, c, burst ? 0.75 : 0.35 + 0.05 * n);
+				x = run;
+			}
+		}
+		// slices jump aside
+		const int slices = burst ? 1 + n * 2 / 3 : n >= 5 && !calm && Chance(slot, 31) < 0.3 ? 1 : 0;
+		for (int i = 0; i < slices; i++)
+		{
+			const uint32_t seed = Hash(slot, i, 41);
+			const int high = 2 + Hash(seed, 1) % 7, from = y0 + int(Chance(seed, 2) * std::max(1, H - y0 - high)), off = (2 + int(Hash(seed, 3) % (2 + n))) * (Hash(seed, 4) & 1 ? 1 : -1);
+			const PalEntry c = Lit(Hash(seed, 5) % 6);
+			for (int y = from; y < std::min(from + high, H); y++) for (int x = std::max(0, x0 + std::min(off, 0)); x <= std::min(w - 1, x1 + std::max(off, 0));)
+			{
+				const int here = At(is, x - off, y);
+				int run = x + 1;
+				if (!here)
+				{
+					const bool was = is[y * w + x] != 0;
+					while (run <= x1 && !At(is, run - off, y) && (is[y * w + run] != 0) == was) run++;
+					if (was) Quad(x, y, run - x, 1, PalEntry(255, 6, 4, 14), 0.7);		// a hole where it was
+				}
+				else
+				{
+					while (run <= std::min(w - 1, x1 + std::max(off, 0)) && At(is, run - off, y) == here) run++;
+					const PalEntry p = GPalette.BaseColors[here];
+					const double l = 0.16 + Light(here) * 0.85;
+					auto mix = [&](int a, int b) { return uint8_t(std::min(255., a * 0.7 + b * l)); };
+					Quad(x, y, run - x, 1, PalEntry(255, mix(p.r, c.r), mix(p.g, c.g), mix(p.b, c.b)));
+				}
+				x = run;
+			}
+		}
+		Loose(calm ? blocks[n] / 2 : blocks[n], 7 + 3 * n);
+		Lightning(calm ? n / 5 : bolts[n], burst ? 0.95 : 0.25 + 0.07 * n);
+	}
+
+	// its double. cover: how much of it, from the muzzle down; k: what the arrows have brought so far; melts: it goes
+	// out in blocks instead; hit: a blow just now, 1 to 0
+	void Double(double cover, int k, bool melts, double hit)
+	{
+		static const uint8_t order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+		const PalEntry white(255, 255, 255, 255);
+		const double middle = (x0 + x1) / 2., size = 1 + hit * (0.05 + 0.016 * k) + (k >= 6 ? 0.012 * sin(now * 0.6) : 0);
+		const int l = std::max(0, int(middle - (middle - x0) * size) - 4), r = std::min(w - 1, int(middle + (x1 - middle) * size) + 4), t = std::max(0, int(H - (H - y0) * size) - 4);
+		will.Resize(w * H);
+		std::fill_n(will.Data(), will.Size(), 0);
+		const double tall = H - t;
+		auto front = [&](int x, int y)
+		{
+			const double block = Chance(x / 3, y / 3, 11);
+			return melts ? cover - block : cover * 1.24 - 0.12 - ((y - t) / tall + (block - 0.5) * 0.2);
+		};
+		for (int y = t; y < H; y++) for (int x = l; x <= r; x++)
+		{
+			const int c = At(is, int(floor(middle + (x - middle) / size + 0.5)), int(floor(H - (H - y - 0.5) / size)));
+			if (c && front(x, y) > 0) will[y * w + x] = uint8_t(c);
+		}
+		ring.Resize(w * H);
+		std::fill_n(ring.Data(), ring.Size(), 9);
+		for (int y = t; y < H; y++) for (int x = l; x <= r; x++)
+		{
+			if (!will[y * w + x] || At(will, x - 1, y) && At(will, x + 1, y) && At(will, x, y - 1) && (y == H - 1 || At(will, x, y + 1))) continue;
+			for (int v = -3; v <= 3; v++) for (int u = abs(v) - 3; u <= 3 - abs(v); u++)
+			{
+				if (x + u < 0 || x + u >= w || y + v < 0 || y + v >= H) continue;
+				uint8_t& at = ring[(y + v) * w + x + u];
+				at = std::min<uint8_t>(at, uint8_t(abs(u) + abs(v)));
+			}
+		}
+		const double fast = 0.45 + 0.13 * k, gleam = fmod(now * (3 + 0.4 * k), 190 - 14 * k);
+		auto look = [&](int x, int y) -> PalEntry
+		{
+			const int c = will[y * w + x];
+			const PalEntry hue = Lit(int(floor(((y - t) * 0.8 + fabs(x - middle) * 0.55 - now * fast) / 9 + 600)));
+			if (!c)
+			{
+				// around it: ink, then light that runs up to the muzzle
+				const int near_ = ring[y * w + x];
+				if (near_ > 3) return 0;
+				if (At(is, int(floor(middle + (x - middle) / size + 0.5)), int(floor(H - (H - y - 0.5) / size)))) return 0;		// still steel
+				if (near_ == 1) return PalEntry(255, 12, 6, 26);
+				if (k >= 2 && near_ == 2)
+				{
+					const double at = fmod((y - t) * 0.9 + now * (1.1 + 0.2 * k) + 0.0, 16);
+					return at < 2.5 ? white : hue;
+				}
+				if (k >= 6 && near_ == 3) return PalEntry(150, hue.r, hue.g, hue.b);
+				return 0;
+			}
+			const double edge = front(x, y);
+			if (!melts && cover < 1 && edge < 0.05) return edge < 0.025 ? white : hue;
+			if (k >= 3 && fabs(x - x0 - (y - t) * 0.5 + 60 - gleam) < 1 + k * 0.4) return Mix(hue, white, 0.75);
+			const double light = std::min(1., pow(Light(c), 0.62) * 1.25), s = floor(light * 4 + order[y & 3][x & 3] / 16. * 0.8) / 4;
+			PalEntry p = s < 0.55 ? Mix(PalEntry(255, 0, 0, 0), hue, 0.22 + 1.35 * s) : Mix(hue, white, (s - 0.55) * 1.5);
+			return hit > 0 ? Mix(p, white, hit * 0.7) : p;
+		};
+		for (int y = t; y < H; y++)
+		{
+			PalEntry next = look(l, y);
+			for (int x = l; x <= r;)
+			{
+				const PalEntry c = next;
+				int run = x + 1;
+				while (run <= r && (next = look(run, y)) == c) run++;
+				if (c.a) Quad(x, y, run - x, 1, c, c.a / 255.);
+				x = run;
+			}
+		}
+		const bool calm = glean_arcade != 1;
+		if (k >= 4) Loose((k - 3) * (calm ? 4 : 9), 14 + 3 * k);
+		if (k >= 5) Lightning(calm ? 1 : (k - 4) * 2, 0.55);
+	}
+} power;
 
 void GyroLean_GunFire()
 {
 	FlashBang();
 	UltFlash();
-	static const int HOT = 36;
-	static TArray<uint8_t> heat;
-	static int cols = 0, rows = 0, last = -1;
-	static uint32_t seed = 1;
-	static bool burning = false;
-	const bool fresh = gun.fresh;
-	bool spent;
-	const double hot = fresh ? GyroLean_GunHeat(spent) : 0;
-	if (hot > 0) GunBands(hot, spent);
-	if (hot <= 0 && !burning) return;
+	if (!gun.fresh) return;
+	static const FName marine("DoomPlayer"), wind("hopWind"), of("hopWindOf"), locked("hopLocked"), lock("hopLockTic"), ult("hopUlt"), glow("hopGlow"),
+		tic("hopSpentTic"), many("hopSpent"), charge("hopCharge"), chain("hopChain"), fade("hopFadeOf");
+	AActor* mo = players[consoleplayer].mo;
+	if (!mo || mo->health <= 0 || players[consoleplayer].camera != mo || !mo->IsKindOf(marine)) return;
+	power.tic = primaryLevel->maptime;
+	power.now = power.tic + I_GetTimeFrac();
+	auto since = [&](FName what) { return mo->IntVar(what) > 0 ? power.now - mo->IntVar(what) : 999.; };
+	auto blow = [](double t, double lasts) { return t < 0 || t > lasts ? 0. : (1 - t / lasts) * (1 - t / lasts); };
 
-	const double cell = twod->GetHeight() / 200.;		// one of Doom's pixels
-	const int w = int(twod->GetWidth() / cell) + 1, h = 200;
-	if (w != cols || h != rows)
+	if (mo->IntVar(wind) > 0)
 	{
-		cols = w; rows = h;
-		heat.Resize(w * h);
-		std::fill_n(heat.Data(), heat.Size(), 0);
+		const int in = mo->IntVar(locked);
+		if (in < 1 || !power.Look()) return;			// quiet, before the first one hits
+		const double t = std::clamp(since(lock) / 3 + 0.35, 0., 1.), n = std::max(1, mo->IntVar(of));
+		power.Double((in - 1 + t) / n, in, false, blow(since(lock), 5));
+		return;
 	}
-	const int now = primaryLevel->maptime;
-	auto dice = [&]() { seed = seed * 1664525 + 1013904223; return seed >> 16; };
-	const int steps = last < 0 || now < last ? 1 : std::min(now - last, 3);
-	last = now;
-	for (int step = 0; step < steps; step++)
+	const double shot = blow(since(tic), 7);
+	if (const int left = GyroLean_UltLeft())
 	{
-		burning = false;
-		// everything moves up a row, drifts and cools; faster in the middle of the view, where you aim
-		for (int x = 0; x < w; x++)
-		{
-			const double off = fabs(x + 0.5 - w / 2.) / 14;
-			const int cool = off < 1 ? 5 : 4;
-			for (int y = 0; y < h - 1; y++)
-			{
-				const int r = dice(), from = std::clamp(x + int(r % 3) - 1, 0, w - 1);
-				const int v = heat[(y + 1) * w + from] - int(dice() % cool);
-				heat[y * w + x] = uint8_t(std::max(v, 0));
-				if (v > 0) burning = true;
-			}
-			heat[(h - 1) * w + x] = 0;
-		}
-		if (hot <= 0) continue;
-		for (const FGunShape& shape : shapes)
-		{
-			const TArray<int>& top = Outline(shape.tex);
-			const int tw = int(top.Size()), th = shape.tex->GetTexelHeight();
-			const FVector2 right = shape.at[2] - shape.at[0], down = shape.at[1] - shape.at[0];
-			if (tw == 0 || right.LengthSquared() < 1) continue;
-			const int across = int(right.Length() / cell) + 1;
-			for (int i = 0; i <= across; i++)
-			{
-				const float f = i / float(across);
-				const int tx = int((shape.u1 + (shape.u2 - shape.u1) * f) * (tw + 2) - 1);
-				if (tx < 0 || tx >= tw || top[tx] < 0) continue;
-				const float g = ((top[tx] + 1.f) / (th + 2) - shape.v1) / (shape.v2 - shape.v1);
-				const FVector2 p = shape.at[0] + right * f + down * std::clamp(g, 0.f, 1.f);
-				const int x = int(p.X / cell), y = int(p.Y / cell);
-				if (x < 0 || x >= w || y < 1) continue;
-				// little of it only smoulders, here and there
-				const bool lit = hot >= 1 || (dice() % 100) < hot * 130;
-				const int v = !lit ? 0 : int(HOT * (spent ? 1. : hot >= 0.4 ? 0.72 + 0.28 * hot : 0.35 + hot));
-				const int lick = v * int(74 + dice() % 27) / 100;		// uneven, so that it flickers
-				for (int k = 0; k < 2; k++) if (y + k < h) heat[(y + k) * w + x] = uint8_t(std::max<int>(heat[(y + k) * w + x], lick));
-				if (v > 0) burning = true;
-			}
-		}
+		if (power.Look()) power.Double(left < 30 ? 0.25 + left / 40. : 1.2, std::clamp(mo->IntVar(chain), 1, 6), left < 30, shot);
+		return;
 	}
-
-	for (int y = 0; y < h; y++) for (int x = 0; x < w;)
+	const int g = mo->IntVar(glow);
+	if (mo->IntVar(ult) <= 0 && g > 0 && mo->IntVar(tic) > 0)
 	{
-		const int v = heat[y * w + x];
-		int run = x + 1;
-		while (run < w && heat[y * w + run] == v) run++;
-		if (v > 3)
-		{
-			// white at the root, then once through the colours on the way up; the whole set drifts
-			PalEntry c = v > HOT - 5 ? PalEntry(255, 255, 255, 255) : Lit((HOT - v) / 6 + now / 12);
-			c.a = uint8_t(std::min(240, 90 + v * 9));
-			const int l = int(x * cell), t = int(y * cell);
-			twod->AddColorOnlyQuad(l, t, int(run * cell) - l, int((y + 1) * cell) - t, c);
-		}
-		x = run;
+		// a big shot: it stands for a moment, then falls apart
+		if (power.Look()) power.Double(mo->IntVar(charge) > 0 || g > 235 ? 1.2 : g / 215., std::clamp(mo->IntVar(many), 1, 6), g <= 235, shot);
+		return;
 	}
+	const int n = mo->IntVar(ult) > 0 ? 1 : std::clamp(mo->IntVar(chain), 0, 6);
+	if (n > 0 && power.Look()) power.Unstable(n, mo->IntVar(fade) > 0);
 }
 
 //==========================================================================
-// The arrows: lit pixels out of an arcade. A spent one is a tube without light.
-// left, top, dx, dy: where on the screen and how big one of its pixels is. lit: up to 1 = white, down to -1 = dark.
-// fill: how much of it is left, from the bottom up
+// The arrows: neon tubes in a steel frame, twice as fine as Doom's pixels. A spent one is a tube without light.
+// left, top, dx, dy: where on the screen and how big one of Doom's pixels is. lit: up to 1 = white, down to -1 = dark.
+// fill: how much gas is left in it, from the bottom up
 //==========================================================================
-static const int BLADE_W = 14, BLADE_H = 15;
+static const int TUBE_W = 30, TUBE_H = 32;
 
-static bool Blade(int x, int y)
+struct FTube
 {
-	if (x < 0 || y < 0 || x >= BLADE_W || y >= BLADE_H) return false;
-	const int k = abs(y - 7);
-	return x >= (k < 6 ? 5 - k : 0) && x < 13 - k;
-}
+	enum { NONE, INK, FRAME, PLATE, TUBE, CAP };
+	uint8_t kind[TUBE_H][TUBE_W] = {};
+	float middle[TUBE_H][TUBE_W], along[TUBE_H][TUBE_W], grain[TUBE_H][TUBE_W];
+	PalEntry metal[TUBE_H][TUBE_W];
+
+	static bool In(int x, int y)
+	{
+		const double px = x - 1, py = y - 1, k = fabs(py - 14.5);
+		return px >= 0 && k < 15 && px >= (k < 11 ? 10.5 - k : 0) && px < 26.5 - k;
+	}
+
+	FTube()
+	{
+		static double deep[TUBE_H + 4][TUBE_W + 4];
+		for (int y = -2; y < TUBE_H + 2; y++) for (int x = -2; x < TUBE_W + 2; x++)
+		{
+			double d = 1e9;
+			if (!In(x, y)) d = 0;
+			else for (int v = -8; v <= 8; v++) for (int u = -8; u <= 8; u++) if (!In(x + u, y + v)) d = std::min(d, sqrt(double(u * u + v * v)));
+			deep[y + 2][x + 2] = d;
+		}
+		static const uint8_t order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+		for (int y = 0; y < TUBE_H; y++) for (int x = 0; x < TUBE_W; x++)
+		{
+			const double k = fabs(y - 15.5), d = deep[y + 2][x + 2];
+			middle[y][x] = float(fabs(x - 1 - (18.6 - k)));
+			along[y][x] = float(k / 14.5);
+			grain[y][x] = order[y % 4][x % 4] / 16.f;
+			if (!In(x, y))
+			{
+				kind[y][x] = In(x - 1, y) || In(x + 1, y) || In(x, y - 1) || In(x, y + 1) ? INK : NONE;
+				continue;
+			}
+			// steel, light from the upper left
+			const double gx = (deep[y + 2][x + 3] - deep[y + 2][x + 1]) / 2, gy = (deep[y + 3][x + 2] - deep[y + 1][x + 2]) / 2;
+			const double light = floor(std::clamp(0.5 + (gx * 0.45 + gy * 0.75) * 0.6, 0., 1.) * 6 + grain[y][x]) / 6;
+			auto tone = [&](double c) { return uint8_t(std::clamp(c * (0.35 + 1.65 * light), 0., 255.)); };
+			metal[y][x] = PalEntry(255, tone(78), tone(82), tone(98));
+			kind[y][x] = FRAME;
+			if (d > 2)
+			{
+				kind[y][x] = PLATE;
+				metal[y][x] = (x + y) % 4 ? PalEntry(255, 20, 16, 30) : PalEntry(255, 30, 25, 44);
+				if (middle[y][x] < 2.6 && along[y][x] < 0.84) kind[y][x] = TUBE;
+			}
+			if (d > 1.5 && middle[y][x] < 2.9 && along[y][x] >= 0.78 && along[y][x] < 0.9)
+			{
+				kind[y][x] = CAP;
+				metal[y][x] = along[y][x] > 0.85 ? PalEntry(255, 90, 80, 55) : PalEntry(255, 176, 164, 120);
+			}
+		}
+	}
+};
 
 DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 {
@@ -442,33 +676,47 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 	PARAM_FLOAT(left); PARAM_FLOAT(top); PARAM_FLOAT(dx); PARAM_FLOAT(dy);
 	PARAM_FLOAT(hue); PARAM_FLOAT(lit); PARAM_FLOAT(seen); PARAM_BOOL(ghost); PARAM_FLOAT(time); PARAM_FLOAT(fill);
 	if (seen <= 0) return 0;
-	const PalEntry white(255, 255, 255, 255), black(255, 8, 4, 14), color = GyroLean_HueMix(hue);
-	auto dot = [&](int x, int y, int w, PalEntry c, double alpha)
+	static const FTube tube;
+	const PalEntry white(255, 255, 255, 255), color = GyroLean_HueMix(hue);
+	const double on = ghost ? 0 : lit < 0 ? 1 + lit : 1, gone = TUBE_H * (1 - std::clamp(fill, 0., 1.));
+	const double glow = (0.85 + 0.15 * sin(time * 1.3 + hue) + std::max(lit, 0.) * 0.6) * on, white_ = std::max(lit, 0.);
+	auto add = [](PalEntry c, PalEntry l, double t) { return PalEntry(255, uint8_t(std::min(255., c.r + l.r * t)), uint8_t(std::min(255., c.g + l.g * t)), uint8_t(std::min(255., c.b + l.b * t))); };
+	auto look = [&](int x, int y) -> PalEntry
 	{
-		c.a = uint8_t(std::clamp(alpha * seen, 0., 1.) * 255);
-		const int l = int(left + x * dx), t = int(top + y * dy);
-		twod->AddColorOnlyQuad(l, t, int(left + (x + w) * dx) - l, int(top + (y + 1) * dy) - t, c);
+		const int kind = tube.kind[y][x];
+		PalEntry c = tube.metal[y][x];
+		const float mid = tube.middle[y][x], along = tube.along[y][x];
+		const bool gas = on > 0 && y >= gone;
+		switch (kind)
+		{
+		case FTube::NONE: return 0;
+		case FTube::INK: return PalEntry(235, 8, 4, 14);
+		case FTube::FRAME: return add(c, color, 0.28 * glow * (gas ? 1 : 0.3));
+		case FTube::PLATE: return gas ? add(c, color, floor(std::max(0., 1 - mid / 6.5) * 5 + tube.grain[y][x]) / 5 * 0.75 * glow) : c;
+		case FTube::CAP: return add(c, color, 0.2 * glow);
+		}
+		// glass, with a memory of its colour and a gleam on it
+		PalEntry off(255, uint8_t(color.r * 0.16 + 40), uint8_t(color.g * 0.16 + 38), uint8_t(color.b * 0.16 + 52));
+		if (mid < 0.8 && y < TUBE_H / 2) off = PalEntry(255, 120, 118, 135);
+		if (!gas) return off;
+		if (gone > 0 && y < gone + 2) return white;			// where it burns down
+		// the gas runs through it
+		const double run = 0.5 + 0.5 * sin(along * 9 - time * 0.9 + hue * 1.7);
+		const PalEntry c2 = Mix(color, white, (mid < 1.1 ? 0.6 + 0.4 * run : 0) + (mid < 2.1 ? 0.15 : 0) + white_ * 0.6);
+		return on < 1 ? Mix(off, c2, on) : c2;
 	};
-	auto rim = [](int x, int y) { return !Blade(x - 1, y) || !Blade(x + 1, y) || !Blade(x, y - 1) || !Blade(x, y + 1); };
-	const int gone = int(BLADE_H * (1 - std::clamp(fill, 0., 1.)) + 0.5);
-	for (int y = -1; y <= BLADE_H; y++) for (int x = -1; x <= BLADE_W; x++)
+	for (int y = 0; y < TUBE_H; y++) for (int x = 0; x < TUBE_W;)
 	{
-		if (!Blade(x, y))
+		PalEntry c = look(x, y);
+		int run = x + 1;
+		while (run < TUBE_W && look(run, y) == c) run++;
+		if (c.a)
 		{
-			if (Blade(x - 1, y) || Blade(x + 1, y) || Blade(x, y - 1) || Blade(x, y + 1)) dot(x, y, 1, black, ghost ? 0.55 : 0.9);
-			continue;
+			c.a = uint8_t(c.a * std::min(seen, 1.) * (ghost ? 0.85 : 1));
+			const int l = int(left + (x - 1) * dx / 2), t = int(top + (y - 1) * dy / 2);
+			twod->AddColorOnlyQuad(l, t, int(left + (run - 1) * dx / 2) - l, int(top + y * dy / 2) - t, c);
 		}
-		if (ghost || y < gone)
-		{
-			// glass, with a memory of its colour
-			const double breath = 0.75 + 0.25 * sin(time * 0.09 + hue * 1.1);
-			if (rim(x, y)) dot(x, y, 1, Mix(PalEntry(255, 96, 98, 118), color, 0.35), 0.8 * breath);
-			else dot(x, y, 1, Mix(black, color, 0.12 + (y == 3 ? 0.18 : 0)), 0.6);
-			if (y == gone - 1 && !ghost) dot(x, y, 1, white, 0.9);		// where it burns down
-			continue;
-		}
-		PalEntry c = rim(x, y) ? (y < 7 ? Mix(color, white, 0.55) : Mix(color, black, 0.45)) : y < 5 ? Mix(color, white, 0.4) : y < 10 ? color : Mix(color, black, 0.2);
-		dot(x, y, 1, lit >= 0 ? Mix(c, white, lit) : Mix(c, Mix(black, color, 0.15), -lit), 1);
+		x = run;
 	}
 	return 0;
 }

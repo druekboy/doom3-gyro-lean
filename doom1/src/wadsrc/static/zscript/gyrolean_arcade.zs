@@ -412,7 +412,7 @@ extend class DoomPlayer
 	void PowerThink()
 	{
 		// a timed one gets smaller as its arrows burn down
-		hopPower = clamp(hopWind > 0 ? hopWindOf : hopUlt > 0 ? hopChain : hopArcade || hopCharge > 0 || hopGlow > 40 ? hopSpent : hopHeld, 1, 6);
+		hopPower = clamp(hopWind > 0 ? hopLocked : hopUlt > 0 ? hopChain : hopArcade || hopCharge > 0 || hopGlow > 40 ? hopSpent : hopHeld, 1, 6);
 	}
 
 	int hopWind, hopWindOf;			// tics into it, and how many arrows

@@ -147,7 +147,7 @@ extend class DoomPlayer
 		MountButtons();
 		if (UltOn()) hopGlow = 110 + min(hopUlt, 45) * 3;		// dies down in its last second
 		else if (hopWind > 0) hopGlow = 60 + 32 * hopLocked;
-		else if (hopCharge > 0) hopGlow = 255;
+		else if (hopCharge > 0 || hopArcadeLeft > 14) hopGlow = 255;
 		else hopGlow = max(0, hopGlow - 7);		// it cools down slowly
 		SwapGun();
 		KickLock();
