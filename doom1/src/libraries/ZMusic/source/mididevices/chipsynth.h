@@ -101,8 +101,8 @@ class ChipSynth
 		v->fall = fall;
 		v->level = level * vel * vel / (127. * 127.) * 0.6 + level * vel / 127. * 0.4;
 		const double pan = ch == 9 ? 0 : (c.pan - 64) / 64. * 0.6;
-		v->left = float(std::min(1., 1 - pan));
-		v->right = float(std::min(1., 1 + pan));
+		v->left = float((std::min)(1., 1 - pan));
+		v->right = float((std::min)(1., 1 + pan));
 	}
 
 public:
@@ -174,8 +174,8 @@ public:
 				if (v.fall > 0) v.env -= v.env * dt0 * 3.5 / v.fall;
 				if (!v.held) v.env -= dt0 * (v.kind == Soft ? 5 : 14);
 				if (v.env < 0.03) { v.on = false; continue; }
-				double loud = std::ceil(std::min(1., v.env) * 15) / 15 * gain[i], f = freq[i], x = 0;
-				if (v.kind == Soft) loud *= std::min(1., v.age / 0.07);
+				double loud = std::ceil((std::min)(1., v.env) * 15) / 15 * gain[i], f = freq[i], x = 0;
+				if (v.kind == Soft) loud *= (std::min)(1., v.age / 0.07);
 				if (v.ch != 9)
 				{
 					// a coin's worth of an octave at the start, a wobble when it stays
@@ -184,13 +184,13 @@ public:
 					const int step = int(v.age * rate / beat);
 					if (v.kind == Soft && (step & 1)) f *= 2;
 					else if (v.kind == Fat && v.age > 0.3 && step % 4 == 2) f *= 2;
-					if (v.age > 0.22 && v.kind != Triangle) f *= 1 + 0.005 * std::sin(v.age * 38) * std::min(1., (v.age - 0.22) * 4);
+					if (v.age > 0.22 && v.kind != Triangle) f *= 1 + 0.005 * std::sin(v.age * 38) * (std::min)(1., (v.age - 0.22) * 4);
 				}
 				auto sweep = [&](double a, double b, double t) { return b + (a - b) * std::exp(-v.age / t); };
 				if (v.kind == Kick) f = sweep(260, 46, 0.028);
 				else if (v.kind == Tom) f = sweep(v.freq * 2.4, v.freq, 0.05);
 				else if (v.kind == Snare) f = sweep(420, 180, 0.02);
-				const double dt = std::min(0.45, f * dt0);
+				const double dt = (std::min)(0.45, f * dt0);
 				v.phase += dt;
 				if (v.phase >= 1) v.phase -= 1;
 				if (v.kind >= Snare && v.kind <= Crash)
@@ -240,7 +240,7 @@ public:
 			// louder than the band it stands in for
 			loudOwn += ((lowL * lowL + lowR * lowR) * 0.5 - loudOwn) * dt0 * 1.5;
 			loudSynth += ((double(at[0]) * at[0] + double(at[1]) * at[1]) * 0.5 - loudSynth) * dt0 * 1.5;
-			const double even = std::clamp(std::sqrt(loudSynth / std::max(loudOwn, 1e-5)) * 1.7, 0.02, 0.8);
+			const double even = std::clamp(std::sqrt(loudSynth / (std::max)(loudOwn, 1e-5)) * 1.7, 0.02, 0.8);
 			const double mix = from + (to - from) * s / count;
 			at[0] = float(at[0] * (1 - mix) + std::tanh(lowL * even) * mix);
 			at[1] = float(at[1] * (1 - mix) + std::tanh(lowR * even) * mix);
