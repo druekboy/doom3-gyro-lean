@@ -727,18 +727,15 @@ class ArcadeSmear : ArcadeFx
 		static const StateLabel look[] = { "Two", "Three", "Four", "Five", "Six" };
 		s.SetStateLabel(look[clamp(stripes, 2, 6) - 2]);
 		s.tics += 5 * stripes;			// the more there are the longer it stays
-		s.special1 = stripes;
 	}
 
-	// back in hell it burns again
+	// it goes with the arcade
 	override void Tick()
 	{
 		Super.Tick();
 		if (bDestroyed) return;
 		let mo = DoomPlayer(players[consoleplayer].mo);
-		if (!mo || mo.hopArcade) return;
-		HellSmear.Lay(pos.xy, floorz, angle, special1 / 6.);
-		Destroy();
+		if (!mo || !mo.hopArcade) Destroy();
 	}
 
 	States
@@ -812,7 +809,7 @@ extend class DoomPlayer
 	void SmearThink()
 	{
 		int n = clamp(max(hopHeld, hopPower), 2, HOP_MOST);
-		if (!hopSliding || health <= 0)
+		if (!hopArcade || !hopSliding || health <= 0)
 		{
 			hopSmearing = false;
 			return;
@@ -832,13 +829,7 @@ extend class DoomPlayer
 		else for (; d >= SMEAR_LONG; d -= SMEAR_LONG)
 		{
 			hopSmearAt = Level.Vec2Offset(hopSmearAt, far.Unit() * SMEAR_LONG);
-			if (hopArcade) ArcadeSmear.Lay(self, hopSmearAt, VectorAngle(far.x, far.y), n);
-			else HellSmear.Lay(hopSmearAt, floorz, VectorAngle(far.x, far.y), HellHeat(speed));
-		}
-		if (!hopArcade)
-		{
-			HellBoots(way, speed, HellHeat(speed));
-			return;
+			ArcadeSmear.Lay(self, hopSmearAt, VectorAngle(far.x, far.y), n);
 		}
 		// sparks from under the boots: out to both sides, and left behind
 		int many = GleanArcade.Loud() ? 1 + n / 2 : 1;

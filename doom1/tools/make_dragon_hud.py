@@ -43,8 +43,8 @@ def stamp(c, x, y, rows, pal):
             if k in pal: c.a[y + j, x + i] = (*pal[k], 255)
 HEART = ['.kk.kk.', 'krrkrrk', 'krWrrrk', 'krrrrrk', '.krrrk.', '..krk..', '...k...']
 SHIELD = ['kkkkkkk', 'kWWWWWk', 'kWbbbok', 'kWbWbok', 'kWbbbok', '.kWbok.', '..kok..']
-def head(kind):
-    c = Art(); roar = kind == 2; X = lambda s, v: 39.5 + s * v; P = lambda s, p: c.mask([(X(s, x), y) for x, y in p])
+def head(kind, grip):          # grip 0 to 5: the worse you feel the further its jaws have closed on you
+    c = Art(); roar = kind == 2; down = (0, 1, 2, 2, 3, 4)[grip]; X = lambda s, v: 39.5 + s * v; P = lambda s, p: c.mask([(X(s, x), y) for x, y in p])
     # the cabinet it sits on
     back = c.mask([(0, 15), (116, 15), (118, 18), (118, 49), (0, 49)]); c.solid(back, BACK, hi=.35); c.scales(back & ~c.edges(back)[0], BACK)
     beam(c, 62, 114, 13, 0)
@@ -54,6 +54,7 @@ def head(kind):
     for i in range(3): c.rect(3, 19 + 10 * i, 12, 10, INK); c.rect(4, 20 + 10 * i, 11, 8, SCREEN); c.rect(4, 20 + 10 * i, 11, 1, (70, 40, 140))
     for x in (65, 88): window(c, x, 21, 18)
     stamp(c, 71, 13, HEART, dict(k=INK, r=(255, 36, 56), W=(255, 255, 255))); stamp(c, 94, 13, SHIELD, dict(k=INK, b=(28, 150, 255), W=(255, 236, 130), o=(224, 140, 20)))
+    base = c; c = Art()
     # fire for a mane: three tongues to a side and one on top, all lit
     for s in (-1, 1):
         c.light(P(s, [(19, 15), (25, 14), (31, 17), (24, 18), (24, 23), (20, 27)]), 5)
@@ -78,21 +79,25 @@ def head(kind):
         if kind == 1:
             m = P(s, [(9, 18), (20, 14), (20, 15), (9, 19)]); c.a[m] = (*INK, 255)
         else:
-            m = P(s, [(8, 17), (12, 12), (20, 10), (20, 16), (15, 19), (9, 19)]); c.ink(m); u, d, *_ = c.edges(m); c.a[m] = (255, 240, 40, 255) if not roar else (255, 255, 255, 255); c.a[d] = (255, 150, 0, 255)
+            m = P(s, [(8, 17), (12, 12), (20, 10), (20, 16), (15, 19), (9, 19)]); c.ink(m); u, d, *_ = c.edges(m); c.a[m] = (255, 255, 255, 255) if roar else (255, 240 - 38 * grip, 40, 255); c.a[d] = (255, 150 - 26 * grip, 0, 255)
             x = int(X(s, 13)) - (0 if s < 0 else 1); c.rect(x, 13, 2, 5, (170, 10, 40)); c.rect(x + (s < 0), 14, 1, 1, (255, 255, 255))
         c.solid(P(s, [(6, 17), (8, 12), (20, 7), (22, 9), (21, 11), (12, 13), (8, 18)]), dim(BODY, .55), hi=.45, ink=False)
     # its mouth is a screen
     c.rect(20, 21, 39, 29, INK); c.a[22:50, 21:58] = 0
     c.rect(20, 20, 39, 2, (214, 40, 92)); c.rect(20, 20, 39, 1, (255, 120, 160))
-    for x, n in ((21, 12 if roar else 9), (52, 12 if roar else 9)): c.solid(c.mask([(x, 21), (x + 5, 21), (x + (1 if x < 30 else 4), 21 + n)]), BONE, hi=.2, lo=.75)
-    for x in (28, 33, 38, 43, 48): c.solid(c.mask([(x, 21), (x + 3, 21), (x + 1.5, 24 + roar)]), BONE, hi=.2, lo=.75)
-    for x in (22, 53): c.solid(c.mask([(x, 49), (x + 3, 49), (x + 1.5, 42)]), BONE, hi=.2, lo=.75)
+    for x, n in ((21, 12 if roar else 9), (52, 12 if roar else 9)): c.solid(c.mask([(x, 21), (x + 5, 21), (x + (1 if x < 30 else 4), 21 + n + grip)]), BONE, hi=.2, lo=.75)
+    for x in (28, 33, 38, 43, 48): c.solid(c.mask([(x, 21), (x + 3, 21), (x + 1.5, 24 + roar + grip * .9 * (1 if x in (28, 48) else .6))]), BONE, hi=.2, lo=.75)
     # whiskers of light, curling out under the eyes
     for s in (-1, 1):
         for i, (x, y) in enumerate(((17, 22), (18, 22), (19, 23), (20, 24), (21, 25), (21, 26), (22, 27), (22, 28), (21, 29), (20, 29))): c.a[y, int(X(s, x) - (s > 0) * 0)] = (40, 1, 0, 253)
-    c.save(f'GLNDL{kind}')
-def claw(kind):
-    c = Art()
+    # the head comes down over the cabinet, the lower jaw comes up
+    base.a[22 + down:50, 21:58] = 0; top = np.zeros_like(c.a); top[down:] = c.a[:H - down]; m = top[..., 3] > 0; base.a[m] = top[m]; c = base
+    for x in (22, 53): c.solid(c.mask([(x, 49), (x + 3, 49), (x + 1.5, 42 - 1.3 * grip)]), BONE, hi=.2, lo=.75)
+    for x, h in ((27, 2.2), (49, 2.2), (32, 1.5), (44, 1.5)):
+        if grip > 1: c.solid(c.mask([(x, 49), (x + 3, 49), (x + 1.5, 49 - h * (grip - 1))]), BONE, hi=.2, lo=.75)
+    c.save(f'GLND{"ABC"[kind]}{grip}')
+def claw(kind, grip):
+    c = Art(); down = (0, 1, 1, 2, 3, 4)[grip]
     arm = c.mask([(10, 49), (10, 18), (13, 15), (127, 15), (127, 49)]); c.solid(arm, BACK, hi=.35); c.scales(arm & ~c.edges(arm)[0], BACK)
     beam(c, 64, 127, 13, 3)
     # fire off its elbow
@@ -100,10 +105,10 @@ def claw(kind):
     window(c, 20, 21, 43); window(c, 69, 21, 57)
     c.a[20:50, 69:126] = 0; c.rect(68, 19, 59, 1, INK)
     for i in range(4):
-        x = 21 + 11 * i; up = 1 if kind == 1 and i % 2 == 0 else 0; y = 6 + (2 if i in (0, 3) else 0) - up
+        x = 21 + 11 * i; up = 1 if kind == 1 and i % 2 == 0 else 0; y = 6 + (2 if i in (0, 3) else 0) - up + down
         k = c.mask([(x + 1, y), (x + 6, y), (x + 8, y + 3), (x + 7, 19), (x, 19), (x - 1, y + 3)]); c.solid(k, BODY); c.rect(x + 1, y + 5, 5, 1, dim(BODY, .66)); c.rect(x + 1, y + 9, 5, 1, dim(BODY, .66)); c.rect(x + 2, y + 1, 3, 2, lit(BODY, .8))
-        c.solid(c.mask([(x + 1, 18 - up), (x + 6, 18 - up), (x + 6, 21 - up), (x + 3, 27 - up)]), GOLD, hi=.75); c.rect(x + 2, 18 - up, 1, 5, (255, 255, 220))
-    c.save(f'GLNDR{kind}')
+        n = 18 - up + down // 2; c.solid(c.mask([(x + 1, n), (x + 6, n), (x + 6, n + 3), (x + 3, n + 9 + grip * 1.4)]), GOLD, hi=.75); c.rect(x + 2, n, 1, 5 + grip, (255, 255, 220))
+    c.save(f'GLND{"XY"[kind]}{grip}')
 # the keys: a card and a skull, in their own colour. A gleam runs over them
 CARD = ['kkkkkkkkk', 'kLcccccLk', 'kcWWWcyck', 'kcWWWcyck', 'kcccccyck', 'kdDDDDcdk', 'kkkkkkkkk']
 SKUL = ['..kkkkk..', '.kLLccck.', '.kLccccck', '.kkkckkdk', '.kkkckkdk', '.kccWccdk', '..kWkWkk.']
@@ -138,8 +143,9 @@ def fire():
         for x, y in (((3, 3), (13, 6)), ((13, 2), (2, 8)), ((4, 6), (11, 1)), ((12, 5), (5, 1)))[f]: a[y:y + 2, x:x + 2] = (((x + f) % 6) * 40, 1, 0, 253)
         Image.fromarray(a, 'RGBA').save(f'{sys.argv[1]}/GLNF{big}{f}.png')
 os.makedirs(sys.argv[1], exist_ok=True)
-for k in (0, 1, 2): head(k)
-for k in (0, 1): claw(k)
+for g in range(6):
+    for k in (0, 1, 2): head(k, g)
+    for k in (0, 1): claw(k, g)
 keys(); fire()
 ICON = dict(BUL=['.yy.', 'yWyy', 'yWyy', 'yyyy', 'oooo'], SHE=['rrrr', 'rWrr', 'rrrr', 'yyyy', 'yyyy'], ROC=['..W.', '.rWr', '.WWW', '.WWW', '.r.r'], CEL=['bbbb', 'bWWb', 'bbbb', 'bWWb', 'bbbb'], FUE=['.kk.', 'oooo', 'oWoo', 'oooo', 'oooo'])
 PAL = dict(y=(255, 232, 28), W=(255, 255, 255), o=(255, 132, 0), r=(255, 36, 56), b=(28, 150, 255), k=(150, 150, 170))

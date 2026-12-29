@@ -572,11 +572,11 @@ class DoomStatusBar : BaseStatusBar
 		// its horns burn in all colours, higher with every arrow that went into this
 		int size = clamp((mo ? mo.hopPower + 1 : 6) / 2, 1, 3) - 1;
 		if (fed < 12) size = 2;
-		for (int i = 0; i < 2; i++) ArcadePic(ArcadeArt(String.Format("GLNF%d%d", size, (Level.maptime / 3 + i * 2) % 4)), left + 4 + 54 * i, 132, 4, cover);
+		for (int i = 0; i < 2; i++) ArcadePic(ArcadeArt(String.Format("GLNF%d%d", size, (Level.maptime / 3 + i * 2) % 4)), left + 4 + 54 * i, 132 + grip * 4 / 5, 4, cover);
 
-		// it blinks, and it opens its jaws at every kill
-		ArcadePic(ArcadeArt(fed < 9 ? "GLNDL2" : Level.maptime % 97 < 4 ? "GLNDL1" : "GLNDL0"), left, 150, 4, cover);
-		ArcadePic(ArcadeArt(Level.maptime % 61 < 5 ? "GLNDR1" : "GLNDR0"), right - 128, 150, 4, cover);
+		// it blinks, its eyes flash at every kill, and jaws and claws close as you get weaker
+		ArcadePic(ArcadeArt(String.Format("GLND%s%d", fed < 9 ? "C" : Level.maptime % 97 < 4 ? "B" : "A", grip)), left, 150, 4, cover);
+		ArcadePic(ArcadeArt(String.Format("GLND%s%d", Level.maptime % 61 < 5 ? "Y" : "X", grip)), right - 128, 150, 4, cover);
 		if (mo && mo.hopUlt > 0 && CPlayer.ReadyWeapon == mo.hopUltGun) ArcadeEndless(right - 106.5, 175.5, cover);
 		else if (current) ArcadeNumber(current.Amount, right - 86.5 + 7 * String.Format("%d", current.Amount).Length(), 178, cover);
 

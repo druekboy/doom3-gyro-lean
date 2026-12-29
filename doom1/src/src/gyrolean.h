@@ -21,6 +21,7 @@ bool GyroLean_SlimBar();										// the carved status bar is on, the view goes 
 void GyroLean_GunOffset(double& x, double& y);
 bool GyroLean_AimOffset(double& x, double& y);				// pixels from the middle of the view
 void GyroLean_GunShape(class FGameTexture* tex, const FVector2* corners, float u1, float v1, float u2, float v2);	// where the gun was drawn
+void GyroLean_LegShape(class FGameTexture* tex, const FVector2* corners, float u1, float v1, float u2, float v2);	// ... and the legs
 void GyroLean_GunFire();										// its flames, once per frame before the status bar
 double GyroLean_GunHeat(bool& spent);
 AActor* GyroLean_Torch();									// the pistol's light, that works with dynamic lights off too

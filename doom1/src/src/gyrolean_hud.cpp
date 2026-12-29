@@ -210,6 +210,15 @@ void GyroLean_GunShape(FGameTexture* tex, const FVector2* corners, float u1, flo
 	if (tex) shapes.Push(gun);
 }
 
+static FGunShape legs;
+void GyroLean_LegShape(FGameTexture* tex, const FVector2* corners, float u1, float v1, float u2, float v2)
+{
+	legs.tex = tex;
+	std::copy_n(corners, 4, legs.at);
+	legs.u1 = u1; legs.v1 = v1; legs.u2 = u2; legs.v2 = v2;
+	legs.fresh = tex != nullptr;
+}
+
 static void FlashBang()
 {
 	static const FName marine("DoomPlayer"), tic("hopFlashTic");
@@ -343,6 +352,89 @@ static struct FGunPower
 	{
 		const PalEntry c = GPalette.BaseColors[color];
 		return std::max({ c.r, c.g, c.b }) / 255.;
+	}
+
+	// The legs as the arcade shows them: every stuff has its own bright colour in a few hard steps, with ink between
+	// and around them. It is made from what is there, so what is torn or bloody is so in here, too.
+	TArray<uint8_t> leg;
+	void Legs(double cover, bool behind)
+	{
+		enum { SKY, LIME, PEACH, PINK };
+		static const PalEntry ramp[4][5] = {
+			{ PalEntry(255, 22, 22, 92), PalEntry(255, 26, 62, 178), PalEntry(255, 24, 126, 248), PalEntry(255, 92, 212, 255), PalEntry(255, 236, 254, 255) },
+			{ PalEntry(255, 8, 58, 62), PalEntry(255, 12, 122, 78), PalEntry(255, 40, 206, 72), PalEntry(255, 164, 246, 60), PalEntry(255, 246, 255, 176) },
+			{ PalEntry(255, 116, 34, 44), PalEntry(255, 206, 84, 44), PalEntry(255, 255, 152, 72), PalEntry(255, 255, 208, 132), PalEntry(255, 255, 246, 214) },
+			{ PalEntry(255, 96, 8, 78), PalEntry(255, 186, 18, 116), PalEntry(255, 255, 60, 150), PalEntry(255, 255, 144, 198), PalEntry(255, 255, 232, 244) } };
+		static uint8_t stuff[256], step16[256];
+		static bool known = false;
+		if (!known)
+		{
+			known = true;
+			for (int i = 0; i < 256; i++)
+			{
+				const PalEntry c = GPalette.BaseColors[i];
+				const int most = std::max({ c.r, c.g, c.b });
+				stuff[i] = c.g > c.r * 1.04 && c.g > c.b * 1.15 ? LIME : c.r > 60 && c.r > c.g * 2.2 ? PINK : c.r > c.g * 1.12 && c.r > c.b * 1.28 && most > 30 ? PEACH : SKY;
+				const double l = most / 255., top = stuff[i] == LIME ? 0.62 : stuff[i] == SKY ? 0.62 : 0.85;
+				step16[i] = uint8_t(std::clamp(pow(std::min(1., l / top), 0.85) * 64, 0., 64.));
+			}
+		}
+		static const uint8_t order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+		const TArray<uint8_t>& pix = Pixels(legs.tex);
+		const int tw = legs.tex->GetTexelWidth(), th = legs.tex->GetTexelHeight();
+		const double wide = legs.at[2].X - legs.at[0].X, high = legs.at[1].Y - legs.at[0].Y;
+		if (!pix.Size() || fabs(wide) < 1 || fabs(high) < 1) return;
+		cell = twod->GetHeight() / double(H);
+		const int all = int(twod->GetWidth() / cell) + 1;
+		if (!behind || w != all) behind = false, w = all;
+		leg.Resize(w * H);
+		std::fill_n(leg.Data(), leg.Size(), 0);
+		const int l = std::max(1, int(std::min(legs.at[0].X, legs.at[2].X) / cell)), r = std::min(w - 2, int(std::max(legs.at[0].X, legs.at[2].X) / cell));
+		const int t = std::max(1, int(legs.at[0].Y / cell)), b = std::min(H - 1, int(legs.at[1].Y / cell));
+		for (int y = t; y <= b; y++) for (int x = l; x <= r; x++)
+		{
+			const double f = ((x + 0.5) * cell - legs.at[0].X) / wide, g = ((y + 0.5) * cell - legs.at[0].Y) / high;
+			if (f < 0 || f >= 1 || g < 0 || g >= 1) continue;
+			const int tx = int(floor((legs.u1 + (legs.u2 - legs.u1) * f) * (tw + 2) - 1)), ty = int(floor((legs.v1 + (legs.v2 - legs.v1) * g) * (th + 2) - 1));
+			if (tx >= 0 && ty >= 0 && tx < tw && ty < th) leg[y * w + x] = pix[tx * th + ty];
+		}
+		const double gleam = fmod(now * 5, 260) - 30;
+		const PalEntry ink(255, 12, 6, 26), white(255, 255, 255, 255);
+		auto look = [&](int x, int y) -> PalEntry
+		{
+			if (cover < 1 && Chance(x / 3, y / 3, 23) > cover || behind && is[y * w + x]) return 0;
+			const int c = leg[y * w + x];
+			if (!c)
+			{
+				// ink around it, then a line of light that runs along
+				if (At(leg, x - 1, y) || At(leg, x + 1, y) || At(leg, x, y - 1) || At(leg, x, y + 1)) return ink;
+				for (int v = -2; v <= 2; v++) for (int u = abs(v) - 2; u <= 2 - abs(v); u++) if (At(leg, x + u, y + v)) return Lit(int(floor((x * 0.7 + y - now * 1.1) / 11 + 600)));
+				return 0;
+			}
+			const int s = stuff[c];
+			// a seam of ink where one stuff meets the next
+			for (int k = 0; k < 2; k++)
+			{
+				const int n = At(leg, x + (k == 0), y + (k == 1));
+				if (n && stuff[n] != s && At(leg, x + 2 * (k == 0), y + 2 * (k == 1)) && stuff[At(leg, x + 2 * (k == 0), y + 2 * (k == 1))] != s) return ink;
+			}
+			const int at = std::min(4, (step16[c] + order[y & 3][x & 3] / 2) / 14);
+			PalEntry p = ramp[s][at];
+			return fabs(x - y * 0.6 - gleam) < 2 ? Mix(p, white, 0.65) : p;
+		};
+		for (int y = std::max(0, t - 3); y < H; y++)
+		{
+			const int from = std::max(0, l - 3), to = std::min(w - 1, r + 3);
+			PalEntry next = look(from, y);
+			for (int x = from; x <= to;)
+			{
+				const PalEntry c = next;
+				int run = x + 1;
+				while (run <= to && (next = look(run, y)) == c) run++;
+				if (c.a) Quad(x, y, run - x, 1, c, 1);
+				x = run;
+			}
+		}
 	}
 
 	// the gun as it stands on the screen
@@ -805,6 +897,14 @@ void GyroLean_GunFire()
 	power.now = power.tic + I_GetTimeFrac();
 	auto since = [&](FName what) { return mo->IntVar(what) > 0 ? power.now - mo->IntVar(what) : 999.; };
 	auto blow = [](double t, double lasts) { return t < 0 || t > lasts ? 0. : (1 - t / lasts) * (1 - t / lasts); };
+	if (legs.fresh)
+	{
+		// they turn with the world around them, and are drawn behind the gun
+		legs.fresh = false;
+		static const FName on("hopArcade"), when("hopArcadeTic");
+		const double t = since(when) / 7, cover = mo->BoolVar(on) ? std::min(1., t) : 1 - t;
+		if (cover > 0) { const bool behind = power.Look(); power.Legs(cover, behind); }
+	}
 
 	if (mo->IntVar(wind) > 0)
 	{
