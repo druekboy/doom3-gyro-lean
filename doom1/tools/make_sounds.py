@@ -166,3 +166,41 @@ def warp(s, a, b, up):
     v = (.3+.7*u) if up else np.exp(-t/(s*.45)); return (.55*crush(square(ph, .25), 3, 4) + .3*crush(square(ph*1.5, .5), 3, 4) + .4*chipnoise(s, 1500 if up else 9000, 9000 if up else 700, s*.6)*v)*v
 save('warpin', mix((0, warp(.42, 110, 1760, True)), (.40, .9*kick(T(.3), 300, 45, .1))), .7, .9)
 save('warpout', warp(.6, 1320, 55, False), .65, .9)
+
+
+# --- what you earn, and what comes after
+def tone(f, s, duty=.25, d=.12): t = T(s); return crush(square(2*np.pi*f*t, duty), 3, 4) * np.exp(-t/d)
+def ping(f): t = T(.5); x = tone(f, .06, .5, .3); y = tone(f*1.335, .5, .5, .13); return mix((0, .5*x), (.055, .5*y), (0, .25*click(t)))
+def coin(k): return ping(988 * 2 ** (k / 12))
+save('coin1', coin(0), .55); save('coin2', coin(3), .55); save('coin3', coin(7), .55)
+def bell(f, s=1.1): t = T(s); return sum(np.sin(2*np.pi*f*h*t) * np.exp(-t/(d*s)) * a for h, a, d in ((1, 1, .5), (2.01, .6, .32), (3.02, .4, .2), (5.4, .25, .1)))
+# the jackpot: a run up, a held chord that trills, and coins pouring out
+run = [(i*.045, .5*tone(523.25*2**(k/12), .12, .25, .09)) for i, k in enumerate((0, 4, 7, 12, 16, 19, 24, 28))]
+hold = [(.38 + i*.05, .34*tone(523.25*2**(k/12), .12, .125, .1)) for i, k in enumerate((24, 28, 31, 36)*6)]
+pour = [(.42 + i*.055 + rng.uniform(0, .03), .22*ping(rng.choice((988, 1175, 1319, 1568, 1976)))) for i in range(26)]
+save('jackpot', mix(*run, *hold, *pour, (.36, .9*kick(T(.6), 300, 45, .2)), (.36, .5*bell(1046.5))), .92, 1.3)
+# a stage is won
+mel = ((0, 0, .1), (.1, 0, .1), (.2, 0, .1), (.3, 0, .28), (.6, -4, .28), (.9, -2, .28), (1.2, 0, .2), (1.4, -2, .1), (1.5, 0, .9)); fan = []
+for at, k, l in mel:
+    for h, a in ((0, .5), (-5, .34), (4 if k else 4, .3)): fan.append((at, a*tone(523.25*2**((k+h)/12), l*1.25, .25, l*.9)))
+    fan.append((at, .55*crush(square(glide(T(l), 65.4*2**(k/12)*2, 65.4*2**(k/12), .01), .5), 6, 4)*np.exp(-T(l)/.2)))
+fan += [(1.5 + i*.06, .2*tone(1046.5*2**(k/12), .14, .125, .1)) for i, k in enumerate((0, 4, 7, 12, 7, 4, 0, 4, 7, 12, 16, 19))]
+save('clear', mix(*fan), .85, 1.2)
+save('tally', tone(1318, .05, .25, .02), .4); save('stamp', mix((0, kick(T(.5), 260, 40, .16)), (0, .7*click(T(.2))), (.0, .5*bell(784, .5))), .95, 1.6)
+# a dragon calls
+t = T(1.25); g = 92 * (1 + .9*np.exp(-((t - .28)/.2)**2) - .35*np.clip(t - .5, 0, 1)); ph = 2*np.pi*np.cumsum(g)/R; rough = 1 + .5*np.sin(2*np.pi*31*t) + .3*filt(noise(t), 'low', 60)*6
+x = (saw(ph) + .7*saw(ph*1.505) + .5*square(ph*.5)) * rough; x = filt(np.tanh(x*1.5), 'band', [130, 2600]) + .5*filt(noise(t), 'band', [500, 3800])*(.4 + .6*np.exp(-((t - .35)/.25)**2)); save('roar', crush(x*np.minimum(t/.06, 1)*np.exp(-np.maximum(t - .45, 0)/.26), 2, 6), .95, 1.8)
+# the plug is pulled: everything it was runs down
+t = T(1.5); g = 620*np.exp(-t/.42) + 24; ph = 2*np.pi*np.cumsum(g*(1 + .03*np.sin(2*np.pi*(9 - 5*t)*t)))/R; hum = .4*np.sin(2*np.pi*np.cumsum(118*np.exp(-t/1.1))/R)
+save('unplug', crush((.55*saw(ph) + .35*square(ph*1.5, .25) + hum)*np.minimum(1, (1.5 - t)/.5), 4, 5), .8, 1.3)
+t = T(.5); save('tube', mix((0, .9*np.sin(glide(t, 15000, 9000, .05))*.12*np.exp(-t/.12)), (0, .8*kick(t, 160, 38, .12)), (0, .55*filt(noise(t), 'high', 3000)*np.exp(-t/.05)), (.03, .18*filt(noise(t), 'high', 5000)*np.exp(-t/.2))), .9, 1.4)
+# after it: your own breath and your own heart
+def air(s, lo, hi, up): t = T(s); e = np.sin(np.pi*np.clip(t/s, 0, 1)**up)**1.4; n = noise(t); return (filt(n, 'band', [lo, hi])*1.1 + .5*filt(n, 'band', [hi, hi*2.2])*.5) * e * (1 + .12*np.sin(2*np.pi*23*t)*e)
+heart = lambda: mix((0, np.sin(glide(T(.2), 74, 42, .04))*np.exp(-T(.2)/.055)), (.17, .7*np.sin(glide(T(.2), 66, 40, .04))*np.exp(-T(.2)/.05)))
+def breath(k): return mix((0, .5*air(.62, 420, 1500, .8)), (.74, .8*air(.86, 260, 950, .6)), *[(i*.62 + .05, 1.0*heart()) for i in range(k)])
+save('breath1', breath(2), .6); save('breath2', mix((0, breath(3)), (1.72, .8*breath(1))), .6)
+# a neon letter that will not start
+t = T(.62); gate = np.zeros(len(t))
+for a_, b_ in ((0, .03), (.07, .09), (.16, .26), (.29, .31), (.36, .62)): gate[(t >= a_) & (t < b_)] = 1
+buzz = (.5*saw(2*np.pi*120*t) + .35*square(2*np.pi*240*t, .3)); save('neon', filt(buzz*gate, 'band', [200, 5200])*np.exp(-t/.5) + .4*filt(noise(t), 'high', 4000)*(np.diff(gate, prepend=0) > 0).astype(float)*8, .5)
+t = T(.16); save('glitch', crush(filt(noise(t), 'band', [600, 9000])*(chipnoise(.16, 60, 40, .1) > 0)[:len(t)] + .5*square(2*np.pi*97*t, .3), 5, 3)*np.exp(-t/.09), .5)

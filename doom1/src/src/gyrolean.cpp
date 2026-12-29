@@ -18,6 +18,7 @@
 #include "a_dynlight.h"
 #include <zmusic.h>
 #include "s_music.h"
+#include "i_sound.h"
 #include "c_cvars.h"
 #include "c_dispatch.h"
 #include "c_bind.h"
@@ -234,6 +235,8 @@ CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 }
 CCMD(glean_test_door) { auto& s = players[consoleplayer].mo->Level->sectors[1]; Printf("GL door %.0f me %.0f vel %.1f high %.0f z %.0f fit %.0f\n", s.ceilingplane.ZatPoint(s.centerspot), players[consoleplayer].mo->X(), players[consoleplayer].mo->Vel.X, players[consoleplayer].mo->Height, players[consoleplayer].mo->Z(), GyroLean_Fit(players[consoleplayer].mo, players[consoleplayer].mo->Pos().XY())); }
 CCMD(glean_test_yaw) { Printf("GL yaw %.2f lean %.1f neck %.1f open %d\n", (players[consoleplayer].mo->Angles.Yaw + DAngle::fromBam(LocalViewAngle)).Normalized360().Degrees(), gl.lean, gl.nY, gl.open); }
+CCMD(glean_test_exit) { primaryLevel->ExitLevel(0, false); }
+CCMD(glean_test_secret) { P_GiveSecret(primaryLevel, players[consoleplayer].mo, true, true, -1); }
 CCMD(glean_test_l3) { event_t ev = {}; ev.type = EV_KeyDown; ev.data1 = KEY_PAD_LTHUMB; GyroLean_Event(&ev); }
 CCMD(glean_test_info)
 {
@@ -487,6 +490,7 @@ static const struct { const char* cls; const char* icon; } wheelIcons[] =
 	{ "ID24Incinerator", "INCNA0" }, { "ID24CalamityBlade", "CBLDA0" },		// Legacy of Rust
 };
 
+bool GyroLean_Arcade();
 static void BuildWheel(AActor* mo)
 {
 	gl.count = 0;
@@ -572,7 +576,7 @@ static void UpdateWheel(AActor* mo, const FPad& pad, bool can)
 			float a = atan2f(pad.rx, pad.ry) * 180 / (float)PI + step * 0.5f;
 			if (a < 0) a += 360;
 			const int slice = std::clamp(int(a / step), 0, gl.count - 1);
-			if (slice != gl.pointed) { gl.pointed = slice; Sound("menu/cursor"); }
+			if (slice != gl.pointed) { gl.pointed = slice; Sound(GyroLean_Arcade() ? "glean/tally" : "menu/cursor"); }
 		}
 		else if (mag < glean_wheel_release)
 		{
@@ -614,7 +618,7 @@ static void UpdateWheel(AActor* mo, const FPad& pad, bool can)
 			float a = atan2f(pad.rx, pad.ry) * 180 / (float)PI + step * 0.5f;
 			if (a < 0) a += 360;
 			const int slice = std::clamp(int(a / step), 0, gl.count - 1);
-			if (slice != gl.pointed) { gl.pointed = slice; Sound("menu/cursor"); }
+			if (slice != gl.pointed) { gl.pointed = slice; Sound(GyroLean_Arcade() ? "glean/tally" : "menu/cursor"); }
 		}
 		else if (mag < glean_wheel_release && gl.pointed >= 0)
 		{
@@ -1383,6 +1387,45 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, LevelSong)
 }
 
 // Six arrows: the band plays faster. Called all the time, also in menus and between the levels.
+int GyroLean_Note(int slot);
+
+// Everything that sounds, and the music, 1 = as it is. The moment before the blast is silent; what comes after it is not
+// loud either; and when you die in the arcade its power goes first.
+static void Mood(AActor* mo)
+{
+	static const FName wind("hopWind"), of("hopWindOf"), hang("hopHang"), hangOf("hopHangOf"), tube("hopTube");
+	static const int last[] = { 5, 10, 14, 18, 22, 26 };
+	double sound = 1, song = 1;
+	if (mo)
+	{
+		const int w = mo->IntVar(wind), t = mo->IntVar(tube);
+		if (w > 0 && w >= last[std::clamp(mo->IntVar(of), 1, 6) - 1] + 3) sound = song = 0;
+		else if (const int h = mo->IntVar(hang))
+		{
+			const double left = std::clamp(h / double(std::max(1, mo->IntVar(hangOf))), 0., 1.), k = std::min(1., left * 1.6);
+			sound = 1 - 0.35 * k;
+			song = 1 - 0.9 * k;
+		}
+		if (t > 0)
+		{
+			song = std::clamp((46 - t) / 14., 0., 1.);
+			sound = t < 46 ? 1 : 0.4;
+		}
+	}
+	if (GyroLean_Note(7)) song *= 0.25;
+	static double was = 1;
+	if (fabs(sound - was) > 0.004)
+	{
+		was = sound;
+		if (GSnd) GSnd->SetSfxVolume(float(snd_sfxvolume * snd_mastervolume * sound));
+	}
+	if (fabs(song - GyroLean_Quiet) > 0.004)
+	{
+		GyroLean_Quiet = song;
+		if (GSnd) GSnd->SetMusicVolume(std::clamp(float(snd_musicvolume * relative_volume * snd_mastervolume * song), 0.f, 1.f));
+	}
+}
+
 void GyroLean_Music()
 {
 	static double speed = 1, last = 0;
@@ -1391,9 +1434,27 @@ void GyroLean_Music()
 	static const FName marine("DoomPlayer"), chain("hopHeld"), fade("hopFadeOf");
 	static const FName world("hopArcade"), ult("hopUlt"), wind("hopWind"), of("hopWindOf"), power("hopPower");
 	AActor* mo = gamestate == GS_LEVEL ? Me() : nullptr;
-	if (mo && (mo->health <= 0 || !mo->IsKindOf(marine))) mo = nullptr;
+	if (mo && !mo->IsKindOf(marine)) mo = nullptr;
+	Mood(mo);
+	static const FName tube("hopTube");
+	if (const int t = mo ? mo->IntVar(tube) : 0)
+	{
+		// the plug is pulled: it gets slower and deeper until nothing is left
+		const double k = std::clamp(t / 44., 0., 1.);
+		ZMusic_SetArcade(t < 50 ? 1 : 0, t < 50 ? -16 * k * k : 0);
+		ZMusic_SetSpeed(speed = t < 50 ? std::max(0.3, 1.25 - 0.95 * k) : 1);
+		return;
+	}
+	if (GyroLean_Note(6))
+	{
+		// a level that ended in the arcade
+		ZMusic_SetArcade(1, 0);
+		if (speed != 1.1) ZMusic_SetSpeed(speed = 1.1);
+		return;
+	}
+	if (mo && mo->health <= 0) mo = nullptr;
 	// the arcade plays the level's own song. What it hears now you hear in a moment, so it is told a little early
-	static const int over[] = { 7, 12, 17, 22, 26, 31 };
+	static const int over[] = { 8, 14, 21, 27, 33, 40 };
 	const bool comes = mo && glean_arcade_world && mo->IntVar(wind) > 0 && mo->IntVar(wind) >= over[std::clamp(mo->IntVar(of), 1, 6) - 1] - 6;
 	const int left = mo ? mo->IntVar(ult) : 0;
 	const bool arcade = comes || mo && mo->BoolVar(world) && (left <= 0 || left > 5);
@@ -1621,6 +1682,8 @@ bool GyroLean_SlimBar()
 	return glean_slimbar && screenblocks == 10 && StatusBar && StatusBar->IsKindOf(FName("DoomStatusBar"));
 }
 
+void GyroLean_ArcadeWheel(double cx, double cy, double radius, int count, int pointed, int held, FGameTexture* const* icons, const bool* empty, const char* name, int ammo, double open, double wait);
+
 void GyroLean_Draw2D()
 {
 	if (!gl.open || gl.count <= 0 || !Me() || automapactive) return;
@@ -1634,6 +1697,32 @@ void GyroLean_Draw2D()
 	if (!flat) flat = Pic("FLOOR4_8", ETextureType::Flat);
 	const int fade = int(255 * std::clamp(t * 4, 0., 1.));
 	auto& pl = players[consoleplayer];
+
+	if (GyroLean_Arcade())
+	{
+		// while an ult runs it is one of the arcade's own
+		static const struct { const char* cls; const char* name; } names[] = { { "Pistol", "PISTOL" }, { "Shotgun", "SHOTGUN" }, { "SuperShotgun", "SUPER" }, { "Chaingun", "CHAINGUN" }, { "RocketLauncher", "ROCKET" },
+			{ "PlasmaRifle", "PLASMA" }, { "BFG9000", "BFG" }, { "Chainsaw", "CHAINSAW" }, { "ID24Incinerator", "FIRE" }, { "ID24CalamityBlade", "BLADE" } };
+		TArray<FGameTexture*> icons(gl.count, true);
+		TArray<bool> dry(gl.count, true);
+		int held = -1, left = -1;
+		const char* name = "FIST";
+		for (int i = 0; i < gl.count; i++)
+		{
+			AActor* item = gl.slots[i];
+			AActor* a = item->PointerVar<AActor>(NAME_Ammo1);
+			icons[i] = nullptr;
+			dry[i] = a && a->IntVar(NAME_Amount) <= 0;
+			if (item == pl.ReadyWeapon) held = i;
+			for (auto& ic : wheelIcons) if (item->GetClass()->TypeName == FName(ic.cls)) icons[i] = Pic(ic.icon, ETextureType::Sprite);
+			if (i != gl.pointed) continue;
+			name = "";
+			for (auto& k : names) if (item->GetClass()->TypeName == FName(k.cls)) name = k.name;
+			if (a) left = a->IntVar(NAME_Amount);
+		}
+		GyroLean_ArcadeWheel(cx, cy, R, gl.count, gl.pointed, held, icons.Data(), dry.Data(), name, left, e, t);
+		return;
+	}
 
 	for (int i = 0; i < gl.count; i++)
 	{

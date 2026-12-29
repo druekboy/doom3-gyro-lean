@@ -200,6 +200,8 @@ class DoomPlayer : PlayerPawn
 		if (hopTallyTic > now) hopTallyTic = 0;
 		if (hopArcadeTic > now) hopArcadeTic = 0;
 		if (hopFeedTic > now) hopFeedTic = 0;
+		if (hopJackTic > now) hopJackTic = 0;
+		if (hopFeastTic > now) hopFeastTic = 0;
 		if (hopComboTic > now) hopComboTic = hopCombo = 0;
 		if (hopScoreTic > now) hopScoreTic = 0;
 		if (hopNeonTic > now) hopNeonTic = 0;
@@ -305,7 +307,7 @@ class DoomPlayer : PlayerPawn
 		TorchThink();
 		hopKicking = 0;
 		LegThink();
-		if (hopArcade || hopShine || hopTuneLoud > 0) ArcadeOff();
+		if (!hopArcade && hopTube <= 0 && (hopShine || hopTuneLoud > 0)) ArcadeOff();
 		Super.DeathThink();
 	}
 

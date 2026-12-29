@@ -28,3 +28,19 @@ HardwareShader PostProcess Scene
 	Uniform float time
 	Uniform float power
 }
+
+HardwareShader PostProcess Scene
+{
+	Name "gleanhush"
+	Shader "shaders/glean/hush.fp" 330
+	Uniform float dim
+	Uniform float grey
+}
+
+HardwareShader PostProcess Screen
+{
+	Name "gleantube"
+	Shader "shaders/glean/tube.fp" 330
+	Uniform float stage
+	Uniform float time
+}

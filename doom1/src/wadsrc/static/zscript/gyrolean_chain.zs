@@ -23,6 +23,9 @@ class GleanChainHandler : StaticEventHandler
 		let it = ThinkerIterator.Create("ArcadeSkin");		// from a savegame
 		ArcadeSkin s;
 		while (s = ArcadeSkin(it.Next())) skins.Push(s);
+		let mo = DoomPlayer(players[consoleplayer].mo);
+		if (mo && e.IsSaveGame) mo.NotesOut();
+		else if (mo) mo.NotesNew();
 	}
 
 	override void WorldUnloaded(WorldEvent e)
@@ -74,6 +77,7 @@ class GleanChainHandler : StaticEventHandler
 			mo.hopComboTic = Level.maptime;
 			mo.hopTopCombo = max(mo.hopTopCombo, mo.hopCombo);
 			mo.hopScore += 10 * min(m.SpawnHealth(), 4000) / 2 * (n + 1);
+			mo.hopLevelScore += 10 * min(m.SpawnHealth(), 4000) / 2 * (n + 1);
 			mo.hopScoreTic = Level.maptime;
 			int power = GleanArcade.Power();
 			size *= 0.62 + 0.085 * power;
@@ -163,7 +167,7 @@ class GleanChainHandler : StaticEventHandler
 		rush += clamp(want - rush, -0.06, 0.05);
 		// the arcade rolls in and out
 		double went = mo ? (Level.maptime - mo.hopArcadeTic) / 16. : 1;
-		bool see = mo && mo.health > 0 && !automapactive && (mo.hopArcade || mo.hopArcadeTic > 0 && went < 1);
+		bool see = mo && (mo.health > 0 || mo.hopTube > 0) && !automapactive && (mo.hopArcade || mo.hopArcadeTic > 0 && went < 1);
 		PPShader.SetEnabled("gleanarcade", see);
 		if (see)
 		{
@@ -171,6 +175,21 @@ class GleanChainHandler : StaticEventHandler
 			PPShader.SetUniform1f("gleanarcade", "reach", mo.hopArcade ? (went >= 1 ? 2. : went) : 1 - went);
 			PPShader.SetUniform1f("gleanarcade", "power", GleanArcade.Power());
 			PPShader.SetUniform1f("gleanarcade", "time", (Level.maptime % 35000) / 35.);
+		}
+		// before it, after it, and when it is taken away from you
+		double hush = mo ? mo.Hush(1) : 0, hang = mo && mo.hopHangOf > 0 ? clamp(1.7 * mo.hopHang / mo.hopHangOf, 0, 1) : 0, stage = mo ? mo.TubeStage(0) : -1;
+		double dim = max(0.55 * hush, 0.24 * hang, stage >= 4 ? 0.52 : 0), grey = max(0.9 * hush, 0.5 * hang, stage >= 4 ? 0.7 : 0);
+		PPShader.SetEnabled("gleanhush", dim > 0.005 && !automapactive);
+		if (dim > 0.005)
+		{
+			PPShader.SetUniform1f("gleanhush", "dim", dim);
+			PPShader.SetUniform1f("gleanhush", "grey", grey);
+		}
+		PPShader.SetEnabled("gleantube", stage >= 0 && stage < 90 && !menuactive);
+		if (stage >= 0)
+		{
+			PPShader.SetUniform1f("gleantube", "stage", stage);
+			PPShader.SetUniform1f("gleantube", "time", (Level.maptime % 35000) / 35.);
 		}
 		PPShader.SetEnabled("gleanspeed", rush > 0.02);
 		if (rush <= 0.02) return;

@@ -213,6 +213,7 @@ extend class DoomPlayer
 		PowerThink();
 		DipThink();
 		ArcadeThink();
+		ShowsThink();
 		ShineThink();
 	}
 

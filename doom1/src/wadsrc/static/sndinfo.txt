@@ -367,6 +367,24 @@ glean/zap "sounds/glean/zap.wav"
 glean/theme "sounds/glean/theme.wav"
 glean/warpin "sounds/glean/warpin.wav"
 glean/warpout "sounds/glean/warpout.wav"
+glean/coin1 "sounds/glean/coin1.wav"
+glean/coin2 "sounds/glean/coin2.wav"
+glean/coin3 "sounds/glean/coin3.wav"
+glean/jackpot "sounds/glean/jackpot.wav"
+glean/clear "sounds/glean/clear.wav"
+glean/tally "sounds/glean/tally.wav"
+glean/stamp "sounds/glean/stamp.wav"
+glean/roar "sounds/glean/roar.wav"
+glean/unplug "sounds/glean/unplug.wav"
+glean/tube "sounds/glean/tube.wav"
+glean/breath1 "sounds/glean/breath1.wav"
+glean/breath2 "sounds/glean/breath2.wav"
+glean/neon "sounds/glean/neon.wav"
+glean/glitch "sounds/glean/glitch.wav"
+$random glean/coin { glean/coin1 glean/coin2 glean/coin3 }
+$limit glean/coin1 6
+$limit glean/coin2 6
+$limit glean/coin3 6
 $limit glean/zap 4
 $rumbledef	GLEANLOCK	3	.5	.7	.2	.2
 $rumbledef	GLEANULT	9	1	.8	.6	.6

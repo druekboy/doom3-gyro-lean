@@ -17,6 +17,9 @@
 #include <map>
 #include "vm.h"
 #include "colormatcher.h"
+#include "v_font.h"
+#include "c_dispatch.h"
+#include "s_sound.h"
 
 static const int CARVE_W = 128, CARVE_H = 50, GRIPS = 6;
 
@@ -191,6 +194,26 @@ void GyroLean_AddTextures()
 //==========================================================================
 // Where the gun is on the screen, whatever gun it is: hw_weapon.cpp says so while it draws it.
 //==========================================================================
+// a filled piece of the screen that respects the clip rectangle
+static void Piece(int l, int t, int w, int h, PalEntry c)
+{
+	int cx, cy, cw, ch;
+	twod->GetClipRect(&cx, &cy, &cw, &ch);
+	if (cw >= 0)
+	{
+		const int r = std::min(l + w, cx + cw);
+		l = std::max(l, cx);
+		w = r - l;
+	}
+	if (ch >= 0)
+	{
+		const int b = std::min(t + h, cy + ch);
+		t = std::max(t, cy);
+		h = b - t;
+	}
+	if (w > 0 && h > 0) twod->AddColorOnlyQuad(l, t, w, h, c);
+}
+
 static struct FGunShape
 {
 	FGameTexture* tex = nullptr;
@@ -230,6 +253,7 @@ static void FlashBang()
 }
 
 EXTERN_CVAR(Bool, glean_slimbar)
+EXTERN_CVAR(Bool, glean_arcade_world)
 EXTERN_CVAR(Int, glean_arcade)
 PalEntry GyroLean_Hue(int i);
 
@@ -251,8 +275,10 @@ static void UltFlash()
 static const PalEntry hues[] = { PalEntry(255, 255, 36, 56), PalEntry(255, 255, 132, 0), PalEntry(255, 255, 232, 28), PalEntry(255, 40, 236, 72), PalEntry(255, 28, 150, 255), PalEntry(255, 196, 64, 255) };
 PalEntry GyroLean_Hue(int i) { return hues[((i % 6) + 6) % 6]; }
 // how many of them there are to play with: one for every arrow
+int GyroLean_Note(int slot);
 static int Power()
 {
+	if (GyroLean_Note(6) || GyroLean_Note(8)) return 6;
 	static const FName marine("DoomPlayer"), power("hopPower");
 	AActor* mo = players[consoleplayer].mo;
 	return mo && mo->IsKindOf(marine) ? std::clamp(mo->IntVar(power), 1, 6) : 1;
@@ -823,7 +849,7 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
 			if (c.a)
 			{
 				const int l = int(left + x * dx), t = int(top + y * dy);
-				twod->AddColorOnlyQuad(l, t, int(left + run * dx) - l, int(top + (y + 1) * dy) - t, c);
+				Piece(l, t, int(left + run * dx) - l, int(top + (y + 1) * dy) - t, c);
 			}
 			x = run;
 		}
@@ -1193,4 +1219,362 @@ void GyroLean_Beam()
 			from = x; last = color; seen = alpha;
 		}
 	}
+}
+
+//==========================================================================
+// What the arcade shows when you have earned it
+//==========================================================================
+CVAR(Bool, glean_ulted, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)		// the first ult ever is over: the title knows
+CVAR(Int, glean_hilevel, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+
+// What the end of a level is told about it: 0 ults, 1 best combo, 2 score, 3 the arcade still runs, 4 highest score of a
+// level, 5 there was an ult, 6 the arcade has the whole screen right now, 7 the music steps back for so many ms
+static int notes[9];			// 8: all colours, for a moment
+static uint64_t noteTime[9];
+int GyroLean_Note(int slot) { return slot >= 6 && I_msTime() > noteTime[slot] ? 0 : notes[slot]; }
+
+DEFINE_ACTION_FUNCTION(_DoomPlayer, ShowNote)
+{
+	PARAM_PROLOGUE;
+	PARAM_INT(slot); PARAM_INT(value);
+	slot = std::clamp(slot, 0, 8);
+	if (value >= 0)
+	{
+		notes[slot] = value;
+		noteTime[slot] = I_msTime() + (slot == 7 ? value : 200);
+		if (slot == 4 && value > glean_hilevel) glean_hilevel = value;
+		if (slot == 5 && value) glean_ulted = true;
+	}
+	ACTION_RETURN_INT(slot == 4 ? glean_hilevel : slot == 5 ? int(glean_ulted) : GyroLean_Note(slot));
+}
+
+// runs of one colour, a row at a time, in Doom's own pixels
+template<class F> static void Raster(double left, double top, double cell, int w, int h, F look)
+{
+	const int H = twod->GetHeight(), W = twod->GetWidth();
+	for (int y = 0; y < h; y++)
+	{
+		const int t = int(top + y * cell), b = int(top + (y + 1) * cell);
+		if (b <= 0 || t >= H) continue;
+		PalEntry next = look(0, y);
+		for (int x = 0; x < w;)
+		{
+			const PalEntry c = next;
+			int run = x + 1;
+			while (run < w && (next = look(run, y)) == c) run++;
+			const int l = int(left + x * cell), r = int(left + run * cell);
+			if (c.a && r > 0 && l < W) Piece(l, t, r - l, b - t, c);
+			x = run;
+		}
+	}
+}
+static const uint8_t bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+
+// light that turns behind something precious
+DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawRays)
+{
+	PARAM_PROLOGUE;
+	PARAM_FLOAT(x); PARAM_FLOAT(y); PARAM_FLOAT(cell); PARAM_FLOAT(radius); PARAM_FLOAT(time); PARAM_FLOAT(seen);
+	const int r = int(radius);
+	if (r < 2 || seen <= 0) return 0;
+	Raster(x - r * cell, y - r * cell, cell, r * 2, r * 2, [&](int px, int py) -> PalEntry
+	{
+		const double u = px + 0.5 - r, v = py + 0.5 - r, d = sqrt(u * u + v * v) / r;
+		if (d >= 1) return 0;
+		const double a = atan2(v, u) / (2 * M_PI) + time * 0.004, arm = a * 12, in = arm - floor(arm), a2 = atan2(v, u) / (2 * M_PI) - time * 0.0025, arm2 = a2 * 7, in2 = arm2 - floor(arm2);
+		const double k = (in < 0.5 ? 0.62 * (1 - fabs(in - 0.25) * 2.4) : 0) + (in2 < 0.4 ? 0.3 : 0), g = bayer[py & 3][px & 3] / 16.;
+		const double l = k * (1 - d) * 1.9 * seen + std::max(0., 0.42 - d) * 1.6 * seen;
+		const int step = int(l * 4 + g * 0.95);
+		if (step <= 0) return 0;
+		PalEntry c = Mix(GyroLean_Hue(int(floor(arm)) + 600), PalEntry(255, 255, 255, 255), step >= 4 ? 0.7 : step >= 3 ? 0.3 : 0);
+		c.a = uint8_t(std::min(230, 55 * step));
+		return c;
+	});
+	return 0;
+}
+
+// One of Doom's pictures as the arcade's own thing: ink around it, colours running over it, few hard steps of light.
+static void ArcadeThing(FGameTexture* tex, double cx, double cy, double cell, double hue, double time, bool dead, bool loud)
+{
+	if (!tex) return;
+	const TArray<uint8_t>& pix = Pixels(tex);
+	const int w = tex->GetTexelWidth(), h = tex->GetTexelHeight();
+	if (!pix.Size()) return;
+	auto at = [&](int x, int y) { return x < 0 || y < 0 || x >= w || y >= h ? 0 : int(pix[x * h + y]); };
+	const double gleam = fmod(time * 2.2, 130) - 10;
+	Raster(cx - (w / 2. + 2) * cell, cy - (h / 2. + 2) * cell, cell, w + 4, h + 4, [&](int px, int py) -> PalEntry
+	{
+		const int x = px - 2, y = py - 2, c = at(x, y);
+		if (!c)
+		{
+			if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) return PalEntry(255, 12, 5, 26);
+			if (loud && (at(x - 2, y) || at(x + 2, y) || at(x, y - 2) || at(x, y + 2) || at(x - 1, y - 1) || at(x + 1, y + 1) || at(x + 1, y - 1) || at(x - 1, y + 1))) return PalEntry(255, 255, 255, 255);
+			return 0;
+		}
+		const PalEntry p = GPalette.BaseColors[c], white(255, 255, 255, 255);
+		const double l = std::min(1., pow(std::max({ p.r, p.g, p.b }) / 255., 0.62) * 1.3), s = floor(l * 4 + bayer[y & 3][x & 3] / 16. * 0.8) / 4;
+		PalEntry k = GyroLean_Hue(int(floor((x * 0.5 + y * 0.9 - time * (loud ? 0.5 : 0.15)) / 9 + hue + 600)));
+		if (dead) k = PalEntry(255, 120, 60, 80);
+		k = s < 0.55 ? Mix(PalEntry(255, 0, 0, 0), k, 0.25 + 1.3 * s) : Mix(k, white, (s - 0.55) * 1.5);
+		return !dead && fabs(x - y * 0.6 - gleam) < 1.6 ? Mix(k, white, 0.7) : k;
+	});
+}
+
+// The weapon wheel while an ult runs: a dragon's hoard. Gold with bulbs in it around panes of coloured glass, a neon
+// arrow in the middle that turns to where you point.
+void GyroLean_ArcadeWheel(double cx, double cy, double radius, int count, int pointed, int held, FGameTexture* const* icons, const bool* empty, const char* name, int ammo, double open, double wait)
+{
+	static double turned = 0, out[16] = {}, last = 0;
+	const double cell = twod->GetHeight() / 200., time = I_msTimeF() * 35 / 1000, dt = std::clamp(time - last, 0., 4.);
+	last = time;
+	const double R = radius / cell, r = R * 0.43, step = 360. / count, spin = (open - 1) * 70;
+	for (int i = 0; i < count && i < 16; i++) out[i] += ((i == pointed ? 1 : 0) - out[i]) * (1 - pow(0.55, dt));
+	if (pointed >= 0) turned += remainder(pointed * step - turned, 360.) * (1 - pow(0.5, dt));
+	const PalEntry white(255, 255, 255, 255), ink(255, 12, 5, 26), black(255, 0, 0, 0);
+	static const PalEntry gold[] = { PalEntry(255, 87, 40, 12), PalEntry(255, 158, 96, 20), PalEntry(255, 255, 196, 36), PalEntry(255, 255, 222, 110), PalEntry(255, 255, 246, 200) };
+	const int n = int(R + 16);
+	auto brass = [&](double u, double v, double d, double e, int x, int y)		// a round gold bar: e from -1 to 1 across it
+	{
+		const double l = 0.5 + 0.42 * (-(u * 0.55 + v * 0.8) / std::max(d, 1.)) * (e < 0 ? -1 : 1) * fabs(e) + 0.3 * (1 - fabs(e));
+		return gold[std::clamp(int(l * 4.6 + bayer[y & 3][x & 3] / 16. * 0.8 - 0.3), 0, 4)];
+	};
+	Raster(cx - n * cell, cy - n * cell, cell, n * 2, n * 2, [&](int px, int py) -> PalEntry
+	{
+		const double u = px + 0.5 - n, v = py + 0.5 - n, d = sqrt(u * u + v * v);
+		if (d > R + 14 || open <= 0.02) return 0;
+		const double a = atan2(u, -v) * 180 / M_PI;
+		// the arrow sits on the ring and looks out
+		if (pointed >= 0 && d > r - 12 && d < r + 5)
+		{
+			const double b = turned * M_PI / 180, along = u * sin(b) - v * cos(b), side = fabs(u * cos(b) + v * sin(b)), tip = r + 4 - along;
+			if (tip > -1 && tip < 12 && side < tip + 1.4 && side > tip - 7) { const double m = fabs(side - (tip - 2.8)) * 0.72; return m > 2.2 ? ink : m < 0.8 ? white : GyroLean_Hue(pointed); }
+		}
+		// the middle: a screen in a gold ring
+		if (d < r - 3)
+		{
+			const double e = (d - (r - 5.5)) / 2.2;
+			if (d > r - 4) return ink;
+			if (d > r - 8) return brass(u, v, d, e, px, py);
+			if (d > r - 9) return ink;
+			const double roll = fmod(time * 0.7, 2 * r) - r;
+			PalEntry c = (py & 1) ? PalEntry(255, 16, 7, 40) : PalEntry(255, 26, 12, 62);
+			return fabs(v - roll) < 3 ? Mix(c, PalEntry(255, 120, 90, 220), 0.25) : c;
+		}
+		if (d < r - 2) return 0;
+		double rel = a - spin + step / 2;
+		rel -= floor(rel / 360) * 360;
+		const int i = std::min(int(rel / step), count - 1);
+		const double mid = (rel - (i + 0.5) * step), wide = step / 2 * std::min(1., open * 1.15);
+		const double gap = (wide - fabs(mid)) * M_PI / 180 * d;		// how far to the next one, in pixels
+		const double pop = i < 16 ? out[i] : 0, far = R + 5 * pop;
+		const bool on = i == pointed;
+		const PalEntry hue = GyroLean_Hue(i);
+		if (gap < 1.2) return 0;
+		if (gap < 2.4 || (d > far + 6.2 && d <= far + 7.4) || d < r - 0.8) return d <= far + 7.4 ? ink : PalEntry(0);
+		if (d > far + 7.4)
+		{
+			// its light in the air
+			if (pop < 0.1) return 0;
+			const double g = pop * (1 - (d - far - 7.4) / 5) * (0.75 + 0.25 * sin(time * 0.5));
+			const int s = int(g * 4 + bayer[py & 3][px & 3] / 16. * 0.95);
+			return s <= 0 ? PalEntry(0) : PalEntry(uint8_t(std::min(s, 4) * 50), hue.r, hue.g, hue.b);
+		}
+		if (d > far)
+		{
+			// gold, with bulbs that chase each other
+			const double seg = fabs(remainder(a - spin, 9.)) * M_PI / 180 * d, e = (d - far - 3.1) / 3.1;
+			if (seg < 1.7 && fabs(e) < 0.55)
+			{
+				const int k = int(floor((a - spin) / 9 + 0.5)) + 400;
+				const bool lit = (k + int(time / (on ? 2 : 5))) % 3 == 0;
+				return lit ? (seg < 0.9 && fabs(e) < 0.3 ? white : Mix(GyroLean_Hue(k), white, 0.35)) : Mix(GyroLean_Hue(k), black, 0.55);
+			}
+			return brass(u, v, d, e, px, py);
+		}
+		if (d > far - 1) return ink;
+		// a neon line along the inside
+		if (d < r + 3.2)
+		{
+			const double m = fabs(d - r - 1.2);
+			const double run = 0.5 + 0.5 * sin(a * 0.2 - time * 0.35);
+			return m > 1.5 ? ink : m < 0.6 ? Mix(hue, white, 0.45 + 0.5 * run) : hue;
+		}
+		// the pane: scales under glass
+		const int row = int(floor(d / 5)), col = int(floor(mid * M_PI / 180 * (row * 5 + 2.5) / 5 + (row & 1 ? 0.5 : 0) + 100));
+		const double cu = mid * M_PI / 180 * (row * 5 + 2.5) / 5 + (row & 1 ? 0.5 : 0) + 100 - col - 0.5, cv = d / 5 - row;
+		const bool arch = fabs(cv - (0.95 - cu * cu * 2.6)) < 0.13;
+		const double deep = (d - r) / (R - r), g = bayer[py & 3][px & 3] / 16. - 0.47;
+		const double l = (on ? 0.5 + 0.22 * sin(time * 0.35) : 0.24) + 0.3 * deep + g * 0.12;
+		const double k = floor(std::clamp(l, 0., 1.) * 7) / 7;
+		PalEntry c = Mix(PalEntry(255, 18, 6, 44), hue, k);
+		if (arch) c = Mix(c, on ? white : hue, on ? 0.3 : 0.22);
+		// a gleam lies on the glass, upper left on every one of them
+		const double shine = (u - v * 0.4) / R + 0.25;
+		if (deep > 0.72 && deep < 0.84 && gap > 6) c = Mix(c, white, 0.35);
+		if (on && fabs(shine - fmod(time * 0.03, 2.4) + 1) < 0.07) c = Mix(c, white, 0.5);
+		// the one in your hands has a white seam
+		if (i == held && (gap < 3.6 || d > far - 2.2)) return white;
+		return c;
+	});
+	const double items = std::clamp((wait - 0.4) / 0.6, 0., 1.);
+	if (items <= 0) return;
+	for (int i = 0; i < count; i++)
+	{
+		if (!icons[i]) continue;
+		const double b = (i * step + spin) * M_PI / 180, m = (R + r) / 2 + 2 + 5 * (i < 16 ? out[i] : 0), most = (R - r) * 1.02;
+		const double size = std::min({ 1.35, most / icons[i]->GetTexelWidth(), (R - r) * 0.72 / icons[i]->GetTexelHeight() }) * (0.86 + 0.24 * (i < 16 ? out[i] : 0)) * items;
+		ArcadeThing(icons[i], cx + sin(b) * m * cell, cy - cos(b) * m * cell + (i == pointed ? sin(time * 0.35) * cell : 0), cell * size, i, time, empty[i], i == pointed);
+	}
+	if (FFont* font = V_GetFont("arcadefont"))
+	{
+		const double s = cell * 1.0;
+		auto text = [&](const char* t, double y, EColorRange c, double z) { DrawText(twod, font, c, cx - font->StringWidth(t) * s * z / 2, cy + y * cell, t, DTA_ScaleX, s * z, DTA_ScaleY, s * z, TAG_DONE); };
+		static const EColorRange chase[] = { CR_RED, CR_ORANGE, CR_YELLOW, CR_GREEN, CR_CYAN, CR_PURPLE };
+		text(name, ammo >= 0 ? -9 : -4, CR_WHITE, 1);
+		if (ammo >= 0) { FString a; a.Format("%d", ammo); text(a.GetChars(), 1, ammo ? chase[int(time / 4) % 6] : CR_DARKGRAY, 1.5); }
+	}
+}
+
+// Now and then, once you know about the arcade, the title is not quite sure what it is: torn for a moment, then a
+// breath of night and neon, torn again, and it was never there.
+static double titleNext = 0;
+CCMD(glean_test_title) { titleNext = I_msTimeF(); }
+void GyroLean_TitleGlitch(FGameTexture* tex)
+{
+	static double from = 0;
+	double& next = titleNext;
+	const double now = I_msTimeF();
+	if (!glean_ulted || !tex || glean_arcade_world == false) return;
+	static double shown = 0;
+	if (now - shown > 600) next = now + (Chance(uint32_t(now), 1) < 0.65 ? 1900 : 9000) + 2300 * Chance(uint32_t(now), 4);		// the page has just come up
+	shown = now;
+	if (now < next) return;
+	if (from < next) { from = next; S_Sound(CHAN_AUTO, CHANF_UI, "glean/glitch", 0.45f, ATTN_NONE); }
+	const double t = (now - next) / 330;
+	if (t >= 1) { next = now + 9000 + 14000 * Chance(uint32_t(now), 2); return; }
+	const TArray<PalEntry>& pix = TruePixels(tex);
+	const int w = tex->GetTexelWidth(), h = tex->GetTexelHeight();
+	if (!pix.Size()) return;
+	DoubleRect box;
+	GetFullscreenRect(tex->GetDisplayWidth(), tex->GetDisplayHeight(), twod->fullscreenautoaspect, &box);
+	const double cell = twod->GetHeight() / 200.;
+	const int W = int(twod->GetWidth() / cell) + 1, slot = int(t * 9), H = 200;
+	const bool calm = glean_arcade != 1, whole = calm || (t > 0.22 && t < 0.8);
+	auto at = [&](double x, double y) -> PalEntry
+	{
+		const int u = int(((x + 0.5) * cell - box.left) / box.width * w), v = int(((y + 0.5) * cell - box.top) / box.height * h);
+		return u < 0 || v < 0 || u >= w || v >= h ? PalEntry(255, 0, 0, 0) : pix[v * w + u];
+	};
+	auto light = [](PalEntry c) { return (c.r * 0.35 + c.g * 0.45 + c.b * 0.2) / 255; };
+	TArray<int> shift(H, true);
+	TArray<uint8_t> torn(H, true);
+	for (int y = 0; y < H; y++)
+	{
+		const uint32_t band = Hash(y / (5 + slot % 4 * 3), slot, 5);
+		torn[y] = whole || Chance(band, 1) < (t < 0.22 ? 0.25 + 1.6 * t : 0.7 - 2 * (t - 0.8));
+		shift[y] = !calm && Chance(band, 2) < (whole ? 0.12 : 0.6) ? int((Chance(band, 3) - 0.5) * (whole ? 14 : 46)) : 0;
+	}
+	Raster(0, 0, cell, W, H, [&](int x, int y) -> PalEntry
+	{
+		if (!torn[y]) return 0;
+		const int s = shift[y];
+		if (!whole)
+		{
+			// only the colours come apart
+			PalEntry a = at(x - s, y), b = at(x - s - 3, y), c = at(x - s + 3, y);
+			return PalEntry(255, uint8_t(b.r & 0xf0), uint8_t(a.g & 0xf0), uint8_t(c.b & 0xf0));
+		}
+		const PalEntry c = at(x - s, y);
+		const double l = light(c), e = std::max(fabs(l - light(at(x - s + 1, y))), fabs(l - light(at(x - s, y + 1))));
+		const int most = std::max({ c.r, c.g, c.b }), least = std::min({ c.r, c.g, c.b });
+		if (e > 0.17) return Mix(GyroLean_Hue(int(y / 24. + t * 8) + 60), PalEntry(255, 255, 255, 255), e > 0.4 ? 0.55 : 0);
+		if (most > 170 && (most - least) > most * 0.72) return GyroLean_Hue(int((x + y) / 14. + t * 12));
+		static const PalEntry night[] = { PalEntry(255, 13, 8, 41), PalEntry(255, 28, 13, 79), PalEntry(255, 79, 31, 158), PalEntry(255, 41, 117, 219), PalEntry(255, 158, 242, 255) };
+		PalEntry k = night[std::clamp(int(pow(std::min(1., l * 1.35), 0.6) * 5 + (bayer[(y / 2) & 3][(x / 2) & 3] / 16. - 0.5) * 0.7), 0, 4)];
+		return y & 1 ? Mix(k, PalEntry(255, 0, 0, 0), 0.12) : k;
+	});
+}
+
+//==========================================================================
+// Any of Doom's full pictures the way the arcade sees it: night blue and violet in hard dithered steps, and its edges
+// as a second picture, so that colours can run along them. Made once, from the picture itself.
+//==========================================================================
+class FNightImage : public FImageSource
+{
+	FGameTexture* from;
+	bool edges;
+public:
+	FNightImage(FGameTexture* from, bool edges) : from(from), edges(edges)
+	{
+		Width = from->GetTexelWidth();
+		Height = from->GetTexelHeight();
+		bMasked = edges;
+		bTranslucent = edges;
+	}
+
+	int CopyPixels(FBitmap* bmp, int, int) override
+	{
+		const TArray<PalEntry>& pix = TruePixels(from);
+		if (!pix.Size()) return 0;
+		TArray<double> l(Width * Height, true);
+		for (int i = 0; i < Width * Height; i++) l[i] = (pix[i].r * 0.35 + pix[i].g * 0.45 + pix[i].b * 0.2) / 255;
+		static const PalEntry night[] = { PalEntry(255, 9, 5, 30), PalEntry(255, 22, 10, 66), PalEntry(255, 48, 18, 112), PalEntry(255, 88, 34, 168), PalEntry(255, 48, 108, 214), PalEntry(255, 110, 206, 250), PalEntry(255, 214, 248, 255) };
+		for (int y = 0; y < Height; y++) for (int x = 0; x < Width; x++)
+		{
+			const int i = y * Width + x;
+			uint8_t* at = bmp->GetPixels() + y * bmp->GetPitch() + x * 4;
+			const double here = l[i], e = std::max(fabs(here - l[y * Width + std::min(x + 1, Width - 1)]), fabs(here - l[std::min(y + 1, Height - 1) * Width + x]));
+			if (edges)
+			{
+				const double a = std::clamp((e - 0.075) * 7, 0., 1.);
+				at[0] = at[1] = at[2] = 255;
+				at[3] = uint8_t(floor(a * 4 + bayer[y & 3][x & 3] / 16. * 0.9) / 4 * 255);
+				continue;
+			}
+			const PalEntry c = night[std::clamp(int(pow(std::min(1., here * 1.25), 0.7) * 6.4 + (bayer[y & 3][x & 3] / 16. - 0.5) * 0.9), 0, 6)];
+			const double line = y & 1 ? 0.88 : 1;
+			at[0] = uint8_t(c.b * line); at[1] = uint8_t(c.g * line); at[2] = uint8_t(c.r * line); at[3] = 255;
+		}
+		return edges;
+	}
+};
+
+static FGameTexture* page = nullptr;
+void GyroLean_Page(FGameTexture* tex) { page = tex; }
+
+// the whole screen: the end of a level, seen from the arcade
+DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawNight)
+{
+	PARAM_PROLOGUE;
+	PARAM_FLOAT(time);
+	struct Two { FGameTexture* night; FGameTexture* edge; };
+	static std::map<FGameTexture*, Two> made;
+	const int W = twod->GetWidth(), H = twod->GetHeight();
+	int cx, cy, cw, ch;
+	twod->GetClipRect(&cx, &cy, &cw, &ch);
+	const int up = ch >= 0 ? std::max(cy, 0) : 0, low = ch >= 0 ? std::min(cy + ch, H) : H;
+	Piece(0, 0, W, H, PalEntry(255, 9, 5, 30));
+	if (!page) return 0;
+	auto found = made.find(page);
+	if (found == made.end())
+	{
+		auto make = [](bool e) { return MakeGameTexture(new FImageTexture(new FNightImage(page, e)), nullptr, ETextureType::Special); };
+		Two two = { make(false), make(true) };
+		for (auto t : { two.night, two.edge }) t->SetDisplaySize(page->GetDisplayWidth(), page->GetDisplayHeight());
+		found = made.emplace(page, two).first;
+	}
+	DrawTexture(twod, found->second.night, 0, 0, DTA_FullscreenEx, FSMode_ScaleToFit43, TAG_DONE);
+	// a band of every colour climbs over the edges
+	const int bands = 14;
+	const double high = H / double(bands - 2), move = fmod(time * 0.35 * H / 200., high);
+	const int first = int(floor(time * 0.35 * H / 200. / high));
+	for (int i = 0; i < bands; i++)
+	{
+		const int t = int(i * high - move), b = int((i + 1) * high - move);
+		if (b <= up || t >= low) continue;
+		const PalEntry c = GyroLean_Hue(i + first);
+		const double k = 0.62 + 0.3 * sin(time * 0.12 + i);
+		DrawTexture(twod, found->second.edge, 0, 0, DTA_FullscreenEx, FSMode_ScaleToFit43, DTA_ClipTop, std::max(t, up), DTA_ClipBottom, std::min(b, low), DTA_Color, MAKEARGB(255, c.r, c.g, c.b), DTA_Alpha, k, TAG_DONE);
+	}
+	return 0;
 }

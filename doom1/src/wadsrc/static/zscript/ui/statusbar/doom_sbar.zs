@@ -639,6 +639,7 @@ class DoomStatusBar : BaseStatusBar
 	{
 		let mo = DoomPlayer(CPlayer.mo);
 		double fed = mo && mo.hopComboTic > 0 ? Level.maptime - mo.hopComboTic : 999;
+		if (mo && mo.hopFeastTic > 0) fed = min(fed, Level.maptime - mo.hopFeastTic);
 		double face = ArcadeAt(8, cover), count = ArcadeAt(8, cover), table = ArcadeAt(56, cover);
 		double hp = ArcadeAt(35, cover), ap = ArcadeAt(58, cover);
 
@@ -782,6 +783,40 @@ class DoomStatusBar : BaseStatusBar
 	}
 
 	// score, combo, and what kind of blow that was
+	// A secret in the middle of an ult. Its coin comes up in a wheel of light, and a string of others goes down to the dragon
+	private void DrawJackpot(DoomPlayer mo, double now)
+	{
+		double t = now - mo.hopJackTic;
+		if (mo.hopJackTic <= 0 || t < 0 || t > DoomPlayer.JACK_LONG) return;
+		GleanPage p;
+		double kx = 1, ky = 1;
+		[p.ox, p.oy, kx, ky] = StatusbarToRealCoords(0, 0, 1, 1);
+		p.k = ky;
+		p.time = now;
+		p.wide = 320;
+		double edge = p.ox / p.k, seen = clamp((DoomPlayer.JACK_LONG - t) / 14, 0, 1), up = t < 5 ? t / 5 * 1.3 : t < 9 ? 1.3 - 0.3 * (t - 5) / 4 : 1, cy = 60 - 5 * (1 - up);
+		if (t < 2) Screen.Dim(0xffffff, 0.35 * (1 - t / 2), 0, 0, Screen.GetWidth(), Screen.GetHeight());
+		DoomPlayer.DrawRays(p.ox + 160 * p.k, p.oy + cy * p.k, p.k, min(74, t * 9), now, seen * (0.8 + 0.2 * sin(now * 20)));
+		if (seen >= 1 || int(now) % 2)
+		{
+			int f = int(t < 30 ? t / 1.5 : t / 3) % 8;
+			p.Lit(String.Format("GNOA%s0", String.Format("%c", 65 + f)), 160 - 17 * up * 1.25, cy - 17 * up * 1.25, up * 1.25);
+			p.Big("SECRET!", 160 - GleanPage.BigWidth("SECRET!") / 2, 70, 1, (t - 4) / 2.2, 1.2);
+			int worth = int(DoomPlayer.JACK_WORTH * clamp((t - 20) / 26, 0, 1)) / 50 * 50;
+			if (t > 20) p.Small(String.Format("+%d", worth), 160, 96, t < 46 ? Font.CR_WHITE : int(now / 3) % 2 ? Font.CR_YELLOW : Font.CR_WHITE, t > 46 && t < 50 ? 2.1 : 1.7, seen, 1);
+			if (t > 50) p.Small(mo.hopUlt > 0 ? "EXTRA TIME" : "JACKPOT", 160, 112, Font.CR_CYAN, 1, seen, 1);
+		}
+		// in at its mouth
+		for (int i = 0; i < DoomPlayer.JACK_COINS; i++)
+		{
+			double fly = 17, f = 1 - (DoomPlayer.CoinAt(i) - t) / fly;
+			if (f <= 0 || f >= 1) continue;
+			double e = f * f * (3 - 2 * f), bow = 46 + 22 * Dice(i, 5), x = 160 + (-edge + 39 - 160) * e, y = cy + (184 - cy) * f * f - bow * sin(f * 180) * 0.8;
+			for (int g = 2; g > 0; g--) Fill(Color(90 - 30 * g, 255, 210, 80), x - 1 + g * 3.2 * (1 - f) + 1, y - 1 - g * 2.4 * (f - 0.35), 2, 2);
+			p.Lit(String.Format("GNOB%s0", String.Format("%c", 65 + (int(now * 0.8) + i * 3) % 8)), x - 6, y - 6);
+		}
+	}
+
 	private void DrawArcadeCalls(double frac)
 	{
 		let mo = DoomPlayer(CPlayer.mo);
@@ -795,6 +830,7 @@ class DoomStatusBar : BaseStatusBar
 			[rx, ry, unit, uh] = StatusbarToRealCoords(0, 0, 320, 200);
 			DrawArcadeSaid(frac, -rx * 320 / unit);
 		}
+		DrawJackpot(mo, now);
 		if (mo.hopSpentTic > 0 && t >= 0 && t < 24)
 		{
 			// slams in from close, stands, falls away

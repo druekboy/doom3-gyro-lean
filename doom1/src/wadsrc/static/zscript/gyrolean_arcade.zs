@@ -433,7 +433,8 @@ extend class DoomPlayer
 
 	clearscope static int WindOver(int of)
 	{
-		static const int over[] = { 7, 12, 17, 22, 26, 31 };
+		// what is between the last lock and this is silence
+		static const int over[] = { 8, 14, 21, 27, 33, 40 };
 		return over[clamp(of, 1, 6) - 1];
 	}
 
@@ -522,6 +523,8 @@ extend class DoomPlayer
 		static const Sound go[] = { "glean/ult1", "glean/ult2", "glean/ult3", "glean/ult4", "glean/ult5", "glean/ult6" };
 		A_StartSound(go[clamp(n, 1, 6) - 1], CHAN_AUTO, CHANF_DEFAULT, 1.);
 		hopPower = n;
+		hopLevelUlts++;
+		ShowNote(5, 1);
 		hopDipping += 8 + 3 * n;
 		double slope = BulletSlope();
 		Vector3 eye = (pos.xy + LeanBody(self), player.viewz - 8), way = (AngleToVector(angle, cos(slope)), -sin(slope));
@@ -555,6 +558,16 @@ extend class DoomPlayer
 
 	void ArcadeThink()
 	{
+		if (hopTube > 0)
+		{
+			TubeThink();
+			return;
+		}
+		if (health <= 0 && hopArcade)
+		{
+			TubeStart();
+			return;
+		}
 		if (hopArcadeLeft > 0) hopArcadeLeft--;
 		bool want = glean_arcade_world && health > 0 && (hopUlt > 0 || hopArcadeLeft > 0);
 		if (want != hopArcade)
@@ -576,6 +589,8 @@ extend class DoomPlayer
 			else if (health > 0)
 			{
 				A_StartSound("glean/warpout", CHAN_AUTO, CHANF_DEFAULT, 0.6);
+				HangStart(hopSpent);
+				NotesOut();
 				if (hopScore > 0 && hopTopCombo > 1)
 				{
 					hopTally = hopScore;
@@ -686,6 +701,8 @@ extend class DoomPlayer
 
 	void ArcadeOff()
 	{
+		if (hopTube > 0) return;
+		hopHang = 0;
 		hopWind = 0;
 		hopUlt = 0;
 		hopArcadeLeft = 0;

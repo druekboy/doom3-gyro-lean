@@ -1,0 +1,422 @@
+// Gyro Lean: the end of a level. It is Doom's own, always. If there was an ult, one line of broken neon hangs under the
+// numbers. If one still runs, the dragon comes through: its fire burns this very screen into the arcade, everything stays
+// where it was, and Doom keeps tearing through from underneath.
+class GleanClear ui
+{
+	bool full, line;			// the arcade came along, or only a trace of it
+	bool knows;					// there was an ult, some day: it bleeds through a little
+	int t;						// tics
+	int gone;					// when it was over
+	int lineAt;
+	int combo, score;
+	bool best;
+	int kills[4];
+	const PASS = 74;			// tics that it takes to cross the screen
+	const EVERY = 40;			// one comes every so often
+
+	void Start()
+	{
+		full = DoomPlayer.ShowNote(3) > 0 && !multiplayer;
+		line = !full && DoomPlayer.ShowNote(0) > 0 && DoomPlayer.ShowNote(2) > 0 && !multiplayer;
+		knows = !full && DoomPlayer.ShowNote(5) > 0 && glean_arcade_world && !multiplayer;
+		combo = DoomPlayer.ShowNote(1);
+		score = DoomPlayer.ShowNote(2);
+		best = score > 0 && score > DoomPlayer.ShowNote(4);
+		if (full || line) DoomPlayer.ShowNote(4, score);
+		DoomPlayer.ShowNote(3, 0);
+	}
+
+	static Sound Named(String what) { return what; }
+
+	Sound Voice(Sound what)
+	{
+		if (!full || t < 30) return what;
+		if (what == Named("intermission/tick")) return "glean/tally";
+		if (what == Named("intermission/nextstage")) return "glean/stamp";
+		return what;
+	}
+
+	void Tick(DoomStatusScreen s)
+	{
+		t++;
+		if (full)
+		{
+			if (s.CurState != StatusScreen.StatCount && gone == 0)
+			{
+				gone = t;
+				S_StartSound("glean/tube", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
+			}
+			if (gone == 0)
+			{
+				if (t == 6) S_StartSound("glean/roar", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+				if (t == 14)
+				{
+					DoomPlayer.ShowNote(7, 2300);
+					S_StartSound("glean/clear", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE);
+				}
+				if (t > 14) DoomPlayer.ShowNote(6, 1);
+				if (t > PASS + 20 && Burst(t) > 0 && Burst(t - 1) <= 0) S_StartSound("glean/glitch", CHAN_AUTO, CHANF_UI, 0.14, ATTN_NONE);
+				int at = Marcher(t);
+				if (at == POP) S_StartSound(String.Format("glean/burst%d", 1 + (t / EVERY) % 8), CHAN_AUTO, CHANF_UI, 0.6, ATTN_NONE);
+				if (at == POP + 16) S_StartSound("glean/coin", CHAN_AUTO, CHANF_UI, 0.6, ATTN_NONE);
+			}
+		}
+		if (line && s.sp_state >= 9 && lineAt == 0)
+		{
+			lineAt = t;
+			S_StartSound("glean/neon", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE);
+		}
+	}
+
+	// a letter of light under Doom's numbers
+	void Under(DoomStatusScreen s)
+	{
+		if (knows && s.CurState == StatusScreen.StatCount && t > 40) Bleed(s);
+		if (!line || lineAt == 0 || s.CurState != StatusScreen.StatCount) return;
+		GleanPage p;
+		p.Screen_(t);
+		String text = String.Format("BEST COMBO %d  %06d", combo, score);
+		double size = min(0.3, (p.wide - 30) / (37. * text.Length()));
+		p.Tubes(text, p.wide / 2 - 37 * size * text.Length() / 2, 122, size, t - lineAt, 0xFF1030, 0x10A0FF, 3);
+		if (best && t - lineAt > 50) p.Tubes("NEW HI-SCORE", p.wide / 2 - 37 * 0.24 * 6, 143, 0.24, t - lineAt - 50, 0xFFA000, 0xFFA000, 9);
+	}
+
+	// The arcade behind Doom's screen: a thin strip of it for a moment, and it is gone again
+	void Bleed(DoomStatusScreen s)
+	{
+		GleanPage p;
+		p.Screen_(t);
+		bool hard = Burst(t + 60) > 0;
+		for (int i = 0; i < 3; i++)
+		{
+			double h, x, y, w;
+			[h, x, y, w] = Tear(t + 60, i, hard, p.wide);
+			if (h <= 0) continue;
+			int l = int(x * p.k), u = int(y * p.k);
+			Screen.SetClipRect(l, u, int(w * p.k), max(2, int(h * p.k)));
+			DoomPlayer.DrawNight(t);
+			DoomPlayer.ShowNote(8, 1);
+			Numbers(s, p, true);
+			DoomPlayer.ShowNote(8, 0);
+			Screen.ClearClipRect();
+		}
+	}
+
+	// ---------------------------------------------------------------- the whole of it
+	// 0 to 1 while Doom breaks through harder than usual: a moment, every five or six seconds
+	static double Burst(int at)
+	{
+		int turn = at / 190, from = 20 + int(GleanPage.Dice(turn, 3) * 150);
+		int b = at % 190 - from;
+		return b >= 0 && b < 5 ? 1 - b / 7. : 0;
+	}
+
+	// One quiet strip, now and then two. Returns how high it is, 0 for none
+	static double, double, double, double Tear(int at, int i, bool hard, double wide)
+	{
+		int slot = at / 5;
+		if (!hard && (i > 0 || GleanPage.Dice(slot, i + 50) > 0.09)) return 0, 0, 0, 0;
+		double h = 1.6 + (hard ? 7 : 3) * GleanPage.Dice(slot, i + 70), w = wide * (0.14 + 0.34 * GleanPage.Dice(slot, i + 95));
+		return h, (wide - w) * GleanPage.Dice(slot, i + 90), 12 + 170 * GleanPage.Dice(slot, i + 60), w;
+	}
+
+	// how far the fire has come in this strip
+	double Front(double y, double wide)
+	{
+		return (t - 10) * (wide + 150) / PASS - 40 - 26 * GleanPage.Dice(int(y / 14), 8) - 10 * sin(y * 5 + t * 20);
+	}
+
+	// Doom, in one piece of the screen
+	void Real(DoomStatusScreen s, GleanPage p, double x, double y, double w, double h)
+	{
+		int l = max(0, int(x * p.k)), u = max(0, int(y * p.k)), r = min(Screen.GetWidth(), int((x + w) * p.k) + 1), b = min(Screen.GetHeight(), int((y + h) * p.k));
+		if (r - l < 2 || b - u < 1) return;
+		Screen.SetClipRect(l, u, r - l, b - u);
+		s.bg.drawBackground(StatusScreen.StatCount, false, false);
+		s.RealStats();
+		Screen.ClearClipRect();
+	}
+
+	bool Over(DoomStatusScreen s)
+	{
+		if (!full) return false;
+		GleanPage p;
+		p.Screen_(t);
+		if (gone > 0)
+		{
+			// and out: the picture falls into a line, and behind it is Doom
+			double f = (t - gone) / 7.;
+			if (f >= 1.6) return false;
+			double open = clamp(f, 0, 1) ** 2, half = 100 * (1 - open);
+			s.bg.drawBackground(s.CurState, true, s.snl_pointeron);
+			if (f < 1)
+			{
+				Screen.SetClipRect(0, int((100 - half) * p.k), Screen.GetWidth(), max(1, int(2 * half * p.k)));
+				DoomPlayer.DrawNight(t);
+				Screen.ClearClipRect();
+				p.Box(0, 100 - half - 1, p.wide, 2, 0xffffffff);
+				p.Box(0, 100 + half - 1, p.wide, 2, 0xffffffff);
+			}
+			else p.Box(p.wide / 2 * (f - 1) / 0.6, 99.5, p.wide * (1 - (f - 1) / 0.6), 1, 0xffffffff);
+			return true;
+		}
+		double edge = Front(100, p.wide) + 40;
+		if (t < 10)
+		{
+			s.bg.drawBackground(StatusScreen.StatCount, false, false);
+			s.RealStats();
+			Dragon(p);
+			return true;
+		}
+		DoomPlayer.DrawNight(t);
+		Numbers(s, p);
+		if (t > PASS) March(p);
+		// where the fire has not been yet
+		if (Front(0, p.wide) < p.wide + 40) for (double y = 0; y < 200; y += 14)
+		{
+			double x = Front(y, p.wide);
+			if (x < p.wide) Real(s, p, x, y, p.wide - x, 14);
+			// it burns along the seam
+			for (int i = 0; i < 9; i++)
+			{
+				double fx = x + (GleanPage.Dice(i, int(y) + t) - 0.65) * 22, size = 2 + 5 * GleanPage.Dice(i + 20, int(y) + t);
+				Color c = GleanArcade.Hue(i + t / 2 + int(y / 14));
+				p.Box(fx, y + 14 * GleanPage.Dice(i + 40, int(y) + t) - size / 2, size, size, i % 3 == 0 ? Color(255, 255, 255, 255) : Color(255, c.r, c.g, c.b));
+			}
+		}
+		else
+		{
+			// Doom underneath
+			for (int i = 0; i < 3; i++)
+			{
+				double h, x, y, w;
+				[h, x, y, w] = Tear(t, i, Burst(t) > 0, p.wide);
+				if (h > 0) Real(s, p, x, y, w, h);
+			}
+		}
+		Dragon(p);
+		return true;
+	}
+
+	// one of Doom's own pictures, in Doom's own place
+	void Doom(TextureID tex, double x, double y, int style = 3)
+	{
+		if (!tex.IsValid()) return;
+		double k = Screen.GetHeight() / 200., kx = k / 1.2;
+		Vector2 o = TexMan.GetScaledOffset(tex);
+		DoomPlayer.DrawArcade(tex, Screen.GetWidth() / 2. + (x - o.x - 160) * kx, (y - o.y) * k, kx, k, style, 1, t);
+	}
+
+	double Digits(String text, double right, double y)
+	{
+		for (int i = text.Length() - 1; i >= 0; i--)
+		{
+			String c = text.Mid(i, 1);
+			let tex = TexMan.CheckForTexture(c == "%" ? "WIPCNT" : c == ":" ? "WICOLON" : "WINUM" .. c, TexMan.Type_MiscPatch);
+			if (!tex.IsValid()) continue;
+			Vector2 size = TexMan.GetScaledSize(tex);
+			right -= size.x;
+			Doom(tex, right, y);
+		}
+		return right;
+	}
+
+	void Row(GleanPage p, DoomStatusScreen s, TextureID label, String name, double y, int count, int most, int hue)
+	{
+		if (label.IsValid()) Doom(label, 50, y);
+		int part = count < 0 ? 0 : most > 0 ? count * 100 / most : 100;
+		double cx = p.wide / 2, x = cx - 22, w = 56;
+		// a tube like those for health and armor, lying down
+		p.Box(x - 3, y - 1, w + 6, 13, 0xff0c051a);
+		p.Box(x - 2, y, w + 4, 11, 0xffffc424);
+		p.Box(x - 2, y, w + 4, 1, 0xfffff0b4);
+		p.Box(x - 2, y + 10, w + 4, 1, 0xff9e6014);
+		p.Box(x - 1, y + 1, w + 2, 9, 0xff0c051a);
+		for (int i = 0; i < 14; i++)
+		{
+			bool on = part * 14 > i * 100;
+			Color c = part >= 100 ? GleanArcade.Hue(i / 2 + t / 4) : GleanArcade.Hue(hue);
+			double gleam = 1 - min(abs(t * 0.3 % 20 - i), 1.6) / 1.6;
+			if (!on) p.Box(x + i * 4, y + 2, 3.2, 7, 0xff2a1454);
+			else
+			{
+				p.Box(x + i * 4, y + 2, 3.2, 7, Color(255, int(c.r + (255 - c.r) * gleam * 0.7), int(c.g + (255 - c.g) * gleam * 0.7), int(c.b + (255 - c.b) * gleam * 0.7)));
+				p.Box(x + i * 4, y + 2, 3.2, 1.6, Color(150, 255, 255, 255));
+			}
+		}
+		if (count >= 0) Digits(String.Format("%d%%", part), 270, y);
+	}
+
+	static String Clock(int sec) { return String.Format("%d:%02d", sec / 60, sec % 60); }
+
+	void Numbers(DoomStatusScreen s, GleanPage p, bool trace = false)
+	{
+		double cx = p.wide / 2;
+		if (s.wbs.LName0.IsValid())
+		{
+			Vector2 size = TexMan.GetScaledSize(s.wbs.LName0), o = TexMan.GetScaledOffset(s.wbs.LName0);
+			Doom(s.wbs.LName0, 160 - size.x / 2 + o.x, 5 + o.y);
+			size.y += size.y / 4;
+			let f = s.finishedPatch;
+			if (f.IsValid())
+			{
+				Vector2 fs = TexMan.GetScaledSize(f), fo = TexMan.GetScaledOffset(f);
+				Doom(f, 160 - fs.x / 2 + fo.x, 5 + size.y + fo.y);
+			}
+		}
+		else p.Small(s.lnametexts[0].MakeUpper(), cx, 8, Font.CR_YELLOW, 2, 1, 1);
+		double lh = IntermissionFont.GetHeight() * 3 / 2;
+		Row(p, s, s.Kills, "KILLS", 50, s.cnt_kills[0], s.wbs.maxkills, 0);
+		Row(p, s, s.Items, "ITEMS", 50 + lh, s.cnt_items[0], s.wbs.maxitems, 2);
+		Row(p, s, s.P_secret, "SECRET", 50 + 2 * lh, s.cnt_secret[0], s.wbs.maxsecret, 5);
+		Doom(s.Timepic, 8, 168);
+		if (s.cnt_time >= 0) Digits(Clock(s.cnt_time), 152, 168);
+		if (s.wbs.partime > 0)
+		{
+			Doom(s.Par, 168, 168);
+			if (s.cnt_par >= 0) Digits(Clock(s.cnt_par), 312, 168);
+		}
+		if (trace) return;
+		// what it was all worth, on the screen that every machine has
+		double up = clamp((t - PASS) / 60., 0, 1);
+		p.Box(cx - 98, 186, 196, 12, 0xff0c051a);
+		p.Box(cx - 97, 187, 194, 10, 0xff1a0a3e);
+		for (double y = 187; y < 197; y += 2) p.Box(cx - 97, y, 194, 0.8, 0x50000010);
+		static const int cr[] = { Font.CR_RED, Font.CR_ORANGE, Font.CR_YELLOW, Font.CR_GREEN, Font.CR_CYAN, Font.CR_PURPLE };
+		p.Small(String.Format("COMBO x%d", combo), cx - 92, 188, Font.CR_CYAN);
+		if (best && up >= 1 && t % 20 < 12) p.Small("NEW HI-SCORE!", cx, 188, Font.CR_YELLOW, 1, 1, 1);
+		else p.Small(String.Format("HI %06d", max(DoomPlayer.ShowNote(4), score)), cx, 188, Font.CR_GRAY, 1, 1, 1);
+		p.Small(String.Format("%06d", int(score * up)), cx + 92, 188, up < 1 ? Font.CR_WHITE : cr[t / 5 % 6], 1, 1, 2);
+		if (s.sp_state >= 9) Rank(s, p, cx + 97, 44);
+	}
+
+	// how it went, struck into its gold
+	int rankAt;
+	void Rank(DoomStatusScreen s, GleanPage p, double x, double y)
+	{
+		if (rankAt == 0) rankAt = t;
+		double a = t - rankAt, size = a < 5 ? 3.4 - 0.4 * a : a < 8 ? 1.4 : 1.5;
+		int k = s.wbs.maxkills > 0 ? s.cnt_kills[0] * 100 / s.wbs.maxkills : 100, i = s.wbs.maxitems > 0 ? s.cnt_items[0] * 100 / s.wbs.maxitems : 100, q = s.wbs.maxsecret > 0 ? s.cnt_secret[0] * 100 / s.wbs.maxsecret : 100;
+		int all = (k * 2 + i + q) / 4;
+		String grade = k >= 100 && q >= 100 ? "S" : all >= 80 ? "A" : all >= 55 ? "B" : "C";
+		double mx = x + 25.5, my = y + 25.5;
+		if (a >= 5) DoomPlayer.DrawRays(mx * p.k, my * p.k, p.k, min(46, (a - 4) * 9), t, grade == "S" ? 1 : 0.55);
+		if (a >= 5 && a < 14) for (int n = 0; n < 12; n++)
+		{
+			Color c = GleanArcade.Hue(n);
+			p.Box(mx + cos(n * 30) * (20 + 5 * (a - 5)), my + sin(n * 30) * (20 + 5 * (a - 5)), 3, 3, Color(int(255 * (14 - a) / 9), c.r, c.g, c.b));
+		}
+		p.Lit("GNMEDAL", mx - 19 * size, my - 19 * size, size);
+		p.Lit(String.Format("GNW%02X", grade.ByteAt(0)), mx - 10 * size, my - 11 * size, size);
+	}
+
+	// ---------------------------------------------------------------- the dragon
+	// where its mouth is
+	Vector2 Mouth(GleanPage p, double at)
+	{
+		Vector2 d = Place(p, at);
+		return d + (110, 42);
+	}
+
+	Vector2 Place(GleanPage p, double at)
+	{
+		if (at < PASS + 12) return (-128 + (at - 4) * (p.wide + 170) / PASS, 34 + 14 * sin(at * 4));
+		// back again, and this time it stays
+		double come = clamp((at - PASS - 12) / 26, 0, 1);
+		come = 1 - (1 - come) ** 3;
+		return (-128 + 72 * come, 62 + 3 * sin(at * 7));
+	}
+
+	void Dragon(GleanPage p)
+	{
+		Vector2 d = Place(p, t);
+		bool pass = t < PASS + 12, open = pass || Fires();
+		static const int flap[] = { 0, 1, 2, 3, 2, 1 };
+		if (d.x < p.wide) p.Lit(String.Format("GNDR%s%d", open ? "B" : "A", flap[t / (pass ? 3 : 5) % 6]), d.x, d.y);
+		if (!open) return;
+		Vector2 m = Mouth(p, t), to = pass ? (70, 26) : (96, 34);
+		for (int i = 0; i < 46; i++)
+		{
+			double f = (t * 0.085 + GleanPage.Dice(i, 1)) % 1, w = (GleanPage.Dice(i, 2) - 0.5) * (4 + 34 * f), size = 1.5 + 8 * f * (0.5 + GleanPage.Dice(i, 4));
+			Vector2 at = m + to * f * (0.8 + 0.4 * GleanPage.Dice(i, 3)) + (0, w);
+			Color c = GleanArcade.Hue(int(f * 5 + t * 0.25 + GleanPage.Dice(i, 6) * 2));
+			if (f < 0.25) c = Color(255, 255, 255, 235);
+			p.Box(at.x - size / 2, at.y - size / 2, size, size, Color(int(255 * min(1, 1.5 - f * 1.3)), c.r, c.g, c.b));
+		}
+	}
+
+	// ---------------------------------------------------------------- they still come. In Doom they are Doom's, in the fire they are not
+	const POP = 9;				// tics after the fire has them
+	const GROUND = 160;
+
+	// tics since the fire got the one that is on now
+	int Marcher(int at) const
+	{
+		if (at < PASS + 44) return -999;
+		return (at - PASS - 44) % EVERY - 30;
+	}
+
+	bool Fires() const
+	{
+		int m = Marcher(t);
+		return m > -7 && m < POP + 1;
+	}
+
+	void March(GleanPage p)
+	{
+		static const String who[] = { "POSS", "TROO", "SPOS", "SARG", "TROO", "BOSS" };
+		static const String made[] = { "GRU", "IMP", "SHO", "PIG", "IMP", "BAR" };
+		double spot = 152;		// where the fire gets them
+		// three of them on their way at once
+		for (int n = 2; n >= 0; n--)
+		{
+			int at = Marcher(t);
+			if (at < -900) return;
+			int turn = (t - PASS - 44) / EVERY + n;
+			at -= n * EVERY;
+			double x = spot - min(at, 0) * 2.1;
+			if (x > p.wide + 40) continue;
+			int kind = turn % 6;
+			if (at < 0)
+			{
+				static const String step[] = { "A3A7", "B3B7", "C3C7", "D3D7" };
+				let tex = TexMan.CheckForTexture(who[kind] .. step[t / 5 % 4], TexMan.Type_Sprite);
+				if (!tex.IsValid()) tex = TexMan.CheckForTexture(who[kind] .. step[t / 5 % 4].Left(2), TexMan.Type_Sprite);
+				if (!tex.IsValid()) continue;
+				Vector2 size = TexMan.GetScaledSize(tex);
+				double s = 0.74;
+				Screen.DrawTexture(tex, false, (x - size.x * s / 2) * p.k, (GROUND - size.y * s) * p.k, DTA_DestWidthF, size.x * s * p.k, DTA_DestHeightF, size.y * s * p.k, DTA_TopLeft, true);
+				continue;
+			}
+			if (at < POP)
+			{
+				String name = String.Format("GC%s%s", made[kind], at % 4 < 2 ? "A" : "C");
+				let tex = TexMan.CheckForTexture(name, TexMan.Type_Any);
+				if (!tex.IsValid()) continue;
+				int w, h;
+				[w, h] = TexMan.GetSize(tex);
+				double s = (h > 100 ? 0.5 : h > 80 ? 0.52 : 0.55) * (1 + 0.04 * at), jump = 4 * abs(sin(at * 40));
+				p.Lit(name, spot - w * s / 2, GROUND - h * s - jump, s);
+				if (at < 2) p.Box(spot - w * s / 2, GROUND - h * s, w * s, h * s, Color(200, 255, 255, 255));
+				continue;
+			}
+			int b = at - POP;
+			if (b < 12)
+			{
+				// up in blocks
+				for (int i = 0; i < 34; i++)
+				{
+					double way = i * 137.5, go = (2 + 4.5 * GleanPage.Dice(i, turn)) * b ** 0.75, s = (4 - b * 0.25) * (0.5 + GleanPage.Dice(i, turn + 1));
+					Color c = GleanArcade.Hue(i + b / 2);
+					p.Box(spot + cos(way) * go * 1.3, GROUND - 20 + sin(way) * go + 0.12 * b * b, s, s, b < 3 && i % 2 ? Color(255, 255, 255, 255) : Color(int(255 * (1 - b / 12.)), c.r, c.g, c.b));
+				}
+			}
+			// what it was worth goes to the counter
+			if (b < 16)
+			{
+				double f = b / 16., cx = p.wide / 2 + 70;
+				p.Lit(String.Format("GNOB%s0", String.Format("%c", 65 + b % 8)), spot + (cx - spot) * f - 6, GROUND - 26 + (190 - GROUND + 26) * f - 60 * sin(f * 180) - 6);
+			}
+		}
+	}
+}

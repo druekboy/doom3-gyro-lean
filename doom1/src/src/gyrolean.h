@@ -35,6 +35,8 @@ bool GyroLean_HasLights(struct FLevelLocals* Level);
 void GyroLean_BeamEnd(double& x, double& y, double& reach);
 void GyroLean_Beam();											// the plasma rifle's, over the view and under the status bar
 void GyroLean_Music();
+void GyroLean_TitleGlitch(class FGameTexture* tex);
+extern double GyroLean_Quiet;		// what is left of the music
 uint32_t GyroLean_GunGlow(const AActor* owner);					// colour a charged gun glows in, 0 = none
 double GyroLean_GunRoll();									// degrees, relative to the camera
 bool GyroLean_Active();										// controller handled by this code

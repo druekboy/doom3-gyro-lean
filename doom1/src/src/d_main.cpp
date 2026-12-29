@@ -1687,6 +1687,7 @@ void D_PageDrawer (void)
 			DTA_Masked, false,
 			DTA_BilinearFilter, true,
 			TAG_DONE);
+		if (Page == TexMan.CheckForTexture(gameinfo.TitlePage.GetChars(), ETextureType::MiscPatch)) GyroLean_TitleGlitch(TexMan.GetGameTexture(Page, true));
 	}
 	if (Subtitle != nullptr)
 	{
