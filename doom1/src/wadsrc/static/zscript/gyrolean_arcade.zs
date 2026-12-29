@@ -138,6 +138,8 @@ class GleanLight : PointLight
 	double far, up;
 	int life, age, hue;
 	bool warm;				// of a real fire
+	bool sparks;			// off the gun: red, green and blue of what jumps over it
+	Vector3 tone;
 
 	Default
 	{
@@ -176,7 +178,8 @@ class GleanLight : PointLight
 		}
 		if (who) SetOrigin(who.pos + (0, 0, up), true);
 		double left = life > 0 ? 1. - age / double(life) : 1.;
-		if (warm) Shine(far * frandom[Arcade](0.82, 1), Color(255, 118, 34));
+		if (sparks) Shine(far, Color(int(tone.x), int(tone.y), int(tone.z)));
+		else if (warm) Shine(far * frandom[Arcade](0.82, 1), Color(255, 118, 34));
 		else Shine(far * left ** 0.7, GleanArcade.Hue((hue + age / 3) % GleanArcade.Power()));
 		age++;
 	}
@@ -634,16 +637,39 @@ extend class DoomPlayer
 	Actor hopShine;
 	void ShineThink()
 	{
+		// before the arcade: nothing but what the sparks on the gun give off
+		bool own = !hopArcade && hopUlt <= 0 && hopWind <= 0 && hopGlow <= 60;
 		static const double most[] = { 0, 0, 0, 50, 64, 82, 108 };
 		double far = 0;
 		if (health > 0)
 		{
-			far = most[clamp(hopChain, 0, 6)];
+			if (!own) far = most[clamp(hopChain, 0, 6)];
 			if (hopUlt > 0) far = 56 + 11 * hopPower;
 			else if (hopWind > 0) far = 60 + 12 * hopLocked;
 			else if (hopGlow > 60) far = max(far, hopGlow * 0.4);
 		}
 		let l = GleanLight(hopShine);
+		if (own && health > 0)
+		{
+			Color c;
+			double k;
+			[c, k] = GunSparks();
+			// up at once, down more slowly, and the colour slides: no strobe
+			double want = k * most[clamp(max(hopChain, 3), 0, 6)] * 1.35;
+			far = l ? (want > l.far ? l.far + (want - l.far) * 0.7 : l.far * 0.8) : want * 0.7;
+			if (far < 6) far = 0;
+			if (far > 0)
+			{
+				if (!l) hopShine = l = GleanLight.On(self, far, height * 0.7);
+				if (!l) return;
+				Vector3 to = (c.r, c.g, c.b);
+				if (k > 0) l.tone = l.sparks && l.tone.Length() > 1 ? l.tone + (to - l.tone) * 0.6 : to;
+				l.sparks = true;
+				l.far = far;
+				return;
+			}
+		}
+		if (l) l.sparks = false;
 		if (far <= 0)
 		{
 			if (l) l.Destroy();

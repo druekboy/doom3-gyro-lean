@@ -175,7 +175,7 @@ class GleanChainHandler : StaticEventHandler
 		PPShader.SetEnabled("gleanspeed", rush > 0.02);
 		if (rush <= 0.02) return;
 		PPShader.SetUniform1f("gleanspeed", "strength", rush);
-		PPShader.SetUniform1f("gleanspeed", "arrows", mo ? min(mo.hopHeld, 6) : 0);
+		PPShader.SetUniform1f("gleanspeed", "arrows", mo && mo.hopArcade ? clamp(max(mo.hopHeld, mo.hopPower), 1, 6) : 0);		// only the arcade has colours
 		PPShader.SetUniform1f("gleanspeed", "time", (Level.maptime % 35000) / 35.);
 	}
 

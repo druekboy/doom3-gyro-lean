@@ -1407,6 +1407,8 @@ void GyroLean_Music()
 }
 
 PalEntry GyroLean_HueMix(double at);
+bool GyroLean_Arcade();
+double GyroLean_Sparks(PalEntry& c);
 
 uint32_t GyroLean_GunGlow(const AActor* owner)
 {
@@ -1414,8 +1416,16 @@ uint32_t GyroLean_GunGlow(const AActor* owner)
 	if (!owner || owner != Me() || !owner->IsKindOf(marine)) return 0;
 	bool spent;
 	const int now = owner->Level->maptime, flicker = (now * 7 % 5 + now * 3 % 7) * 3;
-	const int g = std::max(const_cast<AActor*>(owner)->IntVar(glow), int(GyroLean_GunHeat(spent) * (105 + flicker)));
+	int g = std::max(const_cast<AActor*>(owner)->IntVar(glow), int(GyroLean_GunHeat(spent) * (105 + flicker)));
 	if (g <= 0) return 0;
+	static const FName wind("hopWind");
+	if (!GyroLean_Arcade() && const_cast<AActor*>(owner)->IntVar(glow) <= 60 && const_cast<AActor*>(owner)->IntVar(wind) <= 0)
+	{
+		// the steel only shows what the sparks on it throw
+		PalEntry s = 0;
+		g = int(GyroLean_Sparks(s) * (105 + flicker));
+		return g <= 0 ? 0 : uint32_t(PalEntry(255, uint8_t(s.r * g / 1300), uint8_t(s.g * g / 1300), uint8_t(s.b * g / 1300)));
+	}
 	static const FName power("hopPower");
 	const PalEntry c = GyroLean_HueMix(fmod(now * 0.12, std::max(1, const_cast<AActor*>(owner)->IntVar(power) - 1)));
 	return uint32_t(PalEntry(255, uint8_t(c.r * g / 1700), uint8_t(c.g * g / 1700), uint8_t(c.b * g / 1700)));

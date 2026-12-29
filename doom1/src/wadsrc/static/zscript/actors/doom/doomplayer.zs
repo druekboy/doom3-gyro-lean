@@ -48,6 +48,7 @@ class DoomPlayer : PlayerPawn
 
 	native static clearscope void DrawBlade(double left, double top, double dx, double dy, double hue, double lit, double seen, bool ghost, double time, double fill);
 	native static int LevelSong();
+	native static Color, double GunSparks();
 	native static clearscope int HiScore(int score);
 	native static clearscope void DrawArcade(TextureID tex, double left, double top, double dx, double dy, int style, double cover, double time);
 	native static clearscope void DrawEndless(double left, double top, double dx, double dy, double cover, double time);

@@ -419,6 +419,10 @@ static struct FGunPower
 		Quad(int(bx) - 1, int(by) - 1, 3, 3, PalEntry(255, 255, 255, 255), alpha);
 	}
 
+	// what jumps over the gun is what lights the room: its colours together, and how much of it there is
+	double lit[3] = {}, bolts = 0;
+	int litTic = -99;
+
 	void Lightning(int many, double often)
 	{
 		for (int i = 0; i < many; i++)
@@ -430,7 +434,12 @@ static struct FGunPower
 			double ax, ay, bx, by;
 			if (!Edge(a, ax, ay) || !Edge(b, bx, by)) continue;
 			if (Chance(seed, 4) < 0.4) by = std::min(by + 8 + 26 * Chance(seed, 6), H - 4.);		// some strike the gun itself
-			Bolt(ax, ay, bx, by, seed, Lit(i + slot), (tic + i * 2) % 3 == 2 ? 0.6 : 1);
+			const PalEntry c = Lit(i + slot);
+			const double k = (tic + i * 2) % 3 == 2 ? 0.6 : 1;
+			Bolt(ax, ay, bx, by, seed, c, k);
+			if (litTic != tic) { lit[0] = lit[1] = lit[2] = bolts = 0; litTic = tic; }
+			const double part = bolts > 0 ? k * 0.12 : k;		// the first one gives the colour: all together are only white
+			lit[0] += c.r * part; lit[1] += c.g * part; lit[2] += c.b * part; bolts += k;
 		}
 	}
 
@@ -599,6 +608,26 @@ static struct FGunPower
 		if (k >= 5) Lightning(calm ? 1 : (k - 4) * 2, 0.55);
 	}
 } power;
+
+// the sparks on the gun: their colour, and 0 to 1 how bright they are
+double GyroLean_Sparks(PalEntry& c)
+{
+	const int now = primaryLevel->maptime;
+	if (power.bolts <= 0 || now < power.litTic || now - power.litTic > 1) return 0;
+	const double most = std::max({ power.lit[0], power.lit[1], power.lit[2], 1. });
+	c = PalEntry(255, uint8_t(power.lit[0] * 255 / most), uint8_t(power.lit[1] * 255 / most), uint8_t(power.lit[2] * 255 / most));
+	return std::min(1., 0.6 + 0.2 * power.bolts);
+}
+
+DEFINE_ACTION_FUNCTION(_DoomPlayer, GunSparks)
+{
+	PARAM_PROLOGUE;
+	PalEntry c = 0;
+	const double k = GyroLean_Sparks(c);
+	if (numret > 0) ret[0].SetInt(int(c.d & 0xffffff));
+	if (numret > 1) ret[1].SetFloat(k);
+	return std::min(numret, 2);
+}
 
 // Any of Doom's pictures the way the arcade would show it, pixel for pixel in the same place.
 // style 0: in the arrows' colours, 1: the stone of the bar, 2: a face, 3: letters. cover: how much has turned already
