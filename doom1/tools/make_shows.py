@@ -95,28 +95,21 @@ def dragon(f, mouth):
 for f in range(4):
     for k, n in enumerate('AB'): save(f'{GFX}/GNDR{n}{f}.png', dragon(f, k))
 
-# ---------------------------------------------------------------- its breath: the fire of the horns on the bar (make_dragon_hud.py), lying down: ink, three lit layers, white at the mouth
-def blaze(w, h, ox, oy, ang, tongues, core, loose, f, F):
-    y, x = np.indices((h, w)).astype(float); np.seterr(invalid='ignore'); ca, sa = np.cos(np.radians(ang)), np.sin(np.radians(ang)); al = (x - ox) * ca + (y - oy) * sa; ac = (y - oy) * ca - (x - ox) * sa
-    a = np.zeros((h, w, 4)); tau = 2 * np.pi
-    def shape(size, long):
+# ---------------------------------------------------------------- its breath: many small fires, each upright, like the ones on the horns of the bar (make_dragon_hud.py): ink, three lit layers, a white heart
+def fire(high, f, F=4):
+    w = int(high * .74) // 2 * 2 + 5; h = high + 5; a = np.zeros((h, w, 4)); y, x = np.indices((h, w)).astype(float); up = h - 2 - y; m0 = (w - 1) / 2; tau = 2 * np.pi; np.seterr(invalid='ignore')
+    def tongue(size, tall):
         m = np.zeros((h, w), bool)
-        for L, R, off, ph, root in tongues:
-            L = L * (1 + .10 * np.sin(tau * (f / F + ph))); q = np.clip(al / L, 0, 1.01); u = np.clip(q / long, 0, 1.01); sway = np.sin(tau * (q * 1.15 - f / F + ph)) * R * .42 * q + off * q * (.55 + .45 * size)
-            r = R * size * (root + (1 - root) * np.sin(np.pi * np.clip(q * .82 + .06, 0, 1)) ** .9) * np.clip(1 - u, 0, 1) ** .55 * (1 + .16 * np.sin(tau * (q * 2.6 - 2 * f / F + ph * 2)))
-            m |= (al >= 0) & (u <= 1) & (np.abs(ac - sway) <= r)
+        for cx, t, r, ph in ((0, 1, .30, 0), (-.20, .60, .17, 1), (.21, .68, .18, 2)):
+            t = tall * high * t * (1 + .13 * np.sin((f + ph * 1.3) * tau / F)); u = np.clip(up / t, 0, 1.2); sway = np.sin((f / F + u * .8 + ph * .3) * tau) * high * .07 * u
+            r = r * high * size * np.clip(1 - u, 0, 1) ** .7 * np.clip(.62 + 1.6 * u, 0, 1) * (1 + .25 * np.sin(np.pi * np.clip(u * 2, 0, 1))); m |= (up <= t) & (up >= 0) & (np.abs(x - m0 - cx * high - sway) <= r)
         return m
-    for size, long, hue in ((1, 1, 5), (.74, .80, 0), (.50, .60, 1), (.30, .42, 2)):
-        m = shape(size, long); a[m] = (hue * 40, 0, 0, 253); a[m & ~np.roll(m, 1, 0)] = (hue * 40, 1, 0, 253)
-    a[shape(.22, core)] = (255, 255, 255, 255)
-    for i, (d, off, r) in enumerate(loose):                 # what tears off at its end
-        k = (f / F + i * .37) % 1; m = np.hypot(al - d * (.92 + .22 * k), (ac - off * (1 + .5 * k)) * 1.25) <= r * (1 - .75 * k); m &= a[..., 3] == 0; a[m] = ((i * 2 + 1) % 6 * 40, 0, 0, 253); a[m & ~np.roll(m, 1, 0)] = ((i * 2 + 1) % 6 * 40, 1, 0, 253)
+    for size, tall, ph in ((1, .93, 5), (.70, .66, 1), (.42, .43, 2)): m = tongue(size, tall); a[m] = (ph * 40, 0, 0, 253); a[m & ~np.roll(m, 1, 1)] = (ph * 40, 1, 0, 253)
+    if high > 9: a[tongue(.22, .24)] = (255, 255, 255, 255)
     o = grow(a[..., 3] > 0) & (a[..., 3] == 0); a[o] = (*INK, 255); return a
-for big, k in enumerate((.38, .7, 1)):
-    for f in range(6):
-        save(f'{GFX}/GNFR{big}{f}.png', blaze(136, 84, 5, 14, 19.5, [(106 * k, 15 * k ** .6, 0, 0, .2), (82 * k, 9 * k ** .6, 19 * k, .4, .16), (88 * k, 8 * k ** .6, -18 * k, .75, .16), (62 * k, 6 * k ** .6, 24 * k, .1, .1), (60 * k, 5 * k ** .6, -22 * k, .3, .1)], .30, [(108 * k, 9 * k, 4.4), (100 * k, -13 * k, 3.6), (94 * k, 22 * k, 3)], f, 6))
-for f in range(6):                                          # and where it eats a picture: one flame of the seam
-    save(f'{GFX}/GNFW{f}.png', blaze(52, 28, 2, 14, 0, [(40, 10.5, 0, 0, .12), (30, 7, 7, .4, .12), (32, 6, -7, .7, .12)], .40, [(43, 4, 2.2), (39, -6, 1.8)], f, 6))
+for i, high in enumerate((7, 11, 16, 22, 29)):
+    for f in range(4): save(f'{GFX}/GNFR{i}{f}.png', fire(high, f))
+print({i: fire(h, 0).shape[:2] for i, h in enumerate((7, 11, 16, 22, 29))})
 
 # ---------------------------------------------------------------- its coin: two arrows stamped into gold
 def coin(n, k, frames, plain=False, pure=False):

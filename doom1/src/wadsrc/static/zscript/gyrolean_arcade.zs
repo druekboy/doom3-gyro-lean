@@ -454,6 +454,22 @@ extend class DoomPlayer
 		if (w is "BFG9000") A_StartSound("weapons/bfgf", CHAN_WEAPON, CHANF_DEFAULT, 0.8, ATTN_NORM, clamp(30. / (WindOver(n) + 6), 0.8, 1.8));
 	}
 
+	// Nothing gets through while the arrows fly in. It breaks on you, and you hear and see that it did
+	int hopWardTic;
+	bool Warded(Actor inflictor, Actor source, int damage, int flags)
+	{
+		if (hopWind <= 0 || health <= 0 || damage >= TELEFRAG_DAMAGE || flags & DMG_FORCED) return false;
+		if (damage > 0 && Level.maptime - hopWardTic > 2)
+		{
+			hopWardTic = Level.maptime;
+			Actor from = inflictor && inflictor != source ? inflictor : source;
+			double way = from ? AngleTo(from) : self.angle;
+			GleanArcade.Bits(pos + (AngleToVector(way, radius + 14), height * 0.7), 5, 4, 4, 3, 16, 4);
+			A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NORM, 1.25);
+		}
+		return true;
+	}
+
 	void WindThink()
 	{
 		if (hopWind <= 0) return;

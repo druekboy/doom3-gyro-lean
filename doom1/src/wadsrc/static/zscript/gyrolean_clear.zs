@@ -288,6 +288,7 @@ class GleanClear ui
 			s.bg.drawBackground(StatusScreen.StatCount, false, false);
 			s.RealStats();
 			Dragon(p);
+			Breath(p);
 			return true;
 		}
 		DoomPlayer.DrawNight(t);
@@ -301,9 +302,11 @@ class GleanClear ui
 		}
 		if (Front(0, p.wide) < p.wide + 40) for (double y = 0; y < 200; y += 14)
 		{
-			// it burns along the seam
+			// it burns along the seam, one small fire above the other
 			int n = int(y / 14);
-			p.Lit(String.Format("GNFW%d", (t / 2 + n * 5) % 6), Front(y, p.wide) - 17, y - 7);
+			double x = Front(y, p.wide);
+			Fire(p, x - 13, y + 11, 2 + (n + t / 6) % 2, n * 0.45, n);
+			Fire(p, x, y + 16, 3 + (n * 3 + t / 5) % 2, n * 0.45 + 0.6, n + 3);
 		}
 		else
 		{
@@ -316,6 +319,7 @@ class GleanClear ui
 			}
 		}
 		Dragon(p);
+		Breath(p);
 		return true;
 	}
 
@@ -454,11 +458,42 @@ class GleanClear ui
 		bool pass = t < PASS + 12, open = pass || Fires();
 		static const int flap[] = { 0, 1, 2, 3, 2, 1 };
 		if (d.x < p.wide) p.Lit(String.Format("GNDR%s%d", open ? "B" : "A", flap[t / (pass ? 3 : 5) % 6]), d.x, d.y);
-		if (!open) return;
-		// the fire of the horns on the bar, only more of it. It comes, and it dies down
-		int age = pass ? 9 : Marcher(t) + 7, left = pass ? 9 : POP - Marcher(t), big = min(age, left) < 2 ? 0 : min(age, left) < 4 ? 1 : 2;
-		Vector2 m = Mouth(p, t);
-		p.Lit(String.Format("GNFR%d%d", big, t / 2 % 6), m.x - 7, m.y - 14);
+	}
+
+	// One small fire, standing upright: the same as on the horns of the bar. size 0 to 4, x and y are where it stands
+	void Fire(GleanPage p, double x, double y, int size, double hue, int beat)
+	{
+		static const int wide[] = { 9, 13, 15, 21, 25 };
+		static const int high[] = { 12, 16, 21, 27, 34 };
+		p.time = t + hue * 6.25;
+		p.Lit(String.Format("GNFR%d%d", size, (t / 3 + beat) % 4), int(x) - wide[size] / 2, int(y) - high[size] + 1);
+		p.time = t;
+	}
+
+	// What it spits: one fire after the other. They leave small, grow on their way, and burn out where they come down
+	const EACH = 2;
+	void Breath(GleanPage p)
+	{
+		for (int from = (t - 26) / EACH * EACH + EACH; from <= t; from += EACH)
+		{
+			int age = t - from, n = from / EACH;
+			if (from < 4) continue;
+			if (from < PASS + 12)
+			{
+				if (t >= PASS + 12) continue;
+				static const int grow[] = { 0, 1, 2, 3, 3, 4, 4, 4, 3, 2, 1, 0 };
+				if (age > 21) continue;
+				Vector2 m = Mouth(p, t);
+				Fire(p, m.x + 2 + age * 4.6, m.y + 6 + age * 1.1 + 0.035 * age * age + (n % 3 - 1) * age * 0.55, grow[age / 2], n * 0.45, n);
+				continue;
+			}
+			int at = Marcher(from);
+			if (at < -15 || at > 2) continue;
+			static const int size[] = { 0, 1, 2, 3, 3, 4, 4, 4, 3, 2, 1, 0 };
+			double f = min(age / 12., 1);
+			Vector2 m = Mouth(p, from), to = (152 + (n % 3 - 1) * 11, GROUND + 1 + n % 2 * 2);
+			Fire(p, m.x + 2 + (to.x - m.x - 2) * f, m.y + 6 + (to.y - m.y - 6) * f * (0.45 + 0.55 * f), size[min(age / 2, 11)], n * 0.45, n);
+		}
 	}
 
 	// ---------------------------------------------------------------- they still come. In Doom they are Doom's, in the fire they are not
@@ -475,7 +510,7 @@ class GleanClear ui
 	bool Fires() const
 	{
 		int m = Marcher(t);
-		return m > -7 && m < POP + 1;
+		return m > -16 && m < 4;
 	}
 
 	void March(GleanPage p)
