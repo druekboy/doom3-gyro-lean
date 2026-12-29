@@ -282,6 +282,8 @@ void SystemBaseFrameBuffer::SetWindowSize(int w, int h)
 //
 //==========================================================================
 
+void GameScreen_Raise();		// gamescreen.cpp
+
 void SystemBaseFrameBuffer::PositionWindow(bool fullscreen, bool initialcall)
 {
 	if (GyroLeanHost())
@@ -369,6 +371,7 @@ void SystemBaseFrameBuffer::PositionWindow(bool fullscreen, bool initialcall)
 		}
 
 	}
+	GameScreen_Raise();
 	m_Fullscreen = fullscreen;
 	SetSize(GetClientWidth(), GetClientHeight());
 }

@@ -520,6 +520,11 @@ private:
 // not freed by itself at the end: the toolkit may be gone by then
 static GameScreen* waiting = nullptr;
 
+void GameScreen_Raise()
+{
+	if (waiting) waiting->StayOnTop();
+}
+
 void GameScreen_Done()
 {
 	if (!waiting) return;

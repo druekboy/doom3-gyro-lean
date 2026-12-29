@@ -15,5 +15,6 @@ struct FGameArt
 };
 extern TArray<FGameArt> GyroLean_Games;		// same order as the list to choose from
 
+void GameScreen_Raise();	// the game's window just came up, still black
 void GameScreen_Done();		// the game is on the screen, or an error has to be
 bool GameScreen_Pick(FStartupSelectionInfo& info, bool& picked);		// false: there is no art to draw it with

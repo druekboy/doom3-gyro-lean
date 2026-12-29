@@ -3746,8 +3746,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<FileSys::ResourceN
 			}
 			break;
 		case 2:
-			StartScreen = nostartscreen || getenv("GLEAN_HOST") ? nullptr		// inside Doom 3 there is no second loading picture
-				 : GetGameStartScreen(per_shader_progress > 0 ? max_progress * 10 / 9 : max_progress + 3);
+			StartScreen = nullptr;		// the selection screen's loading picture stays up instead, see gamescreen.cpp
 			setmodeneeded = true;
 			if (StartScreen != nullptr) StartScreen->Render();
 			break;
