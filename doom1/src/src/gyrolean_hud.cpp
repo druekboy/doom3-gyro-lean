@@ -220,6 +220,7 @@ static void FlashBang()
 	twod->AddColorOnlyQuad(0, 0, twod->GetWidth(), twod->GetHeight(), PalEntry(uint8_t(215 * (1 - t) * (1 - t)), 255, 250, 232));
 }
 
+EXTERN_CVAR(Bool, glean_slimbar)
 EXTERN_CVAR(Int, glean_arcade)
 PalEntry GyroLean_Hue(int i);
 
@@ -620,11 +621,12 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
 	// It spreads from the marine's picture, and on the other side from the ammo, over everything at once: a place on the
 	// screen turns when cover gets to when(). What it is turning right now glows
 	const double cells = twod->GetHeight() / 200., ox = left / cells, oy = top / cells, px = dx / cells, py = dy / cells, wide = twod->GetWidth() / cells;
+	const bool whole = !glean_slimbar;	// Doom's own bar: one piece, the face in the middle
 	auto when = [&](int x, int y)
 	{
-		const double sx = ox + x * px, sy = oy + y * py, mid = sx < wide / 2 ? 39.5 : wide - 86;
+		const double sx = ox + x * px, sy = oy + y * py, mid = whole ? wide / 2 : sx < wide / 2 ? 39.5 : wide - 86;
 		const int bx = int(sx / 2), by = int(sy / 2);
-		return 0.05 + std::min(0.62, hypot(sx - mid, (sy - 184) * 0.8) / 98) + Chance(bx, by, 17) * 0.1;
+		return 0.05 + std::min(0.62, hypot(sx - mid, (sy - 184) * 0.8) / (whole ? 250 : 98)) + Chance(bx, by, 17) * 0.1;
 	};
 	auto front = [&](int x, int y, PalEntry c) -> PalEntry
 	{

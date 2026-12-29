@@ -543,17 +543,19 @@ class DoomStatusBar : BaseStatusBar
 	private void ArcadeMainBar(double cover)
 	{
 		ArcadePic(TexMan.CheckForTexture("STBAR", TexMan.Type_Any), 0, 168, 1, cover);
-		if (cover < 1) return;
+		bool arms = !deathmatch && !teamplay;
+		if (arms) ArcadePic(TexMan.CheckForTexture("STARMS", TexMan.Type_Any), 104, 168, 1, cover);
 		let mo = DoomPlayer(CPlayer.mo);
 		Inventory a1 = GetCurrentAmmo();
 		if (mo && mo.hopUlt > 0 && CPlayer.ReadyWeapon == mo.hopUltGun) ArcadeEndless(3, 170, cover);
 		else if (a1) ArcadeNumber(a1.Amount, 44, 171, cover);
 		ArcadeNumber(CPlayer.health, 90, 171, cover);
 		ArcadeNumber(GetArmorAmount(), 221, 171, cover);
-		DrawBarKeys();
-		DrawBarAmmo();
-		if (!deathmatch && !teamplay) DrawBarWeapons();
 		ArcadePic(GetMugShot(5), 143, 168, 2, cover, true);
+		// the small numbers are back once it is past them
+		if (arms && cover > 0.3) DrawArmsNumbers();
+		if (cover > 0.55) DrawBarKeys();
+		if (cover > 0.7) DrawBarAmmo();
 	}
 
 	// what you pick up in there is said in its own letters
@@ -876,6 +878,11 @@ class DoomStatusBar : BaseStatusBar
 	protected virtual void DrawBarWeapons()
 	{
 		DrawImage("STARMS", (104, 168), DI_ITEM_OFFSETS);
+		DrawArmsNumbers();
+	}
+
+	private void DrawArmsNumbers()
+	{
 		DrawImage(CPlayer.HasWeaponsInSlot(2)? "STYSNUM2" : "STGNUM2", (111, 172), DI_ITEM_OFFSETS);
 		DrawImage(CPlayer.HasWeaponsInSlot(3)? "STYSNUM3" : "STGNUM3", (123, 172), DI_ITEM_OFFSETS);
 		DrawImage(CPlayer.HasWeaponsInSlot(4)? "STYSNUM4" : "STGNUM4", (135, 172), DI_ITEM_OFFSETS);
