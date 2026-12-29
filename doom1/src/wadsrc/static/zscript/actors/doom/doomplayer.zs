@@ -56,6 +56,9 @@ class DoomPlayer : PlayerPawn
 	int hopHeld, hopGrewTic;
 	int hopFade, hopFadeOf;				// tics until the next one goes, and how many it had; 0 = holding
 	int hopFadeStep, hopFadeFrom, hopPopTic;
+	int hopFallTic, hopFallAt;			// when the last one broke off, and which
+	int hopDropTic, hopDropOf;			// when all of them did, and how many
+	bool hopCalm;						// a held slide keeps them where they are for now
 	int hopGrace, hopIdle;				// tics before the first one goes; tics on foot that a kill has covered
 	int hopBleed;						// tics in which the speed that went with an arrow goes
 	bool hopKick;						// a new one pushes
@@ -130,7 +133,6 @@ class DoomPlayer : PlayerPawn
 
 	void ChainHold()
 	{
-		if (hopFadeOf > 0) A_StopSound(HOP_HISS);
 		hopFade = hopFadeOf = hopGrace = hopIdle = 0;
 	}
 
@@ -146,28 +148,75 @@ class DoomPlayer : PlayerPawn
 		hopFadeFrom = hopHeld;
 		hopFadeStep = 0;
 		hopFade = hopFadeOf = 26;
-		A_StartSound("glean/hiss", HOP_HISS, CHANF_DEFAULT, 0.4 + 0.1 * hopHeld);
 	}
 
 	void ChainFade()
 	{
 		static const int wait[] = { 26, 21, 17, 15, 14, 12 };
 		static const Sound fall[] = { "glean/fall1", "glean/fall2", "glean/fall3", "glean/fall4", "glean/fall5", "glean/fall6" };
-		if (hopSliding && hopTiming == 2 && (hopOld & BT_CROUCH) || hopMount != 0 || FistCharging()) return;		// holding on
+		hopCalm = hopSliding && hopTiming == 2 && (hopOld & BT_CROUCH) || hopMount != 0 || FistCharging();
+		if (hopCalm) return;		// holding on
 		if (hopGrace > 0 && hopKeep <= 0 && --hopGrace == 0) ChainFall();
 		if (hopFadeOf <= 0 || --hopFade > 0) return;
 		A_StartSound(fall[clamp(HOP_MOST - hopHeld, 0, 5)], CHAN_AUTO, CHANF_DEFAULT, 0.7);
+		// the same tic for the ear, the eye and the speed
 		hopHeld--;
+		hopFallTic = Level.maptime + 1;		// what is drawn next
+		hopFallAt = hopHeld;
 		if (hopUlt <= 0) hopChain = min(hopChain, hopHeld);		// the empty ones go first
 		hopFadeStep++;
 		hopBleed = 10;
 		hopFade = hopFadeOf = hopHeld > 0 ? wait[min(hopFadeStep, 5)] : 0;
 	}
 
+	// They tremble: the time to save them is running. You hear it for as long as you see it, quicker towards the end.
+	clearscope bool ChainLoose() const
+	{
+		return health > 0 && !hopCalm && hopHeld > 0 && hopKeep <= 0 && (hopGrace > 0 && hopUlt <= 0 || hopFadeOf > 0 && !(hopUlt > 0 && hopChain >= hopHeld));
+	}
+	bool hopRattle;
+	void ChainRattle()
+	{
+		bool on = ChainLoose();
+		if (on)
+		{
+			double late = hopFadeOf > 0 ? 1 : clamp(1 - hopGrace / 45., 0, 1);
+			A_StartSound("glean/loose", HOP_HISS, CHANF_LOOPING | CHANF_NOSTOP, 0.3);
+			A_SoundVolume(HOP_HISS, 0.22 + 0.3 * late);
+			A_SoundPitch(HOP_HISS, 0.85 + 0.45 * late);
+		}
+		else if (hopRattle) A_StopSound(HOP_HISS);
+		hopRattle = on;
+	}
+
+	// All these times belong to the level they were set in. The next one starts at zero, and so does an autosave from
+	// there: whatever would lie in the future never happened.
+	void ClockFix()
+	{
+		int now = Level.maptime;
+		if (hopTic > now) hopTic = -99;
+		if (hopGrewTic > now) hopGrewTic = -99;
+		if (hopPopTic > now) hopPopTic = 0;
+		if (hopSpentTic > now) hopSpentTic = 0;
+		if (hopFallTic > now) hopFallTic = 0;
+		if (hopDropTic > now) hopDropTic = 0;
+		if (hopFed > now) hopFed = 0;
+		if (hopDodged > now) hopDodged = 0;
+		if (hopQuickTic > now) hopQuickTic = 0;
+		if (hopFlashTic > now) hopFlashTic = 0;
+		if (hopSpinTic > now) hopSpinTic = 0;
+		if (hopBeamTic > now) hopBeamTic = 0;
+	}
+
 	// all of them, at once
 	void ChainDrop()
 	{
-		if (hopHeld > 0) A_StartSound("glean/hiss", HOP_HISS, CHANF_DEFAULT, 0.4 + 0.1 * hopHeld);
+		if (hopHeld > 0)
+		{
+			A_StartSound("glean/shatter", CHAN_AUTO, CHANF_DEFAULT, 0.55 + 0.075 * hopHeld, ATTN_NORM, 1.24 - 0.04 * hopHeld);
+			hopDropTic = Level.maptime + 1;
+			hopDropOf = hopHeld;
+		}
 		hopChain = hopHeld = hopKeep = hopFade = hopFadeOf = hopGrace = hopIdle = 0;
 	}
 
@@ -243,8 +292,8 @@ class DoomPlayer : PlayerPawn
 		bNoFriction = false;
 		Gravity = Default.Gravity;
 		hopSliding = false;
-		hopChain = hopHeld = hopKeep = 0;
-		ChainHold();
+		ChainDrop();
+		ChainRattle();
 		BeamStop();
 		SpinThink();
 		TorchThink();
@@ -289,8 +338,7 @@ class DoomPlayer : PlayerPawn
 			Gravity = Default.Gravity;
 			MaxStepHeight = Default.MaxStepHeight;
 			hopSliding = false;
-			hopChain = hopHeld = 0;
-			ChainHold();
+			ChainDrop();
 			Super.MovePlayer();
 			return;
 		}

@@ -23,7 +23,7 @@ class DoomStatusBar : BaseStatusBar
 	HUDFont mIndexFont;
 	HUDFont mAmountFont;
 	InventoryBarState diparms;
-	int hopShown, hopLost, hopLostTic;
+	int hopShown;
 	int carveBlood;		// 0 - 31
 	int hornFire;		// 0 - 10, a full chain sets the horns on fire
 
@@ -85,12 +85,6 @@ class DoomStatusBar : BaseStatusBar
 		}
 		let mo = CPlayer ? DoomPlayer(CPlayer.mo) : null;
 		int chain = mo ? min(max(mo.hopHeld, mo.hopChain), HOP_MOST) : 0;		// the empty ones count
-		if (mo && chain < hopShown && mo.hopFadeStep > 0 && chain < mo.hopFadeFrom && Level.maptime - mo.hopTic > 3) hopLost = 0;	// went one by one
-		else if (chain < hopShown)
-		{
-			hopLost = hopShown;
-			hopLostTic = Level.maptime;
-		}
 		hopShown = chain;
 		hornFire = clamp(hornFire + (chain == HOP_MOST && mo.hopFadeOf <= 0 ? 1 : -1), 0, 10);
 	}
@@ -164,7 +158,7 @@ class DoomStatusBar : BaseStatusBar
 		hopFrac = frac;
 		double now = Level.maptime + frac;
 		let me = DoomPlayer(CPlayer.mo);
-		if (me && me.hopUlt <= 0 && me.hopSpentTic > 0 && now - me.hopSpentTic < 16)
+		if (me && me.hopUlt <= 0 && me.hopSpentTic > 0 && now >= me.hopSpentTic && now - me.hopSpentTic < 16)
 		{
 			// they go down into the gun, one after the other
 			BeginStatusBar(true);
@@ -181,12 +175,13 @@ class DoomStatusBar : BaseStatusBar
 		{
 			BeginStatusBar(true);
 			double age = now - DoomPlayer(CPlayer.mo).hopTic;
+			if (age < 0) age = 99;
 			double drop = clamp(1 - age / 5, 0, 1);		// the new one drops in, the others make room
 			bool full = hopShown == HOP_MOST;
 			int filled = min(DoomPlayer(CPlayer.mo).hopChain, hopShown);
 			// the rhythm is gone: they tremble, harder and harder, before the first one goes
 			let mo = DoomPlayer(CPlayer.mo);
-			bool loose = mo.hopGrace > 0 && mo.hopUlt <= 0;
+			bool loose = mo.hopGrace > 0 && mo.ChainLoose();
 			double seen = loose && mo.hopGrace < 14 && Level.maptime % 4 < 2 ? 0.5 : 1;
 			double x = 160 - hopShown * HOP_STEP / 2. + clamp(1 - (now - mo.hopGrewTic) / 5, 0, 1) * (full ? 0 : HOP_STEP / 2);
 			bool fading = mo.hopFadeOf > 0 && !(mo.hopUlt > 0 && mo.hopChain >= mo.hopHeld);
@@ -196,7 +191,7 @@ class DoomStatusBar : BaseStatusBar
 				x = 160 - mo.hopFadeFrom * HOP_STEP / 2.;		// the others stay where they are
 				seen = 1;
 			}
-			if (full && mo.hopPopTic > 0 && now - mo.hopPopTic < 14) DrawHopSparks(160 + 2.5 * HOP_STEP + 5, 11, now - mo.hopPopTic);
+			if (full && mo.hopPopTic > 0 && now >= mo.hopPopTic && now - mo.hopPopTic < 14) DrawHopSparks(160 + 2.5 * HOP_STEP + 5, 11, now - mo.hopPopTic);
 			for (int i = 0; i < hopShown; i++)
 			{
 				bool last = i == (fading ? hopShown : filled) - 1;
@@ -207,9 +202,10 @@ class DoomStatusBar : BaseStatusBar
 				{
 					if (last)
 					{
-						double t = clamp(1 - (mo.hopFade - frac) / mo.hopFadeOf, 0, 1);
-						here = 1 - t;
-						y = HOP_TOP + 5 * t * t;
+						// it cools and works itself loose; when it breaks off is one moment, see below
+						double t = clamp(1 - (mo.hopFade - (mo.ChainLoose() ? frac : 0)) / mo.hopFadeOf, 0, 1);
+						here = 1 - 0.45 * t;
+						y = HOP_TOP + 2 * t * t + (mo.ChainLoose() && (Level.maptime & 1) ? 1 : 0);
 					}
 				}
 				if (full)
@@ -232,16 +228,38 @@ class DoomStatusBar : BaseStatusBar
 				else DrawHopArrow(x + i * HOP_STEP + ahead, y, i, lit, here, i >= filled);
 			}
 		}
-		else if (hopLost > 0 && now >= hopLostTic && now - hopLostTic < 14)
+		if (!me) return;
+		double gone = now - me.hopFallTic;
+		if (me.hopFallTic > 0 && gone >= 0 && gone < 11)
 		{
-			// the row falls apart
+			// this one just broke off: a flash with the crack, then it drops
 			BeginStatusBar(true);
-			double t = now - hopLostTic;
-			for (int i = 0; i < hopLost; i++)
+			double x = 160 - me.hopFadeFrom * HOP_STEP / 2. + me.hopFallAt * HOP_STEP;
+			DrawHopArrow(x + gone * 0.5, HOP_TOP + 2 + gone * gone * 0.34, me.hopFallAt, gone < 2 ? 1 : 0, 1 - max(0, gone - 3) / 8);
+			DrawHopRubble(x + 5, gone, 7, me.hopFallAt);
+		}
+		gone = now - me.hopDropTic;
+		if (me.hopDropTic > 0 && gone >= 0 && gone < 20)
+		{
+			// all of them burst at once
+			BeginStatusBar(true);
+			for (int i = 0; i < me.hopDropOf; i++)
 			{
-				double late = max(0, t - (hopLost - 1 - i) * 0.7);
-				DrawHopArrow(160 - hopLost * HOP_STEP / 2. + i * HOP_STEP, HOP_TOP + late * late * 0.25, 0, 0, 1 - t / 14);
+				double side = i - (me.hopDropOf - 1) * 0.5, x = 160 + side * HOP_STEP - HOP_STEP / 2.;
+				DrawHopArrow(x + side * gone * 0.55, HOP_TOP - (0.9 + (i * 5) % 3 * 0.3) * gone + 0.17 * gone * gone, i, gone < 2.5 ? 1 : 0, 1 - max(0, gone - 5) / 15);
+				DrawHopRubble(x + 5, gone, 9, i * 3);
 			}
+		}
+	}
+
+	private void DrawHopRubble(double x, double age, int parts, int seed)
+	{
+		double seen = 1 - age / 20;
+		for (int i = 0; i < parts; i++)
+		{
+			double way = (i * 137 + seed * 53) % 360, far = 0.5 + (i * 7 + seed) % 5 * 0.25;
+			Color c = age < 2.5 ? Color(255, 255, 235, 170) : i % 3 == 0 ? Color(int(255 * seen), 214, 80, 20) : Color(int(255 * seen), 120, 108, 84);
+			Fill(c, int(x + cos(way) * far * age), int(HOP_TOP + 7 + sin(way) * far * age * 0.7 + 0.13 * age * age), i % 4 == 0 && age < 9 ? 2 : 1, i % 4 == 0 && age < 9 ? 2 : 1);
 		}
 	}
 

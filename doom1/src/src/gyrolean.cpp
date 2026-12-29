@@ -87,7 +87,7 @@ GLCVAR(Float, glean_gun_bounce, 0.65f)
 GLCVAR(Bool, glean_flick, true)				// right stick: push it to face that way, turn it to turn
 GLCVAR(Float, glean_flick_time, 0.1f)			// seconds
 GLCVAR(Float, glean_flick_edge, 0.8f)			// how far the stick has to be out
-GLCVAR(Bool, glean_look, true)					// look up and down, with your eyes only: the gun stays Doom's
+GLCVAR(Bool, glean_look, false)					// look up and down, with your eyes only: the gun stays Doom's
 GLCVAR(Float, glean_look_max, 35.f)
 GLCVAR(Bool, glean_neck, false)
 GLCVAR(Float, glean_neck_reach_h, 90.f)
@@ -713,7 +713,7 @@ static void AddBinds();
 // brings older settings up to date, once
 void GyroLean_Setup()
 {
-	if (glean_setup >= 12) return;
+	if (glean_setup >= 13) return;
 	if (glean_setup > 0 && glean_setup < 8)
 	{
 		// from before the menu's slider worked: it was made for a gyro at 6 real world sensitivity, that is 2.00 now
@@ -807,6 +807,11 @@ void GyroLean_Setup()
 		// it was a slider, now there are three steps
 		glean_speed_fov = glean_speed_fov < 0.25f ? 0.f : glean_speed_fov < 1.f ? 1.f : 2.f;
 		glean_setup = 12;
+	}
+	if (glean_setup < 13)
+	{
+		glean_look = false;		// it was on for a day, to try
+		glean_setup = 13;
 	}
 }
 
@@ -1201,7 +1206,7 @@ double GyroLean_WideView(const AActor* camera)
 	{
 		// spending them kicks the view open for a moment
 		spent = mo->IntVar(tic);
-		if (spent > 0 && mo->Level->maptime - spent < 5) punch = (more ? 2.6 : 1.5) * mo->IntVar(arrows);
+		if (spent > 0 && mo->Level->maptime >= spent && mo->Level->maptime - spent < 5) punch = (more ? 2.6 : 1.5) * mo->IntVar(arrows);
 	}
 	punch *= exp(-dt / 0.15);
 	if (punch < 0.02) punch = 0;
@@ -1221,7 +1226,7 @@ double GyroLean_GunHeat(bool& spent)
 	if (mo->IntVar(ult) > 0) return 0.2;		// it burns for another gun
 	if (g > 0 && mo->IntVar(tic) > 0)
 	{
-		spent = since < 10;
+		spent = since >= 0 && since < 10;
 		return std::max(0.45, g / 255.);
 	}
 	static const double heat[] = { 0, 0, 0, 0.12, 0.2, 0.3, 1 };

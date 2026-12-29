@@ -103,6 +103,7 @@ extend class DoomPlayer
 
 	override void PlayerThink()
 	{
+		ClockFix();
 		bool user = !!(player.cmd.buttons & BT_USER1);
 		if (user && !hopUser) hopAsk = 12;
 		hopUser = user;
@@ -137,6 +138,7 @@ extend class DoomPlayer
 		FistThink();
 		ThruThink();
 		TorchThink();
+		ChainRattle();
 		TrailThink();
 	}
 

@@ -317,7 +317,8 @@ glean/step4 "sounds/glean/step4.wav"
 glean/step5 "sounds/glean/step5.wav"
 glean/pop "sounds/glean/pop.wav"
 glean/kept "sounds/glean/kept.wav"
-glean/hiss "sounds/glean/hiss.wav"
+glean/shatter "sounds/glean/shatter.wav"
+glean/loose "sounds/glean/loose.wav"
 glean/fall1 "sounds/glean/fall1.wav"
 glean/fall2 "sounds/glean/fall2.wav"
 glean/fall3 "sounds/glean/fall3.wav"
@@ -335,6 +336,26 @@ glean/mineout dsswtchx
 glean/ulttick "sounds/glean/ulttick.wav"
 glean/ultend "sounds/glean/ultend.wav"
 glean/flash "sounds/glean/flash.wav"
+
+// everything the arrows say, a little under the guns
+$volume glean/step1 0.85
+$volume glean/step2 0.85
+$volume glean/step3 0.85
+$volume glean/step4 0.85
+$volume glean/step5 0.85
+$volume glean/pop 0.85
+$volume glean/kept 0.85
+$volume glean/fall1 0.85
+$volume glean/fall2 0.85
+$volume glean/fall3 0.85
+$volume glean/fall4 0.85
+$volume glean/fall5 0.85
+$volume glean/fall6 0.85
+$volume glean/shatter 0.85
+$volume glean/loose 0.85
+$volume glean/spend 0.85
+$volume glean/ulttick 0.85
+$volume glean/ultend 0.85
 // the minigun's mount: a lift that stops, and a steel door
 glean/mount dspstop
 glean/lock dsdorcls
