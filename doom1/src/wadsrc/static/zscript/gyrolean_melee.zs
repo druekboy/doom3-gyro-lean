@@ -8,21 +8,14 @@ class GleanLegs : Actor
 	Spawn:
 		TNT1 A -1;
 		Stop;
-	Slide:
-		GLSL A -1;
-		GLSL B -1;
-		GLSL C -1;
-		GLSL D -1;
-		GLSL E -1;
-		GLSL F -1;
-		GLSL G -1;
+	Leg:
+		TNT1 A -1;
 		Stop;
-	Kick:
-		GLKI A -1;
-		GLKI B -1;
-		GLKI C -1;
-		GLKI D -1;
-		GLKI E -1;
+	Load:			// so that the engine knows them
+		GLS0 A 0; GLS1 A 0; GLS2 A 0; GLS3 A 0; GLS4 A 0; GLS5 A 0; GLS6 A 0;
+		GLK0 A 0; GLK1 A 0; GLK2 A 0; GLK3 A 0; GLK4 A 0; GLK5 A 0; GLK6 A 0;
+		GLT0 A 0; GLT1 A 0; GLT2 A 0; GLT3 A 0; GLT4 A 0; GLT5 A 0; GLT6 A 0;
+		GLU0 A 0; GLU1 A 0; GLU2 A 0; GLU3 A 0; GLU4 A 0; GLU5 A 0; GLU6 A 0;
 		Stop;
 	}
 }
@@ -402,13 +395,26 @@ extend class DoomPlayer
 			hopLegShown = 0;
 			return;
 		}
-		if (f != hopLegShown || !leg)
+		if (!leg)
 		{
-			let d = GetDefaultByType("GleanLegs");
-			State s = f <= 7 ? d.FindState("Slide") : d.FindState("Kick");
-			player.SetPsprite(PSP_LEGS, s + (f <= 7 ? f - 1 : f - 8));
-			hopLegShown = f;
+			player.SetPsprite(PSP_LEGS, GetDefaultByType("GleanLegs").FindState("Leg"));
 			leg = player.FindPSprite(PSP_LEGS);
+			hopLegShown = 0;
+		}
+		// the arrows widen the view, and your legs are part of it: there is a set of them for every arrow
+		int wide = glean_speed_fov > 0 ? clamp(hopHeld, 0, 6) : 0;
+		// badly hurt your trousers are in shreds
+		bool torn = health <= 35;
+		int look = f + wide * 20 + (torn ? 200 : 0);
+		if (leg && hopLegShown != look)
+		{
+			static const Name slides[] = { 'GLS0', 'GLS1', 'GLS2', 'GLS3', 'GLS4', 'GLS5', 'GLS6' };
+			static const Name kicks[] = { 'GLK0', 'GLK1', 'GLK2', 'GLK3', 'GLK4', 'GLK5', 'GLK6' };
+			static const Name slidesTorn[] = { 'GLT0', 'GLT1', 'GLT2', 'GLT3', 'GLT4', 'GLT5', 'GLT6' };
+			static const Name kicksTorn[] = { 'GLU0', 'GLU1', 'GLU2', 'GLU3', 'GLU4', 'GLU5', 'GLU6' };
+			leg.Sprite = GetSpriteIndex(f <= 7 ? (torn ? slidesTorn[wide] : slides[wide]) : torn ? kicksTorn[wide] : kicks[wide]);
+			leg.Frame = f <= 7 ? f - 1 : f - 8;
+			hopLegShown = look;
 		}
 		if (!leg) return;
 		leg.bAddWeapon = leg.bAddBob = false;

@@ -77,7 +77,13 @@ void HWDrawInfo::DrawPSprite(HUDSprite *huds, FRenderState &state)
 	{
 		state.SetAddColor(0);
 	}
-	if (const uint32_t glow = GyroLean_GunGlow(huds->owner)) state.SetAddColor(glow);
+	if (const uint32_t glow = GyroLean_GunGlow(huds->owner))
+	{
+		// the legs only catch a little of the gun's fire
+		const PalEntry c(glow);
+		if (huds->weapon && huds->weapon->GetID() == PSP_STRIFEHANDS) state.SetAddColor(PalEntry(255, uint8_t(c.r / 6), uint8_t(c.g / 7), uint8_t(c.b / 8)));
+		else state.SetAddColor(glow);
+	}
 	state.SetDynLight(huds->dynrgb[0], huds->dynrgb[1], huds->dynrgb[2]);
 	state.EnableBrightmap(!(huds->RenderStyle.Flags & STYLEF_ColorIsFixed));
 

@@ -790,7 +790,7 @@ static void AddBinds();
 // brings older settings up to date, once
 void GyroLean_Setup()
 {
-	if (glean_setup >= 15) return;
+	if (glean_setup >= 16) return;
 	const int was = glean_setup;
 	if (glean_setup > 0 && glean_setup < 8)
 	{
@@ -910,6 +910,12 @@ void GyroLean_Setup()
 		const char* q = Bindings.GetBind(0x10);
 		if (was > 0 && q && !stricmp(q, "+glean_wheel")) Bindings.SetBind(0x10, "+user2");
 		glean_setup = 15;
+	}
+	if (glean_setup < 16)
+	{
+		// only on and off now, and on is what used to be the dramatic one
+		if (glean_speed_fov > 0) glean_speed_fov = 2;
+		glean_setup = 16;
 	}
 }
 
