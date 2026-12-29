@@ -1252,7 +1252,11 @@ void D_Display ()
 	if (nodrawers || screen == NULL)
 		return; 				// for comparative timing / profiling
 
-	if (!AppActive && !setmodeneeded && !vid_activeinbackground)
+	// The driver takes the whole screen for itself while you play. When you switch away, Windows shows the last picture
+	// it has seen itself, and that can be from minutes ago. So a few more are drawn for it before we rest.
+	static uint64_t activeAt = 0;
+	if (AppActive) activeAt = I_msTime();
+	else if (!setmodeneeded && !vid_activeinbackground && (I_msTime() - activeAt > 500 || screen->GetClientWidth() <= 0 || screen->GetClientHeight() <= 0))
 	{
 		return;
 	}
