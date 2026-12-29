@@ -72,6 +72,7 @@ class GleanChainHandler : StaticEventHandler
 			Vector3 at = m.pos + (0, 0, tall * 0.5);
 			int n = mo.hopCombo++;
 			mo.hopComboTic = Level.maptime;
+			mo.hopTopCombo = max(mo.hopTopCombo, mo.hopCombo);
 			mo.hopScore += 10 * min(m.SpawnHealth(), 4000) / 2 * (n + 1);
 			mo.hopScoreTic = Level.maptime;
 			int power = GleanArcade.Power();
@@ -92,6 +93,7 @@ class GleanChainHandler : StaticEventHandler
 	{
 		let mo = DoomPlayer(e.DamageSource);
 		if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0 && mo.Infused(e.Inflictor)) UltHit(mo, e.Thing, e.Damage);
+		else if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0 && (mo.hopLeakTic == Level.maptime || e.Inflictor && mo.Leaks(e.Inflictor))) mo.LeakHit(e.Thing, e.Damage);
 		if (dodged.Size() == 0 || !e.Thing || !e.Thing.bIsMonster || !e.Inflictor || e.Damage <= 0) return;
 		int i = dodged.Find(e.Inflictor);
 		if (i == dodged.Size()) return;
@@ -116,6 +118,7 @@ class GleanChainHandler : StaticEventHandler
 				}
 				else if (ArcadeSkin.Double(e.Thing).Length() > 0) mo.ArcadeTurn(e.Thing, false);
 			}
+			if (e.Thing.target == mo && !mo.UltOn() && mo.hopAltTic > 0 && Level.maptime - mo.hopAltTic < 60 && mo.Leaks(e.Thing) && !(e.Thing is "GleanPellet" && random[Arcade](0, 2))) ArcadeLeak.On(e.Thing, mo.hopAltOf);
 			if (e.Thing.target == mo && e.Thing is "ID24IncineratorFlame" && mo.UltOn())
 			{
 				e.Thing.A_SetTranslation(String.Format("GleanHue%d", (Level.maptime / 2) % 6));

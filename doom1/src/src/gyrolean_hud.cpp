@@ -246,8 +246,10 @@ static int Power()
 	AActor* mo = players[consoleplayer].mo;
 	return mo && mo->IsKindOf(marine) ? std::clamp(mo->IntVar(power), 1, 6) : 1;
 }
+static int one = -1;		// only this colour, for a moment
 static PalEntry Lit(int i)
 {
+	if (one >= 0) return i & 1 ? hues[one % 6] : PalEntry(255, uint8_t(hues[one % 6].r * 0.8), uint8_t(hues[one % 6].g * 0.8), uint8_t(hues[one % 6].b * 0.8));
 	const int n = Power();
 	return hues[((i % n) + n) % n];
 }
@@ -490,6 +492,15 @@ static struct FGunPower
 		Lightning(calm ? n / 5 : bolts[n], burst ? 0.95 : 0.25 + 0.07 * n);
 	}
 
+	void Leak(double left, int color, double hit)
+	{
+		one = color;
+		Double(0.12 + 0.3 * left, 2, false, hit * 0.5);
+		Loose(int(3 + 8 * left), 16);
+		if (left > 0.45) Lightning(1, 0.8);
+		one = -1;
+	}
+
 	// its double. cover: how much of it, from the muzzle down; k: what the arrows have brought so far; melts: it goes
 	// out in blocks instead; hit: a blow just now, 1 to 0
 	void Double(double cover, int k, bool melts, double hit)
@@ -568,6 +579,125 @@ static struct FGunPower
 	}
 } power;
 
+// Any of Doom's pictures the way the arcade would show it, pixel for pixel in the same place.
+// style 0: in the arrows' colours, 1: the stone of the bar, 2: a face, 3: letters. cover: how much has turned already
+DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
+{
+	PARAM_PROLOGUE;
+	PARAM_INT(id); PARAM_FLOAT(left); PARAM_FLOAT(top); PARAM_FLOAT(dx); PARAM_FLOAT(dy);
+	PARAM_INT(style); PARAM_FLOAT(cover); PARAM_FLOAT(time);
+	auto tex = TexMan.GameByIndex(id);
+	if (!tex || !tex->isValid() || cover <= 0) return 0;
+	const TArray<uint8_t>& pix = Pixels(tex);
+	const int w = tex->GetTexelWidth(), h = tex->GetTexelHeight();
+	if (!pix.Size()) return 0;
+	static const uint8_t order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+	static const PalEntry night[] = { PalEntry(255, 16, 9, 46), PalEntry(255, 38, 17, 98), PalEntry(255, 84, 34, 168), PalEntry(255, 44, 116, 220), PalEntry(255, 120, 226, 255), PalEntry(255, 255, 255, 255) };
+	const PalEntry white(255, 255, 255, 255), black(255, 10, 4, 22);
+	const int n = Power();
+	auto at = [&](int x, int y) { return x < 0 || y < 0 || x >= w || y >= h ? 0 : pix[x * h + y]; };
+	auto look = [&](int x, int y) -> PalEntry
+	{
+		const int c = at(x, y);
+		if (!c || cover < 1 && Chance(x / 3, y / 3, 17) > cover) return 0;
+		const double light = FGunPower::Light(c), grain = order[y & 3][x & 3] / 16.;
+		if (style == 3) return Mix(Lit(int(floor((x + y) / 7. - time * 0.22 + 600))), white, light > 0.7 ? 0.45 : 0);
+		if (style == 1)
+		{
+			// the edge of the stone is a tube: light runs along it
+			if (!at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1))
+			{
+				const double way = fmod((x - y) * 0.7 - time * 0.9 + 4000, 26);
+				return way < 3 ? white : Lit(int(floor((x - y) / 9. - time * 0.14 + 600)));
+			}
+			// no blood in here, only colour. The eyes are of it too
+			if (c >= 176 && c <= 191) return Mix(Lit(int(floor(y / 5. + x / 11. - time * 0.25 + 600))), black, std::clamp((c - 178) / 16., 0., 0.55));
+			const int s = std::clamp(int(light * 7.2 + grain * 0.9), 0, 5);
+			return night[s];
+		}
+		if (style == 2)
+		{
+			const double f = fmod(time * 0.045, n);
+			const PalEntry skin = n > 1 ? Mix(Lit(int(f)), Lit(int(f) + 1), std::clamp((f - floor(f)) * 4 - 3, 0., 1.)) : Lit(0), dark = n > 1 ? Lit(int(f) + n / 2) : Lit(0);
+			const double s = floor(std::clamp((light - 0.22) / 0.72, 0., 1.) * 5.3 + grain * 0.75);
+			return s < 1 ? black : s < 2 ? Mix(black, dark, 0.6) : s < 3 ? Mix(skin, black, 0.42) : s < 4 ? Mix(skin, black, 0.1) : s < 5 ? Mix(skin, white, 0.35) : white;
+		}
+		const double s = floor(std::min(1., pow(light, 0.62) * 1.25) * 4 + grain * 0.8) / 4;
+		const PalEntry hue = Lit(int(floor((y * 0.9 + x * 0.5 - time * 0.7) / 6 + 600)));
+		return s < 0.55 ? Mix(black, hue, 0.22 + 1.35 * s) : Mix(hue, white, (s - 0.55) * 1.5);
+	};
+	for (int y = 0; y < h; y++)
+	{
+		PalEntry next = look(0, y);
+		for (int x = 0; x < w;)
+		{
+			const PalEntry c = next;
+			int run = x + 1;
+			while (run < w && (next = look(run, y)) == c) run++;
+			if (c.a)
+			{
+				const int l = int(left + x * dx), t = int(top + y * dy);
+				twod->AddColorOnlyQuad(l, t, int(left + run * dx) - l, int(top + (y + 1) * dy) - t, c);
+			}
+			x = run;
+		}
+	}
+	return 0;
+}
+
+// The sign for "as much as you like": two sparks chase each other through it
+DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawEndless)
+{
+	PARAM_PROLOGUE;
+	PARAM_FLOAT(left); PARAM_FLOAT(top); PARAM_FLOAT(dx); PARAM_FLOAT(dy); PARAM_FLOAT(cover); PARAM_FLOAT(time);
+	static const int W = 40, H = 19;
+	static float way[H][W], off[H][W];
+	static bool made = false;
+	if (!made)
+	{
+		made = true;
+		for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+		{
+			off[y][x] = 99;
+			for (int i = 0; i < 720; i++)
+			{
+				const double a = i / 720. * 2 * M_PI, d = 1 + sin(a) * sin(a), px = W / 2. + 17 * cos(a) / d, py = H / 2. + 20 * sin(a) * cos(a) / d;
+				const double far = hypot(x + 0.5 - px, y + 0.5 - py);
+				if (far < off[y][x]) { off[y][x] = float(far); way[y][x] = i / 720.f; }
+			}
+		}
+	}
+	const PalEntry white(255, 255, 255, 255);
+	for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+	{
+		const float o = off[y][x];
+		if (o > 3.6 || cover < 1 && Chance(x / 3, y / 3, 17) > cover) continue;
+		PalEntry c(255, 10, 4, 22);
+		if (o < 2.6)
+		{
+			const double w = way[y][x], run = fmod(w * 2 - time / 24 + 1000, 1);		// 0 = right behind a spark
+			c = Lit(int(floor(w * 12 + time * 0.1)));
+			if (o < 1) c = Mix(c, white, 0.35);
+			else if (y > H / 2 && o > 1.7) c = Mix(c, PalEntry(255, 0, 0, 0), 0.3);
+			c = Mix(c, white, run > 0.9 ? 1 : run > 0.72 ? (run - 0.72) * 4 : 0);
+		}
+		const int l = int(left + x * dx), t = int(top + y * dy);
+		twod->AddColorOnlyQuad(l, t, int(left + (x + 1) * dx) - l, int(top + (y + 1) * dy) - t, c);
+	}
+	return 0;
+}
+
+CVAR(Int, glean_hiscore, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+
+// the best so far; a better one is kept
+DEFINE_ACTION_FUNCTION(_DoomPlayer, HiScore)
+{
+	PARAM_PROLOGUE;
+	PARAM_INT(score);
+	if (score > glean_hiscore) glean_hiscore = score;
+	ACTION_RETURN_INT(glean_hiscore);
+}
+
 void GyroLean_GunFire()
 {
 	FlashBang();
@@ -604,7 +734,14 @@ void GyroLean_GunFire()
 		return;
 	}
 	const int n = mo->IntVar(ult) > 0 ? 1 : std::clamp(mo->IntVar(chain), 0, 6);
-	if (n > 0 && power.Look()) power.Unstable(n, mo->IntVar(fade) > 0);
+	static const FName alt("hopAltTic"), altOf("hopAltOf");
+	const double leak = since(alt);
+	if ((n > 0 || leak < 18) && power.Look())
+	{
+		if (n > 0) power.Unstable(n, mo->IntVar(fade) > 0);
+		// an alt fire takes one arrow: the muzzle turns for a moment, in that arrow's colour, and it seeps out of the seams
+		if (leak >= 0 && leak < 18) power.Leak(1 - leak / 18, mo->IntVar(altOf), blow(leak, 5));
+	}
 }
 
 //==========================================================================

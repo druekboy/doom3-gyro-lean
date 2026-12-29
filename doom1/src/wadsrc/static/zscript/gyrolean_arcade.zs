@@ -545,6 +545,8 @@ extend class DoomPlayer
 	bool hopTune;
 	double hopTuneLoud;
 	Array<Actor> hopTurning;			// who still turns into his double
+	int hopTally, hopTallyTic, hopTallyCombo, hopTopCombo;
+	bool hopTallyBest;
 	int hopScore, hopCombo, hopComboTic, hopScoreTic;
 	const HOP_TUNE = 5610;
 
@@ -559,7 +561,8 @@ extend class DoomPlayer
 			hopTurning.Clear();
 			if (want)
 			{
-				hopScore = 0;
+				hopScore = hopTopCombo = 0;
+				hopTallyTic = 0;
 				A_StartSound("glean/warpin", CHAN_AUTO, CHANF_DEFAULT, 0.6);
 				let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
 				Actor a;
@@ -567,7 +570,19 @@ extend class DoomPlayer
 				it = ThinkerIterator.Create("Inventory");
 				while (a = Actor(it.Next())) if (ArcadeSkin.Double(a).Length() > 0 && hopTurning.Find(a) == hopTurning.Size()) hopTurning.Push(a);
 			}
-			else if (health > 0) A_StartSound("glean/warpout", CHAN_AUTO, CHANF_DEFAULT, 0.6);
+			else if (health > 0)
+			{
+				A_StartSound("glean/warpout", CHAN_AUTO, CHANF_DEFAULT, 0.6);
+				if (hopScore > 0 && hopTopCombo > 1)
+				{
+					hopTally = hopScore;
+					hopTallyCombo = hopTopCombo;
+					hopTallyBest = hopScore > HiScore(0);
+					hopTallyTic = Level.maptime;
+					HiScore(hopScore);
+					if (hopTallyBest) A_StartSound("glean/pop", CHAN_AUTO, CHANF_DEFAULT, 0.7);
+				}
+			}
 		}
 		if (hopArcade)
 		{
@@ -583,8 +598,8 @@ extend class DoomPlayer
 		}
 		if (hopComboTic > 0 && Level.maptime - hopComboTic > 70) hopCombo = 0;
 
-		// its tune, as long as the clock runs. The level's own music waits below it
-		bool tune = hopArcade && hopUlt > 0;
+		// The arcade plays the level's own song (GyroLean_Music). Only where that is a recording it brings its own tune
+		bool tune = hopArcade && hopUlt > 0 && LevelSong() == 2;
 		if (tune && !hopTune)
 		{
 			A_StartSound("glean/theme", HOP_TUNE, CHANF_LOOPING | CHANF_NOSTOP, 0.01, ATTN_NONE);
@@ -837,5 +852,94 @@ extend class DoomPlayer
 		}
 		GleanArcade.Bits(at + (0, 0, 2), 3 * n, 2 + 0.5 * n, 4 + 0.6 * n, 5, 16, 3.5);
 		if (n >= 3) GleanArcade.Flare((pos.xy, floorz + 16), n - 1, 34 + 12 * n, 7);
+	}
+}
+
+// --- alt fire: it takes one arrow, and a little of the arcade leaks out of the gun with it
+extend class DoomPlayer
+{
+	int hopAltTic, hopAltOf;		// when an alt fire took an arrow, and which one that was
+	int hopNoTic;					// when there was none
+	int hopLeakTic;					// what you hit in this tic is hit by an alt fire
+	int hopLeakGun;					// until then the minigun leaks
+
+	bool ArrowPay()
+	{
+		if (UltOn() || !HopArrows()) return true;		// an ult has already paid
+		if (hopChain < 1)
+		{
+			if (hopNoTic <= 0 || Level.maptime - hopNoTic > 8) A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.5);
+			hopNoTic = Level.maptime;
+			return false;
+		}
+		hopChain--;							// its speed stays
+		hopAltOf = clamp(hopChain, 0, 5);
+		hopAltTic = Level.maptime;
+		ChainHold();
+		AltLeak();
+		return true;
+	}
+
+	// where nobody can earn arrows alt fire is free
+	bool HopArrows() { return CVar.FindCVar('glean_slidehop').GetBool(); }
+
+	void AltLeak()
+	{
+		static const Sound step[] = { "glean/lock1", "glean/lock2", "glean/lock3", "glean/lock4", "glean/lock5", "glean/lock6" };
+		A_StartSound(step[hopAltOf], CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NORM, 1.25);
+		double slope = BulletSlope();
+		Vector3 way = (AngleToVector(angle, cos(slope)), -sin(slope)), eye = (pos.xy + LeanBody(self), player.viewz - 9);
+		GleanArcade.Bits(Level.Vec3Offset(eye, way * 34), 6, 3.5, 3.5, 4, 16, 3, hopAltOf);
+		let r = GleanArcade.Show("ArcadeRing", Level.Vec3Offset(eye, way * 80), 0.22);
+		if (r) r.vel = way * 5 + vel;
+		GleanArcade.Flare(pos + (AngleToVector(angle, 34), height * 0.6), hopAltOf, 74, 7);
+		hopDipping += 3;
+	}
+
+	static bool Leaks(Actor a)
+	{
+		return a is "GleanPellet" || a is "GleanMine" || a is "GleanOrb" || a is "GleanStar" || a is "GleanNapalm" || a is "GleanBlade";
+	}
+
+	// an alt fire hits: a small spark of it
+	void LeakHit(Actor m, int damage)
+	{
+		Vector3 at = m.pos + (0, 0, m.height * frandom[Arcade](0.4, 0.75)) + (m.Vec2To(self).Unit() * (m.radius + 2), 0);
+		GleanArcade.Show("ArcadePuff", at, clamp(0.4 + damage / 120., 0.45, 0.9));
+		GleanArcade.Bits(at, clamp(damage / 25, 1, 5), 4, 4, 2, 14, 3.5, hopAltOf);
+	}
+}
+
+// What an alt fire has sent out loses a block of colour here and there, and leaves a puff of it behind
+class ArcadeLeak : Thinker
+{
+	Actor who, lamp;
+	int hue, age;
+	Vector3 last;
+
+	static void On(Actor who, int hue)
+	{
+		let l = new("ArcadeLeak");
+		l.who = who;
+		l.hue = hue;
+		l.last = who.pos;
+		if (!(who is "GleanPellet")) l.lamp = GleanLight.On(who, 40, 4, hue);
+	}
+
+	override void Tick()
+	{
+		if (who && !who.bDestroyed && !(who.bMissile == false && who.default.bMissile))
+		{
+			if (who.isFrozen()) return;
+			last = who.pos;
+			bool still = who.vel.LengthSquared() < 1;
+			if (age++ % (still ? 16 : who is "GleanPellet" ? 6 : 3) == 0) GleanArcade.Bits(last + (0, 0, who.height * 0.5), still ? 2 : 1, 1.2, still ? 3 : 0.8, 3, 15, 4, hue + age / 12 % 2);
+			return;
+		}
+		GleanArcade.Bits(last + (0, 0, 4), 9, 5, 6, 4, 20, 4.5, hue);
+		GleanArcade.Show("ArcadeRing", last + (0, 0, 4), 0.55);
+		GleanArcade.Flare(last + (0, 0, 8), hue, 80, 8);
+		if (lamp) lamp.Destroy();
+		Destroy();
 	}
 }

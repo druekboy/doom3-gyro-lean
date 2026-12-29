@@ -534,6 +534,13 @@ DLL_EXPORT void ZMusic_Close(MusInfo *song)
 }
 
 std::atomic<double> musicSpeed{ 1. };
+std::atomic<double> musicArcade{ 0. }, musicUp{ 0. };
+
+DLL_EXPORT void ZMusic_SetArcade(double amount, double up)
+{
+	musicArcade = amount;
+	musicUp = up;
+}
 
 DLL_EXPORT void ZMusic_SetSpeed(double speed)
 {

@@ -88,6 +88,7 @@ SoftSynthMIDIDevice::~SoftSynthMIDIDevice()
 }
 
 extern std::atomic<double> musicSpeed;
+extern std::atomic<double> musicArcade, musicUp;
 
 //==========================================================================
 //
@@ -310,6 +311,7 @@ int SoftSynthMIDIDevice::PlayTick()
 				int parm1 = (event[2] >> 8) & 0x7f;
 				int parm2 = (event[2] >> 16) & 0x7f;
 				HandleEvent(status, parm1, parm2);
+				chip.Event(status, parm1, parm2);
 
 #if 0
 				if (synth_watch)
@@ -379,6 +381,15 @@ int SoftSynthMIDIDevice::PlayTick()
 //
 //==========================================================================
 
+void SoftSynthMIDIDevice::Compute(float* buffer, int len)
+{
+	ComputeOutput(buffer, len);
+	const double want = musicArcade, before = chipMix, most = len / (SampleRate * 0.12);
+	chipMix += std::clamp(want - chipMix, -most, most);
+	if (before > 0 || chipMix > 0) chip.Mix(buffer, len, SampleRate, before, chipMix, musicUp, SamplesPerTick * Division / 4 / musicSpeed);
+	else chip.Skip(len, SampleRate);
+}
+
 bool SoftSynthMIDIDevice::ServiceStream (void *buff, int numbytes)
 {
 	float *samples = (float *)buff;
@@ -397,7 +408,7 @@ bool SoftSynthMIDIDevice::ServiceStream (void *buff, int numbytes)
 
 		if (samplesleft > 0)
 		{
-			ComputeOutput(samples1, samplesleft);
+			Compute(samples1, samplesleft);
 			assert(NextTickIn == ticky);
 			NextTickIn -= samplesleft;
 			assert(NextTickIn >= 0);
@@ -413,7 +424,7 @@ bool SoftSynthMIDIDevice::ServiceStream (void *buff, int numbytes)
 			{ // end of song
 				if (numsamples > 0)
 				{
-					ComputeOutput(samples1, numsamples);
+					Compute(samples1, numsamples);
 				}
 				res = false;
 				break;

@@ -3527,7 +3527,7 @@ void DAutomap::drawMiniLine(const mline_t *ml, const AMColor &color)
 	};
 	if (!clip(-dx, ax) || !clip(dx, f_w - ax) || !clip(-dy, ay) || !clip(dy, f_h - ay)) return;
 	twod->AddThickLine({ f_x + ax + dx * from, f_y + ay + dy * from }, { f_x + ax + dx * to, f_y + ay + dy * to },
-		max(1., twod->GetHeight() / 720.), color.RGB, 255);
+		max(1., twod->GetHeight() / (GyroLean_Arcade() ? 420. : 720.)), GyroLean_Arcade() ? GyroLean_HueMix((ax + ay) / 46 + Level->maptime * 0.1) : PalEntry(color.RGB), 255);
 }
 
 void DAutomap::DrawMini()
@@ -3556,7 +3556,9 @@ void DAutomap::DrawMini()
 
 	if (glean_minimap_back > 0) Dim(twod, AMColors[AMColors.Background].RGB, min<float>(glean_minimap_back, 1), f_x, f_y, f_w, f_h);
 	mini = true;
-	if (am_textured) drawSubsectors();
+	const bool arcade = GyroLean_Arcade();
+	if (arcade) Dim(twod, PalEntry(255, 14, 6, 40), 0.85f, f_x, f_y, f_w, f_h);		// a radar
+	if (am_textured && !arcade) drawSubsectors();
 	drawWalls((Level->flags2 & LEVEL2_ALLMAP) != 0);
 	drawTrail();
 	// the arrow stays small whatever the zoom
@@ -3564,6 +3566,26 @@ void DAutomap::DrawMini()
 	for (auto &l : MapArrow) tall = max({ tall, fabs(l.a.x), fabs(l.b.x) });
 	const DAngle angle = glean_minimap_rotate ? DAngle::fromDeg(90.) : mo->InterpolatedAngles(r_viewpoint.TicFrac).Yaw;
 	drawLineCharacter(&MapArrow[0], MapArrow.Size(), FTOM(H / 120.) / tall, angle, AMColors[AMColors.YourColor], pos.X, pos.Y);
+	if (arcade)
+	{
+		// whoever is alive blinks on it
+		const int dot = max(2, H / 180), t = Level->maptime;
+		auto it = Level->GetThinkerIterator<AActor>();
+		while (AActor* m = it.Next())
+		{
+			if (!(m->flags3 & MF3_ISMONSTER) || m->health <= 0) continue;
+			DVector2 p = m->InterpolatedPosition(r_viewpoint.TicFrac).XY();
+			if (glean_minimap_rotate) rotatePoint(&p.X, &p.Y);
+			const double x = f_x + (p.X - m_x) * scale_mtof, y = f_y + f_h - (p.Y - m_y) * scale_mtof;
+			if (x < f_x + dot || y < f_y || x > f_x + f_w - dot || y > f_y + f_h - dot) continue;
+			twod->AddColorOnlyQuad(int(x) - dot, int(y) - dot, dot * 2 + 1, dot * 2 + 1, PalEntry(255, 10, 4, 22));
+			twod->AddColorOnlyQuad(int(x) - dot + 1, int(y) - dot + 1, dot * 2 - 1, dot * 2 - 1, (t / 5 + int(p.X)) & 1 ? PalEntry(255, 255, 255, 255) : PalEntry(255, 255, 36, 56));
+		}
+		// lights run around it
+		const int b = max(2, H / 200), run = t / 2;
+		for (int i = 0; i * b * 3 < f_w; i++) twod->AddColorOnlyQuad(f_x + i * b * 3, f_y + f_h - b, min(b * 3, f_x + f_w - (f_x + i * b * 3)), b, GyroLean_HueMix(double((i + run) % 6)));
+		for (int i = 0; i * b * 3 < f_h; i++) twod->AddColorOnlyQuad(f_x, f_y + i * b * 3, b, min(b * 3, f_h - i * b * 3), GyroLean_HueMix(double((i + run) % 6)));
+	}
 	mini = false;
 	std::tie(f_x, f_y, f_w, f_h, scale_mtof, scale_ftom, m_x, m_y, m_x2, m_y2, m_w, m_h, MapPortalGroup) = saved;
 }

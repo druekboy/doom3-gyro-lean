@@ -47,6 +47,10 @@ class DoomPlayer : PlayerPawn
 	int hopFed, hopDodged;				// when the last kill and the last dodge were
 
 	native static clearscope void DrawBlade(double left, double top, double dx, double dy, double hue, double lit, double seen, bool ghost, double time, double fill);
+	native static int LevelSong();
+	native static clearscope int HiScore(int score);
+	native static clearscope void DrawArcade(TextureID tex, double left, double top, double dx, double dy, int style, double cover, double time);
+	native static clearscope void DrawEndless(double left, double top, double dx, double dy, double cover, double time);
 	native static Vector2 LeanBody(Actor mo);	// how far the body is over while leaning
 
 	// hopChain are the arrows you can spend. Spent ones stay as empty ones, that still hold your speed; new ones fill
@@ -201,6 +205,9 @@ class DoomPlayer : PlayerPawn
 		if (hopPopTic > now) hopPopTic = 0;
 		if (hopSpentTic > now) hopSpentTic = 0;
 		if (hopLockTic > now + 1) hopLockTic = 0;
+		if (hopAltTic > now) hopAltTic = 0;
+		if (hopNoTic > now) hopNoTic = 0;
+		if (hopTallyTic > now) hopTallyTic = 0;
 		if (hopArcadeTic > now) hopArcadeTic = 0;
 		if (hopComboTic > now) hopComboTic = hopCombo = 0;
 		if (hopScoreTic > now) hopScoreTic = 0;

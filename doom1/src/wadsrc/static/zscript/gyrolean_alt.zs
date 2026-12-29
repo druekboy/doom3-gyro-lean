@@ -142,7 +142,15 @@ extend class DoomPlayer
 			}
 			if (hopMount != 0) return;
 			// held it only spins, see A_Spin
-			if (alt && !fire && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
+			// an arrow in the motor: it is at full speed at once
+			if (ask && ArrowPay())
+			{
+				hopSpinPaid = true;
+				hopSpin = 1;
+				hopLeakGun = Level.maptime + 105;
+			}
+			if (!alt) hopSpinPaid = false;
+			if (alt && !fire && hopSpinPaid && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
 			return;
 		}
 		if (w is "ID24Incinerator" && UltOn())
@@ -152,7 +160,7 @@ extend class DoomPlayer
 		}
 		if (w is "ID24CalamityBlade" && hopBlade) return;		// it is still out there
 		if (ask) hopAltAsk = max(hopAltAsk, PRESS_KEEP);
-		else if (alt && !fire) hopAltAsk = max(hopAltAsk, 1);		// held
+		else if (alt && !fire && w is "Fist") hopAltAsk = max(hopAltAsk, 1);		// held. The guns want a pull for every arrow
 		if (hopAltAsk <= 0) return;
 		if (!PressWaits()) hopAltAsk--;
 		if (AltReady() || Reloading() || w is "Fist" && ShotOut()) AltBegin();
@@ -282,6 +290,8 @@ extend class DoomPlayer
 			A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.5);
 			return false;
 		}
+		if (!(w is "Fist") && !ArrowPay()) return false;		// the dash is legs, not a gun
+		if (w is "Fist" && hopHeld > 0) GleanArcade.Bits(pos + (AngleToVector(angle, 20), 20), 2 + hopHeld, 5, 4, 8, 16, 4);
 		hopAltStep = 0;
 		w.bAltFire = false;
 		PlayAttacking();
@@ -295,6 +305,7 @@ extend class DoomPlayer
 
 	void TorchSwitch()
 	{
+		if (!hopTorchOn && !ArrowPay()) return;		// off is free
 		hopTorchOn = !hopTorchOn;
 		A_StartSound("glean/torch", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, hopTorchOn ? 1.7 : 1.45);
 	}
@@ -304,11 +315,21 @@ extend class DoomPlayer
 		bool on = hopTorchOn && health > 0 && player.ReadyWeapon is "Pistol";
 		if (on && !hopTorch) hopTorch = Spawn("GleanTorch", pos);
 		if (!on && hopTorch) hopTorch.Destroy();
+		if (hopTorch && HopArrows())
+		{
+			// its lamp runs on an arrow, and shows it a little
+			Color c = GleanArcade.Hue(hopAltOf);
+			double part = 0.2 + 0.12 * sin(Level.maptime * 9) + (random[Arcade](0, 40) == 0 ? 0.4 : 0);
+			hopTorch.args[0] = int(255 + (c.r - 255) * part);
+			hopTorch.args[1] = int(236 + (c.g - 236) * part);
+			hopTorch.args[2] = int(196 + (c.b - 196) * part);
+		}
 		if (hopTorch) hopTorch.SetOrigin((pos.xy, player.viewz), true);
 	}
 
 	// The minigun's barrels
 	double hopSpin;					// 0 - 1
+	bool hopSpinPaid;				// the alt fire turns it, for as long as you hold it
 	double hopSpinCool;				// tics until the next bullet
 	int hopSpinTic, hopSpinFlip, hopSpinFrame;
 	const HOP_MOTOR = 5608;
@@ -423,6 +444,8 @@ extend class StateProvider
 			return;
 		}
 		vel.xy = AngleToVector(angle, clamp(vel.xy.Length(), 14., 20.));
+		mo.hopLeakTic = Level.maptime;
+		if (mo.hopAltStep % 2 == 0) GleanArcade.Bits((pos.xy + AngleToVector(angle, 30), player.viewz - 14), 1, 4, 5, 5, 14, 3.5, mo.hopAltOf);
 		if (mo.hopAltStep++ % 2 == 0) A_Saw(flags: SF_NOTURN | SF_NOPULLIN);
 	}
 
@@ -496,6 +519,7 @@ extend class StateProvider
 		if (!mo || !mo.AltPay()) return;
 		A_StartSound("weapons/shotgf", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.8);
 		mo.BlastBack();
+		if (!mo.UltOn()) mo.hopLeakTic = Level.maptime;
 		double slope = BulletSlope();
 		for (int i = 0; i < 16; i++)
 			LineAttack(angle + mo.BLAST_WIDE * (i - 7.5) / 8. + frandom[GunShot](-2, 2), PLAYERMISSILERANGE, slope + frandom[GunShot](-3, 3), 5 * random[GunShot](1, 3), 'Hitscan', "BulletPuff");
@@ -522,7 +546,7 @@ extend class StateProvider
 		let w = player ? player.ReadyWeapon : null;
 		if (!mo || !w) return ResolveState("Ready");
 		bool ult = mo.UltOn(), up = mo.Mounted();
-		bool fire = !!(player.cmd.buttons & BT_ATTACK) && health > 0 && (mo.hopMount == 0 || up), turn = fire || mo.hopAltOld;
+		bool fire = !!(player.cmd.buttons & BT_ATTACK) && health > 0 && (mo.hopMount == 0 || up), turn = fire || mo.hopAltOld && mo.hopSpinPaid;
 		if (player.PendingWeapon != WP_NOCHANGE) return ResolveState("Ready");
 		mo.hopSpin = clamp(mo.hopSpin + (turn ? 1 / 30. : -1 / 17.), 0, 1);
 		mo.hopSpinTic = Level.maptime;
@@ -548,6 +572,7 @@ extend class StateProvider
 			FTranslatedLineTarget t;
 			LineAttack(ang, PLAYERMISSILERANGE, BulletSlope(), 5 * random[GunShot](1, 3), 'Hitscan', ult ? "ArcadeBulletPuff" : "BulletPuff", 0, t);
 			if (ult) mo.UltTrace(ang, BulletSlope(), mo.hopBigShot++, up ? 4.5 : 3.4);
+			else if (mo.hopLeakGun > Level.maptime && mo.hopLeakGun < Level.maptime + 106 && mo.hopBigShot++ % 4 == 0) mo.UltTrace(ang, BulletSlope(), mo.hopAltOf, 3);
 			if (up && t.linetarget && t.linetarget.bIsMonster) t.linetarget.vel.xy += AngleToVector(ang, 0.5 * sqrt(100. / max(t.linetarget.Mass, 100)));
 		}
 		let gun = player.FindPSprite(PSP_WEAPON);

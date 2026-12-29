@@ -340,6 +340,7 @@ extern "C"
 	DLL_IMPORT int ZMusic_GetDeviceType(ZMusic_MusicStream song);
 	DLL_IMPORT zmusic_bool ZMusic_IsMIDI(ZMusic_MusicStream song);
 	DLL_IMPORT void ZMusic_VolumeChanged(ZMusic_MusicStream song);
+	DLL_IMPORT void ZMusic_SetArcade(double amount, double up);	// Gyro Lean: 0 to 1 = played by an arcade's sound chip instead, half tones higher
 	DLL_IMPORT void ZMusic_SetSpeed(double speed);	// Gyro Lean: tempo of everything the software synths play, 1 = as written
 	DLL_IMPORT zmusic_bool ZMusic_WriteSMF(ZMusic_MidiSource source, const char* fn, int looplimit);
 	DLL_IMPORT void ZMusic_GetStreamInfo(ZMusic_MusicStream song, SoundStreamInfo *info);

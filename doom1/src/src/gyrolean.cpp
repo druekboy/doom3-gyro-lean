@@ -17,6 +17,7 @@
 #include "gyrolean.h"
 #include "a_dynlight.h"
 #include <zmusic.h>
+#include "s_music.h"
 #include "c_cvars.h"
 #include "c_dispatch.h"
 #include "c_bind.h"
@@ -68,6 +69,7 @@ GLCVAR(Float, glean_minimap_zoom, 1.f)
 GLCVAR(Float, glean_minimap_back, 0.f)			// 0 = only the walls, 1 = black
 GLCVAR(Float, glean_speed_fov, 2.f)				// the view widens with the arrows: 0 = never, 1 = standard, 2 = dramatic
 CVAR(Int, glean_arcade, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)		// 1 = everything the arrows' power does to the eye, 0 = without flashing
+EXTERN_CVAR(Float, snd_musicvolume)
 CVAR(Bool, glean_arcade_world, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// an ult turns the world into an arcade
 GLCVAR(Float, glean_speed_lines, 1.f)			// stretched rim of the picture at speed, 0 = never
 GLCVAR(Float, glean_music_speed, 1.25f)			// of the level's music while you have six arrows
@@ -1372,6 +1374,14 @@ double GyroLean_GunHeat(bool& spent)
 	return mo->IntVar(fade) > 0 ? std::min(h, 0.3) : h;
 }
 
+// 0 = no music, 1 = notes, which the arcade can play itself, 2 = a recording
+DEFINE_ACTION_FUNCTION(_DoomPlayer, LevelSong)
+{
+	PARAM_PROLOGUE;
+	auto song = mus_playing.handle;
+	ACTION_RETURN_INT(!song || !ZMusic_IsPlaying(song) || snd_musicvolume <= 0 ? 0 : ZMusic_IsMIDI(song) ? 1 : 2);
+}
+
 // Six arrows: the band plays faster. Called all the time, also in menus and between the levels.
 void GyroLean_Music()
 {
@@ -1379,11 +1389,20 @@ void GyroLean_Music()
 	const double now = I_msTimeF(), dt = std::clamp((now - last) / 1000, 0., 0.1);
 	last = now;
 	static const FName marine("DoomPlayer"), chain("hopHeld"), fade("hopFadeOf");
-	AActor* mo = gamestate == GS_LEVEL && glean_music_speed > 1 ? Me() : nullptr;
-	const bool full = mo && mo->health > 0 && mo->IsKindOf(marine) && mo->IntVar(chain) >= 6 && mo->IntVar(fade) <= 0;
-	const double want = full ? std::min<double>(glean_music_speed, 2) : 1;
+	static const FName world("hopArcade"), ult("hopUlt"), wind("hopWind"), of("hopWindOf"), power("hopPower");
+	AActor* mo = gamestate == GS_LEVEL ? Me() : nullptr;
+	if (mo && (mo->health <= 0 || !mo->IsKindOf(marine))) mo = nullptr;
+	// the arcade plays the level's own song. What it hears now you hear in a moment, so it is told a little early
+	static const int over[] = { 7, 12, 17, 22, 26, 31 };
+	const bool comes = mo && glean_arcade_world && mo->IntVar(wind) > 0 && mo->IntVar(wind) >= over[std::clamp(mo->IntVar(of), 1, 6) - 1] - 6;
+	const int left = mo ? mo->IntVar(ult) : 0;
+	const bool arcade = comes || mo && mo->BoolVar(world) && (left <= 0 || left > 5);
+	ZMusic_SetArcade(arcade ? 1 : 0, arcade && left > 0 && left < 40 ? 2 : 0);		// a tone up: it runs out
+	const bool full = mo && glean_music_speed > 1 && mo->IntVar(chain) >= 6 && mo->IntVar(fade) <= 0;
+	double want = full ? std::min<double>(glean_music_speed, 2) : 1;
+	if (arcade && glean_music_speed > 1) want = std::max(want, 1.15 + 0.045 * std::clamp(mo->IntVar(power), 1, 6));
 	if (speed == want) return;
-	speed = want > speed ? std::min(want, speed + dt * 0.8) : std::max(want, speed - dt * 0.4);
+	speed = want > speed ? std::min(want, speed + dt * 1.6) : std::max(want, speed - dt * 0.4);
 	ZMusic_SetSpeed(speed);
 }
 
