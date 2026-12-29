@@ -384,6 +384,7 @@ OptionMenu "ZoomButtons" protected
 	Control    "Fire"                       , "+attack"
 	Control    "Alt fire"                   , "+altattack"
 	Control    "Ult (spends your arrows)"   , "+user1"
+	Control    "Melee / kick"               , "+user2"
 	Control    "Use / open"                 , "+use"
 	StaticText ""
 	Control    "Forward"                    , "+forward"

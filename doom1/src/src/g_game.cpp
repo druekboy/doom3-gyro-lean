@@ -667,7 +667,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	if (buttonMap.ButtonDown(Button_Reload))     cmd->buttons |= BT_RELOAD;
 
 	if (buttonMap.DownOrTapped(Button_User1))      cmd->buttons |= BT_USER1;
-	if (buttonMap.ButtonDown(Button_User2))      cmd->buttons |= BT_USER2;
+	if (buttonMap.DownOrTapped(Button_User2))      cmd->buttons |= BT_USER2;
 	if (buttonMap.ButtonDown(Button_User3))      cmd->buttons |= BT_USER3;
 	if (buttonMap.ButtonDown(Button_User4))      cmd->buttons |= BT_USER4;
 

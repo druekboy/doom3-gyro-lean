@@ -69,7 +69,8 @@ extend class DoomPlayer
 		let w = player.ReadyWeapon;
 		if (!w || player.PendingWeapon != WP_NOCHANGE || hopCharge > 0 || hopBeam > 0 || UltOn()) return;
 		let psp = player.FindPSprite(PSP_WEAPON);
-		if (!psp || psp.y > WEAPONTOP + 1) return;		// still coming up
+		if (!psp || hopButt <= 0 && psp.y > WEAPONTOP + 1) return;		// still coming up
+		if (hopButt > 0 && hopButt < 6) return;		// let it land
 		int kind = UltKind(w), n = min(hopChain, 6);
 		if (n < 1 || kind == ULT_None || hopUlt > 0 || !w.CheckAmmo(Weapon.PrimaryFire, false, true))
 		{
@@ -77,6 +78,7 @@ extend class DoomPlayer
 			A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.5);
 			return;
 		}
+		ButtEnd(false);
 		hopAsk = 0;
 		hopSpent = n;
 		hopSpentTic = Level.maptime;
@@ -109,6 +111,7 @@ extend class DoomPlayer
 		hopUser = user;
 		if (health > 0 && HopOn())
 		{
+			MeleeButton();
 			AltButtons();
 			if (hopAsk > 0)
 			{
@@ -120,7 +123,7 @@ extend class DoomPlayer
 		}
 		else
 		{
-			hopAsk = hopCharge = hopUlt = 0;
+			hopAsk = hopCharge = hopUlt = hopMeleeAsk = 0;
 			// without slide hopping the fists still want to know
 			hopFireOld = !!(player.cmd.buttons & BT_ATTACK);
 			hopAltOld = !!(player.cmd.buttons & BT_ALTATTACK);
@@ -130,7 +133,9 @@ extend class DoomPlayer
 		if (UltOn()) hopGlow = 110 + min(hopUlt, 45) * 3;		// dies down in its last second
 		else if (hopCharge > 0) hopGlow = 255 * hopSpent / 6;
 		else hopGlow = max(0, hopGlow - 24);
+		MeleeGun();
 		Super.PlayerThink();
+		MeleeThink();
 		BeamThink();
 		SpinThink();
 		MountThink();

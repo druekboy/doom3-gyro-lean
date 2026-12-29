@@ -23,6 +23,7 @@
 
 #include "a_keys.h"
 #include "a_sharedglobal.h"
+#include "gyrolean.h"
 #include "am_map.h"
 #include "c_bind.h"
 #include "c_buttons.h"
@@ -956,7 +957,7 @@ class DAutomap :public DAutomapBase
 {
 	DECLARE_CLASS(DAutomap, DAutomapBase)
 
-	static inline constexpr int F_PANINC = 140 / TICRATE; // how much the automap moves window per tic in frame-buffer coordinates moves 140 pixels at 320x200 in 1 second
+	static inline constexpr int F_PANINC = 210 / TICRATE; // how much the automap moves window per tic in frame-buffer coordinates moves 140 pixels at 320x200 in 1 second
 
 	//FLevelLocals *Level;
 	// scale on entry
@@ -1535,7 +1536,7 @@ bool DAutomap::Responder (event_t *ev, bool last)
 		{
 			// check for am_pan* and ignore in follow mode
 			const char *defbind = AutomapBindings.GetBind(ev->data1);
-			if (defbind && !strnicmp(defbind, "+am_pan", 7)) return false;
+			if (defbind && !strnicmp(defbind, "+am_pan", 7) && ev->type == EV_KeyDown) am_followplayer = false;		// Gyro Lean: it lets go of you by itself
 		}
 
 		bool res = C_DoKey(ev, &AutomapBindings, nullptr);
@@ -3417,13 +3418,18 @@ void DAutomap::Drawer (int bottom)
 	if (!automapactive)
 		return;
 
+	// the right stick moves the map
+	double stickX = 0, stickY = 0;
+	if (GyroLean_MapPan(stickX, stickY)) am_followplayer = false;
+
 	if (am_followplayer)
 	{
 		doFollowPlayer();
 	}
 	else
 	{
-		m_paninc.x = m_paninc.y = 0;
+		m_paninc.x = FTOM(F_PANINC) * delta * TICRATE * stickX;
+		m_paninc.y = FTOM(F_PANINC) * delta * TICRATE * stickY;
 		if (buttonMap.ButtonDown(Button_AM_PanLeft))
 			m_paninc.x -= FTOM(F_PANINC) * delta * TICRATE;
 		if (buttonMap.ButtonDown(Button_AM_PanRight))
@@ -3531,7 +3537,7 @@ void DAutomap::DrawMini()
 
 	// the big map keeps its own place and zoom
 	const auto saved = std::make_tuple(f_x, f_y, f_w, f_h, scale_mtof, scale_ftom, m_x, m_y, m_x2, m_y2, m_w, m_h, MapPortalGroup);
-	const int H = twod->GetHeight(), gap = H / 90;
+	const int H = twod->GetHeight(), gap = 0;		// right in the corner
 	f_h = H * 29 / 100;
 	f_w = H * 33 / 100;
 	f_x = twod->GetWidth() - gap - f_w;
@@ -3591,7 +3597,7 @@ void DAutomap::drawHelp()
 	static const struct { const char *cmd, *what; } rows[] =
 	{
 		{ "+am_panup", "Move up" }, { "+am_pandown", "Move down" }, { "+am_panleft", "Move left" }, { "+am_panright", "Move right" },
-		{ "+am_zoomin", "Zoom in" }, { "+am_zoomout", "Zoom out" }, { "am_gobig", "Whole map" }, { "am_togglefollow", "Follow you" },
+		{ "+am_zoomin", "Zoom in" }, { "+am_zoomout", "Zoom out" }, { "am_gobig", "Whole map" }, { "am_togglefollow", "Back to you" },
 		{ "toggle am_rotate", "Turn with you" }, { "am_togglegrid", "Grid" }, { "am_toggletexture", "Textures" }, { "am_toggletrail", "Trail" },
 		{ "am_setmark", "Set a mark" }, { "am_clearmarks", "Clear marks" },
 	};
@@ -3622,11 +3628,12 @@ void DAutomap::drawHelp()
 	};
 	for (auto& r : rows)
 	{
-		// panning does nothing while the map follows you
-		if (am_followplayer && !strncmp(r.cmd, "+am_pan", 7)) continue;
+		if (!strncmp(r.cmd, "+am_pan", 7)) continue;		// one line for all four, see below
 		add(AutomapBindings, r.cmd, r.what);
 	}
 	add(Bindings, "togglemap", "Close the map");
+	what.Insert(0, "Move the map");
+	keys.Insert(0, "Right stick, arrows");
 
 	FFont* font = NewSmallFont;
 	const int scale = max(1, twod->GetHeight() / 540), high = font->GetHeight() + 2, vw = twod->GetWidth() / scale, vh = twod->GetHeight() / scale;
@@ -3799,6 +3806,7 @@ void AM_ToggleMap()
 		buttonMap.ClearButton(Button_AM_ZoomIn);
 		buttonMap.ClearButton(Button_AM_ZoomOut);
 
+		am_followplayer = true;		// it opens on you
 		primaryLevel->automap->startDisplay();
 		automapactive = true;
 		viewactive = (am_overlay != 0.f);

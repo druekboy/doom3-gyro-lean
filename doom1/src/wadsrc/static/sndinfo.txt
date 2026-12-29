@@ -337,6 +337,10 @@ glean/ulttick "sounds/glean/ulttick.wav"
 glean/ultend "sounds/glean/ultend.wav"
 glean/flash "sounds/glean/flash.wav"
 
+glean/whoosh "sounds/glean/whoosh.wav"
+glean/thud "sounds/glean/thud.wav"
+glean/bang "sounds/glean/bang.wav"
+
 // everything the arrows say, a little under the guns
 $volume glean/step1 0.85
 $volume glean/step2 0.85

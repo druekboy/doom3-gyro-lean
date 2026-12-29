@@ -35,30 +35,10 @@ class Fist : Weapon
 		+WEAPON.MELEEWEAPON
 		+WEAPON.NOAUTOSWITCHTO
 	}
-	// Fists: the hands move on their own, see DoomPlayer.FistThink
-	action State A_FistReady()
-	{
-		let mo = DoomPlayer(self);
-		bool busy = mo && mo.FistBusy();
-		if (!busy) A_WeaponReady(WRF_NOFIRE);
-		if (busy) return ResolveState("Hands");
-		return ResolveState(null);
-	}
-
-	action State A_FistHands()
-	{
-		let mo = DoomPlayer(self);
-		if (!mo || !mo.FistBusy()) return ResolveState("Ready");
-		return ResolveState(null);
-	}
-
 	States
 	{
 	Ready:
-		GHND A 1 A_FistReady;
-		Loop;
-	Hands:
-		TNT1 A 1 A_FistHands;
+		GHND A 1 A_WeaponReady;
 		Loop;
 	Deselect:
 		GHND A 1 A_Lower;
@@ -67,8 +47,29 @@ class Fist : Weapon
 		GHND A 1 A_Raise;
 		Loop;
 	Fire:
-		TNT1 A 0;
+		GHND B 4 A_UltQuick;
+		GHND C 4 A_Punch;
+		GHND D 5 A_UltQuick;
+		GHND C 4 A_UltQuick;
+		GHND B 5 { A_UltQuick(); A_ReFire(); }
 		Goto Ready;
+	Alt:
+		GHND B 2;
+		GHND C 1 A_Dash;
+		GHND DDDDDDDDDDDD 1 A_DashHit;
+		GHND C 6;		// missed: that takes a moment
+		GHND B 6;
+		GHND B 0 A_ReFire;
+		Goto Ready;
+	AltHit:
+		GHND D 5 A_UltQuick;
+		GHND C 4 A_UltQuick;
+		GHND B 4 A_UltQuick;
+		GHND B 0 A_ReFire;
+		Goto Ready;
+	Hands:			// both over your head, see FistThink
+		TNT1 A 1;
+		Loop;
 	HandB:
 		GHND B -1;
 		Stop;
@@ -78,6 +79,54 @@ class Fist : Weapon
 	HandD:
 		GHND D -1;
 		Stop;
+	}
+}
+
+extend class StateProvider
+{
+	action void A_UltQuick()
+	{
+		let mo = DoomPlayer(self);
+		let gun = player ? player.FindPSprite(PSP_WEAPON) : null;
+		if (mo && gun && mo.UltOn()) gun.tics = max(1, gun.tics * 2 / 3);
+	}
+
+	// a leap with a punch at the end of it
+	action void A_Dash()
+	{
+		let mo = DoomPlayer(self);
+		if (!mo) return;
+		bool ult = mo.UltOn();
+		mo.hopDash = ult ? mo.DASH_WAIT / 3 : mo.DASH_WAIT;
+		double speed = vel.xy dot AngleToVector(angle);
+		vel.xy = AngleToVector(angle, max(ult ? 24. : 16., speed + 3));
+		vel.z = max(vel.z, 4.);
+		mo.hopBoost = 12;
+		mo.hopKeep = max(mo.hopKeep, 20);
+		A_StartSound("glean/dodge", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 1.1);
+	}
+
+	action State A_DashHit()
+	{
+		let mo = DoomPlayer(self);
+		if (!mo) return ResolveState(null);
+		FTranslatedLineTarget t;
+		double range = MeleeRange + 24;
+		double slope = AimLineAttack(angle, range, t, 0., ALF_CHECK3D);
+		if (!t.linetarget) return ResolveState(null);
+		if (mo.UltOn()) mo.PunchThrough(angle, range, slope, 1.5);
+		else
+		{
+			int damage = random[Punch](8, 20) * 3;
+			if (FindInventory("PowerStrength")) damage *= 10;
+			LineAttack(angle, range, slope, damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);
+			A_StartSound("*fist", CHAN_WEAPON);
+			mo.ChargeHit(t.linetarget);
+			mo.ChargeShove(9, 3);
+		}
+		// with crouch held most of it goes on into the slide
+		vel.xy *= player.cmd.buttons & BT_CROUCH ? 0.8 : 0.35;
+		return ResolveState("AltHit");
 	}
 }
 
@@ -112,6 +161,12 @@ extend class Actor
 
 		double ang = angle + Random2[Punch]() * (5.625 / 256);
 		double range = MeleeRange + MELEEDELTA;
+		let mo = DoomPlayer(self);
+		if (mo && mo.UltOn())
+		{
+			mo.PunchThrough(angle, range + 24, AimLineAttack(angle, range + 24, null, 0., ALF_CHECK3D), 1.);
+			return;
+		}
 		double pitch = AimLineAttack (ang, range, null, 0., ALF_CHECK3D);
 
 		LineAttack (ang, range, pitch, damage, 'Melee', "BulletPuff", LAF_ISMELEEATTACK, t);

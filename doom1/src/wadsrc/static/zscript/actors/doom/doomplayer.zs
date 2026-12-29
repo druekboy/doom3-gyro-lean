@@ -36,6 +36,8 @@ class DoomPlayer : PlayerPawn
 	//    for turns of up to 90 degrees; more than that costs speed, and straight back stops you.
 	const HOP_NOW = 25. / 3;			// Doom's walking speed, units per tic
 	const HOP_JUMP = 7.;
+	const OVER_MOST = 12.;				// past the arrows' speed, and no further
+	int hopBoost;						// tics since something threw you, counting down
 	const HOP_GAIN = 0.35;				// of what is missing to the top speed
 	int hopTiming, hopChain, hopTic, hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
 	bool hopLanded, hopSliding;
@@ -138,7 +140,7 @@ class DoomPlayer : PlayerPawn
 
 	void ChainBreak()
 	{
-		if (hopHeld <= 0 || hopFadeOf > 0 || hopGrace > 0 || hopMount != 0 || FistCharging()) return;
+		if (hopHeld <= 0 || hopFadeOf > 0 || hopGrace > 0 || hopMount != 0) return;
 		if (hopKeep > 0) hopIdle++;
 		else hopGrace = max(18 + 9 * hopHeld - hopIdle, 9);		// 0.75 to 2 seconds
 	}
@@ -154,7 +156,7 @@ class DoomPlayer : PlayerPawn
 	{
 		static const int wait[] = { 26, 21, 17, 15, 14, 12 };
 		static const Sound fall[] = { "glean/fall1", "glean/fall2", "glean/fall3", "glean/fall4", "glean/fall5", "glean/fall6" };
-		hopCalm = hopSliding && hopTiming == 2 && (hopOld & BT_CROUCH) || hopMount != 0 || FistCharging();
+		hopCalm = hopSliding && hopTiming == 2 && (hopOld & BT_CROUCH) || hopMount != 0;
 		if (hopCalm) return;		// holding on
 		if (hopGrace > 0 && hopKeep <= 0 && --hopGrace == 0) ChainFall();
 		if (hopFadeOf <= 0 || --hopFade > 0) return;
@@ -206,6 +208,7 @@ class DoomPlayer : PlayerPawn
 		if (hopFlashTic > now) hopFlashTic = 0;
 		if (hopSpinTic > now) hopSpinTic = 0;
 		if (hopBeamTic > now) hopBeamTic = 0;
+		if (hopWasTic > now) hopWasTic = 0;
 	}
 
 	// all of them, at once
@@ -297,6 +300,9 @@ class DoomPlayer : PlayerPawn
 		BeamStop();
 		SpinThink();
 		TorchThink();
+		ButtEnd(false);
+		hopKicking = 0;
+		LegThink();
 		Super.DeathThink();
 	}
 
@@ -348,7 +354,7 @@ class DoomPlayer : PlayerPawn
 		Angle += cmd.yaw * (360. / 65536.);
 		player.onground = (pos.z <= floorz) || bOnMobj || bMBFBouncer;
 
-		double walk = HOP_NOW * CVar.FindCVar('glean_move_walk').GetFloat() * (Spinning() ? 0.6 : 1.) * (FistCharging() ? 0.45 : 1.);		// the minigun weighs you down on foot
+		double walk = HOP_NOW * CVar.FindCVar('glean_move_walk').GetFloat() * (Spinning() ? 0.6 : 1.);		// the minigun weighs you down on foot
 		double top = HopTop();
 		// where the stick wants to go, 0-1
 		Vector2 wish = AngleToVector(Angle, cmd.forwardmove / 6400.) + AngleToVector(Angle - 90, cmd.sidemove / 6144.);
@@ -378,6 +384,16 @@ class DoomPlayer : PlayerPawn
 			speed = Vel.xy.Length();
 		}
 
+		// The arrows are the speed you hold. A blast or a dash may take you past it, and that wears off: slowly in a
+		// slide or in the air, and every hop costs some.
+		if (hopBoost > 0) hopBoost--;
+		if (speed > top && (hopSliding || !player.onground))
+		{
+			double now = top + min((speed - top) * (hopSliding ? 0.982 : 0.99), OVER_MOST);
+			Vel.xy *= now / speed;
+			speed = now;
+		}
+
 		if (player.onground)
 		{
 			if (hopAir > 0)
@@ -404,10 +420,13 @@ class DoomPlayer : PlayerPawn
 				}
 			}
 
-			if (!hopSliding && hopLanded && slideHeld && hopGround <= 4 && speed > walk * 0.5)
+			// thrown by a blast you don't need a landing to slide on it, only to crouch
+			bool blown = hopBoost > 0 && !hopLanded && hopSlideAge <= 6;
+			if (blown) hopKeep = max(hopKeep, 10);
+			if (!hopSliding && slideHeld && (hopLanded && hopGround <= 4 && speed > walk * 0.5 || blown && speed > walk * 0.5))
 			{
 				// 2: crouch came just before the landing, 1: a bit early or late, 0: simply held down
-				hopTiming = hopGround > 1 ? 1 : hopSlideAge <= 6 || hopOverEdge ? 2 : hopSlideAge <= 12 ? 1 : 0;
+				hopTiming = blown ? 2 : hopGround > 1 ? 1 : hopSlideAge <= 6 || hopOverEdge ? 2 : hopSlideAge <= 12 ? 1 : 0;
 				int slid = hopOverEdge ? hopSlide : 0;
 				hopOverEdge = false;
 				if (hopTiming > 0) speed += max(0., top - speed) * (hopTiming == 2 ? HOP_GAIN : 0.2);
@@ -426,11 +445,16 @@ class DoomPlayer : PlayerPawn
 			if (hopSliding)
 			{
 				hopSlide++;
+				if (speed > walk * 1.2)
+				{
+					hopWas = Vel.xy;
+					hopWasTic = Level.maptime;
+				}
 				hopLetGo = slideHeld ? 0 : hopLetGo + 1;
 				int hold = 9 + 3 * hopHeld;
 				bool good = hopTiming == 2;
 				if (good && hopSlide > SLIDE_FULL + 5) speed *= 0.94;
-				else if (hopSlide > hold) speed *= good ? 0.988 : max(0.93, 0.99 - (hopSlide - hold) * 0.004);
+				else if (hopSlide > hold && !(good && speed > top)) speed *= good ? 0.988 : max(0.93, 0.99 - (hopSlide - hold) * 0.004);
 				int level = SlideLevel(hopSlide);
 				if (good && slideHeld && level > 1 && level != SlideLevel(hopSlide - 1)) A_StartSound("glean/kept", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NORM, level == 2 ? 1. : 1.5);
 				double before = heading;
@@ -462,7 +486,7 @@ class DoomPlayer : PlayerPawn
 					{
 						ChainAdd();
 						top = HopTop();
-						speed += max(0., top - speed) * 0.6;
+						speed = speed > top ? top + (speed - top) * 0.85 : speed + (top - speed) * 0.6;
 						hopKick = false;
 						up *= height[level];
 						if (level == 3) A_StartSound("weapons/rocklf", CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NORM, 1.3);

@@ -39,6 +39,7 @@ void GyroLean_SafeGround(const AActor* actor);
 bool GyroLean_Sight(AActor* t1, AActor* t2, int flags, int& result);
 
 struct line_t;
+bool GyroLean_MapPan(double& x, double& y);						// the right stick on the open map, -1 to 1
 double GyroLean_Fit(const AActor* actor);						// room an actor needs to pass
 double GyroLean_Fit(const AActor* actor, const DVector2& at, const line_t* line = nullptr);		// there: a slide fits under a rising door
 double GyroLean_Head(const AActor* actor);						// where its head meets the ceiling

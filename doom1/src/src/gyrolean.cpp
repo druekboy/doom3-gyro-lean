@@ -355,6 +355,19 @@ bool GyroLean_Active()
 	return Playing();
 }
 
+bool GyroLean_MapPan(double& x, double& y)
+{
+	FPad pad = {};
+	x = y = 0;
+	if (!automapactive || !Playing() || gl.open || gl.hold || !ReadPad(pad)) return false;
+	const double raw = sqrt(pad.rx * pad.rx + pad.ry * pad.ry);
+	if (raw < 0.2) return false;
+	const double go = pow(std::min((raw - 0.2) / 0.75, 1.), 1.5) * 1.6;
+	x = pad.rx / raw * go;
+	y = pad.ry / raw * go;
+	return true;
+}
+
 // 0 = the engine reads the sticks, 1 = it only turns with the right one, 2 = they are all ours
 int GyroLean_StickUse()
 {
@@ -713,7 +726,7 @@ static void AddBinds();
 // brings older settings up to date, once
 void GyroLean_Setup()
 {
-	if (glean_setup >= 13) return;
+	if (glean_setup >= 14) return;
 	if (glean_setup > 0 && glean_setup < 8)
 	{
 		// from before the menu's slider worked: it was made for a gyro at 6 real world sensitivity, that is 2.00 now
@@ -813,6 +826,16 @@ void GyroLean_Setup()
 		glean_look = false;		// it was on for a day, to try
 		glean_setup = 13;
 	}
+	if (glean_setup < 14)
+	{
+		// melee: V, the second thumb button, a click on the right stick
+		for (int key : { 0x2f, (int)KEY_MOUSE5, (int)KEY_PAD_RTHUMB })
+		{
+			const char* now = Bindings.GetBind(key);
+			if (!now || !*now) Bindings.SetBind(key, "+user2");
+		}
+		glean_setup = 14;
+	}
 }
 
 void GyroLean_Frame()
@@ -849,8 +872,8 @@ void GyroLean_Frame()
 	else if (Me()->health <= 0) gl.look *= exp(-(float)dt * 4);
 	lookTime = level ? level->maptime : 0;
 	if (level && lookMap.Compare(level->MapName)) lookMap = level->MapName;
-	UpdateFlick(pad, (float)dt, gl.can);
-	UpdateNeck(pad, (float)dt, gl.can);
+	UpdateFlick(pad, (float)dt, gl.can && !automapactive);		// there it moves the map
+	UpdateNeck(pad, (float)dt, gl.can && !automapactive);
 }
 
 static bool MyView(const FRenderViewpoint& vp)
@@ -1517,6 +1540,35 @@ bool GyroLean_ShotDoor(line_t* line, AActor*& shooter, int side)
 	if ((lock && !P_CheckKeys(who, lock, false, true)) || (line->locknumber > 0 && !P_CheckKeys(who, line->locknumber, false, true))) return false;
 	shooter = who;
 	return true;
+}
+
+// A kick. What opens is up to the rules for a shot; one that is already on its way up only gets there sooner.
+DEFINE_ACTION_FUNCTION(_DoomPlayer, KickDoor)
+{
+	PARAM_PROLOGUE;
+	PARAM_OBJECT(who, AActor);
+	PARAM_POINTER(line, line_t);
+	PARAM_INT(side);
+	PARAM_FLOAT(room);
+	PARAM_INT(within);
+	if (!who || !line || !line->backsector) ACTION_RETURN_BOOL(false);
+	sector_t* sec = side == 0 ? line->backsector : line->frontsector;
+	auto rising = [&]() { DDoor* d = sec->ceilingdata ? dyn_cast<DDoor>(sec->ceilingdata.Get()) : nullptr; return d && d->m_Direction == 1 ? d : nullptr; };
+	DDoor* door = rising();
+	if (!door)
+	{
+		AActor* shooter = who;
+		if (!GyroLean_ShotDoor(line, shooter, side)) ACTION_RETURN_BOOL(false);
+		P_ActivateLine(line, who, side, SPAC_Impact);
+		door = rising();
+	}
+	if (!door) ACTION_RETURN_BOOL(false);
+	const double open = sec->CenterCeiling() - sec->CenterFloor();
+	if (open >= room) ACTION_RETURN_BOOL(false);
+	door->m_KickTo = room;
+	door->m_Kick = (room - open) / std::max(within, 1);
+	if (within <= 1) door->Tick();		// no time: you are there in this very moment
+	ACTION_RETURN_BOOL(true);
 }
 
 static double Arrows(AActor* actor)
