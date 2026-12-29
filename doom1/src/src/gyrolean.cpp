@@ -543,11 +543,9 @@ static void UpdateWheel(AActor* mo, const FPad& pad, bool can)
 		return;
 	}
 	static bool byStick = false;
-	static int rested = -1;
-	static double restTime = 0;
 	if (!gl.keyDown && !gl.pressed && (byStick || (WheelStick() && !gl.open && !gl.centerOnly)))
 	{
-		// No button: pushing the stick opens it. Letting go picks what you pointed at, and so does staying on it.
+		// No button: pushing the stick opens it. Letting go picks what you pointed at.
 		if (automapactive || gl.hold)
 		{
 			if (byStick) { gl.open = byStick = false; gl.pointed = -1; }
@@ -559,8 +557,8 @@ static void UpdateWheel(AActor* mo, const FPad& pad, bool can)
 			BuildWheel(mo);
 			if (gl.count == 0) return;
 			gl.open = byStick = true;
-			gl.openTime = I_msTimeF() - 150;		// it is simply there
-			gl.pointed = rested = -1;
+			gl.openTime = I_msTimeF();
+			gl.pointed = -1;
 			Sound("switches/normbutn");
 		}
 		BuildWheel(mo);
@@ -570,12 +568,11 @@ static void UpdateWheel(AActor* mo, const FPad& pad, bool can)
 			float a = atan2f(pad.rx, pad.ry) * 180 / (float)PI + step * 0.5f;
 			if (a < 0) a += 360;
 			const int slice = std::clamp(int(a / step), 0, gl.count - 1);
-			if (slice != gl.pointed) { gl.pointed = slice; restTime = I_msTimeF(); Sound("menu/cursor"); }
-			else if (slice != rested && I_msTimeF() - restTime > 120) { rested = slice; Pick(gl.slots[slice]); }
+			if (slice != gl.pointed) { gl.pointed = slice; Sound("menu/cursor"); }
 		}
 		else if (mag < glean_wheel_release)
 		{
-			if (gl.pointed >= 0 && gl.pointed < gl.count && gl.pointed != rested) Pick(gl.slots[gl.pointed]);
+			if (gl.pointed >= 0 && gl.pointed < gl.count) Pick(gl.slots[gl.pointed]);
 			gl.open = byStick = false;
 			gl.pointed = -1;
 		}
