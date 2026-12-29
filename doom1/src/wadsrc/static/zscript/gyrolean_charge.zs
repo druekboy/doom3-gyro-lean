@@ -20,8 +20,8 @@ extend class DoomPlayer
 
 	static int UltKind(Weapon w)
 	{
-		if (w is "Chaingun" || w is "PlasmaRifle" || w is "Chainsaw" || w is "Fist" || w is "Pistol") return ULT_Time;
-		if (w is "Shotgun" || w is "SuperShotgun" || w is "RocketLauncher" || w is "BFG9000") return ULT_Power;
+		if (w is "Chaingun" || w is "PlasmaRifle" || w is "Chainsaw" || w is "Fist" || w is "Pistol" || w is "ID24Incinerator") return ULT_Time;
+		if (w is "Shotgun" || w is "SuperShotgun" || w is "RocketLauncher" || w is "BFG9000" || w is "ID24CalamityBlade") return ULT_Power;
 		return ULT_None;
 	}
 
@@ -137,6 +137,7 @@ extend class DoomPlayer
 		FistThink();
 		ThruThink();
 		TorchThink();
+		TrailThink();
 	}
 
 	// what a charged shot hit gets pushed away and loses its step

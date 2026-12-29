@@ -15,6 +15,7 @@ extend class DoomPlayer
 		if (w is "RocketLauncher") return 2;
 		if (w is "PlasmaRifle") return 20;
 		if (w is "BFG9000") return 2 * deh.BFGCells;
+		if (w is "ID24Incinerator" || w is "ID24CalamityBlade") return 20;
 		return -1;
 	}
 
@@ -107,6 +108,12 @@ extend class DoomPlayer
 			if (alt && !fire && AltReady()) player.SetPsprite(PSP_WEAPON, w.FindState("Fire"));
 			return;
 		}
+		if (w is "ID24Incinerator" && UltOn())
+		{
+			if (ask) TrailErupt();
+			return;
+		}
+		if (w is "ID24CalamityBlade" && hopBlade) return;		// it is still out there
 		if (ask) hopAltAsk = fire ? 50 : 20;
 		else if (alt && !fire) hopAltAsk = max(hopAltAsk, 1);		// held
 		if (hopAltAsk <= 0) return;
