@@ -10,6 +10,8 @@
 #endif
 #include <windows.h>
 #include <mmsystem.h>
+#include <zwidget/window/win32nativehandle.h>
+#include "resource.h"
 #endif
 
 #include <zwidget/core/image.h>
@@ -165,7 +167,8 @@ public:
 	{
 		WindowParams p;
 		const Size s = GetScreenSize();
-		p.size = { s.width, s.height };
+		p.size.width = (unsigned)s.width;
+		p.size.height = (unsigned)s.height;
 		return p;
 	}
 
@@ -242,6 +245,12 @@ public:
 	{
 		Tick.FuncExpired = [this]() { OnTick(); };
 		Tick.Start(16);
+#ifdef _WIN32
+		if (auto handle = (Win32NativeHandle*)GetNativeHandle())
+		{
+			SendMessage(handle->hwnd, WM_SETICON, ICON_BIG, (LPARAM)LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_ICON1)));
+		}
+#endif
 		ShowFullscreen();
 		ActivateWindow();
 		SetFocus();
