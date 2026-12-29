@@ -528,6 +528,8 @@ CCMD (use)
 			subclass = !stricmp(argv[2], True) || atoi(argv[2]);
 
 		SendItemUse = players[consoleplayer].mo->FindInventory(argv[1], subclass);
+		// Legacy of Rust has another gun in its place
+		if (!SendItemUse && !stricmp(argv[1], "BFG9000")) SendItemUse = players[consoleplayer].mo->FindInventory("ID24CalamityBlade");
 		WantsFlechetteItem = false;
 	}
 }

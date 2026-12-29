@@ -3561,6 +3561,8 @@ static int FileSystemPrintf(FSMessageLevel level, const char* fmt, ...)
 //
 //==========================================================================
 
+extern FString GyroLean_ExpansionPath;
+
 static int D_InitGame(const FIWADInfo* iwad_info, std::vector<FileSys::ResourceName>& allwads, std::vector<FileSys::ResourceName>& pwads)
 {
 	NetworkEntityManager::InitializeNetworkEntities();
@@ -3606,6 +3608,7 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<FileSys::ResourceN
 	GameConfig->DoGameSetup (gameinfo.ConfigName.GetChars());
 
 	AddAutoloadFiles(iwad_info->Autoname.GetChars(), allwads);
+	if (GyroLean_ExpansionPath.IsNotEmpty()) D_AddFile(allwads, GyroLean_ExpansionPath.GetChars(), true, -1, GameConfig, false);
 
 	// Process automatically executed files
 	FExecList *exec;

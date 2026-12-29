@@ -143,7 +143,7 @@ static struct
 	// wheel
 	bool keyDown = false, pressed = false, open = false, used = false, centerOnly = false;
 	int count = 0, pointed = -1;
-	AActor* slots[9] = {};		// only valid while open
+	AActor* slots[12] = {};		// only valid while open
 	double openTime = 0;
 	// jump and slide buttons: held, and pressed since the last tic
 	int mapZoom = 0;
@@ -455,11 +455,12 @@ double GyroLean_GunRoll()
 //==========================================================================
 // weapon wheel
 //==========================================================================
-static const char* const wheelOrder[] = { "Pistol", "Shotgun", "SuperShotgun", "Chaingun", "RocketLauncher", "PlasmaRifle", "BFG9000", "Chainsaw" };
+static const char* const wheelOrder[] = { "Pistol", "Shotgun", "SuperShotgun", "Chaingun", "RocketLauncher", "PlasmaRifle", "ID24Incinerator", "BFG9000", "ID24CalamityBlade", "Chainsaw" };
 static const struct { const char* cls; const char* icon; } wheelIcons[] =
 {
 	{ "Fist", "PUNGC0" }, { "Pistol", "PISGA0" }, { "Shotgun", "SHOTA0" }, { "SuperShotgun", "SGN2A0" }, { "Chaingun", "MGUNA0" },
 	{ "RocketLauncher", "LAUNA0" }, { "PlasmaRifle", "PLASA0" }, { "BFG9000", "BFUGA0" }, { "Chainsaw", "CSAWA0" },
+	{ "ID24Incinerator", "INCNA0" }, { "ID24CalamityBlade", "CBLDA0" },		// Legacy of Rust
 };
 
 static void BuildWheel(AActor* mo)
@@ -470,7 +471,7 @@ static void BuildWheel(AActor* mo)
 	for (auto name : wheelOrder)
 	{
 		FString key;
-		key.Format(" %s ", name);
+		key.Format(" %s ", !strcmp(name, "ID24CalamityBlade") ? "BFG9000" : name);		// takes its place, on its button too
 		if (hide.IndexOf(key) >= 0) continue;
 		if (AActor* item = mo->FindInventory(FName(name))) gl.slots[gl.count++] = item;
 	}

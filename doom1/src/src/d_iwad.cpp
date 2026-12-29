@@ -640,6 +640,18 @@ FString FIWadManager::IWADPathFileSearch(const FString &file)
 	return "";
 }
 
+// The official expansions: level packs that run on top of one of the games
+static const struct { const char *name, *file, *game, *support; } Expansions[] =
+{
+	{ "Master Levels for Doom II", "masterlevels.wad", "Doom II", nullptr },
+	{ "No Rest for the Living", "nerve.wad", "Doom II", nullptr },
+	{ "SIGIL", "sigil.wad", "Doom", nullptr },
+	{ "SIGIL II", "sigil2.wad", "Doom", nullptr },
+	{ "Legacy of Rust", "id1.wad", "Doom II", "id24res.wad" },
+};
+FString GyroLean_ExpansionPath;		// loaded after the art for wide screens, so that it keeps its own
+FString GyroLean_Expansion;		// the file of the one being played, without its ending
+
 int FIWadManager::IdentifyVersion (std::vector<FileSys::ResourceName>&wadfiles, const char *iwad, const char *zdoom_wad, const char *optional_wad)
 {
 	const char *iwadparm = Args->CheckValue (FArg_iwad);
@@ -750,6 +762,8 @@ int FIWadManager::IdentifyVersion (std::vector<FileSys::ResourceName>&wadfiles, 
 			}
 		}
 	}
+	TArray<FString> allFound;
+	for (auto& found : mFoundWads) allFound.Push(found.mFullPath);
 	TArray<FFoundWadInfo> picks;
 	if (numFoundWads < mFoundWads.Size())
 	{
@@ -811,15 +825,15 @@ int FIWadManager::IdentifyVersion (std::vector<FileSys::ResourceName>&wadfiles, 
 	auto shown = [&](const FFoundWadInfo& f) -> FString
 	{
 		const FString& name = mIWadInfos[f.mInfoIndex].Name;
-		if (name.IndexOf("TNT") >= 0) return "Final Doom: TNT Evilution";
-		if (name.IndexOf("Plutonia") >= 0) return "Final Doom: The Plutonia Experiment";
+		if (name.IndexOf("TNT") >= 0) return "TNT: Evilution";
+		if (name.IndexOf("Plutonia") >= 0) return "The Plutonia Experiment";
 		if (name.IndexOf("DOOM 2") == 0) return "Doom II";
 		if (name.IndexOf("DOOM") == 0 || name.IndexOf("The Ultimate DOOM") == 0) return "Doom";
 		return name;
 	};
 	if (picks.Size() > 1)
 	{
-		static const char* const order[] = { "Doom", "Doom II", "Final Doom: TNT Evilution", "Final Doom: The Plutonia Experiment" };
+		static const char* const order[] = { "Doom", "Doom II", "TNT: Evilution", "The Plutonia Experiment" };
 		TArray<FFoundWadInfo> tidy;
 		for (const char* game : order) for (auto& p : picks)
 		{
@@ -848,6 +862,53 @@ int FIWadManager::IdentifyVersion (std::vector<FileSys::ResourceName>&wadfiles, 
 	}
 	int pick = 0;
 
+	// what the start window lists: a game, or an expansion on top of one
+	struct FEntry { FString name; int pick; int expansion = -1; FString file, support; };
+	TArray<FEntry> entries;
+	{
+		TArray<FString> places;
+		for (auto& p : allFound) if (p.LastIndexOf('/') >= 0) places.AddUnique(p.Left(p.LastIndexOf('/')));
+		auto find = [&](const char* file) -> FString
+		{
+			for (auto& dir : places)
+			{
+				FString path = dir + "/" + file;
+				if (FileExists(path)) return path;
+			}
+			return IWADPathFileSearch(file);
+		};
+		TArray<FEntry> extra;
+		if (picks.Size() > 1 || !iwadparm) for (unsigned e = 0; e < countof(Expansions); e++)
+		{
+			FEntry entry;
+			entry.name = Expansions[e].name;
+			entry.expansion = e;
+			entry.pick = -1;
+			for (unsigned i = 0; i < picks.Size(); i++) if (!shown(picks[i]).Compare(Expansions[e].game)) entry.pick = i;
+			if (entry.pick < 0) continue;
+			entry.file = find(Expansions[e].file);
+			if (entry.file.IsEmpty()) continue;
+			if (Expansions[e].support)
+			{
+				entry.support = find(Expansions[e].support);
+				if (entry.support.IsEmpty()) continue;
+			}
+			extra.Push(entry);
+		}
+		for (unsigned i = 0; i < picks.Size(); i++)
+		{
+			entries.Push({ shown(picks[i]), (int)i });
+			// in the order they came out: the Master Levels follow Doom II
+			if (!entries.Last().name.Compare("Doom II") && extra.Size() && extra[0].expansion == 0)
+			{
+				entries.Push(extra[0]);
+				extra.Delete(0);
+			}
+		}
+		entries.Append(extra);
+	}
+	static int chosen = 0;		// stays when the game restarts itself
+
 	// Present the IWAD selection box.
 	bool showlauncher = Args->CheckParm(FArg_showlauncher);
 	bool alwaysshow = (queryiwad && !Args->CheckParm(FArg_iwad) && !foundprio) || showlauncher;
@@ -855,11 +916,11 @@ int FIWadManager::IdentifyVersion (std::vector<FileSys::ResourceName>&wadfiles, 
 	if (!havepicked && (alwaysshow || picks.Size() > 1))
 	{
 		TArray<WadStuff> wads;
-		for (auto & found : picks)
+		for (auto& entry : entries)
 		{
 			WadStuff stuff;
-			stuff.Name = shown(found);
-			stuff.Path = ExtractFileBase(found.mFullPath.GetChars());
+			stuff.Name = entry.name;
+			stuff.Path = ExtractFileBase((entry.expansion < 0 ? picks[entry.pick].mFullPath : entry.file).GetChars());
 			wads.Push(stuff);
 		}
 
@@ -884,7 +945,7 @@ int FIWadManager::IdentifyVersion (std::vector<FileSys::ResourceName>&wadfiles, 
 		}
 
 		const bool pickRes = I_PickIWad(queryiwad || showlauncher || HoldingQueryKey(queryiwad_key), info);
-		pick = info.SaveInfo();
+		chosen = info.SaveInfo();
 		disableautoload = !!(info.DefaultStartFlags & 1);
 		autoloadlights = !!(info.DefaultStartFlags & 2);
 		autoloadbrightmaps = !!(info.DefaultStartFlags & 4);
@@ -905,6 +966,11 @@ int FIWadManager::IdentifyVersion (std::vector<FileSys::ResourceName>&wadfiles, 
 		havepicked = true;
 	}
 
+	const FEntry& entry = entries[clamp(chosen, 0, (int)entries.Size() - 1)];
+	pick = entry.pick;
+	GyroLean_ExpansionPath = entry.file;
+	GyroLean_Expansion = entry.expansion < 0 ? FString() : ExtractFileBase(Expansions[entry.expansion].file);
+
 	// zdoom.pk3 must always be the first file loaded and the IWAD second.
 	wadfiles.clear();
 	D_AddFile (wadfiles, zdoom_wad, true, -1, GameConfig, false);
@@ -919,7 +985,12 @@ int FIWadManager::IdentifyVersion (std::vector<FileSys::ResourceName>&wadfiles, 
 	auto info = mIWadInfos[picks[pick].mInfoIndex];
 
 	// Support WADs also need to be loaded before the IWAD as per the spec.
-	if(info.SupportWAD.IsNotEmpty())
+	if (entry.support.IsNotEmpty())
+	{
+		D_AddFile(wadfiles, entry.support.GetChars(), true, -1, GameConfig, true);
+		iwadnum++;
+	}
+	else if(info.SupportWAD.IsNotEmpty())
 	{
 		// For net games all wads must be explicitly named to make it easier for the host to know
 		// exactly what's being loaded.

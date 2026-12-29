@@ -28,9 +28,12 @@ class DoomStatusBar : BaseStatusBar
 	int hornFire;		// 0 - 10, a full chain sets the horns on fire
 
 
+	class<Ammo> cells;		// what the last row counts: fuel in Legacy of Rust
+
 	override void Init()
 	{
 		Super.Init();
+		cells = TexMan.CheckForTexture("XWILV00", TexMan.Type_Any).IsValid() ? (class<Ammo>)("ID24Fuel") : (class<Ammo>)("Cell");
 		SetSize(32, 320, 200);
 
 		// Create the font used for the fullscreen HUD
@@ -355,13 +358,14 @@ class DoomStatusBar : BaseStatusBar
 		Inventory current = GetCurrentAmmo();
 
 		Fill(Color(255, 15, 11, 8), right - 60, 169, 59, 31);
-		static const class<Ammo> types[] = { "Clip", "Shell", "RocketAmmo", "Cell" };
+		static const class<Ammo> rows[] = { "Clip", "Shell", "RocketAmmo" };
 		for (int i = 0; i < 4; i++)
 		{
+			class<Ammo> type = i < 3 ? rows[i] : cells;
 			double y = 173 + 7 * i;
-			if (current is types[i]) Fill(Color(255, 104, 12, 8), right - 59, y - 1, 57, 7);
+			if (current is type) Fill(Color(255, 104, 12, 8), right - 59, y - 1, 57, 7);
 			int amount, most;
-			[amount, most] = GetAmount(types[i]);
+			[amount, most] = GetAmount(type);
 			DrawString(mIndexFont, FormatNumber(amount, 3), (right - 23, y), DI_TEXT_ALIGN_RIGHT);
 			DrawString(mIndexFont, FormatNumber(most, 3), (right - 3, y), DI_TEXT_ALIGN_RIGHT);
 		}
@@ -441,7 +445,7 @@ class DoomStatusBar : BaseStatusBar
 		DrawString(mIndexFont, FormatNumber(amt1, 3), (288, 185), DI_TEXT_ALIGN_RIGHT);
 		DrawString(mIndexFont, FormatNumber(maxamt, 3), (314, 185), DI_TEXT_ALIGN_RIGHT);
 
-		[amt1, maxamt] = GetAmount("Cell");
+		[amt1, maxamt] = GetAmount(cells);
 		DrawString(mIndexFont, FormatNumber(amt1, 3), (288, 191), DI_TEXT_ALIGN_RIGHT);
 		DrawString(mIndexFont, FormatNumber(maxamt, 3), (314, 191), DI_TEXT_ALIGN_RIGHT);
 	}
