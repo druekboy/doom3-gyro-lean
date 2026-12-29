@@ -482,20 +482,40 @@ class DoomStatusBar : BaseStatusBar
 		return TexMan.CheckForTexture("graphics/glean/" .. name .. ".png", TexMan.Type_Any);
 	}
 
+	// a little screen: lines across it, and a band of light that rolls down
+	private void ArcadeGlass(double x, double y, double w, double h, double cover)
+	{
+		if (cover <= 0) return;
+		for (double at = 0; at < h; at += 2) Fill(Color(int(70 * cover), 8, 0, 30), x, y + at, w, 0.8);
+		double roll = (Level.maptime + hopFrac) * 0.55 % (h + 40) - 5;
+		for (int i = 0; i < 3; i++)
+		{
+			double top = max(roll + i, 0), end = min(roll + 6 - i, h);
+			if (end > top) Fill(Color(int(20 * cover), 200, 230, 255), x, y + top, w, end - top);
+		}
+	}
+
 	private void ArcadeCarvedBar(double left, double right, int grip, double cover)
 	{
 		let mo = DoomPlayer(CPlayer.mo);
 		double fed = mo && mo.hopComboTic > 0 ? Level.maptime - mo.hopComboTic : 999;
+		double face = ArcadeAt(8, cover), count = ArcadeAt(8, cover), table = ArcadeAt(56, cover);
+		double hp = ArcadeAt(35, cover), ap = ArcadeAt(58, cover);
 
-		Fill(Color(int(255 * ArcadeAt(6, cover)), 20, 9, 50), left + 21, 171, 37, 29);
+		// screens, each with what it had before in the same place
+		Fill(Color(int(255 * face), 34, 14, 84), left + 21, 171, 37, 29);
 		ArcadePic(GetMugShot(5), left + 23, 170, 2, cover, true);
-		ArcadeMeter(left + 66, CPlayer.health, 0, ArcadeAt(35, cover));
-		ArcadeMeter(left + 89, GetArmorAmount(), 4, ArcadeAt(58, cover));
+		ArcadeGlass(left + 21, 171, 37, 29, face);
+		Fill(Color(int(255 * hp), 20, 9, 50), left + 64, 171, 20, 29);
+		Fill(Color(int(255 * ap), 20, 9, 50), left + 87, 171, 20, 29);
+		ArcadeMeter(left + 66, CPlayer.health, 0, hp);
+		ArcadeMeter(left + 89, GetArmorAmount(), 4, ap);
 
-		double table = ArcadeAt(56, cover);
-		Fill(Color(int(255 * ArcadeAt(8, cover)), 20, 9, 50), right - 108, 171, 43, 29);
-		Fill(Color(int(255 * table), 20, 9, 50), right - 60, 169, 59, 31);
+		Fill(Color(int(255 * count), 20, 9, 50), right - 109, 170, 45, 30);
+		ArcadeGlass(right - 109, 171, 45, 29, count);
+		Fill(Color(int(255 * table), 20, 9, 50), right - 59, 170, 57, 30);
 		static const class<Ammo> rows[] = { "Clip", "Shell", "RocketAmmo" };
+		static const String icon[] = { "GLNIBUL", "GLNISHE", "GLNIROC", "GLNICEL" };
 		Inventory current = GetCurrentAmmo();
 		if (table > 0.5) for (int i = 0; i < 4; i++)
 		{
@@ -509,21 +529,26 @@ class DoomStatusBar : BaseStatusBar
 			}
 			int amount, most;
 			[amount, most] = GetAmount(type);
+			ArcadePic(ArcadeArt(i == 3 && cells != "Cell" ? "GLNIFUE" : icon[i]), right - 54, y, 4, 1);
 			DrawString(mIndexFont, FormatNumber(amount, 3), (right - 23, y), DI_TEXT_ALIGN_RIGHT, now ? Font.CR_WHITE : amount > 0 ? Font.CR_CYAN : Font.CR_DARKGRAY);
+			DrawString(mIndexFont, "/", (right - 21, y), 0, Font.CR_DARKGRAY);
 			DrawString(mIndexFont, FormatNumber(most, 3), (right - 3, y), DI_TEXT_ALIGN_RIGHT, now ? Font.CR_WHITE : Font.CR_GRAY);
 		}
-		ArcadePic(TexMan.CheckForTexture("GLNTABLE", TexMan.Type_Any), right - 57, 173, 3, cover);
+		ArcadeGlass(right - 59, 170, 57, 30, table * 0.7);
 
-		// the same carving, alive: it blinks, and its eyes go white at every kill
-		String eyes = fed < 9 ? "W" : Level.maptime % 97 < 4 ? "B" : "L";
-		ArcadePic(ArcadeArt(String.Format("GLND%s%d", eyes, grip)), left, 150, 4, cover);
-		ArcadePic(ArcadeArt(String.Format("GLNDR%d", grip)), right - 128, 150, 4, cover);
+		// it blinks, and it opens its jaws at every kill
+		ArcadePic(ArcadeArt(fed < 9 ? "GLNDL2" : Level.maptime % 97 < 4 ? "GLNDL1" : "GLNDL0"), left, 150, 4, cover);
+		ArcadePic(ArcadeArt(Level.maptime % 61 < 5 ? "GLNDR1" : "GLNDR0"), right - 128, 150, 4, cover);
+		if (mo && mo.hopUlt > 0 && CPlayer.ReadyWeapon == mo.hopUltGun) ArcadeEndless(right - 106.5, 175.5, cover);
+		else if (current) ArcadeNumber(current.Amount, right - 86.5 + 7 * String.Format("%d", current.Amount).Length(), 178, cover);
 
-		// the number stays in front, as it does on the stone
-		if (mo && mo.hopUlt > 0 && CPlayer.ReadyWeapon == mo.hopUltGun) ArcadeEndless(right - 106.5, 172.5, cover);
-		else if (current) ArcadeNumber(current.Amount, right - 86.5 + 7 * String.Format("%d", current.Amount).Length(), 175, cover);
-		if (current) ArcadePic(TexMan.CheckForTexture("GLNAMMO", TexMan.Type_Any), right - 102, 192, 3, cover);
-
+		// the keys again, in their sockets
+		static const int order[] = { 2, 3, 1 };
+		if (ArcadeAt(34, cover) > 0.5) for (int i = 0; i < 3; i++)
+		{
+			bool card = CPlayer.mo.CheckKeys(order[i], false, true), skull = CPlayer.mo.CheckKeys(order[i] + 3, false, true);
+			if (card || skull) DrawImage(String.Format("STKEYS%d", (card && skull ? 6 : skull ? 3 : 0) + i), (left + 6, 171 + 10 * i), DI_ITEM_OFFSETS);
+		}
 		if (cover >= 1)
 		{
 			// what it breathes out is of the same stuff
@@ -531,7 +556,7 @@ class DoomStatusBar : BaseStatusBar
 			{
 				double life = fed < 14 ? 14 : 46, t = (Level.maptime + hopFrac + i * 23) % life;
 				int side = i % 2 ? 1 : -1;
-				double x = left + 39.5 + side * (3 + t * (fed < 14 ? 1.1 : 0.16) + sin(t * 20 + i * 90) * 1.2), y = 168 - t * (fed < 14 ? 1.7 : 0.5);
+				double x = left + 39.5 + side * (5 + t * (fed < 14 ? 1.1 : 0.16) + sin(t * 20 + i * 90) * 1.2), y = 166 - t * (fed < 14 ? 1.7 : 0.5);
 				int size = t < life * 0.5 ? 2 : 1;
 				Color c = GleanArcade.Hue((i + Level.maptime / 9) % GleanArcade.Power());
 				Fill(Color(int(255 * (1 - t / life)), c.r, c.g, c.b), x, y, size, size);

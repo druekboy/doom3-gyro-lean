@@ -1,72 +1,117 @@
 #!/usr/bin/env python3
-"""Gyro Lean: the bar of the arcade world: a dragon, and its claw on the ammo. It has the very shape of the carved stone
-(gleancarve.dat, all six grips), so one turns into the other pixel for pixel.
+"""Gyro Lean: the bar of the arcade world: a dragon with the marine's picture in its mouth, and its claw on the ammo.
 Pixels with alpha 253 are lit by the engine: red = which colour (times 40), green = 0 plain, 1 bright, 2 dark.
-usage: make_dragon_hud.py gleancarve.dat outdir"""
+usage: make_dragon_hud.py outdir"""
 import sys, os
 import numpy as np
-from PIL import Image
-W, H, G = 128, 50, 6
-S = np.frombuffer(open(sys.argv[1], 'rb').read(), 'uint8')[:W * H * 4 * G * 2].reshape(2, G, H, W, 4); out = sys.argv[2]; os.makedirs(out, exist_ok=True)
-INK = (12, 5, 26)
-RAMP = dict(        # five steps from dark to light
-    body=[(6, 58, 74), (12, 112, 112), (22, 172, 150), (70, 226, 180), (196, 255, 226)],
-    back=[(10, 34, 66), (14, 62, 92), (16, 98, 122), (30, 146, 158), (110, 214, 204)],
-    gold=[(112, 48, 10), (196, 104, 14), (255, 176, 30), (255, 226, 92), (255, 252, 214)],
-    pink=[(96, 12, 74), (172, 24, 110), (255, 60, 150), (255, 128, 190), (255, 214, 232)],
-    bone=[(150, 120, 120), (206, 184, 170), (246, 236, 214), (255, 252, 240), (255, 255, 255)])
-yy, xx = np.indices((H, W))
-def build(side, g, eyes):
-    p = S[side, g].astype(int); on = p[..., 3] >= 128; light = np.clip(p[..., 0] / 100., 0, 1.5)
-    if not hasattr(build, 'sh'): build.sh = {}
-    # how far the head and the fingers have come down with this grip
-    if (side,) not in build.sh: build.sh[(side,)] = [int(np.argmax((S[side, q][..., 3] >= 128)[:, 30:50].any(1))) for q in range(G)]
-    down = build.sh[(side,)][g] - build.sh[(side,)][0]; y = yy - down
-    kind = np.full((H, W), 'back', dtype=object); hue = np.full((H, W), -1)
-    if side == 0:
-        dx = np.abs(xx - 39.5)
-        kind[(dx < 25) & (yy < 21 + down)] = 'body'; kind[(dx >= 17.5) & (dx < 25) & (yy >= 14)] = 'body'
-        kind[(y < 13) & (yy < 13) & (dx > 13.5 + np.maximum(0, y - 6) * .5) & (dx < 34)] = 'gold'
-        inside = (xx >= 21) & (xx <= 58) & (yy >= 21 + min(down, 1)); kind[inside & (dx < 18.5)] = 'bone'
-        kind[(xx >= 108) & (yy > 20)] = 'pink'
-        bead = (yy >= 13) & (yy <= 19) & (xx >= 62); hue[bead] = ((xx - 62) // 7)[bead]
-        crest = (dx < 3) & (y < 9); hue[crest] = ((yy // 3) + 1)[crest]
-        kind[(xx < 16) & (yy >= 13)] = 'back'
-    else:
-        finger = (xx >= 20) & (xx <= 63); kind[finger & (y < 24)] = 'body'; nail = finger & (yy > 13 + down) ; kind[nail] = 'gold'
-        kind[(xx < 15) & (yy > 19)] = 'pink'; kind[((xx < 20) | (xx > 62)) & (yy > 19) & (xx >= 15)] = 'back'
-        bead = (yy >= 13) & (yy <= 19) & ((xx > 65) | (xx < 20)); hue[bead] = (xx // 7)[bead]
-    # chunky light: what the carving has, in few steps, brighter on top of everything
-    up = on & ~np.roll(on, 1, 0); up[0] = on[0]; dn = on & ~np.roll(on, -1, 0); dn[-1] = False
-    lo, hi = np.percentile(light[on], [6, 94]); s = np.clip(np.floor((light - lo) / (hi - lo) * 4.4), 0, 4).astype(int); s[up] = np.minimum(s[up] + 1, 4); s[dn] = np.maximum(s[dn] - 1, 0)
-    a = np.zeros((H, W, 4), 'uint8')
-    for k, r in RAMP.items(): m = on & (kind == k); a[m, :3] = np.array(r, 'uint8')[s[m]]; a[m, 3] = 255
-    # scales on what is flat
-    r = yy // 3; u = (xx + (r % 2) * 2) % 4; sc = on & (kind == 'body') & (side == 0) & (yy > 20) & (yy % 3 == 2) & (u < 2); a[sc, :3] = (a[sc, :3] * .72).astype('uint8')
-    m = on & (hue >= 0); a[m] = np.c_[(hue[m] % 6) * 40, np.where(s[m] >= 3, 1, np.where(s[m] <= 0, 2, 0)), np.zeros(m.sum(), int), np.full(m.sum(), 253)]
-    # a hard ink line around everything: one pixel, that is all it is larger
-    o = np.zeros_like(on); o[1:] |= on[:-1]; o[:-1] |= on[1:]; o[:, 1:] |= on[:, :-1]; o[:, :-1] |= on[:, 1:]; a[o & ~on] = (*INK, 255)
-    if side == 0:
-        # its eyes sit where the demon's did, only wide open
-        e = p[..., 2] > 10; big = e.copy()
-        for d, ax in ((1, 0), (-1, 0), (1, 1), (-1, 1)): big |= np.roll(e, d, ax)
-        big &= on
-        # the brow comes down over them, to the middle
-        for half in (xx < 40, xx >= 40):
-            q = big & half
-            if q.any(): t0 = yy[q].min(); near = np.abs(xx - 39.5); big &= ~(half & (yy < t0 + 4.6 - (near - near[q].min()) * .42))
-        ring = np.zeros_like(big)
-        for d, ax in ((1, 0), (-1, 0), (1, 1), (-1, 1)): ring |= np.roll(big, d, ax)
-        a[ring & ~big & on] = (*INK, 255)
-        if eyes == 'B': a[big] = (12, 112, 112, 255); q = big & ~np.roll(big, 1, 0); a[q] = (*INK, 255)
+from PIL import Image, ImageDraw
+W, H = 128, 50
+INK = (12, 5, 26); BODY = (22, 178, 158); BACK = (14, 96, 118); GOLD = (255, 196, 36); PINK = (255, 60, 150); BONE = (255, 250, 232); SCREEN = (20, 9, 50)
+lit = lambda c, t: tuple(int(a + (255 - a) * t) for a in c); dim = lambda c, t: tuple(int(a * t) for a in c)
+class Art:
+    def __init__(s): s.a = np.zeros((H, W, 4), 'uint8')
+    def mask(s, *p):
+        im = Image.new('1', (W * 1, H)); d = ImageDraw.Draw(im)
+        for q in p: d.polygon(q, fill=1, outline=1)
+        return np.array(im)
+    def ink(s, m):
+        o = np.zeros_like(m)
+        o[1:] |= m[:-1]; o[:-1] |= m[1:]; o[:, 1:] |= m[:, :-1]; o[:, :-1] |= m[:, 1:]; s.a[o & ~m] = (*INK, 255)
+    def edges(s, m):
+        z = np.zeros_like(m); up, dn, lf, rt = z.copy(), z.copy(), z.copy(), z.copy()
+        up[1:] = m[1:] & ~m[:-1]; up[0] = m[0]; dn[:-1] = m[:-1] & ~m[1:]; lf[:, 1:] = m[:, 1:] & ~m[:, :-1]; rt[:, :-1] = m[:, :-1] & ~m[:, 1:]; return up, dn, lf, rt
+    def solid(s, m, c, hi=.5, lo=.6, ink=True):
+        if ink: s.ink(m)
+        up, dn, lf, rt = s.edges(m); s.a[m] = (*c, 255); s.a[rt] = (*dim(c, .78), 255); s.a[dn] = (*dim(c, lo), 255); s.a[lf] = (*lit(c, hi * .55), 255); s.a[up] = (*lit(c, hi), 255)
+    def light(s, m, phase):          # a piece that the engine lights
+        s.ink(m); up, dn, lf, rt = s.edges(m); s.a[m] = (phase % 6 * 40, 0, 0, 253); s.a[rt | dn] = (phase % 6 * 40, 2, 0, 253); s.a[lf | up] = (phase % 6 * 40, 1, 0, 253)
+    def poly(s, p, c, **k): s.solid(s.mask(p), c, **k)
+    def rect(s, x, y, w, h, c): s.a[max(y, 0):y + h, max(x, 0):x + w] = (*c, 255)
+    def scales(s, m, c):             # little arches
+        yy, xx = np.indices((H, W)); r = yy // 3; u = (xx + (r % 2) * 3) % 6; v = yy % 3
+        arch = m & (((v == 2) & (u >= 2) & (u <= 3)) | ((v == 1) & ((u == 1) | (u == 4))) | ((v == 0) & ((u == 0) | (u == 5))))
+        s.a[arch] = (*dim(c, .72), 255); s.a[m & (v == 1) & (u >= 2) & (u <= 3)] = (*lit(c, .16), 255)
+    def save(s, name): Image.fromarray(s.a, 'RGBA').save(f'{sys.argv[1]}/{name}.png')
+def beam(c, x0, x1, y, first):    # what runs along the top: a row of cabinet bulbs on a dark rail
+    c.solid(c.mask([(x0, y), (x1, y), (x1, y + 6), (x0, y + 6)]), (44, 24, 104), hi=.45, lo=.5)
+    for i, x in enumerate(range(x0 + 2, x1 - 3, 6)): c.light(c.mask([(x, y + 2), (x + 3, y + 2), (x + 3, y + 4), (x, y + 4)]), i + first)
+def window(c, x, y, w, h=60):     # a little screen with a bright rim
+    c.rect(x - 3, y - 2, w + 6, h, INK); c.rect(x - 2, y - 1, w + 4, h, BODY); c.rect(x - 2, y - 1, w + 4, 1, lit(BODY, .6)); c.rect(x + w + 1, y, 1, h, dim(BODY, .6)); c.rect(x - 1, y, w + 2, h, INK); c.a[y + 1:50, x:x + w] = 0
+def stamp(c, x, y, rows, pal):
+    for j, r in enumerate(rows):
+        for i, k in enumerate(r):
+            if k in pal: c.a[y + j, x + i] = (*pal[k], 255)
+HEART = ['.kk.kk.', 'krrkrrk', 'krWrrrk', 'krrrrrk', '.krrrk.', '..krk..', '...k...']
+SHIELD = ['kkkkkkk', 'kWWWWWk', 'kWbbbok', 'kWbWbok', 'kWbbbok', '.kWbok.', '..kok..']
+def head(kind):
+    c = Art(); roar = kind == 2; X = lambda s, v: 39.5 + s * v; P = lambda s, p: c.mask([(X(s, x), y) for x, y in p])
+    # the cabinet it sits on
+    back = c.mask([(0, 15), (116, 15), (118, 18), (118, 49), (0, 49)]); c.solid(back, BACK, hi=.35); c.scales(back & ~c.edges(back)[0], BACK)
+    beam(c, 62, 114, 13, 0)
+    # its tail hangs over the end
+    c.solid(c.mask([(110, 13), (118, 13), (124, 18), (126, 26), (123, 34), (117, 40), (119, 32), (120, 26), (117, 21), (110, 20)]), BODY)
+    c.light(c.mask([(122, 32), (127, 38), (122, 40), (119, 48), (116, 40), (111, 39), (117, 34)]), 4)
+    for i in range(3): c.rect(3, 19 + 10 * i, 12, 10, INK); c.rect(4, 20 + 10 * i, 11, 8, SCREEN); c.rect(4, 20 + 10 * i, 11, 1, (70, 40, 140))
+    for x in (65, 88): window(c, x, 21, 18)
+    stamp(c, 71, 13, HEART, dict(k=INK, r=(255, 36, 56), W=(255, 255, 255))); stamp(c, 94, 13, SHIELD, dict(k=INK, b=(28, 150, 255), W=(255, 236, 130), o=(224, 140, 20)))
+    # fire for a mane: three tongues to a side and one on top, all lit
+    for s in (-1, 1):
+        c.light(P(s, [(19, 15), (25, 14), (31, 17), (24, 18), (24, 23), (20, 27)]), 5)
+        c.light(P(s, [(16, 12), (24, 10), (32, 12), (28, 16), (24, 17), (20, 22)]), 4)
+        c.light(P(s, [(4, 9), (5, 2), (8, 5), (11, 1), (13, 6), (15, 11)]), 2)
+    c.light(c.mask([(35, 8), (37, 3), (39, 0), (40, 0), (42, 3), (44, 8)]), 0)
+    # horns with a branch
+    for s in (-1, 1):
+        c.solid(P(s, [(13, 8), (20, 6), (26, 5), (30, 3), (33, -1), (35, 3), (33, 8), (28, 11), (21, 13), (15, 14)]), GOLD, hi=.7)
+        for x, y in ((21, 7), (25, 6), (29, 5)): c.rect(int(X(s, x)), y, 1, 4, dim(GOLD, .6))
+    # skull, cheeks down both sides of the picture
+    skull = c.mask([(25, 11), (33, 6), (46, 6), (54, 11), (60, 18), (62, 27), (60, 49), (19, 49), (17, 27), (19, 18)]); c.solid(skull, BODY)
+    side = skull & (np.indices((H, W))[0] > 22); c.scales(side & ~c.edges(skull)[2] & ~c.edges(skull)[3], BODY)
+    # belly plates of the snout
+    c.solid(c.mask([(36, 7), (43, 7), (47, 14), (49, 21), (30, 21), (32, 14)]), lit(BODY, .22), ink=False, hi=.7)
+    for y, w in ((9, 2), (12, 3)): c.rect(39 - w, y, 2 * w + 2, 1, dim(BODY, .72))
+    for x in (33, 43): c.rect(x, 16, 4, 3, INK); c.rect(x, 15, 4, 1, lit(BODY, .8)); 
+    if roar:
+        for x in (34, 44): c.rect(x, 17, 2, 2, (255, 132, 0))
+    # great angry eyes
+    for s in (-1, 1):
+        if kind == 1:
+            m = P(s, [(9, 18), (20, 14), (20, 15), (9, 19)]); c.a[m] = (*INK, 255)
         else:
-            a[big] = (255, 232, 40, 255) if eyes == 'L' else (255, 255, 255, 255); t = big & ~np.roll(big, 1, 0); a[t] = (255, 255, 200, 255)
-            for half in (xx < 40, xx >= 40):
-                q = big & half
-                if q.any(): cx = int(round(xx[q].mean())); a[q & (xx == cx)] = (150, 10, 40, 255)
-        for x in (36, 42): 
-            for d in (0, 1): a[17 + down, x + d] = (*INK, 255) if on[17 + down, x + d] else a[17 + down, x + d]
-    return a
-for g in range(G):
-    for e in 'LBW': Image.fromarray(build(0, g, e), 'RGBA').save(f'{out}/GLND{e}{g}.png')
-    Image.fromarray(build(1, g, 'L'), 'RGBA').save(f'{out}/GLNDR{g}.png')
+            m = P(s, [(8, 17), (12, 12), (20, 10), (20, 16), (15, 19), (9, 19)]); c.ink(m); u, d, *_ = c.edges(m); c.a[m] = (255, 240, 40, 255) if not roar else (255, 255, 255, 255); c.a[d] = (255, 150, 0, 255)
+            x = int(X(s, 13)) - (0 if s < 0 else 1); c.rect(x, 13, 2, 5, (170, 10, 40)); c.rect(x + (s < 0), 14, 1, 1, (255, 255, 255))
+        c.solid(P(s, [(6, 17), (8, 12), (20, 7), (22, 9), (21, 11), (12, 13), (8, 18)]), dim(BODY, .62), hi=.4, ink=False)
+    # its mouth is a screen
+    c.rect(20, 21, 39, 29, INK); c.a[22:50, 21:58] = 0
+    c.rect(20, 20, 39, 2, (214, 40, 92)); c.rect(20, 20, 39, 1, (255, 120, 160))
+    for x, n in ((21, 12 if roar else 9), (52, 12 if roar else 9)): c.solid(c.mask([(x, 21), (x + 5, 21), (x + (1 if x < 30 else 4), 21 + n)]), BONE, hi=.2, lo=.75)
+    for x in (28, 33, 38, 43, 48): c.solid(c.mask([(x, 21), (x + 3, 21), (x + 1.5, 24 + roar)]), BONE, hi=.2, lo=.75)
+    for x in (22, 53): c.solid(c.mask([(x, 49), (x + 3, 49), (x + 1.5, 42)]), BONE, hi=.2, lo=.75)
+    # whiskers of light, curling out under the eyes
+    for s in (-1, 1):
+        for i, (x, y) in enumerate(((17, 22), (18, 22), (19, 23), (20, 24), (21, 25), (21, 26), (22, 27), (22, 28), (21, 29), (20, 29))): c.a[y, int(X(s, x) - (s > 0) * 0)] = (40, 1, 0, 253)
+    c.save(f'GLNDL{kind}')
+def claw(kind):
+    c = Art()
+    arm = c.mask([(10, 49), (10, 18), (13, 15), (127, 15), (127, 49)]); c.solid(arm, BACK, hi=.35); c.scales(arm & ~c.edges(arm)[0], BACK)
+    beam(c, 64, 127, 13, 3)
+    # fire off its elbow
+    c.light(c.mask([(13, 14), (4, 13), (8, 18), (0, 21), (7, 24), (3, 31), (10, 29), (14, 26)]), 4); c.light(c.mask([(13, 30), (6, 34), (9, 37), (5, 43), (13, 41)]), 5)
+    window(c, 20, 21, 43); window(c, 69, 21, 57)
+    c.a[20:50, 69:126] = 0; c.rect(68, 19, 59, 1, INK)
+    for i in range(4):
+        x = 21 + 11 * i; up = 1 if kind == 1 and i % 2 == 0 else 0; y = 6 + (2 if i in (0, 3) else 0) - up
+        k = c.mask([(x + 1, y), (x + 6, y), (x + 8, y + 3), (x + 7, 19), (x, 19), (x - 1, y + 3)]); c.solid(k, BODY); c.rect(x + 1, y + 5, 5, 1, dim(BODY, .66)); c.rect(x + 1, y + 9, 5, 1, dim(BODY, .66)); c.rect(x + 2, y + 1, 3, 2, lit(BODY, .8))
+        c.solid(c.mask([(x + 1, 18 - up), (x + 6, 18 - up), (x + 6, 21 - up), (x + 3, 27 - up)]), GOLD, hi=.75); c.rect(x + 2, 18 - up, 1, 5, (255, 255, 220))
+    c.save(f'GLNDR{kind}')
+os.makedirs(sys.argv[1], exist_ok=True)
+for k in (0, 1, 2): head(k)
+for k in (0, 1): claw(k)
+ICON = dict(BUL=['.yy.', 'yWyy', 'yWyy', 'yyyy', 'oooo'], SHE=['rrrr', 'rWrr', 'rrrr', 'yyyy', 'yyyy'], ROC=['..W.', '.rWr', '.WWW', '.WWW', '.r.r'], CEL=['bbbb', 'bWWb', 'bbbb', 'bWWb', 'bbbb'], FUE=['.kk.', 'oooo', 'oWoo', 'oooo', 'oooo'])
+PAL = dict(y=(255, 232, 28), W=(255, 255, 255), o=(255, 132, 0), r=(255, 36, 56), b=(28, 150, 255), k=(150, 150, 170))
+for n, r in ICON.items():
+    a = np.zeros((5, 4, 4), 'uint8')
+    for y in range(5):
+        for x in range(4):
+            if r[y][x] in PAL: a[y, x] = (*PAL[r[y][x]], 255)
+    Image.fromarray(a, 'RGBA').save(f'{sys.argv[1]}/GLNI{n}.png')
