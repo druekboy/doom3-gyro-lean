@@ -75,10 +75,82 @@ class GleanClear ui
 		if (!line || lineAt == 0 || s.CurState != StatusScreen.StatCount) return;
 		GleanPage p;
 		p.Screen_(t);
-		String text = String.Format("BEST COMBO %d  %06d", combo, score);
-		double size = min(0.3, (p.wide - 30) / (37. * text.Length()));
-		p.Tubes(text, p.wide / 2 - 37 * size * text.Length() / 2, 122, size, t - lineAt, 0xFF1030, 0x10A0FF, 3);
-		if (best && t - lineAt > 50) p.Tubes("NEW HI-SCORE", p.wide / 2 - 37 * 0.24 * 6, 143, 0.24, t - lineAt - 50, 0xFFA000, 0xFFA000, 9);
+		DoomPlayer.ShowNote(8, 1);			// every colour there is
+		Struck(p, String.Format("COMBO %d", combo), 50, 118, 0, t - lineAt, 3);
+		Struck(p, String.Format("%06d", score), 270, 118, 2, t - lineAt - 6, 5);
+		if (best && t - lineAt > 50) Struck(p, "NEW HI-SCORE", 160, 138, 1, t - lineAt - 50, 9);
+		DoomPlayer.ShowNote(8, 0);
+	}
+
+	// one of the letters that Doom writes its red words with, and its own numbers
+	static TextureID Glyph(int c)
+	{
+		TextureID tex;
+		if (c >= 48 && c <= 57) tex = TexMan.CheckForTexture(String.Format("WINUM%d", c - 48), TexMan.Type_MiscPatch);
+		if (!tex.IsValid()) tex = TexMan.CheckForTexture(String.Format("fonts/bigfont/%04X.lmp", c), TexMan.Type_Any);
+		return tex;
+	}
+
+	static double Wide(int c)
+	{
+		let tex = c == 32 ? TextureID(-1) : Glyph(c);
+		if (c == 32 || !tex.IsValid()) return 8;
+		Vector2 size = TexMan.GetScaledSize(tex);
+		return size.x - (c >= 48 && c <= 57 ? 0 : 1);
+	}
+
+	// Doom writes it in red, like the rest, and then the arcade gets into it: letter by letter, in fits and starts, and one or
+	// two never quite make up their minds. align: 0 from x, 1 around it, 2 up to it
+	void Struck(GleanPage p, String text, double x, double y, int align, double age, int seed)
+	{
+		if (age < 0) return;
+		double sum = 0;
+		for (int i = 0; i < int(text.Length()); i++) sum += Wide(text.ByteAt(i));
+		x = int(x - sum * align / 2);
+		double first = x;
+		Array<bool> lit;
+		double k = p.k, kx = k / 1.2;
+		for (int i = 0; i < int(text.Length()); i++)
+		{
+			int c = text.ByteAt(i);
+			double w = Wide(c), left = x;
+			x += w;
+			if (c == 32) continue;
+			let tex = Glyph(c);
+			if (!tex.IsValid()) continue;
+			double from = 12 + 26 * GleanPage.Dice(i, seed), mine = age - from;
+			bool weak = GleanPage.Dice(i, seed + 5) < 0.16, on = mine >= 0;
+			if (on && mine < 10) on = GleanPage.Dice(int(mine / 2), i + seed) < 0.5;
+			else if (on && weak) on = GleanPage.Dice(int(t / 4), i + 40) < 0.45;
+			else if (on) on = GleanPage.Dice(int(t / 5), i + seed + 70) > 0.015;
+			Vector2 o = TexMan.GetScaledOffset(tex), size = TexMan.GetScaledSize(tex);
+			double sx = Screen.GetWidth() / 2. + (left - o.x - 160) * kx, sy = (y - o.y) * k;
+			if (on)
+			{
+				// ink around it, or the colours drown in the picture behind
+				for (int n = 0; n < 8; n++)
+				{
+					int m = n < 4 ? n : n + 1;
+					Screen.DrawTexture(tex, false, sx + (m % 3 - 1) * kx, sy + (m / 3 - 1) * k, DTA_DestWidthF, size.x * kx, DTA_DestHeightF, size.y * k, DTA_TopLeft, true, DTA_FillColor, 0x0e061a);
+				}
+			}
+			else Screen.DrawTexture(tex, false, sx, sy, DTA_DestWidthF, size.x * kx, DTA_DestHeightF, size.y * k, DTA_TopLeft, true, DTA_Color, c >= 48 && c <= 57 ? Color(255, 255, 255, 255) : Color(255, 236, 0, 0));
+			lit.Push(on);
+			// it spits as it strikes, in Doom's own pixels
+			if (mine >= 0 && mine < 12) for (int n = 0; n < 5; n++)
+			{
+				double way = GleanPage.Dice(i, n + 100) * 360;
+				double bx = p.wide / 2 + (left + w / 2 - 160) / 1.2 + cos(way) * mine * 1.3, by = y + 6 + sin(way) * mine * 0.7 + 0.08 * mine * mine;
+				p.Box(int(bx), int(by), 1, 1, mine < 3 ? Color(255, 255, 255, 255) : GleanArcade.Hue(n + i));
+			}
+		}
+		x = first;
+		for (int i = 0, n = 0; i < int(text.Length()); i++)
+		{
+			int c = text.ByteAt(i);
+			if (c != 32 && Glyph(c).IsValid() && lit[n++]) Doom(Glyph(c), x, y);
+			x += Wide(c);
+		}
 	}
 
 	// The arcade behind Doom's screen: a thin strip of it for a moment, and it is gone again

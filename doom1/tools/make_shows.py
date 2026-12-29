@@ -135,14 +135,4 @@ for ch, b in GL.items():
     up = big & ~np.roll(big, 1, 0); lf = big & ~np.roll(big, 1, 1); dn = big & ~np.roll(big, -1, 0); rt = big & ~np.roll(big, -1, 1)
     a[(dn | rt), 1] = np.where(big, 2, a[..., 1])[(dn | rt)]; a[(up | lf), 1] = np.where(big, 1, a[..., 1])[(up | lf)]
     save(f'{GFX}/GNW{ord(ch):02X}.png', a)
-    # the same as a bent glass tube, half as fine: what it is made of, and its light
-    S = 6; h, w = 6 * S + 18, 5 * S + 18; y, x = np.indices((h, w)).astype(float); d = np.full((h, w), 1e9); pts = [(c, r) for r in range(6) for c in range(5) if b[r, c]]; on = set(pts)
-    for (c, r) in pts:
-        n = [(c + 1, r), (c, r + 1)] + [(c + s, r + 1) for s in (1, -1) if not ((c + s, r) in on or (c, r + 1) in on)]
-        for q in [p for p in n if p in on] or [(c, r)]:
-            ax, ay, bx, by = 9 + c * S + 3, 9 + r * S + 3, 9 + q[0] * S + 3, 9 + q[1] * S + 3; l = (bx - ax) ** 2 + (by - ay) ** 2; t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l, 0, 1) if l else 0
-            d = np.minimum(d, np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)))
-    a = np.zeros((h, w, 4)); m = d < 2.9; a[m] = (70, 66, 82, 215); a[d < 2] = (36, 32, 46, 225); a[(d < 2.9) & (np.roll(d, 1, 0) > 2.9)] = (150, 146, 164, 235); a[(d >= 2.9) & (d < 4)] = (6, 4, 10, 200); save(f'{GFX}/GNT{ord(ch):02X}.png', a)
-    z = np.clip(1 - (d - 1.4) / 7.5, 0, 1) ** 2.1 * .62; z = np.floor(z * 7 + BAY[(y % 4).astype(int), (x % 4).astype(int)]) / 7; z[d < 2.4] = 1; a = np.zeros((h, w, 4)); a[..., :3] = 255; a[..., 3] = np.clip(z, 0, 1) * 255; save(f'{GFX}/GNL{ord(ch):02X}.png', a)
-    a = np.zeros((h, w, 4)); a[..., :3] = 255; a[..., 3] = (d < 1.1) * 255; save(f'{GFX}/GNH{ord(ch):02X}.png', a)
 
