@@ -199,8 +199,11 @@ def air(s, lo, hi, up): t = T(s); e = np.sin(np.pi*np.clip(t/s, 0, 1)**up)**1.4;
 heart = lambda: mix((0, np.sin(glide(T(.2), 74, 42, .04))*np.exp(-T(.2)/.055)), (.17, .7*np.sin(glide(T(.2), 66, 40, .04))*np.exp(-T(.2)/.05)))
 def breath(k): return mix((0, .5*air(.62, 420, 1500, .8)), (.74, .8*air(.86, 260, 950, .6)), *[(i*.62 + .05, 1.0*heart()) for i in range(k)])
 save('breath1', breath(2), .6); save('breath2', mix((0, breath(3)), (1.72, .8*breath(1))), .6)
-# a neon letter that will not start
-t = T(.62); gate = np.zeros(len(t))
-for a_, b_ in ((0, .03), (.07, .09), (.16, .26), (.29, .31), (.36, .62)): gate[(t >= a_) & (t < b_)] = 1
-buzz = (.5*saw(2*np.pi*120*t) + .35*square(2*np.pi*240*t, .3)); save('neon', filt(buzz*gate, 'band', [200, 5200])*np.exp(-t/.5) + .4*filt(noise(t), 'high', 4000)*(np.diff(gate, prepend=0) > 0).astype(float)*8, .5)
+# old tubes on a ceiling: the switch, a glass tink for each, one for the one that everybody waits for, and all of them together
+def ping(f, s, d): t = T(s); return sum(a*np.sin(2*np.pi*f*r*t)*np.exp(-t/(d/q)) for r, a, q in ((1, 1, 1), (2.76, .55, 1.8), (5.4, .3, 3.2), (8.93, .16, 5)))
+def hum(s): t = T(s); return filt(.5*saw(2*np.pi*120*t) + .3*square(2*np.pi*240*t, .3), 'band', [100, 3000])
+for i, f in enumerate((2350, 2790, 3130)): t = T(.3); save(f'tink{i+1}', mix((0, .8*ping(f, .3, .05)), (0, .5*click(t)), (.004, .22*hum(.26)*np.exp(-T(.26)/.06))), .7)
+t = T(1.1); save('tinklast', mix((0, 1.0*ping(1975, 1.1, .20)), (0, .5*ping(2960, 1.1, .12)), (0, .8*click(T(.1))), (.004, .3*hum(.6)*np.exp(-T(.6)/.15))), .9)
+t = T(.5); save('switch', mix((0, .8*kick(T(.12), 420, 120, .02)), (0, .9*click(T(.1))), (.035, .6*click(T(.1))), (.05, .5*hum(.45)*np.exp(-T(.45)/.12))), .8)
+t = T(1.5); e = np.sin(np.pi*np.clip(t/1.5, 0, 1)**.55)**1.3; save('swell', e*(filt(sum(saw(2*np.pi*f*d*t) for f in (110, 220, 277.2, 329.6, 440, 554.4) for d in (.997, 1.004)), 'low', 2600)*.12 + .25*np.sin(2*np.pi*880*t)*e + .35*hum(1.5)), .7)
 t = T(.16); save('glitch', crush(filt(noise(t), 'band', [600, 9000])*(chipnoise(.16, 60, 40, .1) > 0)[:len(t)] + .5*square(2*np.pi*97*t, .3), 5, 3)*np.exp(-t/.09), .5)

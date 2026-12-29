@@ -1,5 +1,5 @@
-// Gyro Lean: the end of a level. It is Doom's own, always. If there was an ult, one line of broken neon hangs under the
-// numbers. If one still runs, the dragon comes through: its fire burns this very screen into the arcade, everything stays
+// Gyro Lean: the end of a level. It is Doom's own, always. If there was an ult, one more line comes on under the
+// numbers, like old tubes. If one still runs, the dragon comes through: its fire burns this very screen into the arcade, everything stays
 // where it was, and Doom keeps tearing through from underneath.
 class GleanClear ui
 {
@@ -64,8 +64,9 @@ class GleanClear ui
 		if (line && s.sp_state >= 9 && lineAt == 0)
 		{
 			lineAt = t;
-			S_StartSound("glean/neon", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE);
+			Wire(score / 50 + s.cnt_time * 7 + combo);
 		}
+		if (line && lineAt > 0 && s.CurState == StatusScreen.StatCount) LampSounds(t - lineAt);
 	}
 
 	// a letter of light under Doom's numbers
@@ -75,11 +76,7 @@ class GleanClear ui
 		if (!line || lineAt == 0 || s.CurState != StatusScreen.StatCount) return;
 		GleanPage p;
 		p.Screen_(t);
-		DoomPlayer.ShowNote(8, 1);			// every colour there is
-		Struck(p, String.Format("COMBO %d", combo), 50, 118, 0, t - lineAt, 3);
-		Struck(p, String.Format("%06d", score), 270, 118, 2, t - lineAt - 6, 5);
-		if (best && t - lineAt > 50) Struck(p, "NEW HI-SCORE", 160, 138, 1, t - lineAt - 50, 9);
-		DoomPlayer.ShowNote(8, 0);
+		Lamps(p);
 	}
 
 	// one of the letters that Doom writes its red words with, and its own numbers
@@ -99,57 +96,110 @@ class GleanClear ui
 		return size.x - (c >= 48 && c <= 57 ? 0 : 1);
 	}
 
-	// Doom writes it in red, like the rest, and then the arcade gets into it: letter by letter, in fits and starts, and one or
-	// two never quite make up their minds. align: 0 from x, 1 around it, 2 up to it
-	void Struck(GleanPage p, String text, double x, double y, int align, double age, int seed)
+	// Doom writes them in red, like the rest. Then somebody finds the switch, and they come on like old tubes on a ceiling:
+	// one after the other, each with a tink. There is always one that has to think about it. When that one is on too, they
+	// all take a breath, and stay
+	String lampText[3];
+	int lampEnd[3];					// letters up to the end of that word
+	Array<int> lampOn;				// when, in tics after the switch
+	int lampLast;					// who comes last
+	int lampFull;					// and then they swell
+
+	void Wire(int seed)
 	{
-		if (age < 0) return;
-		double sum = 0;
-		for (int i = 0; i < int(text.Length()); i++) sum += Wide(text.ByteAt(i));
-		x = int(x - sum * align / 2);
-		double first = x;
-		Array<bool> lit;
-		double k = p.k, kx = k / 1.2;
-		for (int i = 0; i < int(text.Length()); i++)
+		lampText[0] = String.Format("COMBO %d", combo);
+		lampText[1] = String.Format("%06d", score);
+		lampText[2] = best ? "NEW HI-SCORE" : "";
+		int n = 0;
+		for (int w = 0; w < 3; w++)
 		{
-			int c = text.ByteAt(i);
-			double w = Wide(c), left = x;
-			x += w;
-			if (c == 32) continue;
-			let tex = Glyph(c);
-			if (!tex.IsValid()) continue;
-			double from = 12 + 26 * GleanPage.Dice(i, seed), mine = age - from;
-			bool weak = GleanPage.Dice(i, seed + 5) < 0.16, on = mine >= 0;
-			if (on && mine < 10) on = GleanPage.Dice(int(mine / 2), i + seed) < 0.5;
-			else if (on && weak) on = GleanPage.Dice(int(t / 4), i + 40) < 0.45;
-			else if (on) on = GleanPage.Dice(int(t / 5), i + seed + 70) > 0.015;
-			Vector2 o = TexMan.GetScaledOffset(tex), size = TexMan.GetScaledSize(tex);
-			double sx = Screen.GetWidth() / 2. + (left - o.x - 160) * kx, sy = (y - o.y) * k;
-			if (on)
+			for (int i = 0; i < int(lampText[w].Length()); i++) if (lampText[w].ByteAt(i) != 32) n++;
+			lampEnd[w] = n;
+		}
+		int late = 0, most = 0;
+		for (int i = 0; i < n; i++)
+		{
+			int on = 16 + int((36 + 1.9 * n) * GleanPage.Dice(i + 3, seed));
+			lampOn.Push(on);
+			if (on > most) { most = on; late = i; }
+		}
+		lampLast = late;
+		if (GleanPage.Dice(seed, 77) < 0.88) lampOn[late] = most + 26 + int(26 * GleanPage.Dice(seed, 78));
+		lampFull = lampOn[late] + 8;
+	}
+
+	bool LampLit(int i, int age) const
+	{
+		int mine = age - lampOn[i];
+		if (mine >= 4) return true;
+		if (mine >= 0) return mine != 1 && mine != 2;
+		// it tries. The last one tries for longer
+		if (i == lampLast) return mine > -30 && mine < -7 && GleanPage.Dice(age / 2, 60) < 0.2;
+		return mine > -14 && mine < -3 && GleanPage.Dice(age, i + 30) < 0.14;
+	}
+
+	void LampSounds(int age)
+	{
+		if (age == 0) S_StartSound("glean/switch", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE);
+		for (int i = 0; i < int(lampOn.Size()); i++)
+		{
+			if (age == lampOn[i])
 			{
-				// ink around it, or the colours drown in the picture behind
-				for (int n = 0; n < 8; n++)
-				{
-					int m = n < 4 ? n : n + 1;
-					Screen.DrawTexture(tex, false, sx + (m % 3 - 1) * kx, sy + (m / 3 - 1) * k, DTA_DestWidthF, size.x * kx, DTA_DestHeightF, size.y * k, DTA_TopLeft, true, DTA_FillColor, 0x0e061a);
-				}
+				if (i == lampLast) S_StartSound("glean/tinklast", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+				else S_StartSound("glean/tink", CHAN_AUTO, CHANF_UI, 0.42, ATTN_NONE, 0.9 + 0.3 * GleanPage.Dice(i, 12));
 			}
-			else Screen.DrawTexture(tex, false, sx, sy, DTA_DestWidthF, size.x * kx, DTA_DestHeightF, size.y * k, DTA_TopLeft, true, DTA_Color, c >= 48 && c <= 57 ? Color(255, 255, 255, 255) : Color(255, 236, 0, 0));
-			lit.Push(on);
-			// it spits as it strikes, in Doom's own pixels
-			if (mine >= 0 && mine < 12) for (int n = 0; n < 5; n++)
+			else if (age < lampOn[i] && LampLit(i, age) && !LampLit(i, age - 1)) S_StartSound("glean/tink", CHAN_AUTO, CHANF_UI, i == lampLast ? 0.22 : 0.10, ATTN_NONE, 1.5);
+		}
+		if (age == lampFull) S_StartSound("glean/swell", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE);
+	}
+
+	void Lamps(GleanPage p)
+	{
+		int age = t - lineAt;
+		static const int left[] = { 50, 270, 160 };
+		static const int top[] = { 118, 118, 138 };
+		double f = clamp((age - lampFull) / 38., 0, 1), swell = f <= 0 || f >= 1 ? 0 : f < 0.3 ? sin(f * 300) : 0.5 + 0.5 * cos((f - 0.3) / 0.7 * 180);
+		DoomPlayer.ShowNote(8, 1);			// every colour there is
+		// the red ones, the ink, the light: whole layers, so that nobody's edge lies on his neighbour
+		for (int layer = 0; layer < 4; layer++) for (int w = 0, n = 0; w < 3; w++)
+		{
+			String text = lampText[w];
+			double sum = 0;
+			for (int i = 0; i < int(text.Length()); i++) sum += Wide(text.ByteAt(i));
+			double x = int(left[w] - sum * w * (w == 1 ? 1 : 0.25));
+			for (int i = 0; i < int(text.Length()); i++)
 			{
-				double way = GleanPage.Dice(i, n + 100) * 360;
-				double bx = p.wide / 2 + (left + w / 2 - 160) / 1.2 + cos(way) * mine * 1.3, by = y + 6 + sin(way) * mine * 0.7 + 0.08 * mine * mine;
-				p.Box(int(bx), int(by), 1, 1, mine < 3 ? Color(255, 255, 255, 255) : GleanArcade.Hue(n + i));
+				int c = text.ByteAt(i);
+				double at = x;
+				x += Wide(c);
+				if (c == 32) continue;
+				Lamp(p, Glyph(c), at, top[w], 1 + 0.2 * swell, swell, layer, LampLit(n, age), age - lampOn[n], n, c >= 48 && c <= 57);
+				n++;
 			}
 		}
-		x = first;
-		for (int i = 0, n = 0; i < int(text.Length()); i++)
+		DoomPlayer.ShowNote(8, 0);
+	}
+
+	void Lamp(GleanPage p, TextureID tex, double x, double y, double size, double glow, int layer, bool on, int mine, int n, bool red)
+	{
+		if (!tex.IsValid()) return;
+		Vector2 o = TexMan.GetScaledOffset(tex), s = TexMan.GetScaledSize(tex);
+		double k = p.k * size, kx = k / 1.2, sx = Screen.GetWidth() / 2. + (x - o.x - 160) * kx, sy = 134 * p.k + (y - o.y - 134) * k;
+		if (layer == 0 && !on) Screen.DrawTexture(tex, false, sx, sy, DTA_DestWidthF, s.x * kx, DTA_DestHeightF, s.y * k, DTA_TopLeft, true, DTA_Color, red ? Color(255, 255, 255, 255) : Color(255, 236, 0, 0));
+		if (layer == 1 && on) for (int i = 0; i < 9; i++) if (i != 4)
+			Screen.DrawTexture(tex, false, sx + (i % 3 - 1) * kx, sy + (i / 3 - 1) * k, DTA_DestWidthF, s.x * kx, DTA_DestHeightF, s.y * k, DTA_TopLeft, true, DTA_FillColor, 0x0e061a);
+		if (layer == 2 && on)
 		{
-			int c = text.ByteAt(i);
-			if (c != 32 && Glyph(c).IsValid() && lit[n++]) Doom(Glyph(c), x, y);
-			x += Wide(c);
+			DoomPlayer.DrawArcade(tex, sx, sy, kx, k, 3, 1, t);
+			double flash = max(glow * 0.45, mine >= 0 && mine < 9 ? 1 - mine / 9. : 0);
+			if (flash > 0) Screen.DrawTexture(tex, false, sx, sy, DTA_DestWidthF, s.x * kx, DTA_DestHeightF, s.y * k, DTA_TopLeft, true, DTA_FillColor, 0xffffff, DTA_Alpha, flash);
+		}
+		// it spits as it strikes, in Doom's own pixels
+		if (layer == 3 && mine >= 0 && mine < 12) for (int i = 0; i < (n == lampLast ? 12 : 5); i++)
+		{
+			double way = GleanPage.Dice(n, i + 100) * 360, far = n == lampLast ? 1.7 : 1.;
+			double bx = p.wide / 2 + (x + s.x / 2 - 160) / 1.2 + cos(way) * mine * 1.3 * far, by = y + 6 + sin(way) * mine * 0.7 * far + 0.08 * mine * mine;
+			p.Box(int(bx), int(by), 1, 1, mine < 3 ? Color(255, 255, 255, 255) : GleanArcade.Hue(n + i));
 		}
 	}
 
@@ -248,13 +298,12 @@ class GleanClear ui
 		{
 			double x = Front(y, p.wide);
 			if (x < p.wide) Real(s, p, x, y, p.wide - x, 14);
+		}
+		if (Front(0, p.wide) < p.wide + 40) for (double y = 0; y < 200; y += 14)
+		{
 			// it burns along the seam
-			for (int i = 0; i < 9; i++)
-			{
-				double fx = x + (GleanPage.Dice(i, int(y) + t) - 0.65) * 22, size = 2 + 5 * GleanPage.Dice(i + 20, int(y) + t);
-				Color c = GleanArcade.Hue(i + t / 2 + int(y / 14));
-				p.Box(fx, y + 14 * GleanPage.Dice(i + 40, int(y) + t) - size / 2, size, size, i % 3 == 0 ? Color(255, 255, 255, 255) : Color(255, c.r, c.g, c.b));
-			}
+			int n = int(y / 14);
+			p.Lit(String.Format("GNFW%d", (t / 2 + n * 5) % 6), Front(y, p.wide) - 17, y - 7);
 		}
 		else
 		{
@@ -406,15 +455,10 @@ class GleanClear ui
 		static const int flap[] = { 0, 1, 2, 3, 2, 1 };
 		if (d.x < p.wide) p.Lit(String.Format("GNDR%s%d", open ? "B" : "A", flap[t / (pass ? 3 : 5) % 6]), d.x, d.y);
 		if (!open) return;
-		Vector2 m = Mouth(p, t), to = pass ? (70, 26) : (96, 34);
-		for (int i = 0; i < 46; i++)
-		{
-			double f = (t * 0.085 + GleanPage.Dice(i, 1)) % 1, w = (GleanPage.Dice(i, 2) - 0.5) * (4 + 34 * f), size = 1.5 + 8 * f * (0.5 + GleanPage.Dice(i, 4));
-			Vector2 at = m + to * f * (0.8 + 0.4 * GleanPage.Dice(i, 3)) + (0, w);
-			Color c = GleanArcade.Hue(int(f * 5 + t * 0.25 + GleanPage.Dice(i, 6) * 2));
-			if (f < 0.25) c = Color(255, 255, 255, 235);
-			p.Box(at.x - size / 2, at.y - size / 2, size, size, Color(int(255 * min(1, 1.5 - f * 1.3)), c.r, c.g, c.b));
-		}
+		// the fire of the horns on the bar, only more of it. It comes, and it dies down
+		int age = pass ? 9 : Marcher(t) + 7, left = pass ? 9 : POP - Marcher(t), big = min(age, left) < 2 ? 0 : min(age, left) < 4 ? 1 : 2;
+		Vector2 m = Mouth(p, t);
+		p.Lit(String.Format("GNFR%d%d", big, t / 2 % 6), m.x - 7, m.y - 14);
 	}
 
 	// ---------------------------------------------------------------- they still come. In Doom they are Doom's, in the fire they are not

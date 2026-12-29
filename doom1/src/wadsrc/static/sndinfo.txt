@@ -379,7 +379,13 @@ glean/unplug "sounds/glean/unplug.wav"
 glean/tube "sounds/glean/tube.wav"
 glean/breath1 "sounds/glean/breath1.wav"
 glean/breath2 "sounds/glean/breath2.wav"
-glean/neon "sounds/glean/neon.wav"
+glean/switch "sounds/glean/switch.wav"
+glean/tink1 "sounds/glean/tink1.wav"
+glean/tink2 "sounds/glean/tink2.wav"
+glean/tink3 "sounds/glean/tink3.wav"
+glean/tinklast "sounds/glean/tinklast.wav"
+glean/swell "sounds/glean/swell.wav"
+$random glean/tink { glean/tink1 glean/tink2 glean/tink3 }
 glean/glitch "sounds/glean/glitch.wav"
 $random glean/coin { glean/coin1 glean/coin2 glean/coin3 }
 $limit glean/coin1 6

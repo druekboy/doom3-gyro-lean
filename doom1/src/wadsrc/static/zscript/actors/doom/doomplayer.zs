@@ -74,6 +74,20 @@ class DoomPlayer : PlayerPawn
 	const SLIDE_MID = 40;
 	const SLIDE_FULL = 70;
 
+	// How exact a hop has to be, by difficulty, in tics (35 a second): how early before the landing you may press slide,
+	// how late after it, when a jump counts once slide is let go, from and to, and how long a jump waits for its turn
+	enum EHopWindow { HOPW_Early, HOPW_Late, HOPW_From, HOPW_To, HOPW_Wait }
+	static int HopWindow(int which)
+	{
+		static const int tics[] = {
+			30, 8, 0, 12, 12,		// I'm too young to die
+			16, 4, 0, 9, 8,			// Hey, not too rough
+			9, 2, 1, 6, 6,			// Hurt me plenty
+			6, 0, 2, 5, 5,			// Ultra-violence
+			6, 0, 2, 5, 5 };		// Nightmare
+		return tics[clamp(G_SkillPropertyInt(SKILLP_ACSReturn), 0, 4) * 5 + which];
+	}
+
 	clearscope static int SlideLevel(int tics)
 	{
 		return tics <= SLIDE_LONG ? 0 : tics < SLIDE_MID ? 1 : tics < SLIDE_FULL ? 2 : 3;
@@ -410,7 +424,8 @@ class DoomPlayer : PlayerPawn
 			hopFlung = 0;
 			hopGround = min(hopGround + 1, 99);
 			hopFloor = pos.z;
-			if (!hopSliding && hopGround > 5) ChainBreak();		// back on foot
+			int late = HopWindow(HOPW_Late);
+			if (!hopSliding && hopGround > max(5, late + 2)) ChainBreak();		// back on foot
 			Gravity = Default.Gravity;
 
 			// acid: no slide, no chain, no speed (unless you wear the suit)
@@ -428,10 +443,11 @@ class DoomPlayer : PlayerPawn
 			// thrown by a blast you don't need a landing to slide on it, only to crouch
 			bool blown = hopBoost > 0 && !hopLanded && hopSlideAge <= 6;
 			if (blown) hopKeep = max(hopKeep, 10);
-			if (!hopSliding && slideHeld && (hopLanded && hopGround <= 4 && speed > walk * 0.5 || blown && speed > walk * 0.5))
+			if (!hopSliding && slideHeld && (hopLanded && hopGround <= max(4, late + 1) && speed > walk * 0.5 || blown && speed > walk * 0.5))
 			{
 				// 2: crouch came just before the landing, 1: a bit early or late, 0: simply held down
-				hopTiming = blown ? 2 : hopGround > 1 ? 1 : hopSlideAge <= 6 || hopOverEdge ? 2 : hopSlideAge <= 12 ? 1 : 0;
+				int early = HopWindow(HOPW_Early);
+				hopTiming = blown ? 2 : hopGround > 1 + late ? 1 : hopSlideAge <= early || hopOverEdge ? 2 : hopSlideAge <= early * 2 ? 1 : 0;
 				int slid = hopOverEdge ? hopSlide : 0;
 				hopOverEdge = false;
 				if (hopTiming > 0) speed += max(0., top - speed) * (hopTiming == 2 ? HOP_GAIN : 0.2);
@@ -467,7 +483,7 @@ class DoomPlayer : PlayerPawn
 				heading = SlideTurn(heading, toward, push, hopSlide > 1 ? cmd.yaw * (360. / 65536.) : 0);
 				speed *= SlideKeep(before, heading);
 				Vel.xy = AngleToVector(heading, speed);
-				if (hopLetGo > 5)
+				if (hopLetGo > HopWindow(HOPW_To))
 				{
 					hopSliding = false;
 					if (good && hopSlide - hopLetGo > SLIDE_LONG) ChainLose();
@@ -475,7 +491,7 @@ class DoomPlayer : PlayerPawn
 				else if (!good && (hopSlide > 35 || speed < walk)) hopSliding = false;
 			}
 
-			if (hopJumpAge <= 5 && (!hopSliding || hopSlide >= 2) && (hopSliding || !slideHeld || hopGround > 4))
+			if (hopJumpAge <= HopWindow(HOPW_Wait) && (!hopSliding || hopSlide >= 2) && (hopSliding || !slideHeld || hopGround > max(4, late + 1)))
 			{
 				double up = HOP_JUMP;
 				if (!hopSliding)
@@ -488,7 +504,7 @@ class DoomPlayer : PlayerPawn
 					static const double height[] = { 0.9, 1.12, 1.55, 2.1 };
 					int level = SlideLevel(hopSlide - hopLetGo);
 					bool good = hopTiming == 2;
-					if (good && hopLetGo >= 2)
+					if (good && hopLetGo >= HopWindow(HOPW_From))
 					{
 						ChainAdd();
 						top = HopTop();
@@ -524,7 +540,7 @@ class DoomPlayer : PlayerPawn
 				hopSliding = hopLanded = hopOverEdge = false;
 				hopAir = 1;
 			}
-			else if (!hopSliding && !(hopLanded && hopGround <= 3) && push > 0)
+			else if (!hopSliding && !(hopLanded && hopGround <= max(3, late)) && push > 0)
 			{
 				// Doom's own way of walking, only slower
 				double friction, movefactor;
@@ -533,7 +549,7 @@ class DoomPlayer : PlayerPawn
 				Vel.xy += wish * thrust;
 				player.Vel += wish * thrust;
 			}
-			bNoFriction = hopSliding || !player.onground || (hopLanded && hopGround <= 3);
+			bNoFriction = hopSliding || !player.onground || (hopLanded && hopGround <= max(3, late));
 		}
 		else
 		{
