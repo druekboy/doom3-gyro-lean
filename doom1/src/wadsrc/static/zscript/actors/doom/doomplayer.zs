@@ -99,8 +99,7 @@ class DoomPlayer : PlayerPawn
 		if (hopUlt > 0)
 		{
 			// time instead of arrows, and the speed still grows
-			hopUlt = min(hopUlt + ULT_MORE * arrows, ULT_ARROW * HOP_MOST);
-			hopChain = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
+			UltAdd(ULT_MORE * arrows);
 			if (hopHeld < HOP_MOST)
 			{
 				hopHeld = min(max(hopHeld, hopChain) + 1, HOP_MOST);
@@ -125,16 +124,6 @@ class DoomPlayer : PlayerPawn
 			A_StartSound("glean/pop", CHAN_AUTO);
 		}
 		else A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.7);
-	}
-
-	// every kill with the burning fists is worth a second
-	void UltFeed()
-	{
-		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
-		hopUlt = min(hopUlt + ULT_ARROW, ULT_ARROW * HOP_MOST);
-		hopChain = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
-		hopTic = Level.maptime;
-		A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.7);
 	}
 
 	void ChainHold()
@@ -209,6 +198,7 @@ class DoomPlayer : PlayerPawn
 		if (hopNoTic > now) hopNoTic = 0;
 		if (hopTallyTic > now) hopTallyTic = 0;
 		if (hopArcadeTic > now) hopArcadeTic = 0;
+		if (hopFeedTic > now) hopFeedTic = 0;
 		if (hopComboTic > now) hopComboTic = hopCombo = 0;
 		if (hopScoreTic > now) hopScoreTic = 0;
 		if (hopNeonTic > now) hopNeonTic = 0;

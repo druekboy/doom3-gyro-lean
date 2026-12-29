@@ -6,7 +6,7 @@ import sys, os
 import numpy as np
 from PIL import Image, ImageDraw
 W, H = 128, 50
-INK = (12, 5, 26); BODY = (22, 178, 158); BACK = (14, 96, 118); GOLD = (255, 196, 36); PINK = (255, 60, 150); BONE = (255, 250, 232); SCREEN = (20, 9, 50)
+INK = (12, 5, 26); BODY = (150, 62, 232); BACK = (84, 30, 140); BELLY = (255, 200, 120); GOLD = (255, 196, 36); PINK = (255, 60, 150); BONE = (255, 250, 232); SCREEN = (20, 9, 50)
 lit = lambda c, t: tuple(int(a + (255 - a) * t) for a in c); dim = lambda c, t: tuple(int(a * t) for a in c)
 class Art:
     def __init__(s): s.a = np.zeros((H, W, 4), 'uint8')
@@ -36,7 +36,7 @@ def beam(c, x0, x1, y, first):    # what runs along the top: a row of cabinet bu
     c.solid(c.mask([(x0, y), (x1, y), (x1, y + 6), (x0, y + 6)]), (44, 24, 104), hi=.45, lo=.5)
     for i, x in enumerate(range(x0 + 2, x1 - 3, 6)): c.light(c.mask([(x, y + 2), (x + 3, y + 2), (x + 3, y + 4), (x, y + 4)]), i + first)
 def window(c, x, y, w, h=60):     # a little screen with a bright rim
-    c.rect(x - 3, y - 2, w + 6, h, INK); c.rect(x - 2, y - 1, w + 4, h, BODY); c.rect(x - 2, y - 1, w + 4, 1, lit(BODY, .6)); c.rect(x + w + 1, y, 1, h, dim(BODY, .6)); c.rect(x - 1, y, w + 2, h, INK); c.a[y + 1:50, x:x + w] = 0
+    c.rect(x - 3, y - 2, w + 6, h, INK); c.rect(x - 2, y - 1, w + 4, h, GOLD); c.rect(x - 2, y - 1, w + 4, 1, lit(GOLD, .6)); c.rect(x + w + 1, y, 1, h, dim(GOLD, .6)); c.rect(x - 1, y, w + 2, h, INK); c.a[y + 1:50, x:x + w] = 0
 def stamp(c, x, y, rows, pal):
     for j, r in enumerate(rows):
         for i, k in enumerate(r):
@@ -68,7 +68,7 @@ def head(kind):
     skull = c.mask([(25, 11), (33, 6), (46, 6), (54, 11), (60, 18), (62, 27), (60, 49), (19, 49), (17, 27), (19, 18)]); c.solid(skull, BODY)
     side = skull & (np.indices((H, W))[0] > 22); c.scales(side & ~c.edges(skull)[2] & ~c.edges(skull)[3], BODY)
     # belly plates of the snout
-    c.solid(c.mask([(36, 7), (43, 7), (47, 14), (49, 21), (30, 21), (32, 14)]), lit(BODY, .22), ink=False, hi=.7)
+    c.solid(c.mask([(36, 7), (43, 7), (47, 14), (49, 21), (30, 21), (32, 14)]), lit(BODY, .3), ink=False, hi=.7)
     for y, w in ((9, 2), (12, 3)): c.rect(39 - w, y, 2 * w + 2, 1, dim(BODY, .72))
     for x in (33, 43): c.rect(x, 16, 4, 3, INK); c.rect(x, 15, 4, 1, lit(BODY, .8)); 
     if roar:
@@ -80,7 +80,7 @@ def head(kind):
         else:
             m = P(s, [(8, 17), (12, 12), (20, 10), (20, 16), (15, 19), (9, 19)]); c.ink(m); u, d, *_ = c.edges(m); c.a[m] = (255, 240, 40, 255) if not roar else (255, 255, 255, 255); c.a[d] = (255, 150, 0, 255)
             x = int(X(s, 13)) - (0 if s < 0 else 1); c.rect(x, 13, 2, 5, (170, 10, 40)); c.rect(x + (s < 0), 14, 1, 1, (255, 255, 255))
-        c.solid(P(s, [(6, 17), (8, 12), (20, 7), (22, 9), (21, 11), (12, 13), (8, 18)]), dim(BODY, .62), hi=.4, ink=False)
+        c.solid(P(s, [(6, 17), (8, 12), (20, 7), (22, 9), (21, 11), (12, 13), (8, 18)]), dim(BODY, .55), hi=.45, ink=False)
     # its mouth is a screen
     c.rect(20, 21, 39, 29, INK); c.a[22:50, 21:58] = 0
     c.rect(20, 20, 39, 2, (214, 40, 92)); c.rect(20, 20, 39, 1, (255, 120, 160))
@@ -104,9 +104,43 @@ def claw(kind):
         k = c.mask([(x + 1, y), (x + 6, y), (x + 8, y + 3), (x + 7, 19), (x, 19), (x - 1, y + 3)]); c.solid(k, BODY); c.rect(x + 1, y + 5, 5, 1, dim(BODY, .66)); c.rect(x + 1, y + 9, 5, 1, dim(BODY, .66)); c.rect(x + 2, y + 1, 3, 2, lit(BODY, .8))
         c.solid(c.mask([(x + 1, 18 - up), (x + 6, 18 - up), (x + 6, 21 - up), (x + 3, 27 - up)]), GOLD, hi=.75); c.rect(x + 2, 18 - up, 1, 5, (255, 255, 220))
     c.save(f'GLNDR{kind}')
+# the keys: a card and a skull, in their own colour. A gleam runs over them
+CARD = ['kkkkkkkkk', 'kLcccccLk', 'kcWWWcyck', 'kcWWWcyck', 'kcccccyck', 'kdDDDDcdk', 'kkkkkkkkk']
+SKUL = ['..kkkkk..', '.kLLccck.', '.kLccccck', '.kkkckkdk', '.kkkckkdk', '.kccWccdk', '..kWkWkk.']
+def keys():
+    for n, col in enumerate(((44, 120, 255), (255, 214, 24), (255, 44, 62))):
+        pal = dict(k=INK, c=col, L=lit(col, .6), d=dim(col, .62), D=dim(col, .62), W=(255, 255, 255), y=(255, 236, 120) if n != 1 else (255, 140, 0))
+        for name, art in (('C', CARD), ('S', SKUL)):
+            for f in range(6):
+                a = np.zeros((8, 11, 4), 'uint8')
+                for y, row in enumerate(art):
+                    for x, k in enumerate(row):
+                        if k in pal:
+                            v = pal[k]
+                            if k != 'k' and 0 < f < 5 and x + y in (f * 4 - 3, f * 4 - 2): v = lit(v, .8)
+                            a[y, x] = (*v, 255)
+                Image.fromarray(a, 'RGBA').save(f'{sys.argv[1]}/GLNK{name}{n}{f}.png')
+# fire for its horns: three lit layers around a white core
+def fire():
+    w, h = 17, 26
+    for big in range(3):
+     for f in range(4):
+        a = np.zeros((h, w, 4), 'uint8'); yy, xx = np.indices((h, w)); up = h - 1 - yy; np.seterr(invalid='ignore')
+        def tongue(size, tall):
+            m = np.zeros((h, w), bool)
+            for cx, t, r, ph in ((8, tall, 6.2, 0), (4.5, tall * .62, 3.6, 1), (12, tall * .7, 3.8, 2)):
+                t = t * (1 + .14 * np.sin((f + ph * 1.3) * np.pi / 2)); u = np.clip(up / t, 0, 1.2); sway = np.sin((f / 4 + u * .8 + ph * .3) * 2 * np.pi) * 1.7 * u
+                m |= (up <= t) & (np.abs(xx - cx - sway) <= r * size * (1 - u) ** .7 * (1 + .25 * np.sin(np.pi * np.clip(u * 2, 0, 1)))) & (up >= 0)
+            return m
+        for size, tall, ph in ((1, 24, 5), (.72, 17, 1), (.44, 11, 2)): m = tongue(size * (.76 + .12 * big), tall * (.62 + .19 * big)); a[m] = (ph * 40, 0, 0, 253); a[m & ~np.roll(m, 1, 1)] = (ph * 40, 1, 0, 253)
+        a[tongue(.24, 4 + big)] = (255, 255, 255, 255); m = a[..., 3] > 0
+        o = np.zeros_like(m); o[:-1] |= m[1:]; o[:, 1:] |= m[:, :-1]; o[:, :-1] |= m[:, 1:]; a[o & ~m] = (*INK, 255)
+        for x, y in (((3, 3), (13, 6)), ((13, 2), (2, 8)), ((4, 6), (11, 1)), ((12, 5), (5, 1)))[f]: a[y:y + 2, x:x + 2] = (((x + f) % 6) * 40, 1, 0, 253)
+        Image.fromarray(a, 'RGBA').save(f'{sys.argv[1]}/GLNF{big}{f}.png')
 os.makedirs(sys.argv[1], exist_ok=True)
 for k in (0, 1, 2): head(k)
 for k in (0, 1): claw(k)
+keys(); fire()
 ICON = dict(BUL=['.yy.', 'yWyy', 'yWyy', 'yyyy', 'oooo'], SHE=['rrrr', 'rWrr', 'rrrr', 'yyyy', 'yyyy'], ROC=['..W.', '.rWr', '.WWW', '.WWW', '.r.r'], CEL=['bbbb', 'bWWb', 'bbbb', 'bWWb', 'bbbb'], FUE=['.kk.', 'oooo', 'oWoo', 'oooo', 'oooo'])
 PAL = dict(y=(255, 232, 28), W=(255, 255, 255), o=(255, 132, 0), r=(255, 36, 56), b=(28, 150, 255), k=(150, 150, 170))
 for n, r in ICON.items():

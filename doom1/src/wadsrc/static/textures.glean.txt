@@ -29,3 +29,24 @@ Sprite GLMNF0, 6, 8
 	Offset 3, 8
 	Patch ROCKA0, -6, -19
 }
+// the flame of the short red torch without its stake: it burns where the marine slides
+Sprite GLFRA0, 17, 45
+{
+	Offset 9, 43
+	Patch SMRTA0, 0, 0
+}
+Sprite GLFRB0, 17, 40
+{
+	Offset 9, 38
+	Patch SMRTB0, 0, 0
+}
+Sprite GLFRC0, 17, 40
+{
+	Offset 9, 38
+	Patch SMRTC0, 0, 0
+}
+Sprite GLFRD0, 17, 46
+{
+	Offset 9, 44
+	Patch SMRTD0, 0, 0
+}

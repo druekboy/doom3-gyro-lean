@@ -189,7 +189,7 @@ class GleanChainHandler : StaticEventHandler
 		let mo = DoomPlayer(m.target);
 		if (!mo || !mo.player) return;
 		mo.ChainKill();
-		if (mo.UltOn() && mo.player.ReadyWeapon is "Fist") mo.UltFeed();
+		if (mo.hopUlt > 0) mo.UltFeed(m);
 		if (mo.UltOn() && mo.player.ReadyWeapon is "Chainsaw" && !(m is "LostSoul") && spilled.Find(m) == spilled.Size())
 		{
 			spilled.Push(m);		// once: not again after an arch-vile

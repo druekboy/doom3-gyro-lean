@@ -2,3 +2,5 @@
 server float glean_hop_gravity = 0.5;
 // Gyro Lean: slide turns past 90 degrees cost speed; off = any turn is free
 server bool glean_slide_limit = true;
+// Gyro Lean: more monsters on every level
+server bool glean_more_monsters = true;

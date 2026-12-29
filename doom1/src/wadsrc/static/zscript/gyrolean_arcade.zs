@@ -701,6 +701,18 @@ class ArcadeSmear : ArcadeFx
 		static const StateLabel look[] = { "Two", "Three", "Four", "Five", "Six" };
 		s.SetStateLabel(look[clamp(stripes, 2, 6) - 2]);
 		s.tics += 5 * stripes;			// the more there are the longer it stays
+		s.special1 = stripes;
+	}
+
+	// back in hell it burns again
+	override void Tick()
+	{
+		Super.Tick();
+		if (bDestroyed) return;
+		let mo = DoomPlayer(players[consoleplayer].mo);
+		if (!mo || mo.hopArcade) return;
+		HellSmear.Lay(pos.xy, floorz, angle, special1 / 6.);
+		Destroy();
 	}
 
 	States
@@ -773,8 +785,8 @@ extend class DoomPlayer
 
 	void SmearThink()
 	{
-		int n = min(hopHeld, HOP_MOST);
-		if (!hopSliding || n < 2 || health <= 0)
+		int n = clamp(max(hopHeld, hopPower), 2, HOP_MOST);
+		if (!hopSliding || health <= 0)
 		{
 			hopSmearing = false;
 			return;
@@ -794,7 +806,13 @@ extend class DoomPlayer
 		else for (; d >= SMEAR_LONG; d -= SMEAR_LONG)
 		{
 			hopSmearAt = Level.Vec2Offset(hopSmearAt, far.Unit() * SMEAR_LONG);
-			ArcadeSmear.Lay(self, hopSmearAt, VectorAngle(far.x, far.y), n);
+			if (hopArcade) ArcadeSmear.Lay(self, hopSmearAt, VectorAngle(far.x, far.y), n);
+			else HellSmear.Lay(hopSmearAt, floorz, VectorAngle(far.x, far.y), HellHeat(speed));
+		}
+		if (!hopArcade)
+		{
+			HellBoots(way, speed, HellHeat(speed));
+			return;
 		}
 		// sparks from under the boots: out to both sides, and left behind
 		int many = GleanArcade.Loud() ? 1 + n / 2 : 1;
@@ -822,7 +840,7 @@ extend class DoomPlayer
 	// into the slide: a small one
 	void SlideTouch()
 	{
-		if (hopTiming != 2 || hopHeld < 1) return;
+		if (!hopArcade || hopTiming != 2 || hopHeld < 1) return;
 		GleanArcade.Bits((pos.xy + vel.xy * 1.5, floorz + 3), 3 + hopHeld, 3 + 0.4 * hopHeld, 3.5, 10, 14, 3.5);
 	}
 
@@ -830,7 +848,7 @@ extend class DoomPlayer
 	void HopSplash(double speed)
 	{
 		int n = min(hopHeld, HOP_MOST);
-		if (n < 1) return;
+		if (!hopArcade || n < 1) return;
 		Vector2 way = speed > 1 ? vel.xy.Unit() : AngleToVector(angle);
 		// it moves along a little, or you would never see it
 		Vector3 at = (Level.Vec2Offset(pos.xy, way * (14 + speed * 1.6)), floorz + 1);

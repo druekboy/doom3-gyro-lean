@@ -1,7 +1,8 @@
 // Gyro Lean: spending the chain. Fire and alt fire together, in two ways:
 //  - power: one shot, right away, that is bigger the more arrows go into it
 //  - time: the arrows burn down one by one, a second each, and while they do fire is something else. The clock runs
-//    whether you shoot or not. A new arrow adds half a second.
+//    whether you shoot or not. A new arrow adds half a second, a kill a bit less, but it burns faster and faster.
+//    It never holds more arrows than went into it, so a small one stays small.
 extend class DoomPlayer
 {
 	int hopAsk;						// the button was pressed, for a few tics
@@ -9,6 +10,10 @@ extend class DoomPlayer
 	int hopCharge;					// waiting for the shot to leave the gun
 	int hopUlt;						// tics left of a timed one
 	Weapon hopUltGun;
+	int hopUltOf;					// arrows that went into it
+	double hopUltAge, hopUltRest;	// how long it has been burning
+	bool hopUltWeak;
+	int hopFeedTic;					// a kill has just fed it
 	const ULT_ARROW = 35;
 	const ULT_MORE = 17;
 	int hopGlow;					// 0 - 255, how bright the gun is
@@ -45,10 +50,48 @@ extend class DoomPlayer
 	void UltThink()
 	{
 		if (hopUlt <= 0 || UltWaits()) return;
-		if (--hopUlt == 0 && !hopArcade) A_StartSound("glean/ultend", CHAN_AUTO, CHANF_DEFAULT, 0.7);
+		hopUltAge++;
+		hopUltRest += UltBurn();
+		int burnt = int(hopUltRest);
+		hopUltRest -= burnt;
+		hopUlt = max(0, hopUlt - burnt);
+		if (hopUlt == 0 && !hopArcade) A_StartSound("glean/ultend", CHAN_AUTO, CHANF_DEFAULT, 0.7);
 		int left = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
 		if (left < hopChain && left > 0) A_StartSound("glean/ulttick", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 0.7 + 0.08 * left);
 		hopChain = left;
+	}
+
+	// What burns in a tic. As long as it was paid for: one. After that more and more, and with few arrows sooner
+	clearscope double UltBurn() const
+	{
+		double over = max(0, hopUltAge / 35 - hopUltOf);
+		return 1 + over * (0.10 + 0.03 * (6 - hopUltOf)) + over * over * 0.008;
+	}
+
+	void UltAdd(double tics)
+	{
+		hopUlt = min(hopUlt + int(tics), ULT_ARROW * max(1, hopUltOf));
+		hopChain = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
+	}
+
+	// a kill: the bigger the more, and all of it only for a full one
+	void UltFeed(Actor m)
+	{
+		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
+		double worth = hopUltGun is "Fist" ? 35 : min(35, 8 + 0.85 * sqrt(m.SpawnHealth()));
+		UltAdd(worth * (0.4 + 0.1 * hopUltOf));
+		if (Level.maptime - hopFeedTic > 3) A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 1.2);
+		hopFeedTic = Level.maptime;
+	}
+
+	// one arrow hits less hard than six
+	void UltPower()
+	{
+		static const double part[] = { 0.65, 0.65, 0.74, 0.82, 0.89, 0.95, 1. };
+		bool weak = UltOn() && hopUltOf < 6;
+		if (weak) DamageMultiply = part[clamp(hopUltOf, 0, 6)];
+		else if (hopUltWeak) DamageMultiply = 1;
+		hopUltWeak = weak;
 	}
 
 	static double ChargeDamage(int arrows)
@@ -92,6 +135,8 @@ extend class DoomPlayer
 		if (kind == ULT_Time)
 		{
 			hopUlt = ULT_ARROW * n;
+			hopUltOf = n;
+			hopUltAge = hopUltRest = 0;
 			hopUltGun = w;
 			hopChain = n;
 			if (w is "Fist" && hopWindAir) SlamStart();
@@ -143,6 +188,7 @@ extend class DoomPlayer
 			hopFireOld = !!(player.cmd.buttons & BT_ATTACK);
 			hopAltOld = !!(player.cmd.buttons & BT_ALTATTACK);
 		}
+		UltPower();
 		if (hopBeam > 0) player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH);
 		MountButtons();
 		if (UltOn()) hopGlow = 110 + min(hopUlt, 45) * 3;		// dies down in its last second

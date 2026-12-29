@@ -530,6 +530,7 @@ OptionMenu "ZoomGame" protected
 	Option "$MISCMNU_PAUSEINBACKGROUND",	i_pauseinbackground,	OnOff
 	Option "$OPTMNU_LANGUAGE",				language,				LanguageOptions
 	StaticText " "
+	Option "More monsters (from the next level)",	glean_more_monsters,	OnOff
 	Option "Christmas blood",				glean_xmas,				OnOff
 	Option "Christmas sounds",				glean_xmas_sound,		OnOff
 }

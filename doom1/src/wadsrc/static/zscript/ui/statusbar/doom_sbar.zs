@@ -336,6 +336,15 @@ class DoomStatusBar : BaseStatusBar
 				}
 				// every hop flashes the whole row
 				if (!fading && age >= 1.5 && age < 5) lit = max(lit, last ? 1 : 1 - abs(i - filled + 1) * 0.15 - (age - 2) * 0.25);
+				if (me.hopUlt > 0 && i < filled)
+				{
+					// it burns faster and faster: it starts to shake
+					double hot = me.UltBurn() - 1.4;
+					if (hot > 0) y += sin(now * 97 + i * 130) * min(hot * 0.8, 1.8);
+					// a kill fills it up
+					double fed = now - me.hopFeedTic;
+					if (me.hopFeedTic > 0 && fed >= 0 && fed < 8) lit = max(lit, 0.9 - 0.12 * fed);
+				}
 				if (me.hopUlt > 0 && i == filled - 1)
 				{
 					// this one burns down right now
@@ -347,6 +356,19 @@ class DoomStatusBar : BaseStatusBar
 				else DrawHopArrow(ax, y, hue, lit, here, i >= filled, wide, tall);
 			}
 			if (going > 0) DrawWind(me, x, now, frac);
+			double fed = now - me.hopFeedTic;
+			if (me.hopUlt > 0 && me.hopFeedTic > 0 && fed >= 0 && fed < 9 && filled > 0)
+			{
+				// what is left of the enemy flies into the last arrow
+				double tx = x + (filled - 1) * HOP_STEP + 5, ty = HOP_TOP + 8;
+				for (int k = 0; k < 9; k++)
+				{
+					double p = clamp((fed - k * 0.35) / 6, 0, 1), side = sin(k * 137) * 46;
+					if (p <= 0 || p >= 1) continue;
+					p = p * p;
+					Fill(ArcadeColor(k), 160 + side + (tx - 160 - side) * p, 92 + (ty - 92) * p, k % 3 ? 1 : 2, k % 3 ? 1 : 2);
+				}
+			}
 			double leak = now - me.hopAltTic;
 			if (me.hopAltTic > 0 && leak >= 0 && leak < 14)
 			{
@@ -446,7 +468,7 @@ class DoomStatusBar : BaseStatusBar
 	private void ArcadeNumber(int number, double right, double y, double cover)
 	{
 		String text = String.Format("%d", number);
-		for (int i = 0; i < text.Length(); i++)
+		for (uint i = 0; i < text.Length(); i++)
 		{
 			let tex = TexMan.CheckForTexture("STTNUM" .. text.Mid(i, 1), TexMan.Type_Any);
 			Vector2 size = TexMan.GetScaledSize(tex);
@@ -495,6 +517,17 @@ class DoomStatusBar : BaseStatusBar
 		}
 	}
 
+	// a key: it hops in its turn, a gleam runs over it, and its socket glows
+	private void ArcadeKey(double x, double y, int i, bool card, bool skull)
+	{
+		if (!card && !skull) return;
+		static const int glow[] = { 0x2C78FF, 0xFFD618, 0xFF2C3E };
+		int t = Level.maptime + i * 11, turn = t % 45;
+		Color c = glow[i];
+		Fill(Color(int(70 + 50 * sin(t * 8)), c.r, c.g, c.b), x, y, 11, 7);
+		ArcadePic(ArcadeArt(String.Format("GLNK%s%d%d", skull && (!card || Level.maptime / 40 % 2) ? "S" : "C", i, turn < 12 ? turn / 2 : 0)), x + 1, y - (turn >= 2 && turn < 7 ? 1 : 0), 4, 1);
+	}
+
 	private void ArcadeCarvedBar(double left, double right, int grip, double cover)
 	{
 		let mo = DoomPlayer(CPlayer.mo);
@@ -536,6 +569,11 @@ class DoomStatusBar : BaseStatusBar
 		}
 		ArcadeGlass(right - 59, 170, 57, 30, table * 0.7);
 
+		// its horns burn in all colours, higher with every arrow that went into this
+		int size = clamp((mo ? mo.hopPower + 1 : 6) / 2, 1, 3) - 1;
+		if (fed < 12) size = 2;
+		for (int i = 0; i < 2; i++) ArcadePic(ArcadeArt(String.Format("GLNF%d%d", size, (Level.maptime / 3 + i * 2) % 4)), left + 4 + 54 * i, 132, 4, cover);
+
 		// it blinks, and it opens its jaws at every kill
 		ArcadePic(ArcadeArt(fed < 9 ? "GLNDL2" : Level.maptime % 97 < 4 ? "GLNDL1" : "GLNDL0"), left, 150, 4, cover);
 		ArcadePic(ArcadeArt(Level.maptime % 61 < 5 ? "GLNDR1" : "GLNDR0"), right - 128, 150, 4, cover);
@@ -547,7 +585,7 @@ class DoomStatusBar : BaseStatusBar
 		if (ArcadeAt(34, cover) > 0.5) for (int i = 0; i < 3; i++)
 		{
 			bool card = CPlayer.mo.CheckKeys(order[i], false, true), skull = CPlayer.mo.CheckKeys(order[i] + 3, false, true);
-			if (card || skull) DrawImage(String.Format("STKEYS%d", (card && skull ? 6 : skull ? 3 : 0) + i), (left + 6, 171 + 10 * i), DI_ITEM_OFFSETS);
+			ArcadeKey(left + 4, 171 + 10 * i, i, card, skull);
 		}
 		if (cover >= 1)
 		{
@@ -578,9 +616,24 @@ class DoomStatusBar : BaseStatusBar
 		ArcadeNumber(GetArmorAmount(), 221, 171, cover);
 		ArcadePic(GetMugShot(5), 143, 168, 2, cover, true);
 		// the small numbers are back once it is past them
-		if (arms && cover > 0.3) DrawArmsNumbers();
-		if (cover > 0.55) DrawBarKeys();
-		if (cover > 0.7) DrawBarAmmo();
+		if (arms && cover > 0.3) for (int i = 2; i < 8; i++)
+		{
+			bool has = CPlayer.HasWeaponsInSlot(i);
+			let tex = TexMan.CheckForTexture(String.Format("%s%d", has ? "STYSNUM" : "STGNUM", i), TexMan.Type_Any);
+			if (has) ArcadePic(tex, 111 + 12 * ((i - 2) % 3), 172 + 10 * ((i - 2) / 3), 3, cover);
+			else DrawTexture(tex, (111 + 12 * ((i - 2) % 3), 172 + 10 * ((i - 2) / 3)), DI_ITEM_OFFSETS);
+		}
+		static const int order[] = { 2, 3, 1 };
+		if (cover > 0.55) for (int i = 0; i < 3; i++) ArcadeKey(238, 171 + 10 * i, i, CPlayer.mo.CheckKeys(order[i], false, true), CPlayer.mo.CheckKeys(order[i] + 3, false, true));
+		static const class<Ammo> rows[] = { "Clip", "Shell", "RocketAmmo" };
+		if (cover > 0.7) for (int i = 0; i < 4; i++)
+		{
+			class<Ammo> type = i < 3 ? rows[i] : cells;
+			int amount, most;
+			[amount, most] = GetAmount(type);
+			DrawString(mIndexFont, FormatNumber(amount, 3), (288, 173 + 6 * i), DI_TEXT_ALIGN_RIGHT, a1 is type ? Font.CR_WHITE : amount > 0 ? Font.CR_CYAN : Font.CR_DARKGRAY);
+			DrawString(mIndexFont, FormatNumber(most, 3), (314, 173 + 6 * i), DI_TEXT_ALIGN_RIGHT, a1 is type ? Font.CR_WHITE : Font.CR_GRAY);
+		}
 	}
 
 	// what you pick up in there is said in its own letters
@@ -817,7 +870,7 @@ class DoomStatusBar : BaseStatusBar
 
 		let mo = DoomPlayer(CPlayer.mo);
 		int grip = (carveBlood / 2 * 5 + 8) / 15;
-		if (hornFire > 0 && ArcadeShown(hopFrac) < 1)
+		if (hornFire > 0 && ArcadeAt(28, ArcadeShown(hopFrac)) < 0.5)
 		{
 			// the flame of Doom's short red torches behind each horn, without the stake
 			static const String flame[] = { "SMRTA0", "SMRTB0", "SMRTC0", "SMRTD0" };
@@ -831,7 +884,7 @@ class DoomStatusBar : BaseStatusBar
 				Vector2 size = TexMan.GetScaledSize(tex);
 				double fx, fy, fw, fh;
 				[fx, fy, fw, fh] = StatusbarToRealCoords(left + 11 + 41 * i, base + 27 - tall[f], size.x, size.y);
-				Screen.DrawTexture(tex, false, fx, fy, DTA_DestWidthF, fw, DTA_DestHeightF, fh, DTA_LeftOffset, 0, DTA_TopOffset, 0, DTA_TranslationIndex, Translate.GetID(String.Format("GleanHue%d", (Level.maptime / 5 + i * 3) % 6)));
+				Screen.DrawTexture(tex, false, fx, fy, DTA_DestWidthF, fw, DTA_DestHeightF, fh, DTA_LeftOffset, 0, DTA_TopOffset, 0, DTA_TranslationIndex, Translate.GetID("GleanHell"));
 				Screen.ClearClipRect();
 			}
 		}
