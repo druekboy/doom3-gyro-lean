@@ -942,12 +942,14 @@ void GyroLean_BeamEnd(double& x, double& y, double& reach)
 	reach = Me()->FloatVar(dist);
 }
 
-// where the gun is drawn: it follows a turned head, but looking up and down only moves your eyes over it
+// where the gun is drawn. It only ever points straight ahead: look up and it sinks, though its tip stays in sight.
+// Looking down it stays in your hands, coming up would only be in the way.
 void GyroLean_GunOffset(double& x, double& y)
 {
 	const bool turned = gl.nY != 0 || gl.nP != 0;
 	x = turned ? gl.aimX : 0;
-	y = turned ? gl.aimY : 0;
+	const double most = viewheight * 0.2;
+	y = turned ? gl.aimY : gl.look < 0 && gl.aimY > 0 && most > 0 ? most * (1 - exp(-gl.aimY / most)) : 0;
 }
 
 bool GyroLean_AimOffset(double& x, double& y)
