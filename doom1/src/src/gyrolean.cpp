@@ -67,6 +67,8 @@ GLCVAR(Bool, glean_minimap_rotate, false)			// it turns, the arrow points up
 GLCVAR(Float, glean_minimap_zoom, 1.f)
 GLCVAR(Float, glean_minimap_back, 0.f)			// 0 = only the walls, 1 = black
 GLCVAR(Float, glean_speed_fov, 2.f)				// the view widens with the arrows: 0 = never, 1 = standard, 2 = dramatic
+CVAR(Int, glean_arcade, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)		// 1 = everything the arrows' power does to the eye, 0 = without flashing
+CVAR(Bool, glean_arcade_world, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// an ult turns the world into an arcade
 GLCVAR(Float, glean_speed_lines, 1.f)			// stretched rim of the picture at speed, 0 = never
 GLCVAR(Float, glean_music_speed, 1.25f)			// of the level's music while you have six arrows
 GLCVAR(Float, glean_move_walk, 0.5f)			// on foot, 1 = Doom's walking speed
@@ -995,6 +997,8 @@ void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw)
 		light->Pitch = DAngle::fromDeg(glean_classic ? 4. + gl.look : vp.Angles.Pitch.Normalized180().Degrees());
 	}
 	if (!MyView(vp)) return;
+	static const FName marine("DoomPlayer"), shine("hopShine");
+	if (Me()->IsKindOf(marine)) if (AActor* l = Me()->PointerVar<AActor>(shine)) for (auto light : l->AttachedLights) light->Pos = vp.Pos + DVector3(vp.Angles.Yaw.Cos() * 34, vp.Angles.Yaw.Sin() * 34, -16);
 	gl.aimX = gl.aimY = 0;
 	gl.aimVisible = true;
 	if (gl.nY == 0 && gl.nP == 0 && gl.look == 0) return;
@@ -1032,12 +1036,6 @@ static int UltLeft(bool* plasma = nullptr)
 	if (!w || w != players[consoleplayer].ReadyWeapon) return 0;
 	if (plasma) *plasma = w->IsKindOf(rifle);
 	return mo->IntVar(ult);
-}
-
-bool GyroLean_BlueFire()
-{
-	bool plasma = false;
-	return UltLeft(&plasma) > 0 && plasma;
 }
 
 // where on the screen the beam ends
@@ -1336,7 +1334,13 @@ double GyroLean_WideView(const AActor* camera)
 	}
 	punch *= exp(-dt / 0.15);
 	if (punch < 0.02) punch = 0;
-	return wide + punch;
+	// while the arrows go in the view closes in on what you are about to hit
+	static const FName wind("hopWind"), of("hopWindOf");
+	static double near_ = 0;
+	const int n = mo->IntVar(of), w = mo->IntVar(wind);
+	const double close = w > 0 && n > 0 ? (more ? 1.5 : 0.7) * n * std::min(1., w / (4. + 4 * n)) : 0;
+	near_ += (close - near_) * (1 - exp(-dt / (close > near_ ? 0.08 : 0.03)));
+	return wide + punch - near_;
 }
 
 // 0 - 1: how much the arrows heat the gun. All six set it on fire, and so does spending them.
@@ -1348,6 +1352,8 @@ double GyroLean_GunHeat(bool& spent)
 	if (!mo || mo->health <= 0 || players[consoleplayer].camera != mo || !mo->IsKindOf(marine)) return 0;
 	const int since = mo->Level->maptime - mo->IntVar(tic), g = mo->IntVar(glow);
 	static const FName ult("hopUlt");
+	static const FName wind("hopWind"), of("hopWindOf");
+	if (const int w = mo->IntVar(wind)) return std::min(1., 0.45 + 0.55 * w / std::max(6., 5. * mo->IntVar(of)));
 	if (const int left = UltLeft()) return left < 35 ? 0.4 + 0.017 * left : 1;
 	if (mo->IntVar(ult) > 0) return 0.2;		// it burns for another gun
 	if (g > 0 && mo->IntVar(tic) > 0)
@@ -1375,6 +1381,8 @@ void GyroLean_Music()
 	ZMusic_SetSpeed(speed);
 }
 
+PalEntry GyroLean_HueMix(double at);
+
 uint32_t GyroLean_GunGlow(const AActor* owner)
 {
 	static const FName glow("hopGlow"), marine("DoomPlayer");
@@ -1382,8 +1390,42 @@ uint32_t GyroLean_GunGlow(const AActor* owner)
 	bool spent;
 	const int now = owner->Level->maptime, flicker = (now * 7 % 5 + now * 3 % 7) * 3;
 	const int g = std::max(const_cast<AActor*>(owner)->IntVar(glow), int(GyroLean_GunHeat(spent) * (105 + flicker)));
-	if (g > 0 && GyroLean_BlueFire()) return uint32_t(PalEntry(255, uint8_t(g * 20 / 255), uint8_t(g * 60 / 255), uint8_t(g * 150 / 255)));
-	return g > 0 ? uint32_t(PalEntry(255, uint8_t(g * 130 / 255), uint8_t(g * 70 / 255), uint8_t(g * 10 / 255))) : 0;
+	if (g <= 0) return 0;
+	static const FName power("hopPower");
+	const PalEntry c = GyroLean_HueMix(fmod(now * 0.12, std::max(1, const_cast<AActor*>(owner)->IntVar(power) - 1)));
+	return uint32_t(PalEntry(255, uint8_t(c.r * g / 1100), uint8_t(c.g * g / 1100), uint8_t(c.b * g / 1100)));
+}
+
+// the arcade is on: 1 = you see it
+bool GyroLean_Arcade()
+{
+	static const FName marine("DoomPlayer"), on("hopArcade");
+	AActor* mo = gamestate == GS_LEVEL ? Me() : nullptr;
+	return mo && mo->IsKindOf(marine) && mo->BoolVar(on);
+}
+
+// Our own lights work even where Doom's stay dark (r_dynlights 0): the torch, and what the arrows' power gives off.
+static bool OurLight(FDynamicLight* light)
+{
+	static const FName ours("GleanLight"), torch("GleanTorch");
+	AActor* of = light->target.Get();
+	return of && (of->IsKindOf(ours) || of->IsKindOf(torch));
+}
+
+void GyroLean_TickLights(FLevelLocals* Level)
+{
+	for (auto light = Level->lights; light;)
+	{
+		auto next = light->next;
+		if (OurLight(light)) light->Tick();
+		light = next;
+	}
+}
+
+bool GyroLean_HasLights(FLevelLocals* Level)
+{
+	for (auto light = Level->lights; light; light = light->next) if (OurLight(light)) return true;
+	return false;
 }
 
 DEFINE_ACTION_FUNCTION(_DoomPlayer, LeanBody)

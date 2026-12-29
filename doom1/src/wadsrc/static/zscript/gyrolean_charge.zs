@@ -45,7 +45,7 @@ extend class DoomPlayer
 	void UltThink()
 	{
 		if (hopUlt <= 0 || UltWaits()) return;
-		if (--hopUlt == 0) A_StartSound("glean/ultend", CHAN_AUTO, CHANF_DEFAULT, 0.7);
+		if (--hopUlt == 0 && !hopArcade) A_StartSound("glean/ultend", CHAN_AUTO, CHANF_DEFAULT, 0.7);
 		int left = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
 		if (left < hopChain && left > 0) A_StartSound("glean/ulttick", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 0.7 + 0.08 * left);
 		hopChain = left;
@@ -69,7 +69,7 @@ extend class DoomPlayer
 		let w = player.ReadyWeapon;
 		// the only way out of a kick
 		if (hopKicking > 0 && hopChain > 0 && hopUlt <= 0 && UltKind(w) != ULT_None) KickEnd();
-		if (!w || player.PendingWeapon != WP_NOCHANGE || hopCharge > 0 || hopBeam > 0 || UltOn()) return;
+		if (!w || player.PendingWeapon != WP_NOCHANGE || hopWind > 0 || hopCharge > 0 || hopBeam > 0 || UltOn()) return;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		if (!psp || psp.y > WEAPONTOP + 1) return;		// still coming up
 		int kind = UltKind(w), n = min(hopChain, 6);
@@ -80,19 +80,28 @@ extend class DoomPlayer
 			return;
 		}
 		hopAsk = 0;
+		WindStart(w, n);
+	}
+
+	// the arrows are in: it goes off
+	void SpendNow(Weapon w, int n)
+	{
+		int kind = UltKind(w);
 		hopSpent = n;
 		hopSpentTic = Level.maptime;
 		if (kind == ULT_Time)
 		{
 			hopUlt = ULT_ARROW * n;
 			hopUltGun = w;
-			if (w is "Fist") SlamStart();
+			hopChain = n;
+			if (w is "Fist" && hopWindAir) SlamStart();
 		}
 		else
 		{
-			hopChain = 0;		// their speed stays
+			hopChain = max(0, hopChain - n);		// their speed stays
 			hopGun = w;
 			hopCharge = n;
+			hopArcadeLeft = 20 + 9 * n;
 		}
 		player.refire = 0;
 		w.bAltFire = false;
@@ -100,7 +109,7 @@ extend class DoomPlayer
 		State ult = w.FindState("Ult");
 		player.SetPsprite(PSP_WEAPON, ult ? ult : w.GetAtkState(false));
 		player.BonusCount = max(player.BonusCount, 2 * n);
-		A_StartSound("glean/spend", CHAN_AUTO, CHANF_DEFAULT, 0.4 + 0.1 * n, ATTN_NORM, 0.9 + 0.1 * n);
+		UltShow(n);
 	}
 
 	override void PlayerThink()
@@ -124,9 +133,11 @@ extend class DoomPlayer
 			}
 			if (player.ReadyWeapon != hopGun || player.PendingWeapon != WP_NOCHANGE) hopCharge = 0;
 			UltThink();
+			WindThink();
 		}
 		else
 		{
+			hopWind = 0;
 			hopAsk = hopCharge = hopUlt = hopMeleeAsk = hopFireAsk = 0;
 			// without slide hopping the fists still want to know
 			hopFireOld = !!(player.cmd.buttons & BT_ATTACK);
@@ -135,8 +146,9 @@ extend class DoomPlayer
 		if (hopBeam > 0) player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH);
 		MountButtons();
 		if (UltOn()) hopGlow = 110 + min(hopUlt, 45) * 3;		// dies down in its last second
-		else if (hopCharge > 0) hopGlow = 255 * hopSpent / 6;
-		else hopGlow = max(0, hopGlow - 24);
+		else if (hopWind > 0) hopGlow = 60 + 32 * hopLocked;
+		else if (hopCharge > 0) hopGlow = 255;
+		else hopGlow = max(0, hopGlow - 7);		// it cools down slowly
 		SwapGun();
 		KickLock();
 		Super.PlayerThink();
@@ -152,6 +164,10 @@ extend class DoomPlayer
 		TorchThink();
 		ChainRattle();
 		TrailThink();
+		PowerThink();
+		DipThink();
+		ArcadeThink();
+		ShineThink();
 	}
 
 	// what a charged shot hit gets pushed away and loses its step
@@ -190,18 +206,46 @@ class GleanRocket : Rocket
 		return victim == target ? 0 : int(damage * DoomPlayer.ChargeDamage(Arrows()));
 	}
 
+	override void Tick()
+	{
+		Super.Tick();
+		if (bDestroyed || isFrozen() || !bMissile || GetAge() < 2) return;
+		Vector3 way = vel.Unit();
+		for (int i = 0; i < 2; i++) GleanArcade.Bits(pos - way * (6 + 10 * i) + (0, 0, 4), 1 + Arrows() / 3, 1.5, 1, 3, 16, 5, GetAge() + i);
+		if (GetAge() % 3 == 0) GleanArcade.Show("ArcadePuff", pos - way * 14, 0.9);
+	}
+
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		GleanLight.On(self, 70 + 8 * Arrows(), 4);
+	}
+
 	void Blast()
 	{
 		int n = Arrows();
+		let mo = DoomPlayer(target);
+		if (mo)
+		{
+			mo.hopNeonTic = Level.maptime;
+			mo.hopArcadeLeft = max(mo.hopArcadeLeft, 24 + 6 * n);
+		}
+		GleanArcade.Blast(pos, 1.6 + 0.35 * n, 24 + 9 * n);
+		GleanArcade.Show("ArcadeWave", (pos.xy, floorz + 1), 1 + 0.5 * n);
+		for (int i = 0; i < n; i++) GleanArcade.Chevrons(pos, i * 360. / n, -20, 3, 16 + 2 * n, 24, 20);
+		A_QuakeEx(2 + n * 0.6, 2 + n * 0.6, 2 + n * 0.6, 8 + 2 * n, 0, 900, "", QF_SCALEDOWN);
 		double reach = 128 * (1 + 0.25 * n);		// up to two and a half times as wide
 		A_SetScale(1 + 0.25 * n);
 		A_Explode(128, int(reach), 0, false, int(reach * 0.35));
-		for (int i = 0; i < 2 * n; i++)
+		for (int i = 0; i < 3 * n; i++)
 		{
 			double way = i * 137.5 + random[Boom](0, 40);
 			let b = Spawn("GleanBoom", Vec3Offset(cos(way) * reach * frandom[Boom](0.3, 0.75), sin(way) * reach * frandom[Boom](0.3, 0.75), frandom[Boom](-8, 48)), ALLOW_REPLACE);
 			if (b && target && b.Distance2D(target) < 150) b.Destroy();		// not in your face
-			else if (b) b.tics = 1 + i * 2 / 3 + random[Boom](0, 3);
+			else if (b) {
+				b.tics = 1 + i * 2 / 3 + random[Boom](0, 3);
+				b.special2 = i;
+			}
 		}
 		if (!target || target.health <= 0) return;
 		Vector3 way = target.pos + (0, 0, target.height * 0.5) - pos;
@@ -219,9 +263,7 @@ class GleanRocket : Rocket
 	States
 	{
 	Death:
-		MISL B 8 Bright Blast;
-		MISL C 6 Bright;
-		MISL D 4 Bright;
+		TNT1 A 18 Blast;
 		Stop;
 	}
 }
@@ -258,9 +300,18 @@ class GleanBoom : Actor
 	{
 	Spawn:
 		TNT1 A 1;
-		MISL B 6 Bright { if (random[Boom](0, 2) == 0) A_StartSound("weapons/rocklx", CHAN_BODY, CHANF_DEFAULT, 0.4, ATTN_NORM, 1.3); }
-		MISL C 5 Bright;
-		MISL D 4 Bright;
+		#### A 2 Bright
+		{
+			GleanArcade.Tint(self, "X");
+			static const Sound pop[] = { "glean/burst1", "glean/burst2", "glean/burst3", "glean/burst4", "glean/burst5", "glean/burst6", "glean/burst7", "glean/burst8" };
+			if (special2 % 2 == 0) A_StartSound(pop[min(special2 / 2, 7)], CHAN_BODY, CHANF_DEFAULT, 0.45);
+			if (random[Boom](0, 2) == 0) A_StartSound("weapons/rocklx", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 1.3);
+			A_SetScale(frandom[Boom](0.7, 1.15));
+			GleanArcade.Bits(pos, 5, 5, 6, 6, 20, 5, special2);
+			if (special2 % 3 == 0) GleanArcade.Flare(pos, special2, 80, 8);
+		}
+		#### B 2 Bright;
+		#### CDEFGHI 3 Bright;
 		Stop;
 	}
 }
@@ -268,6 +319,12 @@ class GleanBoom : Actor
 // Every arrow makes it bigger, and its spray hits harder, wider and further.
 class GleanBFGBall : BFGBall
 {
+	Default
+	{
+		RenderStyle "Normal";
+		Alpha 1;
+	}
+
 	int Arrows()
 	{
 		let mo = DoomPlayer(target);
@@ -277,15 +334,70 @@ class GleanBFGBall : BFGBall
 	override void PostBeginPlay()
 	{
 		Super.PostBeginPlay();
-		A_SetScale(1 + 0.2 * Arrows());
+		GleanArcade.Tint(self, "O");
+		A_SetScale(0.8 + 0.25 * Arrows());
+		GleanLight.On(self, 130 + 15 * Arrows(), 4);
+	}
+
+	override void Tick()
+	{
+		Super.Tick();
+		if (bDestroyed || isFrozen()) return;
+		let mo = DoomPlayer(target);
+		if (mo && mo.hopArcadeLeft > 0) mo.hopArcadeLeft = max(mo.hopArcadeLeft, 12);		// until it lands
+		if (!bMissile) return;
+		// blocks circle around it
+		int age = GetAge();
+		for (int i = 0; i < 2; i++)
+		{
+			double way = age * 34 + i * 180, side = angle + 90, far = 16 * scale.x;
+			GleanArcade.Bits(pos + (cos(side) * cos(way) * far, sin(side) * cos(way) * far, 4 + sin(way) * far), 2, 0.6, 0.8, 2, 18, 5, age / 2 + i * 3);
+		}
+	}
+
+	void Burst()
+	{
+		int n = Arrows();
+		let mo = DoomPlayer(target);
+		if (mo) mo.hopArcadeLeft = max(mo.hopArcadeLeft, 60 + 4 * n);
+		A_QuakeEx(3 + n * 0.5, 3 + n * 0.5, 3 + n * 0.5, 24, 0, 1500, "", QF_SCALEDOWN);
+		GleanArcade.Blast(pos, 2.4 + 0.3 * n, 50 + 10 * n);
+		for (int i = 0; i < 3; i++)
+		{
+			let r = ArcadeRing(GleanArcade.Show("ArcadeRing", pos, 2 + i * 1.3));
+			if (r) r.wait = 3 + i * 4;
+		}
+		GleanArcade.Show("ArcadeWave", (pos.xy, floorz + 1), 3 + 0.4 * n);
+		GleanArcade.Chevrons(pos, 0, -10, 8 * n, 26, 180, 26, 16);
+	}
+
+	void Spray()
+	{
+		let mo = DoomPlayer(target);
+		if (mo) mo.hopNeonTic = Level.maptime;
+		A_BFGSpray("ArcadeSpray", 40 + 4 * Arrows(), 15 + int(1.5 * Arrows()), 90 + 12 * Arrows(), 1024 + 128 * Arrows());
 	}
 
 	States
 	{
+	Spawn:
+		#### ABCDEF 2 Bright;
+		Loop;
 	Death:
-		BFE1 AB 8 Bright;
-		BFE1 C 8 Bright A_BFGSpray("BFGExtra", 40 + 4 * Arrows(), 15 + int(1.5 * Arrows()), 90 + 12 * Arrows(), 1024 + 128 * Arrows());
-		BFE1 DEF 8 Bright;
+		TNT1 A 16 Bright Burst;
+		TNT1 A 32 Bright Spray;
 		Stop;
 	}
+}
+
+// what the BFG's spray looks like on each of them
+class ArcadeSpray : BFGExtra
+{
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		GleanArcade.Tint(self, "S");
+	}
+	Default { RenderStyle "Normal"; Alpha 1; +FORCEXYBILLBOARD }
+	States { Spawn: #### ABCDEFG 2 Bright; Stop; }
 }

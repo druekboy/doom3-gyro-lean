@@ -5,6 +5,9 @@ class GleanChainHandler : StaticEventHandler
 	transient Array<Actor> dodged;		// those that you leaned away from
 	transient Array<Actor> spilled;		// whom the saw emptied
 	transient Array<Actor> baited, shooters;	// who was hit by one, and whose it was
+	transient Array<ArcadeSkin> skins;
+	transient Array<Actor> popWho;		// who goes up in colours, and when
+	transient Array<int> popAt;
 
 	override void WorldLoaded(WorldEvent e)
 	{
@@ -13,10 +16,82 @@ class GleanChainHandler : StaticEventHandler
 		baited.Clear();
 		shooters.Clear();
 		spilled.Clear();
+		popWho.Clear();
+		popAt.Clear();
+		skins.Clear();
+		SetMusicVolume(Level.MusicVolume);
+		let it = ThinkerIterator.Create("ArcadeSkin");		// from a savegame
+		ArcadeSkin s;
+		while (s = ArcadeSkin(it.Next())) skins.Push(s);
+	}
+
+	override void WorldUnloaded(WorldEvent e)
+	{
+		let mo = DoomPlayer(players[consoleplayer].mo);
+		if (mo) mo.ArcadeOff();
+	}
+
+	// an ult hits someone
+	void UltHit(DoomPlayer mo, Actor m, int damage)
+	{
+		let s = ArcadeSkin.Get(m);
+		if (!s) return;
+		s.Flat(3, random[Arcade](0, 5));
+		if (s.hitTic > 0 && Level.maptime - s.hitTic < 5) return;
+		s.hitTic = Level.maptime;
+		Vector3 at = m.pos + (0, 0, m.height * frandom[Arcade](0.4, 0.8)) - (m.Vec2To(mo).Unit() * -(m.radius + 2), 0) + (frandom[Arcade](-6, 6), frandom[Arcade](-6, 6), 0);
+		int power = GleanArcade.Power();
+		GleanArcade.Show("ArcadeStar", at, clamp(0.4 + damage / 90., 0.45, 1.6) * (0.6 + 0.08 * power));
+		GleanArcade.Bits(at, clamp(damage / 12, 2, 10) * (2 + power) / 6 + 1, 6, 6, 3, 18, 5);
+		m.A_StartSound("glean/zap", CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NORM, frandom[Arcade](0.8, 1.25));
+	}
+
+	// ... and he is gone: one after the other, each a step higher
+	void UltKill(DoomPlayer mo, Actor m)
+	{
+		let s = ArcadeSkin.Get(m);
+		if (s) s.Flat(3, 0);
+		int at = popAt.Size() > 0 ? max(popAt[popAt.Size() - 1] + 2, Level.maptime + 3) : Level.maptime + 3;
+		if (at > Level.maptime + 40) at = Level.maptime + 40;
+		popWho.Push(m);
+		popAt.Push(at);
+		if (s) s.Flat(at - Level.maptime + 1, random[Arcade](0, 5));
+	}
+
+	void Pops()
+	{
+		static const Sound note[] = { "glean/burst1", "glean/burst2", "glean/burst3", "glean/burst4", "glean/burst5", "glean/burst6", "glean/burst7", "glean/burst8" };
+		let mo = DoomPlayer(players[consoleplayer].mo);
+		while (popWho.Size() > 0 && popAt[0] <= Level.maptime)
+		{
+			let m = popWho[0];
+			popWho.Delete(0);
+			popAt.Delete(0);
+			if (!m || !mo) continue;
+			double tall = m.default.height, size = clamp(tall / 56, 0.8, 2.4);
+			Vector3 at = m.pos + (0, 0, tall * 0.5);
+			int n = mo.hopCombo++;
+			mo.hopComboTic = Level.maptime;
+			mo.hopScore += 10 * min(m.SpawnHealth(), 4000) / 2 * (n + 1);
+			mo.hopScoreTic = Level.maptime;
+			int power = GleanArcade.Power();
+			size *= 0.62 + 0.085 * power;
+			GleanArcade.Blast(at, size, int((6 + 5 * power) * size), n);
+			GleanArcade.Chevrons(at, 0, -40, 1 + power, 6 + power * 0.7, 180, 24, 8 + power * 0.7);
+			m.A_StartSound(note[min(n, 7)], CHAN_AUTO, CHANF_DEFAULT, 1., 0.6, n < 8 ? 1. : min(1 + 0.03 * (n - 7), 1.35));
+			let s = ArcadeSkin.Get(m, false);
+			if (s && mo.hopArcade)
+			{
+				s.gone = true;			// what is really left of him shows when the arcade is over
+				s.far = mo.Distance2D(m);
+			}
+		}
 	}
 
 	override void WorldThingDamaged(WorldEvent e)
 	{
+		let mo = DoomPlayer(e.DamageSource);
+		if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0 && mo.Infused(e.Inflictor)) UltHit(mo, e.Thing, e.Damage);
 		if (dodged.Size() == 0 || !e.Thing || !e.Thing.bIsMonster || !e.Inflictor || e.Damage <= 0) return;
 		int i = dodged.Find(e.Inflictor);
 		if (i == dodged.Size()) return;
@@ -28,12 +103,33 @@ class GleanChainHandler : StaticEventHandler
 
 	override void WorldThingSpawned(WorldEvent e)
 	{
+		let mo = DoomPlayer(players[consoleplayer].mo);
+		if (mo && e.Thing)
+		{
+			if (mo.hopArcade)
+			{
+				if (e.Thing is "Blood" || e.Thing is "BloodSplatter")
+				{
+					// no blood in there
+					GleanArcade.Bits(e.Thing.pos, 2, 4, 5, 2, 16, 4);
+					e.Thing.A_SetRenderStyle(0, STYLE_None);
+				}
+				else if (ArcadeSkin.Double(e.Thing).Length() > 0) mo.ArcadeTurn(e.Thing, false);
+			}
+			if (e.Thing.target == mo && e.Thing is "ID24IncineratorFlame" && mo.UltOn())
+			{
+				e.Thing.A_SetTranslation(String.Format("GleanHue%d", (Level.maptime / 2) % 6));
+				e.Thing.A_SetRenderStyle(0.85, STYLE_Translucent);
+			}
+		}
 		if (e.Thing && e.Thing.bMissile && !(e.Thing is "GleanXmasDeco")) shots.Push(e.Thing);
 	}
 
 	override void WorldTick()
 	{
 		let mo = DoomPlayer(players[consoleplayer].mo);
+		Pops();
+		for (int i = skins.Size() - 1; i >= 0; i--) if (!skins[i]) skins.Delete(i);
 		for (int i = 0; i < baited.Size(); i++)
 		{
 			let m = baited[i];
@@ -62,9 +158,21 @@ class GleanChainHandler : StaticEventHandler
 		double most = DoomPlayer.HOP_NOW * glean_move_six, want = 0;
 		if (mo && mo.health > 0 && !automapactive && most > 11) want = clamp((mo.vel.xy.Length() - 9) / (most * 0.88 - 9), 0, 1) ** 0.7 * glean_speed_lines;
 		rush += clamp(want - rush, -0.06, 0.05);
+		// the arcade rolls in and out
+		double went = mo ? (Level.maptime - mo.hopArcadeTic) / 16. : 1;
+		bool see = mo && mo.health > 0 && !automapactive && (mo.hopArcade || mo.hopArcadeTic > 0 && went < 1);
+		PPShader.SetEnabled("gleanarcade", see);
+		if (see)
+		{
+			went = clamp(went, 0, 1);
+			PPShader.SetUniform1f("gleanarcade", "reach", mo.hopArcade ? (went >= 1 ? 2. : went) : 1 - went);
+			PPShader.SetUniform1f("gleanarcade", "power", GleanArcade.Power());
+			PPShader.SetUniform1f("gleanarcade", "time", (Level.maptime % 35000) / 35.);
+		}
 		PPShader.SetEnabled("gleanspeed", rush > 0.02);
 		if (rush <= 0.02) return;
 		PPShader.SetUniform1f("gleanspeed", "strength", rush);
+		PPShader.SetUniform1f("gleanspeed", "arrows", mo ? min(mo.hopHeld, 6) : 0);
 		PPShader.SetUniform1f("gleanspeed", "time", (Level.maptime % 35000) / 35.);
 	}
 
@@ -73,6 +181,8 @@ class GleanChainHandler : StaticEventHandler
 		let m = e.Thing;
 		if (!m || !m.bIsMonster || m.player) return;
 		// what killed it: you, your rocket or your barrel
+		let you = DoomPlayer(players[consoleplayer].mo);
+		if (you && (you.hopArcade || m.target == you && you.Infused(e.Inflictor))) UltKill(you, m);
 		let mo = DoomPlayer(m.target);
 		if (!mo || !mo.player) return;
 		mo.ChainKill();

@@ -93,3 +93,76 @@ t = T(.55); ph = glide(t, 520, 60, .13)
 save('ultend', .8*crush(square(ph, .3), 4, 4)*np.exp(-t/.18) + .5*kick(t, 200, 45, .12) + .5*chipnoise(.55, 8000, 600, .12)*np.exp(-t/.14), .7, 1.2)
 # ALT FIRE IN AN ULT: the flash (a crack, then ringing ears)
 t = T(1.3); save('flash', 1.2*click(t) + .9*kick(t, 400, 60, .08) + .9*filt(noise(t), 'high', 1800)*np.exp(-t/.05) + .28*np.sin(2*np.pi*3150*t)*np.minimum(t/.03, 1)*np.exp(-t/.4), .85, 1.3)
+
+# SPENDING THE ARROWS. They are pulled back, whip down into the gun and lock in, each a step higher: the whoosh is
+# TAIL seconds long, then comes the blow
+TICK = 1/35; TAIL = 4*TICK
+def lock(i):
+    t = T(.34); g = f(i)*2; e = np.exp(-t/(.05+.012*i))
+    body = 1.1*kick(t, 240+35*i, 50, .07) + .6*click(t) + .5*filt(noise(t), 'band', [1200, 5200])*np.exp(-t/.018)
+    ring = .5*crush(square(2*np.pi*g*t, .25), 3, 4)*e + .28*crush(square(2*np.pi*g*1.5*t, .5), 3, 4)*np.exp(-t/.03)
+    return lvl(body + (.55+.1*i)*ring, 1.)
+def whip(s, up):
+    t = T(s); u = t/s; return .55*chipnoise(s, 900, 9000, s*2.2)*u**2.4 + .28*crush(square(2*np.pi*np.cumsum(up*.4*2**(u*1.6))/R, .25), 5, 4)*u**3
+for i in range(6): save(f'lock{i+1}', mix((0, .5*whip(TAIL, f(i)*2)), (TAIL, lock(i))), .62+.05*i, .5)
+# the last one hangs: it climbs and trembles, and stops dead. Then nothing, then the shot
+def hang(s):
+    t = T(s); u = t/s; ph = 2*np.pi*np.cumsum(f(3)*2**(u*1.6))/R; trem = .6+.4*square(2*np.pi*np.cumsum(12+30*u)/R)
+    return (.5*crush(square(ph, .25)*trem, 4, 4) + .3*saw(ph*.5)*trem + .35*chipnoise(s, 1200, 9000, s)*u**2)*(.15+.85*u**1.5)
+save('hang', hang(7*TICK), .5, .8)
+
+# AN ULT GOES OFF, one for every number of arrows: a blow that gets deeper, and the trill of the sixth arrow on top,
+# as far as the arrows reach. From three on it answers itself
+def ult(n):
+    t = T(.5+.2*n); deep = 64-5*n; d = .10+.045*n
+    boom = np.tanh((2.4+.3*n)*np.sin(glide(t, 260+30*n, deep, .035+.006*n))*np.exp(-t/d))
+    crack = click(t) + .8*filt(noise(t), 'band', [700, 6500])*np.exp(-t/(.03+.012*n)) + .5*chipnoise(len(t)/R, 9000, 500, .06+.03*n)[:len(t)]*stairs(t, 10, .05+.03*n)
+    parts = [(0, 1.25*boom), (0, .8*crack)]
+    semis = [12, 15, 19, 24, 27, 31, 36][:n+1]; fast = .036; start = .03
+    for echo, loud in enumerate([1, .42, .2][:1+(n > 2)+(n > 4)]):
+        for k, s in enumerate(semis):
+            last = k == len(semis)-1; L = (.10+.09*n) if last else .045; q = T(L); g = 220*2**(s/12)
+            vib = 1+(.014*np.sin(2*np.pi*12*q) if last else 0); ph = 2*np.pi*np.cumsum(g*vib*np.ones_like(q))/R
+            x = square(ph, .25) + .5*square(ph*(1.4983 if last else .5), .5)
+            parts.append((start+echo*(len(semis)*fast+.10)+k*fast, .40*loud*crush(x*(np.exp(-q/(L*.45)) if last else 1), 3, 4)))
+    return mix(*parts)
+for n in range(1, 7): save(f'ult{n}', ult(n), .7+.045*n, .9+.08*n)
+
+# someone goes up in colours: one pop after the other, each a step higher
+def popup(i):
+    s = [0, 3, 7, 10, 12, 15, 19, 24][i]; t = T(.3); g = 440*2**(s/12)
+    h = np.where(t < .035, g, g*2**(5/12)); ph = 2*np.pi*np.cumsum(h)/R
+    return .9*kick(t, 300, 70, .05) + .5*click(t) + .45*crush(square(ph, .25), 3, 4)*np.exp(-np.maximum(t-.035, 0)/.07) + .4*chipnoise(.3, 9000, 1200, .05)*stairs(t, 8, .05)
+for i in range(8): save(f'burst{i+1}', popup(i), .62+.03*i, .6)
+# a hit
+t = T(.08); save('zap', .6*crush(square(glide(t, 1500, 420, .02), .25), 4, 4)*np.exp(-t/.022) + .5*chipnoise(.08, 9000, 3000, .02)*np.exp(-t/.02), .45)
+
+# THE ARCADE WORLD: its tune while a timed ult runs, four bars that run into themselves. A minor like the arrows, so
+# whatever they and the pops play fits
+BPM = 172; STEP = 60/BPM/4
+def tone(semi, s, duty=.25, a=.002, d=.12, slide=0.):
+    t = T(s); g = 220*2**(semi/12)*2**(slide*np.exp(-t/.02)/12); return square(2*np.pi*np.cumsum(g)/R, duty)*env(t, a, d)
+def theme():
+    n = int(R*STEP*64); x = np.zeros(n + R)
+    def at(k, y, v): i = int(R*STEP*k); x[i:i+len(y)] += y*v
+    roots = [0, 3, -2, -5]                 # A C G E, the arrows' own ladder
+    arps = [[0,7,12,15], [3,7,12,15], [-2,5,10,14], [-5,2,7,11]]
+    lead = [(0,24,3),(3,22,1),(4,19,2),(6,22,2),(8,24,2),(10,27,2),(12,24,4), (16,27,3),(19,24,1),(20,22,2),(22,24,2),(24,19,6),(30,15,1),(31,17,1),
+            (32,22,3),(35,19,1),(36,17,2),(38,19,2),(40,22,2),(42,26,2),(44,22,4), (48,23,3),(51,19,1),(52,23,2),(54,26,2),(56,31,2),(58,29,1),(59,26,1),(60,23,2),(62,19,2)]
+    for k in range(64):
+        b = k//16; at(k, crush(tone(arps[b][k%4] + (12 if k%8 > 3 else 0), STEP*.9, .125, d=.05), 3, 4), .20)
+        if k%2 == 0:
+            t = T(STEP*1.7); g = 110*2**((roots[b] + (12 if k%4 == 2 else 0))/12); at(k, np.round(2*np.abs(saw(2*np.pi*g*t))*7)/7*env(t, .002, .11) - .5*env(t, .002, .11), .75)
+        if k%8 == 0 or k%16 == 6: at(k, kick(T(.16), 210, 55, .06), .7)
+        if k%8 == 4: at(k, chipnoise(.14, 7000, 2500, .05)*stairs(T(.14), 8, .04) + .4*kick(T(.14), 330, 170, .03), .42)
+        if k%2: at(k, chipnoise(.04, 15000, 13000, .02)*stairs(T(.04), 6, .012), .16)
+    for k, s, l in lead:
+        t = T(STEP*l*.95); g = 220*2**(s/12)*(1+.008*np.sin(2*np.pi*7*t)*np.minimum(t/.12, 1)); at(k, crush(square(2*np.pi*np.cumsum(g)/R, .5 if l > 2 else .25)*env(t, .003, .09*l+.05), 3, 5), .30)
+    x[:R] += x[n:n+R]; return x[:n]
+save('theme', theme(), .6, .75, True)
+# into it and out again
+def warp(s, a, b, up):
+    t = T(s); u = t/s; g = a*(b/a)**u; q = np.floor(u*18)/18; ph = 2*np.pi*np.cumsum(a*(b/a)**q)/R
+    v = (.3+.7*u) if up else np.exp(-t/(s*.45)); return (.55*crush(square(ph, .25), 3, 4) + .3*crush(square(ph*1.5, .5), 3, 4) + .4*chipnoise(s, 1500 if up else 9000, 9000 if up else 700, s*.6)*v)*v
+save('warpin', mix((0, warp(.42, 110, 1760, True)), (.40, .9*kick(T(.3), 300, 45, .1))), .7, .9)
+save('warpout', warp(.6, 1320, 55, False), .65, .9)

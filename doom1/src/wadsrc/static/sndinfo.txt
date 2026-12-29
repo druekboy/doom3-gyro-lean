@@ -341,6 +341,49 @@ glean/whoosh "sounds/glean/whoosh.wav"
 glean/thud "sounds/glean/thud.wav"
 glean/bang "sounds/glean/bang.wav"
 
+// spending them, and the arcade
+glean/lock1 "sounds/glean/lock1.wav"
+glean/lock2 "sounds/glean/lock2.wav"
+glean/lock3 "sounds/glean/lock3.wav"
+glean/lock4 "sounds/glean/lock4.wav"
+glean/lock5 "sounds/glean/lock5.wav"
+glean/lock6 "sounds/glean/lock6.wav"
+glean/hang "sounds/glean/hang.wav"
+glean/ult1 "sounds/glean/ult1.wav"
+glean/ult2 "sounds/glean/ult2.wav"
+glean/ult3 "sounds/glean/ult3.wav"
+glean/ult4 "sounds/glean/ult4.wav"
+glean/ult5 "sounds/glean/ult5.wav"
+glean/ult6 "sounds/glean/ult6.wav"
+glean/burst1 "sounds/glean/burst1.wav"
+glean/burst2 "sounds/glean/burst2.wav"
+glean/burst3 "sounds/glean/burst3.wav"
+glean/burst4 "sounds/glean/burst4.wav"
+glean/burst5 "sounds/glean/burst5.wav"
+glean/burst6 "sounds/glean/burst6.wav"
+glean/burst7 "sounds/glean/burst7.wav"
+glean/burst8 "sounds/glean/burst8.wav"
+glean/zap "sounds/glean/zap.wav"
+glean/theme "sounds/glean/theme.wav"
+glean/warpin "sounds/glean/warpin.wav"
+glean/warpout "sounds/glean/warpout.wav"
+$limit glean/zap 4
+$rumbledef	GLEANLOCK	3	.5	.7	.2	.2
+$rumbledef	GLEANULT	9	1	.8	.6	.6
+$rumbledef	GLEANBIG	18	1	1	1	1
+$rumble	glean/lock1	GLEANLOCK
+$rumble	glean/lock2	GLEANLOCK
+$rumble	glean/lock3	GLEANLOCK
+$rumble	glean/lock4	GLEANLOCK
+$rumble	glean/lock5	GLEANLOCK
+$rumble	glean/lock6	GLEANLOCK
+$rumble	glean/ult1	GLEANULT
+$rumble	glean/ult2	GLEANULT
+$rumble	glean/ult3	GLEANULT
+$rumble	glean/ult4	GLEANBIG
+$rumble	glean/ult5	GLEANBIG
+$rumble	glean/ult6	GLEANBIG
+
 // everything the arrows say, a little under the guns
 $volume glean/step1 0.85
 $volume glean/step2 0.85

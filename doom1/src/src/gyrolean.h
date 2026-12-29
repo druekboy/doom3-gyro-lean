@@ -26,7 +26,9 @@ double GyroLean_GunHeat(bool& spent);
 AActor* GyroLean_Torch();									// the pistol's light, that works with dynamic lights off too
 void GyroLean_Setup();
 double GyroLean_BeamStage();
-bool GyroLean_BlueFire();
+bool GyroLean_Arcade();											// the world is one right now
+void GyroLean_TickLights(struct FLevelLocals* Level);				// ours, when Doom's are off
+bool GyroLean_HasLights(struct FLevelLocals* Level);
 void GyroLean_BeamEnd(double& x, double& y, double& reach);
 void GyroLean_Beam();											// the plasma rifle's, over the view and under the status bar
 void GyroLean_Music();

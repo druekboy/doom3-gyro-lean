@@ -1,0 +1,841 @@
+// Gyro Lean: the arrows are power from an arcade. It lights them, the gun they go into, whatever the gun does with
+// them and, while an ult runs, the whole world. Everything here is for the eye and the ear; what hits and how hard is
+// decided elsewhere.
+
+class GleanArcade play
+{
+	clearscope static Color Hue(int i)
+	{
+		static const int c[] = { 0xff2438, 0xff8400, 0xffe81c, 0x28ec48, 0x1c96ff, 0xc440ff };
+		return Color(c[((i % 6) + 6) % 6]);
+	}
+
+	// how many arrows are behind what happens right now, 1 to 6: that many colours it has, and that big it is
+	clearscope static int Power()
+	{
+		let mo = DoomPlayer(players[consoleplayer].mo);
+		return mo ? clamp(mo.hopPower, 1, 6) : 1;
+	}
+
+	// its picture in as many colours as there are arrows
+	static void Tint(Actor a, String kind)
+	{
+		a.sprite = Actor.GetSpriteIndex(String.Format("GT%s%d", kind, Power()));
+	}
+
+	clearscope static bool Loud()
+	{
+		return glean_arcade != 0;
+	}
+
+	// blocks of light that fly apart and fall
+	static void Bits(Vector3 where, int count, double fast, double up, double wide = 8, int life = 26, double size = 6, int hue = -1)
+	{
+		int most = Power();
+		if (!Loud()) count = (count + 1) / 2;
+		FSpawnParticleParams p;
+		p.style = STYLE_Normal;
+		p.flags = SPF_FULLBRIGHT;
+		p.color1 = 0xffffff;
+		p.startalpha = 1;
+		for (int i = 0; i < count; i++)
+		{
+			double way = frandom[Arcade](0, 360), go = fast * frandom[Arcade](0.25, 1);
+			int h = hue >= 0 ? hue % most : random[Arcade](0, most - 1);
+			p.texture = TexMan.CheckForTexture(String.Format(random[Arcade](0, 9) == 0 ? "GNA%dA0" : random[Arcade](0, 2) ? "GNB%dA0" : "GNB%dB0", h), TexMan.Type_Any);
+			p.pos = where + (frandom[Arcade](-wide, wide), frandom[Arcade](-wide, wide), frandom[Arcade](-wide, wide));
+			p.vel = (cos(way) * go, sin(way) * go, up * frandom[Arcade](0.2, 1.1));
+			p.accel = (0, 0, -0.55);
+			p.lifetime = int(life * frandom[Arcade](0.6, 1.1));
+			p.size = size * frandom[Arcade](0.6, 1.3);
+			p.sizestep = -p.size * 0.5 / p.lifetime;
+			Level.SpawnParticle(p);
+		}
+	}
+
+	// chevrons: the arrows come out of the gun again
+	static void Chevrons(Vector3 where, double ang, double pitch, int count, double fast, double spread, int life = 14, double size = 13)
+	{
+		FSpawnParticleParams p;
+		p.style = STYLE_Normal;
+		p.flags = SPF_FULLBRIGHT;
+		p.color1 = 0xffffff;
+		p.startalpha = 1;
+		for (int i = 0; i < count; i++)
+		{
+			double a = ang + frandom[Arcade](-spread, spread), b = pitch + frandom[Arcade](-spread, spread) * 0.45, v = fast * frandom[Arcade](0.55, 1);
+			p.texture = TexMan.CheckForTexture(String.Format("GNA%dA0", i % Power()), TexMan.Type_Any);
+			p.pos = where + (cos(a) * 30, sin(a) * 30, -sin(b) * 30);
+			p.vel = (cos(a) * cos(b), sin(a) * cos(b), -sin(b)) * v;
+			p.accel = -p.vel / (life * 1.3);
+			p.lifetime = int(life * frandom[Arcade](0.7, 1.2));
+			p.size = size * frandom[Arcade](0.7, 1.2);
+			p.sizestep = -p.size * 0.6 / p.lifetime;
+			Level.SpawnParticle(p);
+		}
+	}
+
+	// the way of one shot: a row of blocks that goes out from the gun onwards
+	static void Streak(Vector3 from, Vector3 to, int hue, double size = 3.4, double gap = 20)
+	{
+		Vector3 way = Level.Vec3Diff(from, to);
+		int most = Power();
+		size *= 0.6 + 0.09 * most;
+		double far = way.Length();
+		if (far < 40) return;
+		way /= far;
+		FSpawnParticleParams p;
+		p.style = STYLE_Normal;
+		p.flags = SPF_FULLBRIGHT;
+		p.color1 = 0xffffff;
+		p.startalpha = 1;
+		int n = min(int((far - 30) / gap), Loud() ? 34 : 18);
+		double step = (far - 30) / max(n, 1);
+		for (int i = 0; i < n; i++)
+		{
+			p.texture = TexMan.CheckForTexture(String.Format("GNB%d%s0", (hue + i / 4) % most, i % 3 ? "B" : "D"), TexMan.Type_Any);
+			p.pos = Level.Vec3Offset(from, way * (30 + step * (i + frandom[Arcade](-0.3, 0.3))));
+			p.vel = way * 1.5;
+			p.lifetime = 4 + i / 4;
+			p.size = size * min(1, 0.35 + i * 0.09);		// thin where it leaves the gun: it is right before your eyes
+			p.sizestep = -p.size * 0.7 / p.lifetime;
+			Level.SpawnParticle(p);
+		}
+	}
+
+	static Actor Show(class<Actor> what, Vector3 where, double size = 1)
+	{
+		let a = Actor.Spawn(what, where, NO_REPLACE);
+		if (a) a.A_SetScale(size);
+		return a;
+	}
+
+	// light that dies away
+	static void Flare(Vector3 where, int hue, double far, int life)
+	{
+		if (!Loud()) far *= 0.6;
+		let l = GleanLight(Actor.Spawn("GleanLight", where, NO_REPLACE));
+		if (!l) return;
+		l.far = far;
+		l.life = life;
+		l.hue = hue;
+	}
+
+	// a cluster: the middle, a ring, blocks
+	static void Blast(Vector3 where, double size, int bits, int hue = 0)
+	{
+		Show("ArcadeBlast", where, size);
+		Show("ArcadeRing", where, size * 1.25);
+		Bits(where, bits, 5 + 4 * size, 6 + 3 * size, 10 * size, 30, 5 + 2 * size);
+		Flare(where, hue, 90 + 70 * size, 14);
+	}
+}
+
+// Light of our own: around someone, or a flash that dies away. The engine keeps it alive where Doom's lights are off.
+class GleanLight : PointLight
+{
+	Actor who;
+	double far, up;
+	int life, age, hue;
+	bool warm;				// of a real fire
+
+	Default
+	{
+		+DYNAMICLIGHT.NOSHADOWMAP
+		+DYNAMICLIGHT.ATTENUATE
+		+NOINTERACTION
+	}
+
+	static GleanLight On(Actor who, double far, double up, int hue = 0, bool warm = false)
+	{
+		let l = GleanLight(Spawn("GleanLight", who.pos + (0, 0, up), NO_REPLACE));
+		if (!l) return null;
+		l.who = who;
+		l.far = far;
+		l.up = up;
+		l.hue = hue;
+		l.warm = warm;
+		return l;
+	}
+
+	void Shine(double reach, Color c)
+	{
+		args[0] = c.r;
+		args[1] = c.g;
+		args[2] = c.b;
+		args[3] = max(int(reach), 1);
+	}
+
+	override void Tick()
+	{
+		if (isFrozen()) return;
+		if (life <= 0 && !who || life > 0 && age >= life)
+		{
+			Destroy();
+			return;
+		}
+		if (who) SetOrigin(who.pos + (0, 0, up), true);
+		double left = life > 0 ? 1. - age / double(life) : 1.;
+		if (warm) Shine(far * frandom[Arcade](0.82, 1), Color(255, 118, 34));
+		else Shine(far * left ** 0.7, GleanArcade.Hue((hue + age / 3) % GleanArcade.Power()));
+		age++;
+	}
+}
+
+class ArcadeFx : Actor
+{
+	Default
+	{
+		+NOBLOCKMAP
+		+NOGRAVITY
+		+NOINTERACTION
+		+FORCEXYBILLBOARD
+	}
+}
+
+class ArcadeStar : ArcadeFx { override void PostBeginPlay() { Super.PostBeginPlay(); GleanArcade.Tint(self, "S"); } States { Spawn: #### ABCDEFG 2 Bright; Stop; } }
+class ArcadePuff : ArcadeFx { override void PostBeginPlay() { Super.PostBeginPlay(); GleanArcade.Tint(self, "P"); } States { Spawn: #### ABCDE 2 Bright; Stop; } }
+class ArcadeBlast : ArcadeFx { override void PostBeginPlay() { Super.PostBeginPlay(); GleanArcade.Tint(self, "X"); } States { Spawn: #### AB 2 Bright; #### CDEFGHI 3 Bright; Stop; } }
+class ArcadeRing : ArcadeFx
+{
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		GleanArcade.Tint(self, "R");
+	}
+	int wait;
+	override void Tick()
+	{
+		if (wait > 0)
+		{
+			wait--;
+			alpha = 0;
+			return;
+		}
+		alpha = 1;
+		Super.Tick();
+	}
+	States { Spawn: #### ABCDEFGH 2 Bright; Stop; }
+}
+// flat on the ground
+class ArcadeWave : ArcadeFx
+{
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		GleanArcade.Tint(self, "R");
+	}
+	Default
+	{
+		-FORCEXYBILLBOARD
+		+FLATSPRITE
+	}
+	override void Tick()
+	{
+		Super.Tick();
+		if (!bDestroyed) A_SetScale(scale.x * 1.09);
+	}
+	States { Spawn: #### ABCDEFGH 2 Bright; Stop; }
+}
+
+// so that the engine knows the pictures
+class ArcadeLoad : Actor
+{
+	States
+	{
+	Spawn:
+		GNB0 ABCD 0; GNB1 ABCD 0; GNB2 ABCD 0; GNB3 ABCD 0; GNB4 ABCD 0; GNB5 ABCD 0;
+		GNS2 ABCDEFG 0; GNS3 ABCDEFG 0; GNS4 ABCDEFG 0; GNS5 ABCDEFG 0; GNS6 ABCDEFG 0;
+		GTS1 ABCDEFG 0; GTS2 ABCDEFG 0; GTS3 ABCDEFG 0; GTS4 ABCDEFG 0; GTS5 ABCDEFG 0; GTS6 ABCDEFG 0;
+		GTR1 ABCDEFGH 0; GTR2 ABCDEFGH 0; GTR3 ABCDEFGH 0; GTR4 ABCDEFGH 0; GTR5 ABCDEFGH 0; GTR6 ABCDEFGH 0;
+		GTX1 ABCDEFGHI 0; GTX2 ABCDEFGHI 0; GTX3 ABCDEFGHI 0; GTX4 ABCDEFGHI 0; GTX5 ABCDEFGHI 0; GTX6 ABCDEFGHI 0;
+		GTO1 ABCDEF 0; GTO2 ABCDEF 0; GTO3 ABCDEF 0; GTO4 ABCDEF 0; GTO5 ABCDEF 0; GTO6 ABCDEF 0;
+		GTP1 ABCDE 0; GTP2 ABCDE 0; GTP3 ABCDE 0; GTP4 ABCDE 0; GTP5 ABCDE 0; GTP6 ABCDE 0;
+		GNA0 A 0; GNA1 A 0; GNA2 A 0; GNA3 A 0; GNA4 A 0; GNA5 A 0;
+		Stop;
+	}
+}
+
+// How someone or something looks right now: as itself, as its double from the arcade, in one flat colour for a moment,
+// or not at all. When all of that is over it looks like before.
+class ArcadeSkin : Thinker
+{
+	Actor who;
+	TextureID pic;
+	int style;
+	double seen;
+	bool bright, billboard;
+	String kind;			// which double, empty = none
+	bool masked, gone, monster;
+	int flash, hue, hitTic, age;
+	int shown;				// what is set right now
+	double far;				// from where the wave begins
+
+	static clearscope String Double(Actor a)
+	{
+		if (!a || a.player || a.bDestroyed) return "";
+		if (a.bCorpse && a.bIsMonster) return "FLO";
+		if (a.bIsMonster)
+		{
+			static const Class<Actor> who[] = { "ChaingunGuy", "ShotgunGuy", "WolfensteinSS", "Zombieman", "DoomImp", "Spectre", "Demon", "LostSoul", "Cacodemon", "PainElemental",
+				"HellKnight", "BaronOfHell", "Revenant", "Fatso", "Arachnotron", "Archvile", "Cyberdemon", "SpiderMastermind" };
+			static const String as[] = { "GUN", "SHO", "NAZ", "GRU", "IMP", "GHO", "PIG", "SOU", "EYE", "PAI", "HRN", "BAR", "BON", "FAT", "SPI", "FLM", "BIG", "MAS" };
+			for (int i = 0; i < 18; i++) if (a is who[i]) return as[i];
+			if (a is "CommanderKeen" || a is "BossBrain" || a is "BossEye") return "";
+			return a.default.height > 90 ? "BIG" : a.bFloat ? "EYE" : a.default.height > 60 ? "HRN" : "IMP";
+		}
+		if (a.bMissile && a.target && a.target.bIsMonster) return "ORB";
+		if (a is "ExplosiveBarrel" && a.health > 0) return "BOM";
+		let i = Inventory(a);
+		if (!i || i.owner) return "";
+		if (i is "Health") return "HRT";
+		if (i is "Armor") return "SHI";
+		if (i is "Ammo" || i is "BackpackItem") return "GEM";
+		if (i is "PowerupGiver") return "STA";
+		return "";
+	}
+
+	static ArcadeSkin Get(Actor a, bool make = true)
+	{
+		let h = GleanChainHandler(StaticEventHandler.Find("GleanChainHandler"));
+		if (!h || !a) return null;
+		for (int i = h.skins.Size() - 1; i >= 0; i--) if (h.skins[i] && h.skins[i].who == a) return h.skins[i];
+		if (!make) return null;
+		let s = new("ArcadeSkin");
+		s.who = a;
+		s.pic = a.picnum;
+		s.style = a.GetRenderStyle();
+		s.seen = a.alpha;
+		s.bright = a.bBright;
+		s.billboard = a.bForceXYBillboard;
+		s.monster = a.bIsMonster;
+		h.skins.Push(s);
+		return s;
+	}
+
+	void Mask()
+	{
+		kind = Double(who);
+		masked = kind.Length() > 0;
+	}
+
+	void Flat(int tics, int color)
+	{
+		if (!GleanArcade.Loud()) return;
+		flash = max(flash, tics);
+		hue = color;
+	}
+
+	private void Look(int now)
+	{
+		if (now == shown && now != 1 && now != 2) return;
+		shown = now;
+		if (now == 0)				// as it was
+		{
+			who.picnum = pic;
+			who.A_SetRenderStyle(seen, style);
+			who.bBright = bright;
+			who.bForceXYBillboard = billboard;
+			return;
+		}
+		if (now == 3)
+		{
+			who.A_SetRenderStyle(0, STYLE_None);
+			return;
+		}
+		if (masked)
+		{
+			bool hits = monster && who.health > 0 && (who.bSkullFly || who.MissileState && who.InStateSequence(who.CurState, who.MissileState) || who.MeleeState && who.InStateSequence(who.CurState, who.MeleeState));
+			int step = (age / (kind == "ORB" ? 3 : 7)) & 1;
+			who.picnum = TexMan.CheckForTexture(String.Format("GC%s%s", kind, hits ? "C" : step ? "B" : "A"), TexMan.Type_Any);
+		}
+		who.bBright = true;
+		if (now == 2)
+		{
+			who.SetShade(flash % 2 ? 0xffffff : GleanArcade.Hue((hue + flash / 2) % GleanArcade.Power()));
+			who.A_SetRenderStyle(1, STYLE_Stencil);
+		}
+		else who.A_SetRenderStyle(1, STYLE_Normal);
+	}
+
+	override void Tick()
+	{
+		if (!who)
+		{
+			Destroy();
+			return;
+		}
+		if (Level.isFrozen()) return;
+		age++;
+		let mo = DoomPlayer(players[consoleplayer].mo);
+		bool world = mo && mo.hopArcade;
+		// the wave has come back past it
+		if ((masked || gone) && !world && (!mo || Level.maptime - mo.hopArcadeTic > far / 110.))
+		{
+			if (gone || kind != "FLO" && kind != "ORB" && age % 2 == 0) GleanArcade.Bits(who.pos + (0, 0, who.height * 0.5), gone ? 5 : 3, 3, 4, 6, 14, 4);
+			masked = gone = false;
+		}
+		if (masked)
+		{
+			let i = Inventory(who);
+			if (i && i.owner) masked = false;
+			else if (kind == "BOM" && who.health <= 0)
+			{
+				masked = false;
+				GleanArcade.Blast(who.pos + (0, 0, 20), 1.1, 24, age);
+			}
+			else if (kind == "ORB" && !who.bMissile)
+			{
+				masked = false;
+				GleanArcade.Show("ArcadePuff", who.pos, 1.3);
+				gone = true;
+			}
+		}
+		if (gone && monster && who.health > 0) gone = false;		// an arch-vile was here
+		if (gone) Look(3);
+		else if (flash > 0) Look(2);
+		else if (masked) Look(1);
+		else
+		{
+			Look(0);
+			Destroy();
+			return;
+		}
+		if (flash > 0) flash--;
+	}
+}
+
+extend class DoomPlayer
+{
+	// --- the arrows go into the gun: pulled back, down, locked in one after the other. The last one hangs for a moment.
+	int hopPower;					// 1 to 6: what everything you see scales with
+	void PowerThink()
+	{
+		// a timed one gets smaller as its arrows burn down
+		hopPower = clamp(hopWind > 0 ? hopWindOf : hopUlt > 0 ? hopChain : hopArcade || hopCharge > 0 || hopGlow > 40 ? hopSpent : hopHeld, 1, 6);
+	}
+
+	int hopWind, hopWindOf;			// tics into it, and how many arrows
+	bool hopWindAir;				// the fists wait in the air
+	Weapon hopWindGun;
+	int hopLockTic, hopLocked;		// when the last one locked in, and how many have
+	double hopDip, hopDipping;		// how far the gun is pushed down, and how fast
+
+	clearscope static int LockAt(int of, int i)
+	{
+		static const int at[] = { 5, 9, 13, 16, 19 };
+		static const int last[] = { 5, 10, 14, 18, 22, 26 };
+		return i >= of - 1 ? last[clamp(of, 1, 6) - 1] : at[clamp(i, 0, 4)];
+	}
+
+	clearscope static int WindOver(int of)
+	{
+		static const int over[] = { 7, 12, 17, 22, 26, 31 };
+		return over[clamp(of, 1, 6) - 1];
+	}
+
+	void WindStart(Weapon w, int n)
+	{
+		hopWind = 1;
+		hopWindOf = n;
+		hopWindGun = w;
+		hopLocked = 0;
+		hopWindAir = w is "Fist" && pos.z > floorz + 8 && !bOnMobj && waterlevel < 2;
+		player.refire = 0;
+		w.bAltFire = false;
+		player.extralight = 0;
+		player.SetPsprite(PSP_FLASH, null);
+		player.SetPsprite(PSP_WEAPON, w.GetReadyState());
+		// the BFG warms up meanwhile
+		if (w is "BFG9000") A_StartSound("weapons/bfgf", CHAN_WEAPON, CHANF_DEFAULT, 0.8, ATTN_NORM, clamp(30. / (WindOver(n) + 6), 0.8, 1.8));
+	}
+
+	void WindThink()
+	{
+		if (hopWind <= 0) return;
+		let w = player.ReadyWeapon;
+		let psp = player.FindPSprite(PSP_WEAPON);
+		if (health <= 0 || !w || w != hopWindGun || !psp || hopChain < 1)
+		{
+			hopWind = 0;
+			return;
+		}
+		int n = hopWindOf;
+		psp.tics = -1;			// the gun waits
+		player.cmd.buttons &= ~BT_ATTACK;
+		player.WeaponState &= ~(WF_WEAPONREADY | WF_WEAPONREADYALT);
+		ChainHold();
+		hopKeep = max(hopKeep, 35);
+		if (hopWindAir)
+		{
+			// one long moment at the top of the leap
+			vel.z = max(vel.z * 0.6, 0.4);
+			vel.xy *= 0.95;
+			hopKeep = max(hopKeep, 50);
+		}
+		static const Sound locks[] = { "glean/lock1", "glean/lock2", "glean/lock3", "glean/lock4", "glean/lock5", "glean/lock6" };
+		for (int i = 0; i < n; i++)
+		{
+			int at = LockAt(n, i);
+			if (hopWind == at - 4) A_StartSound(locks[i], CHAN_AUTO, CHANF_DEFAULT, 0.85);
+			if (n > 2 && i == n - 1 && hopWind == at - 7) A_StartSound("glean/hang", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 0.8 + 0.07 * n);
+			if (hopWind != at) continue;
+			hopLocked = i + 1;
+			hopLockTic = Level.maptime + 1;
+			hopDipping += 5 + 1.2 * i;		// it hits
+			double shake = 0.6 + 0.25 * i;
+			A_QuakeEx(shake, shake, shake, 4, 0, 64, "", QF_SCALEDOWN);
+			GleanArcade.Flare(pos + (AngleToVector(angle, 26), height * 0.6), i, 60 + 14 * i, 7);
+		}
+		if (++hopWind > WindOver(n))
+		{
+			hopWind = 0;
+			SpendNow(w, n);
+		}
+	}
+
+	// the gun gives way and comes back, like something on a spring
+	void DipThink()
+	{
+		if (hopDip == 0 && hopDipping == 0) return;
+		let psp = player.FindPSprite(PSP_WEAPON);
+		let w = player.ReadyWeapon;
+		State down = w ? w.FindState("Deselect") : null, up = w ? w.FindState("Select") : null;
+		bool moves = !psp || !psp.CurState || !w || player.PendingWeapon != WP_NOCHANGE || hopKicking > 0 || health <= 0
+			|| up && psp.CurState.InStateSequence(up) || down && psp.CurState.InStateSequence(down);
+		hopDip += hopDipping;
+		hopDipping = hopDipping * 0.62 - hopDip * 0.2;
+		if (abs(hopDip) < 0.4 && abs(hopDipping) < 0.4) hopDip = hopDipping = 0;
+		// these shake by themselves
+		if (moves || UltOn() && (w is "Chaingun" || w is "PlasmaRifle" || w is "Pistol")) return;
+		double tremble = hopWind > 0 && hopLocked > 0 ? hopLocked * 0.22 : 0;
+		psp.y = WEAPONTOP + max(hopDip, -3) + frandom[Arcade](0, tremble);
+		psp.x = tremble > 0 ? frandom[Arcade](-tremble, tremble) : 0;
+	}
+
+	// what the moment of any ult looks like
+	void UltShow(int n)
+	{
+		static const Sound go[] = { "glean/ult1", "glean/ult2", "glean/ult3", "glean/ult4", "glean/ult5", "glean/ult6" };
+		A_StartSound(go[clamp(n, 1, 6) - 1], CHAN_AUTO, CHANF_DEFAULT, 1.);
+		hopPower = n;
+		hopDipping += 8 + 3 * n;
+		double slope = BulletSlope();
+		Vector3 eye = (pos.xy + LeanBody(self), player.viewz - 8), way = (AngleToVector(angle, cos(slope)), -sin(slope));
+		// rings one behind the other, down the way it goes
+		for (int i = 0; i < 1 + n / 2; i++)
+		{
+			let r = ArcadeRing(GleanArcade.Show("ArcadeRing", Level.Vec3Offset(eye, way * (90 + 85 * i)), 0.75 + 0.16 * i + 0.05 * n));
+			if (r)
+			{
+				r.wait = i * 2;
+				r.vel = way * 6 + vel;
+			}
+		}
+		GleanArcade.Chevrons(eye, angle, slope, 6 * n, 24 + 4 * n, 16 + 3 * n);
+		GleanArcade.Show("ArcadeWave", (pos.xy, floorz + 1), 0.8 + 0.3 * n);
+		GleanArcade.Flare(pos + (AngleToVector(angle, 40), height * 0.6), 0, 130 + 28 * n, 10 + 2 * n);
+	}
+
+	// --- the arcade: the world for as long as an ult runs, and for a moment around a big shot
+	bool hopArcade;
+	int hopArcadeTic;				// when it came or went
+	int hopArcadeLeft;				// tics that a shot keeps it
+	int hopNeonTic;					// what you hit in this tic is hit by an ult
+	bool hopTune;
+	double hopTuneLoud;
+	Array<Actor> hopTurning;			// who still turns into his double
+	int hopScore, hopCombo, hopComboTic, hopScoreTic;
+	const HOP_TUNE = 5610;
+
+	void ArcadeThink()
+	{
+		if (hopArcadeLeft > 0) hopArcadeLeft--;
+		bool want = glean_arcade_world && health > 0 && (hopUlt > 0 || hopArcadeLeft > 0);
+		if (want != hopArcade)
+		{
+			hopArcade = want;
+			hopArcadeTic = Level.maptime;
+			hopTurning.Clear();
+			if (want)
+			{
+				hopScore = 0;
+				A_StartSound("glean/warpin", CHAN_AUTO, CHANF_DEFAULT, 0.6);
+				let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
+				Actor a;
+				while (a = Actor(it.Next())) if (ArcadeSkin.Double(a).Length() > 0) hopTurning.Push(a);
+				it = ThinkerIterator.Create("Inventory");
+				while (a = Actor(it.Next())) if (ArcadeSkin.Double(a).Length() > 0 && hopTurning.Find(a) == hopTurning.Size()) hopTurning.Push(a);
+			}
+			else if (health > 0) A_StartSound("glean/warpout", CHAN_AUTO, CHANF_DEFAULT, 0.6);
+		}
+		if (hopArcade)
+		{
+			double front = (Level.maptime - hopArcadeTic) * 110;
+			for (int i = hopTurning.Size() - 1; i >= 0; i--)
+			{
+				let a = hopTurning[i];
+				double far = a ? Distance2D(a) : 0;
+				if (a && far > front) continue;
+				hopTurning.Delete(i);
+				if (a) ArcadeTurn(a, far < 1200 && CheckSight(a));
+			}
+		}
+		if (hopComboTic > 0 && Level.maptime - hopComboTic > 70) hopCombo = 0;
+
+		// its tune, as long as the clock runs. The level's own music waits below it
+		bool tune = hopArcade && hopUlt > 0;
+		if (tune && !hopTune)
+		{
+			A_StartSound("glean/theme", HOP_TUNE, CHANF_LOOPING | CHANF_NOSTOP, 0.01, ATTN_NONE);
+			hopTuneLoud = 0;
+		}
+		if (tune || hopTuneLoud > 0)
+		{
+			hopTuneLoud = clamp(hopTuneLoud + (tune ? 0.1 : -0.12), 0, 1);
+			A_SoundVolume(HOP_TUNE, (0.55 + 0.07 * hopPower) * hopTuneLoud);
+			A_SoundPitch(HOP_TUNE, tune && hopUlt < ULT_ARROW ? 1.122 : 1.);		// a tone up: it runs out
+			SetMusicVolume(Level.MusicVolume * (1 - 0.93 * hopTuneLoud));
+			if (hopTuneLoud <= 0) A_StopSound(HOP_TUNE);
+		}
+		hopTune = tune;
+	}
+
+	void ArcadeTurn(Actor a, bool seen)
+	{
+		let s = ArcadeSkin.Get(a);
+		if (!s || s.masked) return;
+		s.far = Distance2D(a);
+		s.Mask();
+		if (!s.masked) return;
+		if (seen && a.bIsMonster && a.health > 0)
+		{
+			s.Flat(4, random[Arcade](0, 5));
+			GleanArcade.Bits(a.pos + (0, 0, a.height * 0.5), 2 + hopPower, 4, 5, a.radius * 0.6, 16, 4);
+		}
+	}
+
+	// --- light around you: soft, only as far as the gun would reach with a lamp in its barrel
+	Actor hopShine;
+	void ShineThink()
+	{
+		static const double most[] = { 0, 0, 0, 50, 64, 82, 108 };
+		double far = 0;
+		if (health > 0)
+		{
+			far = most[clamp(hopChain, 0, 6)];
+			if (hopUlt > 0) far = 56 + 11 * hopPower;
+			else if (hopWind > 0) far = 60 + 12 * hopLocked;
+			else if (hopGlow > 60) far = max(far, hopGlow * 0.4);
+		}
+		let l = GleanLight(hopShine);
+		if (far <= 0)
+		{
+			if (l) l.Destroy();
+			return;
+		}
+		if (!l)
+		{
+			l = GleanLight.On(self, 1, height * 0.7);
+			hopShine = l;
+			if (!l) return;
+		}
+		l.far += (far * frandom[Arcade](0.93, 1.05) - l.far) * 0.35;
+	}
+
+	void ArcadeOff()
+	{
+		hopWind = 0;
+		hopUlt = 0;
+		hopArcadeLeft = 0;
+		ArcadeThink();
+		ShineThink();
+	}
+
+	bool Infused(Actor by)
+	{
+		return hopArcade || hopNeonTic == Level.maptime || UltOn() || by && (by is "GleanRocket" || by is "GleanBFGBall" || by is "GleanWave");
+	}
+
+	// one bullet of an ult, for the eye
+	void UltTrace(double ang, double slope, int hue, double size = 3.4, bool puff = true)
+	{
+		Vector3 eye = (pos.xy + LeanBody(self), player.viewz - 10);
+		FLineTraceData hit;
+		LineTrace(ang, 2048, slope, 0, player.viewz - pos.z - 4, 0, 0, hit);
+		Vector3 end = hit.HitType == TRACE_HitNone ? Level.Vec3Offset(eye, (AngleToVector(ang, cos(slope)), -sin(slope)) * 2048) : hit.HitLocation;
+		GleanArcade.Streak(eye, end, hue, size);
+		if (puff && hit.HitType != TRACE_HitNone && hit.HitType != TRACE_HitActor) GleanArcade.Show("ArcadePuff", end - (AngleToVector(ang, 5), 0), 0.5 + 0.09 * hopPower);
+	}
+}
+
+// --- moving with arrows: a slide smears their colours over the ground, a hop splashes
+class ArcadeSmear : ArcadeFx
+{
+	Default
+	{
+		-FORCEXYBILLBOARD
+		+FLATSPRITE
+	}
+
+	static void Lay(DoomPlayer mo, Vector2 at, double way, int stripes)
+	{
+		let s = Spawn("ArcadeSmear", (at, mo.floorz + 0.4 + 0.08 * random[Arcade](0, 5)), NO_REPLACE);
+		if (!s) return;
+		s.angle = way;
+		static const StateLabel look[] = { "Two", "Three", "Four", "Five", "Six" };
+		s.SetStateLabel(look[clamp(stripes, 2, 6) - 2]);
+		s.tics += 5 * stripes;			// the more there are the longer it stays
+	}
+
+	States
+	{
+	Spawn:
+	Two:
+		GNS2 A 3 Bright; GNS2 B 14 Bright; GNS2 CDEFG 4 Bright; Stop;
+	Three:
+		GNS3 A 3 Bright; GNS3 B 14 Bright; GNS3 CDEFG 5 Bright; Stop;
+	Four:
+		GNS4 A 3 Bright; GNS4 B 14 Bright; GNS4 CDEFG 6 Bright; Stop;
+	Five:
+		GNS5 A 3 Bright; GNS5 B 14 Bright; GNS5 CDEFG 7 Bright; Stop;
+	Six:
+		GNS6 A 3 Bright; GNS6 B 14 Bright; GNS6 CDEFG 8 Bright; Stop;
+	}
+}
+
+// drops that jump out of a splash and hop once on the ground
+class ArcadeDrip : ArcadeFx
+{
+	Default
+	{
+		-NOINTERACTION
+		-NOGRAVITY
+		+MISSILE
+		+THRUACTORS
+		+NOTELEPORT
+		Radius 2;
+		Height 2;
+		Gravity 0.7;
+		BounceType "Doom";
+		BounceFactor 0.45;
+		WallBounceFactor 0.5;
+		BounceCount 2;
+		+CANBOUNCEWATER
+	}
+
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		special2 = random[Arcade](0, GleanArcade.Power() - 1);
+		sprite = GetSpriteIndex("GNB" .. special2);
+	}
+
+	override void Tick()
+	{
+		Super.Tick();
+		if (bDestroyed || isFrozen()) return;
+		if (GetAge() > 22) A_SetScale(scale.x * 0.86);
+		if (GetAge() > 34) Destroy();
+	}
+
+	States
+	{
+	Spawn:
+		#### A -1 Bright;
+		Stop;
+	Death:
+		#### B 5 Bright;
+		Stop;
+	}
+}
+
+extend class DoomPlayer
+{
+	Vector2 hopSmearAt;
+	bool hopSmearing;
+	const SMEAR_LONG = 20;
+
+	void SmearThink()
+	{
+		int n = min(hopHeld, HOP_MOST);
+		if (!hopSliding || n < 2 || health <= 0)
+		{
+			hopSmearing = false;
+			return;
+		}
+		double speed = vel.xy.Length();
+		if (speed < 4) return;
+		Vector2 way = vel.xy / speed;
+		double ang = VectorAngle(way.x, way.y);
+		if (!hopSmearing)
+		{
+			hopSmearing = true;
+			hopSmearAt = pos.xy - way * SMEAR_LONG;
+		}
+		Vector2 far = Level.Vec2Diff(hopSmearAt, pos.xy);
+		double d = far.Length();
+		if (d > 300) hopSmearAt = pos.xy;		// a teleporter
+		else for (; d >= SMEAR_LONG; d -= SMEAR_LONG)
+		{
+			hopSmearAt = Level.Vec2Offset(hopSmearAt, far.Unit() * SMEAR_LONG);
+			ArcadeSmear.Lay(self, hopSmearAt, VectorAngle(far.x, far.y), n);
+		}
+		// sparks from under the boots: out to both sides, and left behind
+		int many = GleanArcade.Loud() ? 1 + n / 2 : 1;
+		FSpawnParticleParams p;
+		p.style = STYLE_Normal;
+		p.flags = SPF_FULLBRIGHT;
+		p.color1 = 0xffffff;
+		p.startalpha = 1;
+		Vector2 side = (-way.y, way.x);
+		for (int i = 0; i < 2 * many; i++)
+		{
+			int s = i % 2 ? 1 : -1;
+			p.texture = TexMan.CheckForTexture(String.Format(i % 3 ? "GNB%dB0" : "GNB%dD0", random[Arcade](0, n - 1)), TexMan.Type_Any);
+			Vector2 at = Level.Vec2Offset(pos.xy, way * frandom[Arcade](18, 46) + side * s * frandom[Arcade](8, 14 + n));
+			p.pos = (at, floorz + 2);
+			p.vel = (way * speed * frandom[Arcade](0.35, 0.8) + side * s * frandom[Arcade](1.5, 3 + 0.6 * n), frandom[Arcade](1.5, 3 + 0.5 * n));
+			p.accel = (0, 0, -0.5);
+			p.lifetime = random[Arcade](8, 15);
+			p.size = frandom[Arcade](2, 3 + 0.35 * n);
+			p.sizestep = -p.size * 0.5 / p.lifetime;
+			Level.SpawnParticle(p);
+		}
+	}
+
+	// into the slide: a small one
+	void SlideTouch()
+	{
+		if (hopTiming != 2 || hopHeld < 1) return;
+		GleanArcade.Bits((pos.xy + vel.xy * 1.5, floorz + 3), 3 + hopHeld, 3 + 0.4 * hopHeld, 3.5, 10, 14, 3.5);
+	}
+
+	// off the ground: a crown of drops and a ring that runs away over the floor. The more arrows the higher
+	void HopSplash(double speed)
+	{
+		int n = min(hopHeld, HOP_MOST);
+		if (n < 1) return;
+		Vector2 way = speed > 1 ? vel.xy.Unit() : AngleToVector(angle);
+		// it moves along a little, or you would never see it
+		Vector3 at = (Level.Vec2Offset(pos.xy, way * (14 + speed * 1.6)), floorz + 1);
+		let w = GleanArcade.Show("ArcadeWave", at, 0.3 + 0.1 * n);
+		if (w) w.vel.xy = way * speed * 0.55;
+		if (n >= 4 && w)
+		{
+			w = GleanArcade.Show("ArcadeWave", at + (0, 0, 0.5), 0.16 + 0.07 * n);
+			if (w) w.vel.xy = way * speed * 0.55;
+		}
+		int drops = GleanArcade.Loud() ? 5 + 2 * n : 3 + n;
+		for (int i = 0; i < drops; i++)
+		{
+			let d = Spawn("ArcadeDrip", at + (0, 0, 3), NO_REPLACE);
+			if (!d) continue;
+			double a = i * 360. / drops + frandom[Arcade](-10, 10);
+			d.vel = (way * speed * 0.6 + AngleToVector(a, 2.4 + 0.55 * n), frandom[Arcade](3.5, 5 + 0.8 * n));
+			d.A_SetScale(frandom[Arcade](0.45, 0.6 + 0.07 * n));
+		}
+		GleanArcade.Bits(at + (0, 0, 2), 3 * n, 2 + 0.5 * n, 4 + 0.6 * n, 5, 16, 3.5);
+		if (n >= 3) GleanArcade.Flare((pos.xy, floorz + 16), n - 1, 34 + 12 * n, 7);
+	}
+}

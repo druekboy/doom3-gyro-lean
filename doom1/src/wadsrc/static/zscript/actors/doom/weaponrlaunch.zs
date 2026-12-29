@@ -52,6 +52,9 @@ class RocketLauncher : DoomWeapon
 		MISG B 12 A_FireMissile;
 		MISG B 0 A_ReFire;
 		Goto Ready;
+	Ult:
+		MISG B 1 A_GunFlash;
+		Goto Fire+1;
 	Alt:
 		MISG B 8 A_AltMine;
 		MISG B 10;

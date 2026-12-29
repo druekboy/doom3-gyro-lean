@@ -94,7 +94,12 @@ extend class StateProvider
 		}
 
 		let mo = DoomPlayer(self);
-		if (mo && mo.UltOn()) damage = damage * 3 / 2;
+		if (mo && mo.UltOn())
+		{
+			damage = damage * 3 / 2;
+			pufftype = "ArcadeBulletPuff";
+			GleanArcade.Bits((pos.xy + AngleToVector(angle, 34), player.viewz - 14), 2, 5, 6, 5, 14, 4);
+		}
 
 		double ang = angle + spread_xy * (Random2[Saw]() / 255.);
 		double slope = AimLineAttack (ang, range, t) + spread_z * (Random2[Saw]() / 255.);

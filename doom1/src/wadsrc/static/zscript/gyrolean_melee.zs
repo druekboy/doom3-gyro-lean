@@ -94,7 +94,7 @@ extend class DoomPlayer
 	int hopFireAsk;
 	bool PressWaits()
 	{
-		return Swapping() || !(player.ReadyWeapon is "BFG9000") && WindingUp();
+		return hopWind > 0 || Swapping() || !(player.ReadyWeapon is "BFG9000") && WindingUp();
 	}
 
 	void FireBuffer(bool fresh)
@@ -106,14 +106,14 @@ extend class DoomPlayer
 			hopAltLate = false;
 		}
 		if (hopFireAsk <= 0) return;
-		if (hopKicking <= 0) player.cmd.buttons |= BT_ATTACK;
+		if (hopKicking <= 0 && hopWind <= 0) player.cmd.buttons |= BT_ATTACK;
 		if (!PressWaits()) hopFireAsk--;
 	}
 
 	// after the guns have moved: did it go off?
 	void FireBufferDone()
 	{
-		if (hopFireAsk <= 0 || Swapping()) return;
+		if (hopFireAsk <= 0 || hopWind > 0 || Swapping()) return;
 		let w = player.ReadyWeapon;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		State from = w ? w.FindState("Fire") : null;
@@ -129,7 +129,7 @@ extend class DoomPlayer
 	void KickLock()
 	{
 		hopKickNext = null;
-		if (hopKicking <= 0) return;
+		if (hopKicking <= 0 && hopWind <= 0) return;
 		player.cmd.buttons &= ~BT_ATTACK;
 		if (player.PendingWeapon == WP_NOCHANGE) return;
 		hopKickNext = player.PendingWeapon;
@@ -253,7 +253,7 @@ extend class DoomPlayer
 			hopFireAsk = hopAltAsk = 0;
 		}
 		hopMeleeOld = now;
-		if (hopMeleeAsk <= 0) return;
+		if (hopMeleeAsk <= 0 || hopWind > 0) return;
 		if (WindingUp())		// that one is still yours
 		{
 			if (player.ReadyWeapon is "BFG9000") hopMeleeAsk--;

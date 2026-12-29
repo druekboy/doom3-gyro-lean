@@ -54,6 +54,9 @@ class BFG9000 : DoomWeapon
 		BFGG B 10 A_FireBFG;
 		BFGG B 20 A_ReFire;
 		Goto Ready;
+	Ult:
+		BFGG B 6 A_GunFlash;
+		Goto Fire+2;
 	Alt:
 		BFGG A 20 A_BFGsound;
 		BFGG B 10 A_GunFlash;

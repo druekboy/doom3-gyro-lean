@@ -98,7 +98,14 @@ extend class StateProvider
 		for (int i = 0; i < blades; i++)
 		{
 			let b = SpawnPlayerMissile("GleanWave", angle + (i - (blades - 1) * 0.5) * 5, nofreeaim: true);
-			if (b) b.SetDamage(10 + 3 * n);
+			if (b)
+			{
+				b.SetDamage(10 + 3 * n);
+				b.A_SetTranslation(String.Format("GleanHue%d", i % 6));
+				b.A_SetRenderStyle(0.9, STYLE_Translucent);
+				b.special2 = i;
+				if (i % 6 == 3) GleanLight.On(b, 80, 0, i);
+			}
 		}
 		A_StartSound("weapons/calamityblade/shoot", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.8);
 		A_StartSound("weapons/calamityblade/explode", CHAN_AUTO, CHANF_DEFAULT, 0.4 + 0.1 * n, ATTN_NORM, 0.6);
@@ -110,7 +117,7 @@ extend class StateProvider
 class GleanBurn : Inventory
 {
 	int left, age;
-	Actor from;
+	Actor from, lamp;
 	const TIME = 35 * 3;
 
 	static void Give(Actor m, Actor who)
@@ -125,6 +132,7 @@ class GleanBurn : Inventory
 		}
 		b.left = TIME;
 		b.from = who;
+		if (!b.lamp) b.lamp = GleanLight.On(m, 58, m.height * 0.5, 0, true);
 	}
 
 	override void DoEffect()
@@ -132,6 +140,7 @@ class GleanBurn : Inventory
 		Super.DoEffect();
 		if (!owner || owner.health <= 0 || left-- <= 0)
 		{
+			if (lamp) lamp.Destroy();
 			Destroy();
 			return;
 		}
@@ -184,6 +193,15 @@ class GleanFire : Actor
 		f.target = who;
 		f.left = time + random[Burn](0, 20);
 		f.big = size;
+		let mo = DoomPlayer(who);
+		if (mo && mo.UltOn())
+		{
+			f.special2 = 1 + random[Arcade](0, 5);
+			f.A_SetRenderStyle(f.alpha, STYLE_Translucent);
+			f.A_SetTranslation(String.Format("GleanHue%d", f.special2 - 1));
+		}
+		// it lights the ground around it, no more than that
+		if (random[Arcade](0, 2) == 0) GleanLight.On(f, 52 * size, 14, f.special2 - 1, f.special2 == 0);
 		f.A_SetScale(size * frandom[Burn](0.33, 0.44), size * frandom[Burn](0.33, 0.52));
 		f.bXFlip = random[Burn](0, 1);
 		f.SetState(f.SpawnState + random[Burn](0, 3));
@@ -231,6 +249,13 @@ class GleanFire : Actor
 			f.A_SetScale(0.95 - 0.2 * i);
 			if (target) f.alpha *= clamp((Distance2D(target) - 30) / 110., 0.15, 1.);
 			f.vel.z = 5 + 3 * i;
+			if (special2 > 0) f.A_SetRenderStyle(f.alpha, STYLE_Translucent);
+			if (special2 > 0) f.A_SetTranslation(String.Format("GleanHue%d", (special2 + i) % 6));
+		}
+		if (special2 > 0)
+		{
+			GleanArcade.Bits(pos + (0, 0, 12), 4, 5, 13, 8, 28, 6, special2);
+			if (random[Arcade](0, 3) == 0) GleanArcade.Show("ArcadeBlast", pos + (0, 0, 40), 0.7);
 		}
 		Array<Actor> who;
 		let it = BlockThingsIterator.Create(self, 90);
@@ -424,6 +449,12 @@ class GleanBladeTrail : Actor
 
 class GleanWave : ID24IncineratorProjectile
 {
+	override void Tick()
+	{
+		Super.Tick();
+		if (!bDestroyed && !isFrozen() && bMissile && (GetAge() + special2) % 3 == 0) GleanArcade.Bits(pos, 1, 1, 1, 6, 14, 5, special2);
+	}
+
 	Default
 	{
 		Speed 26;

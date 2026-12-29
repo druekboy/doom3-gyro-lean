@@ -93,6 +93,7 @@ extend class DoomPlayer
 			hopAltLate = hopKicking > 0 || Swapping();
 		}
 		FireBuffer(fireNow && !altNow);
+		if (hopWind > 0) return;
 		if (hopKicking > 0 || Swapping())
 		{
 			if (hopAltAsk > 0 && !Swapping() && --hopAltAsk == 0) hopAltLate = false;
@@ -443,10 +444,16 @@ extend class StateProvider
 		A_StartSound("weapons/shotgf", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1.3);
 		A_StartSound("weapons/pistol", CHAN_AUTO, CHANF_DEFAULT, 1., ATTN_NORM, 0.6);
 		int left = 160;
+		mo.UltTrace(angle, BulletSlope(), mo.hopBigShot++, 6);
+		mo.UltTrace(angle, BulletSlope(), mo.hopBigShot + 2, 3, false);
+		mo.hopDipping = 0;
+		let ring = GleanArcade.Show("ArcadeRing", (pos.xy + AngleToVector(angle, 70), player.viewz - 10 - 70 * tan(BulletSlope())), 0.18 + 0.045 * mo.hopPower);
+		if (ring) ring.vel = vel + (AngleToVector(angle, 9), 0);
+		GleanArcade.Flare(pos + (AngleToVector(angle, 40), 36), mo.hopBigShot, 60 + 14 * mo.hopPower, 6);
 		for (int i = 0; i < 24 && left > 0; i++)
 		{
 			FTranslatedLineTarget t;
-			LineAttack(angle, PLAYERMISSILERANGE, BulletSlope(), left, 'Hitscan', "BulletPuff", 0, t);
+			LineAttack(angle, PLAYERMISSILERANGE, BulletSlope(), left, 'Hitscan', "ArcadeBulletPuff", 0, t);
 			let m = t.linetarget;
 			if (!m || m.health > 0) break;
 			left = min(left - 1, -m.health);
@@ -539,7 +546,8 @@ extend class StateProvider
 			double ang = angle;
 			if (player.refire++) ang += Random2[GunShot]() * (5.625 / 256) * (up ? 0.2 : 1.2 - 0.7 * spin);
 			FTranslatedLineTarget t;
-			LineAttack(ang, PLAYERMISSILERANGE, BulletSlope(), 5 * random[GunShot](1, 3), 'Hitscan', "BulletPuff", 0, t);
+			LineAttack(ang, PLAYERMISSILERANGE, BulletSlope(), 5 * random[GunShot](1, 3), 'Hitscan', ult ? "ArcadeBulletPuff" : "BulletPuff", 0, t);
+			if (ult) mo.UltTrace(ang, BulletSlope(), mo.hopBigShot++, up ? 4.5 : 3.4);
 			if (up && t.linetarget && t.linetarget.bIsMonster) t.linetarget.vel.xy += AngleToVector(ang, 0.5 * sqrt(100. / max(t.linetarget.Mass, 100)));
 		}
 		let gun = player.FindPSprite(PSP_WEAPON);
@@ -591,7 +599,6 @@ extend class StateProvider
 			A_StartSound("glean/beam", DoomPlayer.HOP_BEAM, CHANF_LOOPING);
 			A_StartSound("weapons/bfgx", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, 1.3);
 		}
-		player.extralight = 1 + Level.maptime % 2;
 		mo.BeamHurt();
 		return ResolveState(null);
 	}
@@ -654,6 +661,19 @@ extend class StateProvider
 		if (mo && mo.AltPay(false)) SpawnPlayerMissile("GleanStar");
 	}
 }
+
+class ArcadeBulletPuff : BulletPuff
+{
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		GleanArcade.Tint(self, "P");
+	}
+	Default { RenderStyle "Normal"; Alpha 1; +FORCEXYBILLBOARD }
+	States { Spawn: #### ABCDE 2 Bright; Stop; Melee: #### BCDE 2 Bright; Stop; }
+}
+
+extend class DoomPlayer { int hopBigShot; }		// which colour is next
 
 class GleanPellet : Actor
 {
@@ -819,6 +839,11 @@ class GleanTorch : SpotLight
 
 class GleanBeamHit : Actor
 {
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		GleanArcade.Tint(self, "P");
+	}
 	Default
 	{
 		+NOBLOCKMAP
@@ -826,11 +851,12 @@ class GleanBeamHit : Actor
 		+NOINTERACTION
 		RenderStyle "Add";
 		Alpha 0.8;
+		Scale 0.65;
 	}
 	States
 	{
 	Spawn:
-		PLSE ABCDE 2 Bright;
+		#### ABCDE 2 Bright { if (random[Beam](0, 3) == 0) GleanArcade.Bits(pos, 1, 4, 5, 2, 14, 4); }
 		Stop;
 	}
 }
@@ -996,6 +1022,10 @@ extend class DoomPlayer
 		LineAttack(ang, range, slope, damage, 'Melee', "GleanPunch", LAF_ISMELEEATTACK, t);
 		let m = t.linetarget;
 		if (!m) return null;
+		Vector3 blow = m.pos + (0, 0, m.height * 0.6);
+		GleanArcade.Show("ArcadeStar", blow - (AngleToVector(ang, m.radius + 4), 0), (0.6 + 0.12 * hopPower) * force);
+		GleanArcade.Chevrons(blow, ang, -8, 3 + hopPower, 14 + 1.6 * hopPower, 22, 12, 11);
+		hopDipping -= 4;
 		A_StartSound("*fist", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 0.75);
 		A_StartSound("weapons/rocklx", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 1.7);
 		if (m.bIsMonster) Throw(m, ang, 29 * force, force, full);
@@ -1005,8 +1035,16 @@ extend class DoomPlayer
 
 class GleanPunch : BulletPuff
 {
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		GleanArcade.Tint(self, "P");
+	}
+	States { Spawn: Melee: #### ABCDE 2 Bright; Stop; }
 	Default
 	{
+		RenderStyle "Normal";
+		Alpha 1;
 		+NOEXTREMEDEATH			// the wall does that
 		+PUFFGETSOWNER
 	}
@@ -1024,7 +1062,9 @@ class GleanThrown : Thinker
 	void Splat(double speed)
 	{
 		Vector3 way = (last.Unit(), 0);
-		int blood = who.bNoBlood ? 0 : 8;
+		bool arcade = by && by.hopArcade;
+		if (arcade) GleanArcade.Blast(who.pos + (0, 0, who.height * 0.5) - way * 6, 0.5 + 0.1 * by.hopPower, 6 + 3 * by.hopPower);
+		int blood = who.bNoBlood || arcade ? 0 : 8;
 		for (int i = 0; i < blood; i++)
 		{
 			let b = Actor.Spawn("Blood", who.pos + (frandom[Splat](-12, 12), frandom[Splat](-12, 12), who.height * frandom[Splat](0.2, 0.9)), ALLOW_REPLACE);
@@ -1077,6 +1117,8 @@ extend class DoomPlayer
 	{
 		vel.xy = AngleToVector(angle, clamp(vel.xy.Length(), 20., 24.));
 		hopThru = true;
+		GleanArcade.Chevrons(pos + (0, 0, 12), angle + 180, -6, 1 + hopPower / 3, 6, 20, 14, 12);
+		GleanArcade.Bits(pos + (AngleToVector(angle, -10), 6), 1 + hopPower / 2, 3, 4, 14, 18, 5);
 		int step = hopAltStep++;
 		if (step % 2) return;
 		Array<Actor> cut;
@@ -1092,7 +1134,8 @@ extend class DoomPlayer
 		{
 			let m = cut[i];
 			if (!m) continue;
-			m.SpawnBlood(m.pos + (0, 0, m.height * 0.6), AngleTo(m), 20);
+			if (!hopArcade) m.SpawnBlood(m.pos + (0, 0, m.height * 0.6), AngleTo(m), 20);
+			GleanArcade.Bits(m.pos + (0, 0, m.height * 0.6), 2 + hopPower * 2 / 3, 7, 8, 8, 20, 5);
 			m.DamageMobj(self, self, 6 * random[Saw](2, 5), 'Melee');
 		}
 		A_StartSound(cut.Size() ? "weapons/sawhit" : "weapons/sawfull", CHAN_WEAPON, CHANF_DEFAULT, 1., ATTN_NORM, 1.1);
@@ -1185,6 +1228,11 @@ class GleanDaze : Actor
 
 class GleanPrism : Actor
 {
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		GleanArcade.Tint(self, "O");
+	}
 	int lit;
 
 	Default
@@ -1195,9 +1243,7 @@ class GleanPrism : Actor
 		Projectile;
 		-ACTIVATEIMPACT
 		-ACTIVATEPCROSS
-		RenderStyle "Add";
-		Alpha 0.8;
-		Scale 1.8;
+		Scale 0.7;
 		SeeSound "weapons/plasmaf";
 		DeathSound "weapons/plasmax";
 	}
@@ -1215,7 +1261,7 @@ class GleanPrism : Actor
 		}
 		if (GetAge() == 14) vel = (0, 0, 0);
 		lit = max(0, lit - 1);
-		A_SetScale(1.8 + 0.25 * lit + frandom[Beam](0, 0.15));
+		A_SetScale(0.7 + 0.1 * lit + frandom[Beam](0, 0.06));
 	}
 
 	// passes through people, stops at walls
@@ -1243,11 +1289,7 @@ class GleanPrism : Actor
 			if (!m) continue;
 			Vector3 way = Vec3To(m) + (0, 0, m.height * 0.5 - 8);
 			int steps = min(int(way.Length() / 11), 40);
-			for (int j = 1; j < steps; j++)
-			{
-				let s = Spawn("GleanRay", Vec3Offset(way.x * j / steps, way.y * j / steps, 8 + way.z * j / steps));
-				if (s) s.A_SetScale(0.95 - 0.45 * j / steps);
-			}
+			GleanArcade.Streak(pos + (0, 0, 8), m.pos + (0, 0, m.height * 0.5), mo.hopBigShot++, 5, 13);
 			Spawn("GleanBeamHit", m.pos + (0, 0, m.height * 0.5), ALLOW_REPLACE);
 			m.DamageMobj(self, mo, damage, 'None');
 		}
@@ -1256,30 +1298,11 @@ class GleanPrism : Actor
 	States
 	{
 	Spawn:
-		PLSS AB 3 Bright;
+		#### ABCDEF 2 Bright;
 		Loop;
 	Death:
-		PLSS A 0 Bright { vel = (0, 0, 0); }
+		#### A 0 Bright { vel = (0, 0, 0); }
 		Goto Spawn;
-	}
-}
-
-// a piece of a split beam
-class GleanRay : Actor
-{
-	Default
-	{
-		+NOBLOCKMAP
-		+NOGRAVITY
-		+NOINTERACTION
-		RenderStyle "Add";
-		Alpha 0.9;
-	}
-	States
-	{
-	Spawn:
-		PLSS A 3 Bright;
-		Stop;
 	}
 }
 
@@ -1335,6 +1358,11 @@ extend class DoomPlayer
 			if (m && m.bIsMonster) Throw(m, AngleTo(m), 26 * close, 1., fall > 90);
 
 		}
+		GleanArcade.Show("ArcadeWave", (pos.xy, floorz + 1), reach / 55 * (0.6 + 0.07 * hopPower));
+		GleanArcade.Show("ArcadeWave", (pos.xy, floorz + 2), reach / 95);
+		for (int i = 0; i < 6 + hopPower; i++) GleanArcade.Chevrons(pos + (0, 0, 8), i * 360. / (6 + hopPower), -6, 1 + hopPower / 3, reach / 9, 12, 18);
+		GleanArcade.Bits(pos + (0, 0, 6), 10 + 7 * hopPower, 8 + hopPower, 7 + hopPower, 16, 34, 4 + 0.5 * hopPower);
+		GleanArcade.Flare(pos + (0, 0, 20), 0, reach, 16);
 		for (int i = 0; i < 30; i++)
 		{
 			let d = Spawn("GleanDust", pos + (AngleToVector(i * 12, 20), 4), ALLOW_REPLACE);

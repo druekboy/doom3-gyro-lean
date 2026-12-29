@@ -58,6 +58,9 @@ class SuperShotgun : DoomWeapon
 		SHT2 H 6 A_CloseShotgun2;
 		SHT2 A 5 A_ReFire;
 		Goto Ready;
+	Ult:
+		SHT2 A 1;
+		Goto Fire+1;
 	Alt:
 		SHT2 A 3;
 		SHT2 A 7 A_AltBounce;
@@ -116,6 +119,7 @@ extend class StateProvider
 
 		let mo = DoomPlayer(self);
 		int arrows = mo ? mo.TakeCharge() : 0;
+		if (arrows > 0) mo.hopNeonTic = Level.maptime;
 		for (int i = 0 ; i < 20 + 10 * arrows ; i++)		// and a wide wall, for everyone
 		{
 			int damage = int(5 * random[FireSG2](1, 3) * (1. + 0.55 * arrows));
@@ -128,7 +132,9 @@ extend class StateProvider
 			// can deviate by as many as ~7.097 degrees.
 
 			FTranslatedLineTarget t;
-			LineAttack (ang, PLAYERMISSILERANGE, pitch + Random2[FireSG2]() * (7.097 / 256), damage, 'Hitscan', "BulletPuff", 0, t);
+			double slope = pitch + Random2[FireSG2]() * (7.097 / 256);
+			LineAttack (ang, PLAYERMISSILERANGE, slope, damage, 'Hitscan', arrows > 0 ? "ArcadeBulletPuff" : "BulletPuff", 0, t);
+			if (arrows > 0 && i % 2) mo.UltTrace(ang, slope, i / 2, 4.4, false);
 			if (arrows > 0 && t.linetarget && Distance2D(t.linetarget) < 400) mo.ChargeHit(t.linetarget);
 		}
 		if (arrows > 0)

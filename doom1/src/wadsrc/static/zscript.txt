@@ -156,6 +156,7 @@ version "5.0.0"
 #include "zscript/gyrolean_alt.zs"
 #include "zscript/gyrolean_id24.zs"
 #include "zscript/gyrolean_melee.zs"
+#include "zscript/gyrolean_arcade.zs"
 
 #include "zscript/actors/raven/artiegg.zs"
 #include "zscript/actors/raven/artitele.zs"

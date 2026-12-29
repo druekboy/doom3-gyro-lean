@@ -46,7 +46,7 @@ class DoomPlayer : PlayerPawn
 	int hopKeep;						// tics that nothing breaks it
 	int hopFed, hopDodged;				// when the last kill and the last dodge were
 
-	native static clearscope void DrawBlade(double left, double top, double dx, double dy, int index, double lit, double seen, bool ghost, double time);
+	native static clearscope void DrawBlade(double left, double top, double dx, double dy, double hue, double lit, double seen, bool ghost, double time, double fill);
 	native static Vector2 LeanBody(Actor mo);	// how far the body is over while leaning
 
 	// hopChain are the arrows you can spend. Spent ones stay as empty ones, that still hold your speed; new ones fill
@@ -200,6 +200,11 @@ class DoomPlayer : PlayerPawn
 		if (hopGrewTic > now) hopGrewTic = -99;
 		if (hopPopTic > now) hopPopTic = 0;
 		if (hopSpentTic > now) hopSpentTic = 0;
+		if (hopLockTic > now + 1) hopLockTic = 0;
+		if (hopArcadeTic > now) hopArcadeTic = 0;
+		if (hopComboTic > now) hopComboTic = hopCombo = 0;
+		if (hopScoreTic > now) hopScoreTic = 0;
+		if (hopNeonTic > now) hopNeonTic = 0;
 		if (hopFallTic > now) hopFallTic = 0;
 		if (hopDropTic > now) hopDropTic = 0;
 		if (hopFed > now) hopFed = 0;
@@ -302,6 +307,7 @@ class DoomPlayer : PlayerPawn
 		TorchThink();
 		hopKicking = 0;
 		LegThink();
+		if (hopArcade || hopShine || hopTuneLoud > 0) ArcadeOff();
 		Super.DeathThink();
 	}
 
@@ -439,6 +445,7 @@ class DoomPlayer : PlayerPawn
 				hopLetGo = 0;
 				if (hopTiming < 2) ChainBreak();
 				A_StartSound("glean/slide", CHAN_AUTO, CHANF_DEFAULT, 0.35);
+				SlideTouch();
 			}
 
 			if (hopSliding)
@@ -506,6 +513,7 @@ class DoomPlayer : PlayerPawn
 					}
 					Vel.xy = AngleToVector(heading, speed);
 				}
+				if (hopSliding) HopSplash(speed);
 				// low gravity makes a hop slow; a softer push keeps it from going much higher
 				hopGravity = clamp(CVar.FindCVar('glean_hop_gravity').GetFloat(), 0.2, 1.);
 				Vel.z = up * hopGravity ** 0.35;
@@ -545,6 +553,7 @@ class DoomPlayer : PlayerPawn
 			}
 			player.Vel *= 0.85;		// the gun calms down
 		}
+		SmearThink();
 		// a jump doesn't get you up anything you couldn't step on before
 		MaxStepHeight = player.onground ? Default.MaxStepHeight : clamp(Default.MaxStepHeight - max(0., pos.z - max(hopFloor, floorz)), 0., Default.MaxStepHeight);
 

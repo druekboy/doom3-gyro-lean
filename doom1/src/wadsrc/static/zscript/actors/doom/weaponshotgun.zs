@@ -55,6 +55,9 @@ class Shotgun : DoomWeapon
 		SHTG A 3;
 		SHTG A 7 A_ReFire;
 		Goto Ready;
+	Ult:
+		SHTG A 1;
+		Goto Fire+1;
 	Alt:
 		SHTG A 3;
 		SHTG A 9 A_AltBlast;
@@ -105,6 +108,7 @@ extend class StateProvider
 
 		let mo = DoomPlayer(self);
 		int arrows = mo ? mo.TakeCharge() : 0;
+		if (arrows > 0) mo.hopNeonTic = Level.maptime;
 		for (int i = 0; i < 7 + 10 * arrows; i++)		// every arrow is another load, all of it for whoever stands there
 		{
 			GunShot (false, "BulletPuff", pitch, arrows, arrows > 0 ? 0.75 : 1., 1. + 0.45 * arrows);

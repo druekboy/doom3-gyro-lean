@@ -5185,6 +5185,7 @@ AActor *P_LinePickActor(AActor *t1, DAngle angle, double distance, DAngle pitch,
 
 void P_TraceBleed(int damage, const DVector3 &pos, AActor *actor, DAngle angle, DAngle pitch)
 {
+	if (GyroLean_Arcade()) return;		// no blood in there
 	if (!cl_bloodsplats)
 		return;
 

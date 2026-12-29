@@ -307,7 +307,7 @@ void FThinkerCollection::RunClientSideThinkers(FLevelLocals* Level)
 	}
 
 	recreateLights();
-	if (!dolights && !paused) if (AActor* torch = GyroLean_Torch()) for (auto light : torch->AttachedLights) light->Tick();
+	if (!dolights && !paused) GyroLean_TickLights(Level);
 	if (dolights && !paused)
 	{
 		if (!csprofilethinkers)

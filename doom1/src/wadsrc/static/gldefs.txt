@@ -17,4 +17,14 @@ HardwareShader PostProcess Scene
 	Shader "shaders/glean/speed.fp" 330
 	Uniform float strength
 	Uniform float time
+	Uniform float arrows
+}
+
+HardwareShader PostProcess Scene
+{
+	Name "gleanarcade"
+	Shader "shaders/glean/arcade.fp" 330
+	Uniform float reach
+	Uniform float time
+	Uniform float power
 }

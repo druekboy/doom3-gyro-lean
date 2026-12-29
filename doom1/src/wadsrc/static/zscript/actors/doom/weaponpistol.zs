@@ -102,8 +102,14 @@ extend class StateProvider
 		}
 
 		FTranslatedLineTarget t;
+		if (arrows > 0) pufftype = "ArcadeBulletPuff";
 		LineAttack(ang, PLAYERMISSILERANGE, pitch, damage, 'Hitscan', pufftype, 0, t);
-		if (arrows > 0) DoomPlayer(self).ChargeHit(t.linetarget);
+		if (arrows > 0)
+		{
+			let mo = DoomPlayer(self);
+			mo.ChargeHit(t.linetarget);
+			if (mo.hopBigShot++ % 2) mo.UltTrace(ang, pitch, mo.hopBigShot / 2, 4.4, false);
+		}
 	}
 
 	//===========================================================================
