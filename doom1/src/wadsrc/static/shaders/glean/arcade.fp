@@ -54,6 +54,9 @@ void main()
 	float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
 	float pure = smoothstep(0.62, 0.8, (most - least) / max(most, 0.01)) * smoothstep(0.55, 0.72, most);
 	pure = max(pure, smoothstep(0.9, 0.97, least));		// and white
+	// ... and what is one of its own: creatures are drawn not quite solid, 248 of 255
+	float a = texture(InputTexture, uv).a;
+	if (a > 0.935 && a < 0.985) pure = 1.0;
 	vec3 made = mix(night, c, pure);
 	if (mod(at.y, 2.0) > 0.5) made *= 0.93;
 	FragColor = vec4(made, plain.a);
