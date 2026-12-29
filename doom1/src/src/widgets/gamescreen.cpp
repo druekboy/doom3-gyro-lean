@@ -166,6 +166,7 @@ public:
 	static WindowParams Whole()
 	{
 		WindowParams p;
+		p.resizable = false;
 		const Size s = GetScreenSize();
 		p.size.width = (unsigned)s.width;
 		p.size.height = (unsigned)s.height;
