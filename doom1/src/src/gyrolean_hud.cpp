@@ -943,19 +943,19 @@ void GyroLean_GunFire()
 // left, top, dx, dy: where on the screen and how big one of Doom's pixels is. lit: up to 1 = white, down to -1 = dark.
 // fill: how much gas is left in it, from the bottom up
 //==========================================================================
-static const int TUBE_W = 30, TUBE_H = 32;
+static const int TUBE_W = 44, TUBE_H = 44, TUBE_OFF = 4;		// with room for its glow
 
 struct FTube
 {
-	enum { NONE, INK, FRAME, PLATE, TUBE, CAP };
+	enum { NONE, HALO, INK, FRAME, BOLT, PLATE, TUBE, CAP };
 	uint8_t kind[TUBE_H][TUBE_W] = {};
-	float middle[TUBE_H][TUBE_W], along[TUBE_H][TUBE_W], grain[TUBE_H][TUBE_W];
+	float across[TUBE_H][TUBE_W], along[TUBE_H][TUBE_W], grain[TUBE_H][TUBE_W], off[TUBE_H][TUBE_W];
 	PalEntry metal[TUBE_H][TUBE_W];
 
 	static bool In(int x, int y)
 	{
-		const double px = x - 1, py = y - 1, k = fabs(py - 14.5);
-		return px >= 0 && k < 15 && px >= (k < 11 ? 10.5 - k : 0) && px < 26.5 - k;
+		const double px = x - TUBE_OFF, py = y - TUBE_OFF, k = fabs(py - 17.5);
+		return px >= 0 && k < 18 && px >= (k < 12 ? 11.5 - k : 0) && px < 34.5 - k;
 	}
 
 	FTube()
@@ -965,38 +965,55 @@ struct FTube
 		{
 			double d = 1e9;
 			if (!In(x, y)) d = 0;
-			else for (int v = -8; v <= 8; v++) for (int u = -8; u <= 8; u++) if (!In(x + u, y + v)) d = std::min(d, sqrt(double(u * u + v * v)));
+			else for (int v = -11; v <= 11; v++) for (int u = -11; u <= 11; u++) if (!In(x + u, y + v)) d = std::min(d, sqrt(double(u * u + v * v)));
 			deep[y + 2][x + 2] = d;
 		}
 		static const uint8_t order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 		for (int y = 0; y < TUBE_H; y++) for (int x = 0; x < TUBE_W; x++)
 		{
-			const double k = fabs(y - 15.5), d = deep[y + 2][x + 2];
-			middle[y][x] = float(fabs(x - 1 - (18.6 - k)));
-			along[y][x] = float(k / 14.5);
+			const double k = fabs(y - TUBE_OFF - 17.5), d = deep[y + 2][x + 2], px = x - TUBE_OFF;
+			// -1 on its left edge, 1 on its right one; the bend is round
+			const double side = px - (23.2 - std::max(k, 1.5));
+			across[y][x] = float(side / 6.6);
+			along[y][x] = float(k / 17.5);
 			grain[y][x] = order[y % 4][x % 4] / 16.f;
+			off[y][x] = 9;
 			if (!In(x, y))
 			{
-				kind[y][x] = In(x - 1, y) || In(x + 1, y) || In(x, y - 1) || In(x, y + 1) ? INK : NONE;
+				if (In(x - 1, y) || In(x + 1, y) || In(x, y - 1) || In(x, y + 1)) { kind[y][x] = INK; continue; }
+				for (int v = -4; v <= 4; v++) for (int u = -4; u <= 4; u++) if (In(x + u, y + v)) off[y][x] = std::min(off[y][x], float(sqrt(double(u * u + v * v))));
+				if (off[y][x] < 4.3) kind[y][x] = HALO;
 				continue;
 			}
 			// steel, light from the upper left
 			const double gx = (deep[y + 2][x + 3] - deep[y + 2][x + 1]) / 2, gy = (deep[y + 3][x + 2] - deep[y + 1][x + 2]) / 2;
 			const double light = floor(std::clamp(0.5 + (gx * 0.45 + gy * 0.75) * 0.6, 0., 1.) * 6 + grain[y][x]) / 6;
 			auto tone = [&](double c) { return uint8_t(std::clamp(c * (0.35 + 1.65 * light), 0., 255.)); };
-			metal[y][x] = PalEntry(255, tone(78), tone(82), tone(98));
+			metal[y][x] = PalEntry(255, tone(86), tone(90), tone(106));
 			kind[y][x] = FRAME;
 			if (d > 2)
 			{
 				kind[y][x] = PLATE;
-				metal[y][x] = (x + y) % 4 ? PalEntry(255, 20, 16, 30) : PalEntry(255, 30, 25, 44);
-				if (middle[y][x] < 2.6 && along[y][x] < 0.84) kind[y][x] = TUBE;
+				metal[y][x] = (x + y) % 4 ? PalEntry(255, 18, 14, 28) : PalEntry(255, 30, 25, 44);
+				if (fabs(across[y][x]) <= 1 && along[y][x] < 0.8) kind[y][x] = TUBE;
 			}
-			if (d > 1.5 && middle[y][x] < 2.9 && along[y][x] >= 0.78 && along[y][x] < 0.9)
+			// sockets at both ends: brass, in rings
+			if (d > 1.2 && fabs(across[y][x]) < 1.12 && along[y][x] >= 0.76 && along[y][x] < 0.93)
 			{
 				kind[y][x] = CAP;
-				metal[y][x] = along[y][x] > 0.85 ? PalEntry(255, 90, 80, 55) : PalEntry(255, 176, 164, 120);
+				const int ring = int((along[y][x] - 0.76) * 17.5 + 0.5);
+				const double round = 1 - 0.75 * fabs(across[y][x] + 0.3), l = std::clamp(round, 0.25, 1.) * (ring % 2 ? 0.62 : 1);
+				metal[y][x] = PalEntry(255, uint8_t(232 * l), uint8_t(188 * l), uint8_t(92 * l));
 			}
+		}
+		// a bolt in the tip and one at each end
+		static const int bolts[3][2] = { { 31, 17 }, { 2, 1 }, { 2, 33 } };
+		for (auto& at : bolts) for (int v = 0; v < 2; v++) for (int u = 0; u < 2; u++)
+		{
+			const int x = at[0] + u + TUBE_OFF, y = at[1] + v + TUBE_OFF;
+			if (kind[y][x] < FRAME) continue;
+			kind[y][x] = BOLT;
+			metal[y][x] = u + v == 0 ? PalEntry(255, 226, 228, 236) : u + v == 1 ? PalEntry(255, 128, 130, 146) : PalEntry(255, 44, 42, 56);
 		}
 	}
 };
@@ -1005,49 +1022,88 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 {
 	PARAM_PROLOGUE;
 	PARAM_FLOAT(left); PARAM_FLOAT(top); PARAM_FLOAT(dx); PARAM_FLOAT(dy);
-	PARAM_FLOAT(hue); PARAM_FLOAT(lit); PARAM_FLOAT(seen); PARAM_BOOL(ghost); PARAM_FLOAT(time); PARAM_FLOAT(fill);
+	PARAM_FLOAT(hue); PARAM_FLOAT(lit); PARAM_FLOAT(seen); PARAM_BOOL(ghost); PARAM_FLOAT(time); PARAM_FLOAT(fill); PARAM_FLOAT(wild);	// wild: 0 = calm, 1 = it wants out
 	if (seen <= 0) return 0;
 	static const FTube tube;
-	const PalEntry white(255, 255, 255, 255), color = GyroLean_HueMix(hue);
-	const double on = ghost ? 0 : lit < 0 ? 1 + lit : 1, gone = TUBE_H * (1 - std::clamp(fill, 0., 1.));
-	const double glow = (0.85 + 0.15 * sin(time * 1.3 + hue) + std::max(lit, 0.) * 0.6) * on, white_ = std::max(lit, 0.);
+	const PalEntry white(255, 255, 255, 255), black(255, 0, 0, 0), color = GyroLean_HueMix(hue), next = GyroLean_HueMix(hue + 0.55);
+	const double on = ghost ? 0 : lit < 0 ? 1 + lit : 1, gone = TUBE_OFF + 36 * (1 - std::clamp(fill, 0., 1.)), flash = std::max(lit, 0.);
+	const uint32_t tic = uint32_t(time), who = uint32_t(int(floor(hue * 8)) & 63);
+	const double glow = (0.85 + 0.15 * sin(time * 0.5 + hue * 2) + wild * (Chance(tic, who, 71) - 0.35) * 0.8) * on + flash * 0.6 * on;
 	auto add = [](PalEntry c, PalEntry l, double t) { return PalEntry(255, uint8_t(std::min(255., c.r + l.r * t)), uint8_t(std::min(255., c.g + l.g * t)), uint8_t(std::min(255., c.b + l.b * t))); };
+	// pulses run from the sockets into the tip, one after the other
+	const double beat = time * (0.045 + 0.11 * wild) + hue * 0.37;
 	auto look = [&](int x, int y) -> PalEntry
 	{
 		const int kind = tube.kind[y][x];
 		PalEntry c = tube.metal[y][x];
-		const float mid = tube.middle[y][x], along = tube.along[y][x];
+		const double side = tube.across[y][x], along = tube.along[y][x], g = tube.grain[y][x];
 		const bool gas = on > 0 && y >= gone;
 		switch (kind)
 		{
 		case FTube::NONE: return 0;
-		case FTube::INK: return PalEntry(235, 8, 4, 14);
-		case FTube::FRAME: return add(c, color, 0.28 * glow * (gas ? 1 : 0.3));
-		case FTube::PLATE: return gas ? add(c, color, floor(std::max(0., 1 - mid / 6.5) * 5 + tube.grain[y][x]) / 5 * 0.75 * glow) : c;
-		case FTube::CAP: return add(c, color, 0.2 * glow);
+		case FTube::HALO:
+		{
+			// its light in the air, in steps
+			const double a = floor(std::max(0., (4.6 - tube.off[y][x]) / 4.6 * glow) * 4 + g) / 4 * (gas ? 0.42 + 0.3 * wild : 0.1);
+			return a <= 0.02 ? PalEntry(0) : PalEntry(uint8_t(std::min(a, 1.) * 255), color.r, color.g, color.b);
 		}
-		// glass, with a memory of its colour and a gleam on it
-		PalEntry off(255, uint8_t(color.r * 0.16 + 40), uint8_t(color.g * 0.16 + 38), uint8_t(color.b * 0.16 + 52));
-		if (mid < 0.8 && y < TUBE_H / 2) off = PalEntry(255, 120, 118, 135);
+		case FTube::INK: return PalEntry(240, 8, 4, 14);
+		case FTube::BOLT: return add(c, color, 0.15 * glow);
+		case FTube::FRAME: return add(c, color, 0.34 * glow * (gas ? 1 : 0.3));
+		case FTube::PLATE: return gas ? add(c, color, 0.55 * glow) : c;
+		case FTube::CAP: return add(c, color, (along < 0.8 ? 0.45 : 0.12) * glow);
+		}
+		const double s = fabs(side);
+		// the glass itself: a dark rim, a long gleam on the upper left and a short one on the other side
+		const bool gleam = side > -0.72 && side < -0.45 && along > 0.1 && along < 0.68 && !(along > 0.5 && along < 0.56), small = side > 0.6 && side < 0.78 && along > 0.3 && along < 0.45;
+		PalEntry off(255, uint8_t(color.r * 0.2 + 30), uint8_t(color.g * 0.2 + 28), uint8_t(color.b * 0.2 + 42));
+		if (s > 0.8) off = Mix(off, black, 0.4);
+		// the wire inside
+		if (fabs(side - 0.22 * sin(along * 60)) < 0.12) off = Mix(off, white, 0.28);
+		if (gleam || small) off = Mix(off, white, 0.45);
 		if (!gas) return off;
-		if (gone > 0 && y < gone + 2) return white;			// where it burns down
-		// the gas runs through it
-		const double run = 0.5 + 0.5 * sin(along * 9 - time * 0.9 + hue * 1.7);
-		const PalEntry c2 = Mix(color, white, (mid < 1.1 ? 0.6 + 0.4 * run : 0) + (mid < 2.1 ? 0.15 : 0) + white_ * 0.6);
+		if (gone > TUBE_OFF && y < gone + 2) return white;			// where it burns down
+		// plasma: a hot core that swells where a pulse is, colour around it, a little of the next colour in the bend
+		double p = along * 1.25 + beat;
+		p -= floor(p);
+		// the more there are the more it thrashes about in there, and strikes the glass
+		const double pulse = p < 0.3 ? sin(p / 0.3 * M_PI) : 0;
+		const uint32_t knot = uint32_t(along * 7);
+		const double f = along * 7 - knot, thrash = (Chance(tic / 2, knot, who + 90) - 0.5) * (1 - f) + (Chance(tic / 2, knot + 1, who + 90) - 0.5) * f;
+		const double wave = 0.10 * sin(along * 13 + time * 0.55 + hue * 3) * (1 - wild) + thrash * 1.5 * wild;
+		const double heat = 0.95 + 0.1 * wild - fabs(side - wave) * (1.5 - 0.62 * pulse) + flash * 0.7;
+		const double step = floor(std::clamp(heat, 0., 1.4) * 5 + g * 0.9) / 5;
+		PalEntry body = Mix(color, next, std::clamp(0.7 - along * 2.2, 0., 1.) * 0.6);
+		PalEntry c2 = step >= 1 ? white : step >= 0.8 ? Mix(body, white, 0.62) : step >= 0.6 ? Mix(body, white, 0.22) : step >= 0.2 ? body : Mix(body, black, 0.32);
+		// bubbles, on their way up to the bend
+		for (int i = 0; i < 3; i++)
+		{
+			double at = Chance(i, 61) - time * (0.011 + 0.006 * i);
+			at = (at - floor(at)) * 0.74;
+			const bool upper = i & 1;
+			if (upper != (y < TUBE_OFF + 18)) continue;
+			const double u = (side - (Chance(i, 62) - 0.5) * 1.1) * 6.6, v = (along - at) * 17.5, r = sqrt(u * u + v * v);
+			if (r < 1.9) c2 = r < 0.9 ? white : Mix(body, white, 0.5);
+		}
+		if (gleam || small) c2 = Mix(c2, white, 0.75);
 		return on < 1 ? Mix(off, c2, on) : c2;
 	};
-	for (int y = 0; y < TUBE_H; y++) for (int x = 0; x < TUBE_W;)
+	for (int y = 0; y < TUBE_H; y++)
 	{
-		PalEntry c = look(x, y);
-		int run = x + 1;
-		while (run < TUBE_W && look(run, y) == c) run++;
-		if (c.a)
+		PalEntry then = look(0, y);
+		for (int x = 0; x < TUBE_W;)
 		{
-			c.a = uint8_t(c.a * std::min(seen, 1.) * (ghost ? 0.85 : 1));
-			const int l = int(left + (x - 1) * dx / 2), t = int(top + (y - 1) * dy / 2);
-			twod->AddColorOnlyQuad(l, t, int(left + (run - 1) * dx / 2) - l, int(top + y * dy / 2) - t, c);
+			PalEntry c = then;
+			int run = x + 1;
+			while (run < TUBE_W && (then = look(run, y)) == c) run++;
+			if (c.a)
+			{
+				c.a = uint8_t(c.a * std::min(seen, 1.) * (ghost ? 0.85 : 1));
+				const int l = int(left + (x - TUBE_OFF) * dx / 2), t = int(top + (y - TUBE_OFF) * dy / 2);
+				twod->AddColorOnlyQuad(l, t, int(left + (run - TUBE_OFF) * dx / 2) - l, int(top + (y + 1 - TUBE_OFF) * dy / 2) - t, c);
+			}
+			x = run;
 		}
-		x = run;
 	}
 	return 0;
 }

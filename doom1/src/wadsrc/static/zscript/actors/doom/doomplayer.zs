@@ -46,7 +46,7 @@ class DoomPlayer : PlayerPawn
 	int hopKeep;						// tics that nothing breaks it
 	int hopFed, hopDodged;				// when the last kill and the last dodge were
 
-	native static clearscope void DrawBlade(double left, double top, double dx, double dy, double hue, double lit, double seen, bool ghost, double time, double fill);
+	native static clearscope void DrawBlade(double left, double top, double dx, double dy, double hue, double lit, double seen, bool ghost, double time, double fill, double wild);
 	native static int LevelSong();
 	native static Color, double GunSparks();
 	native static clearscope int HiScore(int score);

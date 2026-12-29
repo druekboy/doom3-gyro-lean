@@ -73,7 +73,7 @@ class DoomStatusBar : BaseStatusBar
 
 	// Gyro Lean: an arrow for every perfect slide hop in a row, cut from the stone of the bar
 	const HOP_MOST = 6;
-	const HOP_STEP = 14;
+	const HOP_STEP = 18;
 	const HOP_TOP = 4;
 	double hopFrac;
 
@@ -94,13 +94,13 @@ class DoomStatusBar : BaseStatusBar
 	}
 
 	// wide, tall: squashed and stretched from its middle. fill: what is left of it
-	private void DrawHopArrow(double x, double y, double hue, double lit = 0, double seen = 1, bool ghost = false, double wide = 1, double tall = 1, double fill = 1)
+	private void DrawHopArrow(double x, double y, double hue, double lit = 0, double seen = 1, bool ghost = false, double wide = 1, double tall = 1, double fill = 1, double wild = 0)
 	{
 		double w = wide, h = tall;
-		x += 7 * (1 - wide);
-		y += 7.5 * (1 - tall);
+		x += 9 * (1 - wide);
+		y += 9 * (1 - tall);
 		[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
-		DoomPlayer.DrawBlade(x, y, w, h, hue, clamp(lit, -1, 1), seen, ghost, Level.maptime + hopFrac, fill);
+		DoomPlayer.DrawBlade(x, y, w, h, hue, clamp(lit, -1, 1), seen, ghost, Level.maptime + hopFrac, fill, wild);
 	}
 
 	// They hang on springs: turning and landing sways them, a new one knocks the others aside.
@@ -245,8 +245,104 @@ class DoomStatusBar : BaseStatusBar
 				p = p * p;
 				double size = 1 - 0.35 * p;
 				if (k > 0 && p <= 0) continue;
-				DrawHopArrow(x + (153 - x) * p, y - 3 + 138 * p, i + k * 0.5, k == 0 ? 0.8 : 0.2, k == 0 ? 1 : 0.5 - 0.1 * k, false, size * (1 - 0.3 * p), size * (1 + 0.6 * p));
+				DrawHopArrow(x + (151 - x) * p, y - 3 + 138 * p, i + k * 0.5, k == 0 ? 0.8 : 0.2, k == 0 ? 1 : 0.5 - 0.1 * k, false, size * (1 - 0.3 * p), size * (1 + 0.6 * p));
 			}
+		}
+	}
+
+	// the same number for the same a and b, 0 to 1
+	private double Dice(int a, int b)
+	{
+		double v = sin(a * 743.31 + b * 4481.7) * 43758.5453;
+		return v - floor(v);
+	}
+
+	// One is calm. With every other one they get more restless: they want to be fired. Six pull at it with one heart.
+	// Returns how wild number i is, and moves it.
+	private double Restless(int i, int n, double now, out double x, out double y, out double wide, out double tall, out double lit)
+	{
+		static const double most[] = { 0, 0, 0.12, 0.3, 0.52, 0.76, 1 };
+		double wild = most[clamp(n, 0, 6)] * (glean_arcade == 1 ? 1. : 0.45);
+		if (wild <= 0) return 0;
+		int t = Level.maptime;
+		// it trembles, in fits
+		if (Dice(t / 10, i + 3) < 0.25 + 0.6 * wild)
+		{
+			x += (Dice(t, i + 11) - 0.5) * 2.2 * wild;
+			y += (Dice(t, i + 23) - 0.5) * 1.8 * wild;
+		}
+		double pull = 0;
+		if (n >= 6)
+		{
+			// two beats, then a rest
+			double b = now % 34;
+			pull = b < 7 ? sin(b / 7 * 180) : b < 9 ? 0 : b < 16 ? 0.65 * sin((b - 9) / 7 * 180) : 0;
+			lit = max(lit, pull * 0.55);
+		}
+		// one after the other jumps for the gun, and is held back
+		int every = 64 - 7 * n, turn = t / every;
+		if (n >= 3 && int(Dice(turn, 41) * n) == i)
+		{
+			double b = now - turn * every, go = b < 3 ? b / 3 : b < 15 ? cos((b - 3) * 60) * (1 - (b - 3) / 12) : 0;
+			pull += go * 1.3;
+			if (go > 0.4) lit = max(lit, 0.6 * go);
+		}
+		pull *= 0.5 + wild * 0.6;
+		y += 4.2 * pull;
+		x += (160 - 9 - x) * 0.02 * pull;
+		tall += 0.12 * pull;
+		wide -= 0.09 * pull;
+		return wild;
+	}
+
+	// a spark that jumps from one to the next, over or under them
+	private void DrawHopArc(double ax, double ay, double bx, double by, double bow, int seed, int hue)
+	{
+		double px = ax, py = ay;
+		for (int k = 1; k <= 6; k++)
+		{
+			double f = k / 6., x = ax + (bx - ax) * f, y = ay + (by - ay) * f + bow * sin(f * 180);
+			if (k < 6) { x += (Dice(seed, k) - 0.5) * 2.4; y += (Dice(seed, k + 9) - 0.5) * 3; }
+			int steps = max(1, int(max(abs(x - px), abs(y - py)) * 2));
+			for (int j = 0; j < steps; j++)
+			{
+				double qx = px + (x - px) * j / steps, qy = py + (y - py) * j / steps;
+				Color c = GleanArcade.Hue(hue);
+				Fill(Color(130, c.r, c.g, c.b), qx - 0.5, qy - 0.5, 1.5, 1.5);
+				Fill(Color(255, 255, 255, 255), qx, qy, 0.5, 0.5);
+			}
+			px = x;
+			py = y;
+		}
+	}
+
+	private double hopHereX[6], hopHereY[6];		// where they are right now
+	private void DrawHopNerves(double x, int n, double now)
+	{
+		if (n < 3) return;
+		bool loud = glean_arcade == 1;
+		int t = Level.maptime;
+		// arcs: from three arrows on, soon there is always one somewhere
+		for (int i = 0; i + 1 < n; i++) for (int k = 0; k < 2; k++)
+		{
+			int slot = (t + i * 5 + k * 3) / 3;
+			if (Dice(slot, i * 2 + k + 60) > (loud ? 0.05 + 0.075 * (n - 3) : 0.04)) continue;
+			double low = k ? 17 : 1;
+			DrawHopArc(hopHereX[i] + 4, hopHereY[i] + low, hopHereX[i + 1] + 4, hopHereY[i + 1] + low, k ? 3.5 : -3, slot * 7 + i, i + slot);
+		}
+		// and sparks that fall out of the sockets, towards the gun
+		int many = (n - 2) * (loud ? 4 : 1);
+		for (int i = 0; i < many; i++)
+		{
+			double life = 13 + i % 5 * 2, at = now / life + Dice(i, 7);
+			int turn = int(at);
+			double f = at - turn;
+			int from = int(Dice(turn, i + 80) * n);
+			double sx = hopHereX[clamp(from, 0, 5)] + 3 + Dice(turn, i + 90) * 8, sy = HOP_TOP + 17 + 26 * f * f + 3 * f;
+			sx += ((Dice(turn, i + 100) - 0.5) * 14 + (160 - sx) * 0.12) * f;
+			Color c = f < 0.2 ? Color(255, 255, 255, 255) : ArcadeColor(from + i);
+			double size = i % 3 ? 0.7 : 1.1;
+			Fill(Color(int(255 * (1 - f * f)), c.r, c.g, c.b), sx, sy, size, size * (1 + f));
 		}
 	}
 
@@ -274,8 +370,8 @@ class DoomStatusBar : BaseStatusBar
 			}
 			if (full && me.hopPopTic > 0 && now >= me.hopPopTic && now - me.hopPopTic < 16)
 			{
-				DrawHopSparks(160 + 2.5 * HOP_STEP + 5, 11, now - me.hopPopTic, 26, 1.3);
-				DrawHopSparks(160, 11, now - me.hopPopTic - 3, 30, 2.4, 3);
+				DrawHopSparks(160 + 2.5 * HOP_STEP + 7, 13, now - me.hopPopTic, 26, 1.3);
+				DrawHopSparks(160, 13, now - me.hopPopTic - 3, 30, 2.4, 3);
 			}
 			// all six snap together
 			double close = full ? clamp((now - me.hopPopTic - 3) / 4, 0, 1) : 0;
@@ -314,7 +410,7 @@ class DoomStatusBar : BaseStatusBar
 						tall = 1 - 0.42 * ring;
 						wide = 1 + 0.34 * ring;
 						y += 3 * ring;
-						DrawHopSparks(ax + 7, HOP_TOP + 14, t + 2, 10, 0.55, i * 4);
+						DrawHopSparks(ax + 9, HOP_TOP + 17, t + 2, 10, 0.55, i * 4);
 					}
 				}
 				if (fading && last)
@@ -350,17 +446,28 @@ class DoomStatusBar : BaseStatusBar
 					// this one burns down right now
 					double left = ((me.hopUlt - 1) % DoomPlayer.ULT_ARROW + 1 - frac) / DoomPlayer.ULT_ARROW;
 					DrawHopArrow(ax, y, hue, max(lit, Level.maptime % 4 < 2 ? 0.35 : 0.1), here, false, wide, tall, left);
-					double at = y + 15 * (1 - left);
-					for (int k = 0; k < 3; k++) Fill(ArcadeColor(i + k), int(ax + 3 + (Level.maptime * 5 + k * 4) % 9), int(at - (Level.maptime * 2 + k * 3) % 6), 1, 1);
+					double at = y + 18 * (1 - left);
+					for (int k = 0; k < 3; k++) Fill(ArcadeColor(i + k), int(ax + 4 + (Level.maptime * 5 + k * 4) % 11), int(at - (Level.maptime * 2 + k * 3) % 6), 1, 1);
 				}
-				else DrawHopArrow(ax, y, hue, lit, here, i >= filled, wide, tall);
+				else
+				{
+					double wild = 0;
+					if (i < filled && !fading && !loose && me.hopUlt <= 0) wild = Restless(i, filled, now, ax, y, wide, tall, lit);
+					if (i < 6)
+					{
+						hopHereX[i] = ax;
+						hopHereY[i] = y;
+					}
+					DrawHopArrow(ax, y, hue, lit, here, i >= filled, wide, tall, 1, wild);
+				}
 			}
 			if (going > 0) DrawWind(me, x, now, frac);
+			else if (!fading && !loose && me.hopUlt <= 0) DrawHopNerves(x, filled, now);
 			double fed = now - me.hopFeedTic;
 			if (me.hopUlt > 0 && me.hopFeedTic > 0 && fed >= 0 && fed < 9 && filled > 0)
 			{
 				// what is left of the enemy flies into the last arrow
-				double tx = x + (filled - 1) * HOP_STEP + 5, ty = HOP_TOP + 8;
+				double tx = x + (filled - 1) * HOP_STEP + 7, ty = HOP_TOP + 9;
 				for (int k = 0; k < 9; k++)
 				{
 					double p = clamp((fed - k * 0.35) / 6, 0, 1), side = sin(k * 137) * 46;
@@ -377,7 +484,7 @@ class DoomStatusBar : BaseStatusBar
 				{
 					double p = clamp((leak - k * 0.4) / 3, 0, 1);
 					p = p * p;
-					DrawHopArrow(fx + (153 - fx) * p, HOP_TOP + 134 * p, me.hopAltOf, k == 0 ? 0.6 : 0.1, k == 0 ? 1 : 0.4 - 0.1 * k, false, 0.8 - 0.3 * p, 0.8 + 0.4 * p);
+					DrawHopArrow(fx + (151 - fx) * p, HOP_TOP + 134 * p, me.hopAltOf, k == 0 ? 0.6 : 0.1, k == 0 ? 1 : 0.4 - 0.1 * k, false, 0.8 - 0.3 * p, 0.8 + 0.4 * p);
 				}
 				else DrawHopSparks(160, 146, leak - 3, 7, 0.5, me.hopAltOf);
 			}
@@ -386,7 +493,7 @@ class DoomStatusBar : BaseStatusBar
 		{
 			// nothing to spend: an empty tube says so
 			BeginStatusBar(true);
-			DrawHopArrow(153 + (Level.maptime & 1 ? 1.5 : -1.5), HOP_TOP, 0, 0, 1 - (now - me.hopNoTic) / 14, true);
+			DrawHopArrow(151 + (Level.maptime & 1 ? 1.5 : -1.5), HOP_TOP, 0, 0, 1 - (now - me.hopNoTic) / 14, true);
 		}
 		double gone = now - me.hopFallTic;
 		if (me.hopFallTic > 0 && gone >= 0 && gone < 14)
