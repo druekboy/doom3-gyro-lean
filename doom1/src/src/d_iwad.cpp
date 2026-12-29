@@ -22,6 +22,7 @@
 **
 */
 
+#include "widgets/gamescreen.h"
 #include "c_cvars.h"
 #include "cmdlib.h"
 #include "d_main.h"
@@ -916,6 +917,18 @@ int FIWadManager::IdentifyVersion (std::vector<FileSys::ResourceName>&wadfiles, 
 	if (!havepicked && (alwaysshow || picks.Size() > 1))
 	{
 		TArray<WadStuff> wads;
+		GyroLean_Games.Clear();
+		for (auto& entry : entries)
+		{
+			// its art: in its own file, or in a newer release of the same game
+			FGameArt art;
+			art.Name = entry.name;
+			art.Base = picks[entry.pick].mFullPath;
+			art.Files.Push(entry.expansion < 0 ? picks[entry.pick].mFullPath : entry.file);
+			const FString own = ExtractFileBase(art.Files[0].GetChars());
+			for (auto& other : allFound) if (!ExtractFileBase(other.GetChars()).CompareNoCase(own)) art.Files.AddUnique(other);
+			GyroLean_Games.Push(art);
+		}
 		for (auto& entry : entries)
 		{
 			WadStuff stuff;

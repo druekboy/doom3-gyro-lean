@@ -25,6 +25,7 @@
 #include "launcherbanner.h"
 #include "launcherbuttonbar.h"
 #include "launcherwindow.h"
+#include "gamescreen.h"
 #include "networkpage.h"
 #include "playgamepage.h"
 #include "releasepage.h"
@@ -42,6 +43,9 @@ bool LauncherWindow::ExecModal(FStartupSelectionInfo& info)
 #ifdef HAS_UPDATER
 	LoadCurl();
 #endif
+
+	bool picked = false;
+	if (GameScreen_Pick(info, picked)) return picked;
 
 	auto launcher = std::make_unique<LauncherWindow>(info, WindowParams{
 		.size = {

@@ -157,6 +157,7 @@ static struct
 // controller
 //==========================================================================
 struct FPad { float lt, rt, lx, ly, rx, ry; };
+static unsigned padButtons = 0;
 
 #ifdef _WIN32
 static bool ReadPad(FPad& p)
@@ -187,6 +188,7 @@ static bool ReadPad(FPad& p)
 		if (pad < 0) return false;
 	}
 	auto stick = [](SHORT v) { return std::clamp(v / 32767.f, -1.f, 1.f); };
+	padButtons = xs.Gamepad.wButtons;
 	p = { xs.Gamepad.bLeftTrigger / 255.f, xs.Gamepad.bRightTrigger / 255.f, stick(xs.Gamepad.sThumbLX), stick(xs.Gamepad.sThumbLY), stick(xs.Gamepad.sThumbRX), stick(xs.Gamepad.sThumbRY) };
 	return true;
 }
@@ -1503,4 +1505,14 @@ DAngle GyroLean_Scatter(AActor* shooter, DAngle angle)
 	if (fabs(off) > 30) return angle;
 	const double walk = 25. / 3, speed = at->Vel.XY().Length() / walk;		// as in HOP_NOW
 	return shooter->Angles.Yaw + DAngle::fromDeg(off * (1 + std::clamp((speed - 0.6) / std::max(0.1, glean_move_six - 0.6), 0., 1.)));
+}
+
+// for the game selection, before there is a game
+bool GyroLean_PadButtons(unsigned& buttons, float& up)
+{
+	FPad pad = {};
+	if (!ReadPad(pad)) return false;
+	buttons = padButtons;
+	up = pad.ly;
+	return true;
 }

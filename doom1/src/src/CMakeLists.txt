@@ -966,6 +966,7 @@ set (PCH_SOURCES
 	widgets/errorwindow.cpp
 	widgets/launcherbanner.cpp
 	widgets/launcherbuttonbar.cpp
+	widgets/gamescreen.cpp
 	widgets/launcherwindow.cpp
 	widgets/netstartwindow.cpp
 	widgets/networkpage.cpp
