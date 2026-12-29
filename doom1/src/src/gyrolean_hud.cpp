@@ -617,6 +617,22 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
 	static const PalEntry night[] = { PalEntry(255, 16, 9, 46), PalEntry(255, 38, 17, 98), PalEntry(255, 84, 34, 168), PalEntry(255, 44, 116, 220), PalEntry(255, 120, 226, 255), PalEntry(255, 255, 255, 255) };
 	const PalEntry white(255, 255, 255, 255), black(255, 10, 4, 22);
 	const int n = Power();
+	// It spreads from the marine's picture, and on the other side from the ammo, over everything at once: a place on the
+	// screen turns when cover gets to when(). What it is turning right now glows
+	const double cells = twod->GetHeight() / 200., ox = left / cells, oy = top / cells, px = dx / cells, py = dy / cells, wide = twod->GetWidth() / cells;
+	auto when = [&](int x, int y)
+	{
+		const double sx = ox + x * px, sy = oy + y * py, mid = sx < wide / 2 ? 39.5 : wide - 86;
+		const int bx = int(sx / 2), by = int(sy / 2);
+		return 0.05 + std::min(0.62, hypot(sx - mid, (sy - 184) * 0.8) / 98) + Chance(bx, by, 17) * 0.1;
+	};
+	auto front = [&](int x, int y, PalEntry c) -> PalEntry
+	{
+		const double since = cover - when(x, y);
+		if (since < 0) return 0;
+		if (cover >= 1 || since > 0.13) return c;
+		return since < 0.03 ? PalEntry(255, 255, 255, 255) : Mix(GyroLean_Hue(int(when(x, y) * 14 + time * 0.3)), c, (since - 0.04) / 0.09 * 0.6);
+	};
 	auto at = [&](int x, int y) { return x < 0 || y < 0 || x >= w || y >= h ? 0 : pix[x * h + y]; };
 	auto look = [&](int x, int y) -> PalEntry
 	{
@@ -624,18 +640,18 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
 		{
 			// a picture of our own. Where its alpha is 253 it is light: red says which, green how bright
 			PalEntry c = full[y * w + x];
-			if (c.a < 128 || cover < 1 && Chance(x / 3, y / 3, 17) > cover) return 0;
+			if (c.a < 128) return 0;
 			if (c.a == 253)
 			{
 				const PalEntry hue = Lit(int(floor(c.r / 40 - time * 0.16 + 6000)));
-				return c.g == 1 ? Mix(hue, white, 0.55) : c.g == 2 ? Mix(hue, black, 0.3) : hue;
+				return front(x, y, c.g == 1 ? Mix(hue, white, 0.55) : c.g == 2 ? Mix(hue, black, 0.3) : hue);
 			}
 			c.a = 255;
-			return c;
+			return front(x, y, c);
 		}
 		const int c = at(x, y);
-		if (style == 5) return !c || Chance(x / 3, y / 3, 17) <= cover ? PalEntry(0) : PalEntry(255, GPalette.BaseColors[c].r, GPalette.BaseColors[c].g, GPalette.BaseColors[c].b);		// as it is, but going
-		if (!c || cover < 1 && Chance(x / 3, y / 3, 17) > cover) return 0;
+		if (style == 5) return !c || when(x, y) <= cover ? PalEntry(0) : PalEntry(255, GPalette.BaseColors[c].r, GPalette.BaseColors[c].g, GPalette.BaseColors[c].b);		// as it is, but going
+		if (!c || cover < 1 && when(x, y) > cover) return 0;
 		const double light = FGunPower::Light(c), grain = order[y & 3][x & 3] / 16.;
 		if (style == 3) return Mix(Lit(int(floor((x + y) / 7. - time * 0.22 + 600))), white, light > 0.7 ? 0.45 : 0);
 		if (style == 1)
@@ -718,7 +734,7 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawEndless)
 	for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
 	{
 		const float o = off[y][x];
-		if (o > 3.6 || cover < 1 && Chance(x / 3, y / 3, 17) > cover) continue;
+		if (o > 3.6 || cover < 0.55 + Chance(x / 2, y / 2, 17) * 0.3) continue;
 		PalEntry c(255, 10, 4, 22);
 		if (o < 2.6)
 		{
