@@ -84,7 +84,9 @@ GLCVAR(Float, glean_ocr_soft, 4.f)
 GLCVAR(Float, glean_ocr_aimfix, 1.f)
 GLCVAR(Float, glean_gun_weight, 7.f)
 GLCVAR(Float, glean_gun_bounce, 0.65f)
-GLCVAR(Bool, glean_flick, true)				// right stick: push it to face that way, turn it to turn
+GLCVAR(Int, glean_rstick, 2)					// right stick: 0 turns you, 1 flick stick: push it to face that way, turn it to turn, 2 weapon wheel
+static bool FlickStick() { return glean_rstick == 1; }
+static bool WheelStick() { return glean_rstick >= 2; }
 GLCVAR(Float, glean_flick_time, 0.1f)			// seconds
 GLCVAR(Float, glean_flick_edge, 0.8f)			// how far the stick has to be out
 GLCVAR(Bool, glean_look, false)					// look up and down, with your eyes only: the gun stays Doom's
@@ -371,7 +373,7 @@ bool GyroLean_MapPan(double& x, double& y)
 // 0 = the engine reads the sticks, 1 = it only turns with the right one, 2 = they are all ours
 int GyroLean_StickUse()
 {
-	return !Playing() ? 0 : glean_flick || glean_neck || gl.open || gl.hold ? 2 : 1;
+	return !Playing() ? 0 : WheelStick() || FlickStick() || glean_neck || gl.open || gl.hold ? 2 : 1;
 }
 
 static void Sound(const char* name)
@@ -505,6 +507,31 @@ static void Pick(AActor* item)
 	}
 }
 
+// fists out, and with fists out back to the gun you had
+static FName lastGun = NAME_None;
+static void WatchGun(AActor* mo)
+{
+	static const FName fist("Fist");
+	AActor* gun = mo ? players[consoleplayer].ReadyWeapon : nullptr;
+	if (gun && !gun->IsKindOf(fist)) lastGun = gun->GetClass()->TypeName;
+}
+CCMD(glean_fists)
+{
+	if (!Playing()) return;
+	static const FName fist("Fist");
+	auto& pl = players[consoleplayer];
+	AActor* mo = Me();
+	AActor* now = pl.PendingWeapon != WP_NOCHANGE && pl.PendingWeapon ? pl.PendingWeapon : pl.ReadyWeapon;
+	AActor* to = nullptr;
+	if (now && now->IsKindOf(fist))
+	{
+		if (lastGun != NAME_None) to = mo->FindInventory(lastGun);
+		if (!to) to = mo->FindInventory(FName("Pistol"));
+	}
+	else to = mo->FindInventory(fist);
+	if (to) Pick(to);
+}
+
 static void UpdateWheel(AActor* mo, const FPad& pad, bool can)
 {
 	const float mag = sqrtf(pad.rx * pad.rx + pad.ry * pad.ry);
@@ -515,6 +542,46 @@ static void UpdateWheel(AActor* mo, const FPad& pad, bool can)
 		if (!can) gl.keyDown = gl.pressed = false;
 		return;
 	}
+	static bool byStick = false;
+	static int rested = -1;
+	static double restTime = 0;
+	if (!gl.keyDown && !gl.pressed && (byStick || (WheelStick() && !gl.open && !gl.centerOnly)))
+	{
+		// No button: pushing the stick opens it. Letting go picks what you pointed at, and so does staying on it.
+		if (automapactive || gl.hold)
+		{
+			if (byStick) { gl.open = byStick = false; gl.pointed = -1; }
+			return;
+		}
+		if (!byStick)
+		{
+			if (mag < glean_wheel_open) return;
+			BuildWheel(mo);
+			if (gl.count == 0) return;
+			gl.open = byStick = true;
+			gl.openTime = I_msTimeF() - 150;		// it is simply there
+			gl.pointed = rested = -1;
+			Sound("switches/normbutn");
+		}
+		BuildWheel(mo);
+		if (mag >= glean_wheel_open && gl.count > 0)
+		{
+			const float step = 360.f / gl.count;
+			float a = atan2f(pad.rx, pad.ry) * 180 / (float)PI + step * 0.5f;
+			if (a < 0) a += 360;
+			const int slice = std::clamp(int(a / step), 0, gl.count - 1);
+			if (slice != gl.pointed) { gl.pointed = slice; restTime = I_msTimeF(); Sound("menu/cursor"); }
+			else if (slice != rested && I_msTimeF() - restTime > 120) { rested = slice; Pick(gl.slots[slice]); }
+		}
+		else if (mag < glean_wheel_release)
+		{
+			if (gl.pointed >= 0 && gl.pointed < gl.count && gl.pointed != rested) Pick(gl.slots[gl.pointed]);
+			gl.open = byStick = false;
+			gl.pointed = -1;
+		}
+		return;
+	}
+	byStick = false;
 	if (!gl.keyDown)
 	{
 		if (gl.open || gl.centerOnly || gl.pressed)		// pressed: down and up between two frames
@@ -604,9 +671,9 @@ static void UpdateFlick(const FPad& pad, float dt, bool can)
 		else if (raw < 0.15f) { gl.holdIn += dt; if (gl.holdIn >= 0.12f) gl.hold = false; }
 		else gl.holdIn = 0;
 	}
-	if (!can || !glean_flick || gl.open || gl.hold)
+	if (!can || !FlickStick() || gl.open || gl.hold)
 	{
-		if (gl.open && raw > glean_wheel_open) { gl.hold = true; gl.holdIn = 0; }
+		if (gl.open && raw > glean_wheel_open && !WheelStick()) { gl.hold = true; gl.holdIn = 0; }
 		gl.flicking = false;
 		gl.flickLeft = gl.flickSoft = 0;
 		gl.flickT = 1;
@@ -649,7 +716,7 @@ static void UpdateFlick(const FPad& pad, float dt, bool can)
 
 static void UpdateNeck(const FPad& pad, float dt, bool can)
 {
-	if (!can || !glean_neck || glean_flick) { ResetNeck(); return; }
+	if (!can || !glean_neck || FlickStick() || WheelStick()) { ResetNeck(); return; }
 	if (dt <= 0) return;
 	float x = pad.rx, y = pad.ry;
 	const float raw = sqrtf(x * x + y * y), dz = std::clamp<float>(glean_neck_deadzone, 0.f, 0.9f);
@@ -726,7 +793,8 @@ static void AddBinds();
 // brings older settings up to date, once
 void GyroLean_Setup()
 {
-	if (glean_setup >= 14) return;
+	if (glean_setup >= 15) return;
+	const int was = glean_setup;
 	if (glean_setup > 0 && glean_setup < 8)
 	{
 		// from before the menu's slider worked: it was made for a gyro at 6 real world sensitivity, that is 2.00 now
@@ -836,6 +904,16 @@ void GyroLean_Setup()
 		}
 		glean_setup = 14;
 	}
+	if (glean_setup < 15)
+	{
+		// the wheel is on the right stick now, and a click on it is for the fists. What opened the wheel kicks
+		glean_rstick = 2;
+		const char* click = Bindings.GetBind(KEY_PAD_RTHUMB);
+		if (!click || !*click || !stricmp(click, "+user2")) Bindings.SetBind(KEY_PAD_RTHUMB, "glean_fists");
+		const char* q = Bindings.GetBind(0x10);
+		if (was > 0 && q && !stricmp(q, "+glean_wheel")) Bindings.SetBind(0x10, "+user2");
+		glean_setup = 15;
+	}
 }
 
 void GyroLean_Frame()
@@ -864,6 +942,7 @@ void GyroLean_Frame()
 	}
 	UpdateLean(mo, pad, (float)dt, gl.can);
 	UpdateWheel(mo, pad, gl.can);
+	WatchGun(mo);
 	// eyes level again: in a new level, when you die, or when it is off
 	static FString lookMap;
 	static int lookTime = 0;

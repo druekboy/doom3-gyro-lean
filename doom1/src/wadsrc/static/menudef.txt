@@ -398,6 +398,7 @@ OptionMenu "ZoomButtons" protected
 	Control    "Lean right"                 , "+glean_leanright"
 	StaticText ""
 	Control    "Weapon wheel (hold)"        , "+glean_wheel"
+	Control    "Fists / last weapon"        , "glean_fists"
 	Control    "Next weapon"                , "weapnext"
 	Control    "Previous weapon"            , "weapprev"
 	Control    "Fists, chainsaw"            , "slot 1"
@@ -422,6 +423,13 @@ OptionMenu "ZoomButtons" protected
 	SafeCommand "Back to the default buttons", "resetb2defaults"
 }
 
+OptionValue "ZoomRightStick"
+{
+	2, "Weapon wheel"
+	1, "Flick stick"
+	0, "Turns you"
+}
+
 OptionMenu "ZoomAiming" protected
 {
 	Title "Aiming"
@@ -432,9 +440,9 @@ OptionMenu "ZoomAiming" protected
 	StaticText " "
 	StaticText "Controller", 1
 	Option "Controller",					"use_joystick", "OnOff"
-	Option "Flick stick",					"glean_flick", "OnOff"
+	Option "Right stick",					"glean_rstick", "ZoomRightStick"
 	Slider "Flick time in seconds",			"glean_flick_time", 0, 0.3, 0.01, 2
-	Slider "Turning speed without flick",	"cl_analog_sensitivity_yaw", 0.1, 4, 0.1, 1
+	Slider "Turning speed with the stick",	"cl_analog_sensitivity_yaw", 0.1, 4, 0.1, 1
 	Slider "Vibration",						"haptics_strength", 0, 10, 1, 0
 	StaticText " "
 	StaticText "Crosshair", 1
