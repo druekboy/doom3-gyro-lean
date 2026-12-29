@@ -300,7 +300,6 @@ class DoomPlayer : PlayerPawn
 		BeamStop();
 		SpinThink();
 		TorchThink();
-		ButtEnd(false);
 		hopKicking = 0;
 		LegThink();
 		Super.DeathThink();

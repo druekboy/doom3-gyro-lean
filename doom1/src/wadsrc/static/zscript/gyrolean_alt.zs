@@ -130,8 +130,7 @@ extend class DoomPlayer
 		else if (alt && !fire) hopAltAsk = max(hopAltAsk, 1);		// held
 		if (hopAltAsk <= 0) return;
 		hopAltAsk--;
-		if (hopButt > 0 && hopButt < 6) return;		// let it land
-		if (hopButt > 0 ? hopButtState && (hopButtState.InStateSequence(w.FindState("Ready")) || Reloading()) : AltReady() || Reloading() || w is "Fist" && ShotOut()) AltBegin();
+		if (AltReady() || Reloading() || w is "Fist" && ShotOut()) AltBegin();
 		else if (w is "Shotgun" && ask && hopQuickTic > 0 && Level.maptime - hopQuickTic < 40)
 		{
 			// right after the big one it doesn't wait for the pump: two kicks in a row
@@ -258,7 +257,6 @@ extend class DoomPlayer
 			A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.5);
 			return false;
 		}
-		ButtEnd(false);
 		hopAltStep = 0;
 		w.bAltFire = false;
 		PlayAttacking();

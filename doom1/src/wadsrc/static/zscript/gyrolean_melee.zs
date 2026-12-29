@@ -1,6 +1,5 @@
-// Gyro Lean: the melee button (+user2). In a slide it is a kick. On foot the light guns hit with their stock, with the
-// heavy ones and the fists it is a kick too. A kick never stops the gun, and neither blow gives you a shot sooner: the
-// reload goes on underneath.
+// Gyro Lean: the melee button (+user2) is a kick, on foot and in a slide, whatever is in your hands. It never stops the
+// gun. And what guns do once the shot is out: other buttons and a change of weapon don't wait for the reload.
 class GleanLegs : Actor
 {
 	States(Actor, Overlay, Weapon)
@@ -33,11 +32,6 @@ extend class DoomPlayer
 	int hopMeleeAsk;				// pressed, waits for the last one to end
 	int hopKicking;					// tics into a kick, 0 = none
 	bool hopKickLow;				// from a slide
-	int hopButt;					// tics into a blow with the gun
-	int hopButtDebt;				// how far the reload underneath has got meanwhile
-	int hopButtTics;				// what was left of the frame it stopped in
-	State hopButtState;
-	Weapon hopButtGun;
 	Vector2 hopWas;					// how fast a slide was before something stopped it
 	int hopWasTic;
 	bool hopMeleeDoor;				// this one has opened its door
@@ -45,17 +39,11 @@ extend class DoomPlayer
 	int hopLegIn, hopLegShown;
 	const PSP_LEGS = -1;			// behind the gun
 	const KICK_TICS = 13;
-	const BUTT_TICS = 11;
 	const SLIDE_HEIGHT = 32;
 
 	// opens it if a hand could, and has it at a slide's height within so many tics. The engine says no to locked
 	// ones, secret ones and those that belong to a switch
 	native static bool KickDoor(Actor who, Line what, int side, double room, int within);
-
-	static bool ButtGun(Weapon w)
-	{
-		return w is "Pistol" || w is "Shotgun" || w is "SuperShotgun" || w is "Chainsaw";
-	}
 
 	// How far into its fire or alt fire a gun is: past the shot, so that all it still does is reload?
 	bool ShotOut(bool alt = false)
@@ -63,8 +51,8 @@ extend class DoomPlayer
 		let w = player.ReadyWeapon;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		if (!w || !psp || !psp.CurState || hopCharge > 0) return false;
-		State now = hopButt > 0 && hopButtState ? hopButtState : psp.CurState;
-		int left = hopButt > 0 ? hopButtTics : psp.Tics;
+		State now = psp.CurState;
+		int left = psp.Tics;
 		int shot = -1;
 		State from = w.FindState("Fire");
 		if (w is "Shotgun" || w is "SuperShotgun" || w is "RocketLauncher" || w is "PlasmaRifle" || w is "Fist") shot = 1;
@@ -99,7 +87,7 @@ extend class DoomPlayer
 		if (!w) return;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		if (!psp || !psp.CurState) return;
-		if (player.PendingWeapon != WP_NOCHANGE && player.PendingWeapon != w && hopSlam <= 0 && !(hopButt > 0 && hopButt < 6) && ShotOut(true))
+		if (player.PendingWeapon != WP_NOCHANGE && player.PendingWeapon != w && hopSlam <= 0 && ShotOut(true))
 		{
 			if (!(w is "Fist") && !(w is "Chainsaw"))
 			{
@@ -111,9 +99,9 @@ extend class DoomPlayer
 					hopLeftNext = (i + 1) % LEFT_MOST;
 				}
 				hopLeftGun[i] = w;
-				hopLeftState[i] = hopButt > 0 ? hopButtState : psp.CurState;
-				hopLeftTics[i] = hopButt > 0 ? hopButtTics : psp.Tics;
-				hopLeftAt[i] = Level.maptime - hopButt;
+				hopLeftState[i] = psp.CurState;
+				hopLeftTics[i] = psp.Tics;
+				hopLeftAt[i] = Level.maptime;
 				// never the shot itself again
 				State from = w.FindState("Fire");
 				if (!hopLeftState[i].InStateSequence(from)) from = w.FindState("Alt");
@@ -124,7 +112,6 @@ extend class DoomPlayer
 					hopLeftTics[i] += hopLeftState[i].Tics;
 				}
 			}
-			ButtEnd(false);
 			player.refire = 0;
 			player.SetPsprite(PSP_FLASH, null);
 			player.extralight = 0;
@@ -173,28 +160,13 @@ extend class DoomPlayer
 		hopMeleeOld = now;
 		if (hopMeleeAsk <= 0) return;
 		hopMeleeAsk--;
-		if (hopKicking > 0 || hopButt > 0 || hopMount != 0 || hopBeam > 0 || hopSlam > 0) return;
-		let w = player.ReadyWeapon;
-		let psp = player.FindPSprite(PSP_WEAPON);
-		bool kick = hopSliding || !ButtGun(w);
-		if (!kick && (!psp || !psp.CurState || psp.y > WEAPONTOP + 1 || player.PendingWeapon != WP_NOCHANGE)) return;
+		if (hopKicking > 0 || hopMount != 0 || hopBeam > 0 || hopSlam > 0) return;
 		hopMeleeAsk = 0;
 		hopStruck.Clear();
 		hopMeleeDoor = false;
-		if (kick)
-		{
-			hopKicking = 1;
-			hopKickLow = hopSliding;
-		}
-		else
-		{
-			hopButt = 1;
-			hopButtGun = w;
-			hopButtState = psp.CurState;
-			hopButtTics = psp.Tics;
-			hopButtDebt = 0;
-		}
-		A_StartSound("glean/whoosh", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, kick ? 0.9 : 1.15);
+		hopKicking = 1;
+		hopKickLow = hopSliding;
+		A_StartSound("glean/whoosh", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 0.9);
 		MeleeDoor(true);
 	}
 
@@ -288,97 +260,8 @@ extend class DoomPlayer
 		for (int i = 0; i < who.Size(); i++) if (who[i]) Strike(who[i], AngleTo(who[i]), force);
 	}
 
-	void ButtEnd(bool resume)
-	{
-		if (hopButt <= 0) return;
-		let psp = player.FindPSprite(PSP_WEAPON);
-		if (psp)
-		{
-			psp.x = 0;
-			psp.y = WEAPONTOP;
-			psp.rotation = 0;
-			psp.scale = (1, 1);
-			if (resume && psp.CurState == hopButtState)
-			{
-				psp.Sprite = hopButtState.sprite;
-				psp.Frame = hopButtState.Frame;
-				psp.Tics = max(hopButtTics, 1);
-				hopButtDebt = hopButt;
-			}
-			else hopButtDebt = 0;
-		}
-		hopButt = 0;
-		hopButtState = null;
-		hopButtGun = null;
-	}
-
-	// before the guns move
-	void MeleeGun()
-	{
-		SwapGun();
-		let psp = player.FindPSprite(PSP_WEAPON);
-		if (hopButt > 0)
-		{
-			if (!psp || health <= 0 || player.ReadyWeapon != hopButtGun || psp.CurState != hopButtState)
-			{
-				ButtEnd(false);
-				return;
-			}
-			if (hopButt > BUTT_TICS)
-			{
-				ButtEnd(true);
-				return;
-			}
-			// it stands still in the hands that swing it
-			State ready = hopButtGun.FindState("Ready");
-			psp.Tics = 9;
-			if (ready)
-			{
-				psp.Sprite = ready.sprite;
-				psp.Frame = ready.Frame;
-			}
-			player.WeaponState &= ~(WF_WEAPONREADY | WF_WEAPONREADYALT | WF_WEAPONBOBBING);
-			return;
-		}
-		// the time it took doesn't come on top of the reload
-		if (hopButtDebt <= 0) return;
-		if (!psp || !Reloading())
-		{
-			hopButtDebt = 0;
-			return;
-		}
-		int off = min(hopButtDebt, psp.Tics - 1);
-		if (off > 0)
-		{
-			psp.Tics -= off;
-			hopButtDebt -= off;
-		}
-	}
-
-	// ... and after
 	void MeleeThink()
 	{
-		if (hopButt > 0)
-		{
-			static const double sx[] = { 10, 16, -22, -44, -48, -46, -36, -24, -12, -4, 0 };
-			static const double sy[] = { 10, 16, 2, 0, 2, 4, 8, 8, 5, 2, 0 };
-			static const double turn[] = { -5, -9, 12, 26, 28, 26, 19, 12, 6, 2, 0 };
-			static const double big[] = { 0.97, 0.95, 1.18, 1.36, 1.38, 1.33, 1.22, 1.12, 1.05, 1.02, 1 };
-			let psp = player.FindPSprite(PSP_WEAPON);
-			int i = clamp(hopButt - 1, 0, 10);
-			if (psp)
-			{
-				psp.x = sx[i];
-				psp.y = WEAPONTOP + sy[i];
-				psp.pivot = (0.5, 1);
-				psp.rotation = turn[i];
-				psp.scale = (big[i], big[i]);
-				psp.InterpolateTic = true;
-			}
-			if (hopButt <= 4) MeleeDoor(false);
-			if (hopButt >= 3 && hopButt <= 5) MeleeHit(48, 35, 10);
-			hopButt++;
-		}
 		if (hopKicking > 0)
 		{
 			if (hopKicking <= 4) MeleeDoor(false);
