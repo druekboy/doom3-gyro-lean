@@ -6,6 +6,7 @@
 #include "textures.h"
 #include "texturemanager.h"
 #include "image.h"
+#include "bitmap.h"
 #include "palettecontainer.h"
 #include "gi.h"
 #include "v_draw.h"
@@ -295,6 +296,25 @@ static const TArray<uint8_t>& Pixels(FGameTexture* tex)
 	if (pixels.Size() < size) return p;
 	p.Resize(size);
 	std::copy_n(pixels.Data(), size, p.Data());
+	return p;
+}
+
+// ... and in full colour, row by row, for our own pictures
+static const TArray<PalEntry>& TruePixels(FGameTexture* tex)
+{
+	static std::map<FGameTexture*, TArray<PalEntry>> known;
+	auto found = known.find(tex);
+	if (found != known.end()) return found->second;
+	TArray<PalEntry>& p = known[tex];
+	if (!tex || !tex->GetTexture()) return p;
+	FBitmap bmp = tex->GetTexture()->GetBgraBitmap(nullptr);
+	const int w = tex->GetTexelWidth(), h = tex->GetTexelHeight();
+	if (bmp.GetWidth() != w || bmp.GetHeight() != h) return p;
+	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+	{
+		const uint8_t* at = bmp.GetPixels() + y * bmp.GetPitch() + x * 4;
+		p.Push(PalEntry(at[3], at[2], at[1], at[0]));
+	}
 	return p;
 }
 
@@ -588,9 +608,11 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
 	PARAM_INT(style); PARAM_FLOAT(cover); PARAM_FLOAT(time);
 	auto tex = TexMan.GameByIndex(id);
 	if (!tex || !tex->isValid() || cover <= 0) return 0;
-	const TArray<uint8_t>& pix = Pixels(tex);
 	const int w = tex->GetTexelWidth(), h = tex->GetTexelHeight();
-	if (!pix.Size()) return 0;
+	static const TArray<uint8_t> none;
+	const TArray<uint8_t>& pix = style == 4 ? none : Pixels(tex);
+	const TArray<PalEntry>& full = style == 4 ? TruePixels(tex) : TruePixels(nullptr);
+	if (!pix.Size() && !full.Size()) return 0;
 	static const uint8_t order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 	static const PalEntry night[] = { PalEntry(255, 16, 9, 46), PalEntry(255, 38, 17, 98), PalEntry(255, 84, 34, 168), PalEntry(255, 44, 116, 220), PalEntry(255, 120, 226, 255), PalEntry(255, 255, 255, 255) };
 	const PalEntry white(255, 255, 255, 255), black(255, 10, 4, 22);
@@ -598,7 +620,21 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
 	auto at = [&](int x, int y) { return x < 0 || y < 0 || x >= w || y >= h ? 0 : pix[x * h + y]; };
 	auto look = [&](int x, int y) -> PalEntry
 	{
+		if (style == 4)
+		{
+			// a picture of our own. Where its alpha is 253 it is light: red says which, green how bright
+			PalEntry c = full[y * w + x];
+			if (c.a < 128 || cover < 1 && Chance(x / 3, y / 3, 17) > cover) return 0;
+			if (c.a == 253)
+			{
+				const PalEntry hue = Lit(int(floor(c.r / 40 - time * 0.16 + 6000)));
+				return c.g == 1 ? Mix(hue, white, 0.55) : c.g == 2 ? Mix(hue, black, 0.3) : hue;
+			}
+			c.a = 255;
+			return c;
+		}
 		const int c = at(x, y);
+		if (style == 5) return !c || Chance(x / 3, y / 3, 17) <= cover ? PalEntry(0) : PalEntry(255, GPalette.BaseColors[c].r, GPalette.BaseColors[c].g, GPalette.BaseColors[c].b);		// as it is, but going
 		if (!c || cover < 1 && Chance(x / 3, y / 3, 17) > cover) return 0;
 		const double light = FGunPower::Light(c), grain = order[y & 3][x & 3] / 16.;
 		if (style == 3) return Mix(Lit(int(floor((x + y) / 7. - time * 0.22 + 600))), white, light > 0.7 ? 0.45 : 0);
@@ -617,10 +653,21 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
 		}
 		if (style == 2)
 		{
-			const double f = fmod(time * 0.045, n);
-			const PalEntry skin = n > 1 ? Mix(Lit(int(f)), Lit(int(f) + 1), std::clamp((f - floor(f)) * 4 - 3, 0., 1.)) : Lit(0), dark = n > 1 ? Lit(int(f) + n / 2) : Lit(0);
-			const double s = floor(std::clamp((light - 0.22) / 0.72, 0., 1.) * 5.3 + grain * 0.75);
-			return s < 1 ? black : s < 2 ? Mix(black, dark, 0.6) : s < 3 ? Mix(skin, black, 0.42) : s < 4 ? Mix(skin, black, 0.1) : s < 5 ? Mix(skin, white, 0.35) : white;
+			// it is him, only that he can't be stopped: every other moment his colours are other ones
+			const PalEntry own = GPalette.BaseColors[c];
+			const int beat = int(floor(time / 3)), k = beat % 4;
+			const double glow = std::min(1., light * 1.35 + 0.05);
+			PalEntry star = own;
+			if (k != 0)
+			{
+				const PalEntry hue = Lit(beat - beat / 4 + (light < 0.42 ? n / 2 : 0));		// hair and shadows in a second one
+				star = glow < 0.62 ? Mix(black, hue, 0.12 + glow * 1.42) : Mix(hue, white, (glow - 0.62) * 1.5);
+				star = Mix(star, own, 0.18);
+			}
+			else star = Mix(own, white, 0.18);
+			// a gleam runs over him
+			const double gleam = fmod(time * 2.2, 70);
+			return fabs(x + (h - y) * 0.6 - gleam) < 1.6 ? Mix(star, white, 0.65) : star;
 		}
 		const double s = floor(std::min(1., pow(light, 0.62) * 1.25) * 4 + grain * 0.8) / 4;
 		const PalEntry hue = Lit(int(floor((y * 0.9 + x * 0.5 - time * 0.7) / 6 + 600)));

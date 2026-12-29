@@ -470,27 +470,27 @@ class DoomStatusBar : BaseStatusBar
 		}
 	}
 
-	// The carved bar the way the arcade sees it: every part of it in its place
+	// In the arcade the demon is a dragon. It is where the stone was, and so is everything that it holds
+	private TextureID ArcadeArt(String name)
+	{
+		return TexMan.CheckForTexture("graphics/glean/" .. name .. ".png", TexMan.Type_Any);
+	}
+
 	private void ArcadeCarvedBar(double left, double right, int grip, double cover)
 	{
 		int dim = int(255 * cover);
-		Fill(Color(dim, 12, 6, 34), left + 21, 171, 37, 29);
-		// the marine: his face is in the machine
-		let face = GetMugShot(5);
-		if (cover >= 1 && Level.maptime % 58 < 3)
-		{
-			// a bad line now and then
-			ArcadePic(face, left + 23 + (Level.maptime % 2 ? 2 : -2), 170, 2, 0.55, true);
-		}
-		else ArcadePic(face, left + 23, 170, 2, cover, true);
-		for (int y = 171 + Level.maptime / 2 % 3; y < 200; y += 3) Fill(Color(int(46 * cover), 0, 0, 20), left + 21, y, 37, 1);
+		let mo = DoomPlayer(CPlayer.mo);
+		double fed = mo && mo.hopComboTic > 0 ? Level.maptime - mo.hopComboTic : 999;
 
+		Fill(Color(dim, 20, 9, 50), left + 21, 171, 37, 29);
+		ArcadePic(GetMugShot(5), left + 23, 170, 2, cover, true);
 		ArcadeMeter(left + 66, CPlayer.health, 0, cover);
 		ArcadeMeter(left + 89, GetArmorAmount(), 4, cover);
 
-		Fill(Color(dim, 12, 6, 34), right - 108, 171, 43, 29);
-		Fill(Color(dim, 12, 6, 34), right - 60, 169, 59, 31);
+		Fill(Color(dim, 20, 9, 50), right - 108, 171, 43, 29);
+		Fill(Color(dim, 20, 9, 50), right - 60, 169, 59, 31);
 		static const class<Ammo> rows[] = { "Clip", "Shell", "RocketAmmo" };
+		static const String icon[] = { "GLNIBUL", "GLNISHE", "GLNIROC", "GLNICEL" };
 		Inventory current = GetCurrentAmmo();
 		if (cover >= 0.5) for (int i = 0; i < 4; i++)
 		{
@@ -505,20 +505,37 @@ class DoomStatusBar : BaseStatusBar
 			int amount, most;
 			[amount, most] = GetAmount(type);
 			int color = now ? Font.CR_WHITE : amount > 0 ? Font.CR_CYAN : Font.CR_DARKGRAY;
+			ArcadePic(ArcadeArt(i == 3 && cells != "Cell" ? "GLNIFUE" : icon[i]), right - 54, y, 4, 1);
 			DrawString(mIndexFont, FormatNumber(amount, 3), (right - 23, y), DI_TEXT_ALIGN_RIGHT, color);
-			DrawString(mIndexFont, FormatNumber(most, 3), (right - 3, y), DI_TEXT_ALIGN_RIGHT, color);
+			DrawString(mIndexFont, "/", (right - 21, y), 0, Font.CR_DARKGRAY);
+			DrawString(mIndexFont, FormatNumber(most, 3), (right - 3, y), DI_TEXT_ALIGN_RIGHT, now ? Font.CR_WHITE : Font.CR_GRAY);
 		}
-		ArcadePic(TexMan.CheckForTexture("GLNTABLE", TexMan.Type_Any), right - 57, 173, 3, cover);
+		if (mo && mo.hopUlt > 0 && CPlayer.ReadyWeapon == mo.hopUltGun) ArcadeEndless(right - 106.5, 176, cover);
+		else if (current) ArcadeNumber(current.Amount, right - 86.5 + 7 * String.Format("%d", current.Amount).Length(), 178, cover);
 
-		ArcadePic(TexMan.CheckForTexture("GLNCL" .. carveBlood / 2, TexMan.Type_Any), left, 150, 1, cover);
-		// its eyes are never closed in there
-		ArcadePic(TexMan.CheckForTexture("GLNCE" .. grip, TexMan.Type_Any), left, 150, 0, cover);
-		ArcadePic(TexMan.CheckForTexture("GLNCR" .. carveBlood / 2, TexMan.Type_Any), right - 128, 150, 1, cover);
-
-		let mo = DoomPlayer(CPlayer.mo);
-		if (mo && mo.hopUlt > 0 && CPlayer.ReadyWeapon == mo.hopUltGun) ArcadeEndless(right - 106.5, 171.5, cover);
-		else if (current) ArcadeNumber(current.Amount, right - 86.5 + 7 * String.Format("%d", current.Amount).Length(), 175, cover);
-		if (current || mo && mo.hopUlt > 0) ArcadePic(TexMan.CheckForTexture("GLNAMMO", TexMan.Type_Any), right - 102, 192, 3, cover);
+		// it blinks, and it opens its jaws at every kill
+		ArcadePic(ArcadeArt(fed < 9 ? "GLNDL2" : Level.maptime % 97 < 4 ? "GLNDL1" : "GLNDL0"), left, 150, 4, cover);
+		ArcadePic(ArcadeArt(Level.maptime % 61 < 5 ? "GLNDR1" : "GLNDR0"), right - 128, 150, 4, cover);
+		if (cover >= 1)
+		{
+			// what it breathes out is of the same stuff
+			for (int i = 0; i < (fed < 14 ? 12 : 4); i++)
+			{
+				double t = (Level.maptime + hopFrac + i * 23) % (fed < 14 ? 14 : 46), life = fed < 14 ? 14 : 46;
+				int side = i % 2 ? 1 : -1;
+				double x = left + 39.5 + side * (5 + t * (fed < 14 ? 1.1 : 0.16) + sin(t * 20 + i * 90) * 1.2), y = 166 - t * (fed < 14 ? 1.7 : 0.5);
+				int size = t < life * 0.5 ? 2 : 1;
+				Color c = GleanArcade.Hue((i + Level.maptime / 9) % GleanArcade.Power());
+				Fill(Color(int(255 * (1 - t / life)), c.r, c.g, c.b), x, y, size, size);
+			}
+			// the keys again, in their sockets
+			static const int order[] = { 2, 3, 1 };
+			for (int i = 0; i < 3; i++)
+			{
+				bool card = CPlayer.mo.CheckKeys(order[i], false, true), skull = CPlayer.mo.CheckKeys(order[i] + 3, false, true);
+				if (card || skull) DrawImage(String.Format("STKEYS%d", (card && skull ? 6 : skull ? 3 : 0) + i), (left + 5, 171 + 10 * i), DI_ITEM_OFFSETS);
+			}
+		}
 	}
 
 	// Doom's own bar, too
@@ -593,7 +610,7 @@ class DoomStatusBar : BaseStatusBar
 		if (mo.hopSpentTic > 0 && t >= 0 && t < 24)
 		{
 			// slams in from close, stands, falls away
-			double big = 1.2 + 0.16 * clamp(mo.hopSpent, 1, 6), size = t < 3 ? big * (2.5 - t * 0.5) : big, y = 54 + (t > 17 ? (t - 17) ** 2 * 0.5 : 0) + (t >= 3 && t < 6 ? (Level.maptime & 1) * 2 : 0);
+			double big = 1 + 0.07 * clamp(mo.hopSpent, 1, 6), size = t < 3 ? big * (1.9 - t * 0.3) : big, y = 26 + (t > 17 ? (t - 17) ** 2 * 0.5 : 0) + (t >= 3 && t < 6 ? (Level.maptime & 1) * 2 : 0);
 			static const String say[] = { "POP!", "DOUBLE!", "TRIPLE!", "SUPER!", "MEGA!", "ULTRA!" };
 			static const int cr[] = { Font.CR_RED, Font.CR_ORANGE, Font.CR_YELLOW, Font.CR_GREEN, Font.CR_CYAN, Font.CR_PURPLE };
 			int n = clamp(mo.hopSpent, 1, 6);
@@ -604,17 +621,23 @@ class DoomStatusBar : BaseStatusBar
 		if (mo.hopTallyTic > 0 && over >= 0 && over < 80)
 		{
 			double go = min(over / 22, 1), seen = over > 66 ? (80 - over) / 14 : 1, drop = over < 4 ? 1.6 - over * 0.15 : 1;
-			ArcadeText(String.Format("%06d", int(mo.hopTally * go)), 160, 28, go < 1 ? Font.CR_WHITE : cr2[Level.maptime / 3 % 6], DI_TEXT_ALIGN_CENTER, 2 * drop, seen);
-			if (over > 22) ArcadeText(String.Format("BEST COMBO x%d", mo.hopTallyCombo), 160, 48, Font.CR_CYAN, DI_TEXT_ALIGN_CENTER, 1, seen);
-			if (over > 30 && mo.hopTallyBest) { if (Level.maptime % 8 < 5) ArcadeText("NEW HI-SCORE!", 160, 58, Font.CR_YELLOW, DI_TEXT_ALIGN_CENTER, 1, seen); }
-			else if (over > 30) ArcadeText(String.Format("HI %06d", DoomPlayer.HiScore(0)), 160, 58, Font.CR_WHITE, DI_TEXT_ALIGN_CENTER, 1, seen);
+			ArcadeText(String.Format("%06d", int(mo.hopTally * go)), 160, 26, go < 1 ? Font.CR_WHITE : cr2[Level.maptime / 3 % 6], DI_TEXT_ALIGN_CENTER, 1.4 * drop, seen);
+			if (over > 22) ArcadeText(String.Format("BEST COMBO x%d", mo.hopTallyCombo), 160, 41, Font.CR_CYAN, DI_TEXT_ALIGN_CENTER, 1, seen);
+			if (over > 30 && mo.hopTallyBest) { if (Level.maptime % 8 < 5) ArcadeText("NEW HI-SCORE!", 160, 51, Font.CR_YELLOW, DI_TEXT_ALIGN_CENTER, 1, seen); }
+			else if (over > 30) ArcadeText(String.Format("HI %06d", DoomPlayer.HiScore(0)), 160, 51, Font.CR_WHITE, DI_TEXT_ALIGN_CENTER, 1, seen);
 			return;
 		}
 		double since = now - mo.hopScoreTic;
 		if (mo.hopScoreTic <= 0 || mo.hopCombo < 1 || since < 0 || since > 60) return;
 		double pop = since < 4 ? 1 + 0.25 * (4 - since) : 1, seen = since > 45 ? (60 - since) / 15 : 1;
-		if (mo.hopCombo > 1) ArcadeText(String.Format("COMBO x%d", mo.hopCombo), 160, 26, cr2[(mo.hopCombo - 1) % 6], DI_TEXT_ALIGN_CENTER, pop, seen);
-		ArcadeText(String.Format("%06d", mo.hopScore), 160, mo.hopCombo > 1 ? 39 : 26, Font.CR_WHITE, DI_TEXT_ALIGN_CENTER, 1, seen);
+		// one line under the arrows, the callout above it while it lasts
+		double line = mo.hopSpentTic > 0 && t >= 0 && t < 24 ? 39 : 26;
+		if (mo.hopCombo > 1)
+		{
+			ArcadeText(String.Format("x%d", mo.hopCombo), 146, line, cr2[(mo.hopCombo - 1) % 6], DI_TEXT_ALIGN_RIGHT, pop, seen);
+			ArcadeText(String.Format("%06d", mo.hopScore), 150, line, Font.CR_WHITE, 0, 1, seen);
+		}
+		else ArcadeText(String.Format("%06d", mo.hopScore), 160, line, Font.CR_WHITE, DI_TEXT_ALIGN_CENTER, 1, seen);
 	}
 
 	private void DrawHopRubble(double x, double age, int parts, int seed)
@@ -690,6 +713,14 @@ class DoomStatusBar : BaseStatusBar
 	}
 
 	// 100 fills it, what is above fills it again in the brighter colour
+	// the stone crumbles away where the arcade takes over
+	private void CarvedStone(String name, double x)
+	{
+		double shown = ArcadeShown(hopFrac);
+		if (shown <= 0) DrawImage(name, (x, 150), DI_ITEM_OFFSETS);
+		else if (shown < 1) ArcadePic(TexMan.CheckForTexture(name, TexMan.Type_Any), x, 150, 5, shown);
+	}
+
 	private void DrawMeter(double x, int amount, String stain)
 	{
 		Fill(Color(255, 13, 8, 6), x - 1, 170, 19, 30);
@@ -758,7 +789,7 @@ class DoomStatusBar : BaseStatusBar
 
 		let mo = DoomPlayer(CPlayer.mo);
 		int grip = (carveBlood / 2 * 5 + 8) / 15;
-		if (hornFire > 0)
+		if (hornFire > 0 && ArcadeShown(hopFrac) < 1)
 		{
 			// the flame of Doom's short red torches behind each horn, without the stake
 			static const String flame[] = { "SMRTA0", "SMRTB0", "SMRTC0", "SMRTD0" };
@@ -778,13 +809,13 @@ class DoomStatusBar : BaseStatusBar
 		}
 
 		// the stone goes over it
-		DrawImage("GLNCL" .. carveBlood / 2, (left, 150), DI_ITEM_OFFSETS);
+		CarvedStone("GLNCL" .. carveBlood / 2, left);
 		if (mo && mo.hopFed > 0)		// it feeds on your kills
 		{
 			double flare = 1 - (Level.maptime - mo.hopFed) / 16.;
-			if (flare > 0 && flare <= 1) DrawImage("GLNCE" .. grip, (left, 150), DI_ITEM_OFFSETS, min(1, flare * 1.5));
+			if (flare > 0 && flare <= 1 && ArcadeShown(hopFrac) <= 0) DrawImage("GLNCE" .. grip, (left, 150), DI_ITEM_OFFSETS, min(1, flare * 1.5));
 		}
-		DrawImage("GLNCR" .. carveBlood / 2, (right - 128, 150), DI_ITEM_OFFSETS);
+		CarvedStone("GLNCR" .. carveBlood / 2, right - 128);
 
 		// but the claws never hide the number
 		if (current != null)
