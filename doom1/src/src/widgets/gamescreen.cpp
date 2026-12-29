@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 #include <zwidget/window/win32nativehandle.h>
+#include "i_mainwindow.h"
 #include "resource.h"
 #endif
 
@@ -233,13 +234,27 @@ public:
 			shown.Size((int)PIC_W, 200);
 			std::fill(shown.px.begin(), shown.px.end(), 0xff000000);
 			shown.Put(e.title, (shown.w - e.title.w) / 2, 0);
+			e.whole = e.title;
 			if (e.title.w) e.title = shown;
 			e.dim = e.logo.Dim(0.34);
 			Entries.push_back(std::move(e));
 		}
 		Title = Write("DOOM ZOOM", false);
+		Loading = Write("LOADING", true);
+		Disk = Patch(base.Get("STDISK"), pal);
 		Keys = Write("ENTER / A: PLAY    UP / DOWN: CHOOSE    ESC / B: QUIT", true);
 		return true;
+	}
+
+	// The game's own window comes up long after this one was left, and is black at first. Stay over it until it has
+	// something to show.
+	void StayOnTop()
+	{
+#ifdef _WIN32
+		DisableProcessWindowsGhosting();		// nobody answers Windows while the game loads
+		if (auto handle = (Win32NativeHandle*)GetNativeHandle())
+			SetWindowPos(handle->hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+#endif
 	}
 
 	void Go()
@@ -268,6 +283,16 @@ protected:
 		Left = (sw - SCREEN_W * Unit) / 2;
 		Top = (sh - SCREEN_H * Unit) / 2;
 		canvas->fillRect(Rect::xywh(0, 0, sw, sh), Colorf(0.f, 0.f, 0.f));
+		if (Waiting)
+		{
+			// the picture the game opens with, over the whole screen, and Doom's own disk
+			Pic& p = Entries[Chosen].whole;
+			Draw(canvas, p, SCREEN_W / 2 - p.w * 0.75, 0, 1.5);
+			Draw(canvas, Disk, SCREEN_W - 12 - Disk.w * 2, SCREEN_H - 8 - Disk.h * 2 * TALL, 2);
+			Draw(canvas, Loading, SCREEN_W - 20 - Disk.w * 2 - Loading.w * 2, SCREEN_H - 8 - Disk.h * TALL - 8, 2);
+			WaitShown = true;
+			return;
+		}
 		Draw(canvas, Back, 0, 0);
 
 		// the list: the chosen one stays in the middle
@@ -335,7 +360,7 @@ protected:
 	void OnClose() override { Leave(); }
 
 private:
-	struct Entry { Pic logo, dim, title, name, when, who; };
+	struct Entry { Pic logo, dim, title, whole, name, when, who; };
 
 	Rect Place(double x, double y, double w, double h)
 	{
@@ -405,7 +430,7 @@ private:
 	}
 	void Leave()
 	{
-		if (Picked) return;
+		if (Picked) return;		// also while the game loads
 		DisplayWindow::ExitLoop();
 	}
 
@@ -414,8 +439,16 @@ private:
 		const uint64_t now = I_msTime();
 		if (Picked && now - PickedAt > 450)
 		{
-			Tick.Stop();
-			DisplayWindow::ExitLoop();
+			if (!Waiting)
+			{
+				Waiting = true;
+				Update();
+			}
+			else if (WaitShown || now - PickedAt > 1000)
+			{
+				Tick.Stop();
+				DisplayWindow::ExitLoop();
+			}
 			return;
 		}
 		unsigned b = 0;
@@ -473,18 +506,40 @@ private:
 	int Count;
 	double At;
 	Timer Tick;
-	Pic Font[96], Skull[2], Back, Edge[8], Keys, Title;
+	Pic Font[96], Skull[2], Back, Edge[8], Keys, Title, Loading, Disk;
 	std::vector<Entry> Entries;
 	Bytes MoveSound, PickSound, Playing;
 	double Unit = 0, Left = 0, Top = 0;
+	bool Waiting = false, WaitShown = false;
 	unsigned Held = ~0u;
 	uint64_t Repeat = 0, Blink = 0, Last = 0, PickedAt = 0;
 };
 
 }
 
+// not freed by itself at the end: the toolkit may be gone by then
+static GameScreen* waiting = nullptr;
+
+void GameScreen_Done()
+{
+	if (!waiting) return;
+#ifdef _WIN32
+	// hand over first, or Windows picks some other program
+	HWND game = mainwindow.GetHandle();
+	if (game && IsWindowVisible(game) && GetForegroundWindow() != game)
+	{
+		DWORD process = 0;
+		GetWindowThreadProcessId(GetForegroundWindow(), &process);
+		if (process == GetCurrentProcessId()) SetForegroundWindow(game);
+	}
+#endif
+	delete waiting;
+	waiting = nullptr;
+}
+
 bool GameScreen_Pick(FStartupSelectionInfo& info, bool& picked)
 {
+	GameScreen_Done();
 	const int count = info.Wads ? (int)info.Wads->Size() : 0;
 	if (count < 1 || GyroLean_Games.Size() != (unsigned)count) return false;
 	auto screen = std::make_unique<GameScreen>(count, std::clamp(info.DefaultIWAD, 0, count - 1));
@@ -498,6 +553,8 @@ bool GameScreen_Pick(FStartupSelectionInfo& info, bool& picked)
 		info.DefaultArgs = "";
 		info.bSaveArgs = false;
 		info.bNetStart = false;
+		screen->StayOnTop();
+		waiting = screen.release();
 	}
 	return true;
 }

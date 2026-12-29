@@ -1017,9 +1017,28 @@ static void AddBinds()
 	}
 }
 
+// Dead: any button brings you back, not only "use". Not the first moment, when you are still shooting, and not what
+// isn't meant for the game: Escape, the console, function keys, the wheel, the sticks.
+static bool riseNow = false;
+static bool RiseButton(int key)
+{
+	AActor* mo = Me();
+	if (!mo || mo->health > 0 || players[consoleplayer].playerstate != PST_DEAD || gamestate != GS_LEVEL || demoplayback
+		|| menuactive != MENU_Off || ConsoleState != c_up || paused || chatmodeon) return false;
+	if (mo->Level->time < players[consoleplayer].respawn_time - TICRATE / 3) return false;		// that is a second after death
+	if (key == KEY_ESCAPE || key == KEY_GRAVE || key == KEY_TAB || key == KEY_PAUSE || key == KEY_LALT || key == KEY_RALT || (key >= KEY_F1 && key <= KEY_F1 + 9)
+		|| key == KEY_F12 - 1 || key == KEY_F12 || key == KEY_VOLUMEDOWN || key == KEY_VOLUMEUP || key == 0xa0 || key == 0xb7 || key == 0xdb || key == 0xdc
+		|| (key >= KEY_MWHEELUP && key <= KEY_PAD_RTHUMB_UP) || key == KEY_PAD_GUIDE) return false;		// mute, print, the Windows keys
+	const FString& bind = Bindings.GetBinding(key);
+	for (const char* other : { "menu", "toggle", "screenshot", "quick", "save", "load", "pause", "messagemode" })
+		if (!strnicmp(bind.GetChars(), other, strlen(other))) return false;
+	return riseNow = true;
+}
+
 bool GyroLean_Event(event_t* ev)
 {
 	if (!glean_enabled) return false;
+	if (ev->type == EV_KeyDown && RiseButton(ev->data1)) return true;
 	if (ev->type == EV_KeyUp && ev->data1)
 	{
 		for (int a = 0; a < NUM_ACTS; a++) for (int& key : heldKeys[a]) if (key == ev->data1)
@@ -1104,9 +1123,11 @@ uint32_t GyroLean_Buttons()
 #ifndef _WIN32
 	if (botCrouch != -99 && Me()) return Bot();
 #endif
+	const bool rise = riseNow;
+	riseNow = false;
 	const int m = Playing() ? gl.moves | gl.movesHit : 0;
 	gl.movesHit = 0;
-	return (m & 3 ? BT_JUMP : 0) | (m & 12 ? BT_CROUCH : 0);
+	return (rise && Me() && Me()->health <= 0 ? BT_USE : 0) | (m & 3 ? BT_JUMP : 0) | (m & 12 ? BT_CROUCH : 0);
 }
 
 bool GyroLean_Running()

@@ -1580,9 +1580,12 @@ void D_ErrorCleanup ()
 //
 //==========================================================================
 
+void GameScreen_Done();		// gamescreen.cpp
+
 void D_DoomLoop ()
 {
 	int lasttic = 0;
+	int firstFrames = 3;
 
 	// Clamp the timer to TICRATE until the playloop has been entered.
 	r_NoInterpolate = true;
@@ -1611,6 +1614,7 @@ void D_DoomLoop ()
 			I_StartTic ();
 			D_ProcessEvents();
 			D_Display ();
+			if (firstFrames > 0 && --firstFrames == 0) GameScreen_Done();
 			GyroLean_Setup();
 			GyroLean_Music();
 			S_UpdateMusic();

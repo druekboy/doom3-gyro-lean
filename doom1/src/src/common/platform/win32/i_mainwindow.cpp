@@ -142,8 +142,11 @@ void MainWindow::ShowGameView()
 }
 
 // Returns the main window to its startup state.
+void GameScreen_Done();		// gamescreen.cpp
+
 void MainWindow::RestoreConView()
 {
+	GameScreen_Done();		// it would cover the message
 	I_ShutdownInput();		// Make sure the mouse pointer is available.
 	if (GyroLeanHost()) ShowWindowAsync(GyroLeanHost(), SW_HIDE);	// Doom 3 closes with us, don't show its menu again
 	ShowWindow(Window, SW_HIDE);
@@ -155,6 +158,7 @@ void MainWindow::RestoreConView()
 // Shows an error message, preferably in the main window, but it can use a normal message box too.
 void MainWindow::ShowErrorPane(const char* text)
 {
+	GameScreen_Done();
 	if (StartWindow)	// Ensure that the network pane is hidden.
 	{
 		I_NetDone();
