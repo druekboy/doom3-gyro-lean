@@ -31,7 +31,10 @@ class GleanChainHandler : StaticEventHandler
 	override void WorldUnloaded(WorldEvent e)
 	{
 		let mo = DoomPlayer(players[consoleplayer].mo);
-		if (mo) mo.ArcadeOff();
+		if (!mo) return;
+		bool still = mo.hopArcade && mo.health > 0;
+		mo.ArcadeOff();
+		DoomPlayer.ShowNote(3, still);		// the end of the level is burned by the dragon
 	}
 
 	// an ult hits someone
