@@ -1,5 +1,6 @@
-// Gyro Lean: the melee button (+user2) is a kick, on foot and in a slide, whatever is in your hands. It never stops the
-// gun. And what guns do once the shot is out: other buttons and a change of weapon don't wait for the reload.
+// Gyro Lean: the melee button (+user2) is a kick, on foot and in a slide, whatever is in your hands. You are in it until
+// the leg is back: no shot, no other gun. Only an ult gets you out. You move on as before, and so does a reload.
+// And what guns do once the shot is out: other buttons and a change of weapon don't wait for the reload.
 class GleanLegs : Actor
 {
 	States(Actor, Overlay, Weapon)
@@ -67,6 +68,103 @@ extend class DoomPlayer
 		return at > shot || at == shot && left <= now.Tics - 3;
 	}
 
+	// the trigger is pulled, but nothing has come out yet
+	bool WindingUp()
+	{
+		let w = player.ReadyWeapon;
+		let psp = player.FindPSprite(PSP_WEAPON);
+		if (!w || !psp || !psp.CurState) return false;
+		State from = w.FindState("Fire");
+		int shot = w is "Shotgun" || w is "SuperShotgun" || w is "RocketLauncher" || w is "PlasmaRifle" || w is "Fist" ? 1 : w is "BFG9000" || w is "Pistol" ? 2 : 0;
+		if (!from || !psp.CurState.InStateSequence(from))
+		{
+			from = w.FindState("Alt");
+			if (!from || !psp.CurState.InStateSequence(from)) return false;
+			shot = w is "Shotgun" || w is "SuperShotgun" || w is "Fist" || w is "ID24CalamityBlade" ? 1 : w is "BFG9000" ? 2 : 0;
+		}
+		return from.DistanceTo(psp.CurState) < shot;
+	}
+
+	// on its way down or up
+	bool Swapping()
+	{
+		if (player.PendingWeapon != WP_NOCHANGE) return true;
+		let w = player.ReadyWeapon;
+		let psp = player.FindPSprite(PSP_WEAPON);
+		State up = w ? w.FindState("Select") : null;
+		return psp && psp.CurState && up && psp.CurState.InStateSequence(up);
+	}
+
+	// A press that comes a little early counts as soon as it can. Its time stands still while it only waits for another
+	// gun or for a shot to leave, and the newest press is the one that counts.
+	const PRESS_KEEP = 8;
+	int hopFireAsk;
+	bool PressWaits()
+	{
+		return Swapping() || !(player.ReadyWeapon is "BFG9000") && WindingUp();
+	}
+
+	void FireBuffer(bool fresh)
+	{
+		if (fresh)
+		{
+			hopFireAsk = PRESS_KEEP;
+			hopAltAsk = 0;
+			hopAltLate = false;
+		}
+		if (hopFireAsk <= 0) return;
+		if (hopKicking <= 0) player.cmd.buttons |= BT_ATTACK;
+		if (!PressWaits()) hopFireAsk--;
+	}
+
+	// after the guns have moved: did it go off?
+	void FireBufferDone()
+	{
+		if (hopFireAsk <= 0 || Swapping()) return;
+		let w = player.ReadyWeapon;
+		let psp = player.FindPSprite(PSP_WEAPON);
+		State from = w ? w.FindState("Fire") : null;
+		if (!psp || !psp.CurState || !from) return;
+		State big = w.FindState("Big");
+		if (big && psp.CurState.InStateSequence(big)) hopFireAsk = 0;
+		if (!psp.CurState.InStateSequence(from)) return;
+		if (WindingUp() || !(w is "Shotgun" || w is "SuperShotgun" || w is "RocketLauncher" || w is "PlasmaRifle" || w is "Fist" || w is "BFG9000" || w is "Pistol")) hopFireAsk = 0;
+	}
+
+	// while you kick, another gun waits its turn
+	Weapon hopKickNext;
+	void KickLock()
+	{
+		hopKickNext = null;
+		if (hopKicking <= 0) return;
+		player.cmd.buttons &= ~BT_ATTACK;
+		if (player.PendingWeapon == WP_NOCHANGE) return;
+		hopKickNext = player.PendingWeapon;
+		player.PendingWeapon = WP_NOCHANGE;
+	}
+	void KickUnlock()
+	{
+		if (hopKickNext && player.PendingWeapon == WP_NOCHANGE) player.PendingWeapon = hopKickNext;
+		hopKickNext = null;
+	}
+
+	void KickEnd()
+	{
+		if (hopKicking <= 0) return;
+		hopKicking = 0;
+		KickDip(0);
+	}
+
+	// the gun goes down a little for it
+	private void KickDip(double low)
+	{
+		let w = player.ReadyWeapon;
+		let psp = player.FindPSprite(PSP_WEAPON);
+		State down = w ? w.FindState("Deselect") : null, up = w ? w.FindState("Select") : null;
+		if (!psp || !psp.CurState || !up || !down || psp.CurState.InStateSequence(up) || psp.CurState.InStateSequence(down)) return;
+		psp.y = WEAPONTOP + low;
+	}
+
 	bool Reloading()
 	{
 		return !(player.ReadyWeapon is "Fist") && player.PendingWeapon == WP_NOCHANGE && ShotOut();
@@ -87,7 +185,7 @@ extend class DoomPlayer
 		if (!w) return;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		if (!psp || !psp.CurState) return;
-		if (player.PendingWeapon != WP_NOCHANGE && player.PendingWeapon != w && hopSlam <= 0 && ShotOut(true))
+		if (player.PendingWeapon != WP_NOCHANGE && player.PendingWeapon != w && hopSlam <= 0 && hopKicking <= 0 && ShotOut(true))
 		{
 			if (!(w is "Fist") && !(w is "Chainsaw"))
 			{
@@ -156,15 +254,27 @@ extend class DoomPlayer
 	void MeleeButton()
 	{
 		bool now = !!(player.cmd.buttons & BT_USER2);
-		if (now && !hopMeleeOld) hopMeleeAsk = 8;
+		if (now && !hopMeleeOld)
+		{
+			hopMeleeAsk = PRESS_KEEP;
+			hopFireAsk = hopAltAsk = 0;
+		}
 		hopMeleeOld = now;
 		if (hopMeleeAsk <= 0) return;
+		if (WindingUp())		// that one is still yours
+		{
+			if (player.ReadyWeapon is "BFG9000") hopMeleeAsk--;
+			return;
+		}
 		hopMeleeAsk--;
 		if (hopKicking > 0 || hopMount != 0 || hopBeam > 0 || hopSlam > 0) return;
 		hopMeleeAsk = 0;
 		hopStruck.Clear();
 		hopMeleeDoor = false;
 		hopKicking = 1;
+		let gun = player.FindPSprite(PSP_WEAPON);
+		State run = player.ReadyWeapon ? player.ReadyWeapon.FindState("Alt") : null;
+		if (player.ReadyWeapon is "Chainsaw" && gun && gun.CurState && run && gun.CurState.InStateSequence(run)) player.SetPsprite(PSP_WEAPON, player.ReadyWeapon.FindState("Ready"));
 		hopKickLow = hopSliding;
 		A_StartSound("glean/whoosh", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 0.9);
 		MeleeDoor(true);
@@ -266,7 +376,9 @@ extend class DoomPlayer
 		{
 			if (hopKicking <= 4) MeleeDoor(false);
 			if (hopKicking >= 2 && hopKicking <= 7) MeleeHit(hopSliding ? 60 : 52, 32, hopSliding ? 18 : 14);
-			if (++hopKicking > KICK_TICS || health <= 0) hopKicking = 0;
+			static const double low[] = { 8, 16, 22, 24, 24, 24, 24, 22, 19, 15, 10, 5, 2 };
+			KickDip(low[clamp(hopKicking - 1, 0, 12)]);
+			if (++hopKicking > KICK_TICS || health <= 0) KickEnd();
 		}
 		LegThink();
 	}

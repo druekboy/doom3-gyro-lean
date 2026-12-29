@@ -1,6 +1,7 @@
 // Gyro Lean: every gun has a second way to fire that costs more. Spending the arrows has its own button (+user1).
 extend class DoomPlayer
 {
+	bool hopAltLate;				// it was pressed for the gun that comes up now, or in a kick
 	int hopAltAsk;					// the alt fire waits for the gun, for so many tics
 	int hopFireAge;					// tics since fire went down
 	bool hopFireOld, hopAltOld;
@@ -85,18 +86,41 @@ extend class DoomPlayer
 		hopFireAge = fireNow ? 0 : min(hopFireAge + 1, 99);
 		hopFireOld = fire;
 		hopAltOld = alt;
-		if (!w || AltCost(w) < 0) return;
+		if (altNow)
+		{
+			hopFireAsk = 0;
+			hopAltAsk = PRESS_KEEP;
+			hopAltLate = hopKicking > 0 || Swapping();
+		}
+		FireBuffer(fireNow && !altNow);
+		if (hopKicking > 0 || Swapping())
+		{
+			if (hopAltAsk > 0 && !Swapping() && --hopAltAsk == 0) hopAltLate = false;
+			return;
+		}
+		if (!w || AltCost(w) < 0)
+		{
+			hopAltAsk = 0;
+			return;
+		}
+		if (hopAltLate && hopAltAsk > 0 && (AltReady() || --hopAltAsk == 0))
+		{
+			altNow = hopAltAsk > 0;
+			hopAltLate = false;
+		}
 		if (hopBeam > 0)
 		{
 			if (altNow) PrismThrow();
+			hopAltAsk = 0;
 			return;
 		}
 		bool ask = altNow;
+		if (w is "Pistol" || w is "Chaingun" || w is "ID24Incinerator" && UltOn() || w is "ID24CalamityBlade" && hopBlade) hopAltAsk = 0;		// they act on the press itself
 		if (w is "Fist" && hopDash > 0)
 		{
 			// a little early still counts
-			if (ask && hopDash > 12) A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.35);
-			if (ask && hopDash <= 12) hopAltAsk = 20;
+			if (ask && hopDash > PRESS_KEEP) A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.35);
+			if (hopDash > PRESS_KEEP) hopAltAsk = 0;
 			return;
 		}
 		if (w is "Pistol")
@@ -126,10 +150,10 @@ extend class DoomPlayer
 			return;
 		}
 		if (w is "ID24CalamityBlade" && hopBlade) return;		// it is still out there
-		if (ask) hopAltAsk = fire ? 50 : 20;
+		if (ask) hopAltAsk = max(hopAltAsk, PRESS_KEEP);
 		else if (alt && !fire) hopAltAsk = max(hopAltAsk, 1);		// held
 		if (hopAltAsk <= 0) return;
-		hopAltAsk--;
+		if (!PressWaits()) hopAltAsk--;
 		if (AltReady() || Reloading() || w is "Fist" && ShotOut()) AltBegin();
 		else if (w is "Shotgun" && ask && hopQuickTic > 0 && Level.maptime - hopQuickTic < 40)
 		{

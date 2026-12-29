@@ -67,6 +67,8 @@ extend class DoomPlayer
 	void SpendChain()
 	{
 		let w = player.ReadyWeapon;
+		// the only way out of a kick
+		if (hopKicking > 0 && hopChain > 0 && hopUlt <= 0 && UltKind(w) != ULT_None) KickEnd();
 		if (!w || player.PendingWeapon != WP_NOCHANGE || hopCharge > 0 || hopBeam > 0 || UltOn()) return;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		if (!psp || psp.y > WEAPONTOP + 1) return;		// still coming up
@@ -105,7 +107,11 @@ extend class DoomPlayer
 	{
 		ClockFix();
 		bool user = !!(player.cmd.buttons & BT_USER1);
-		if (user && !hopUser) hopAsk = 12;
+		if (user && !hopUser)
+		{
+			hopAsk = 12;
+			hopFireAsk = hopAltAsk = 0;
+		}
 		hopUser = user;
 		if (health > 0 && HopOn())
 		{
@@ -113,7 +119,7 @@ extend class DoomPlayer
 			AltButtons();
 			if (hopAsk > 0)
 			{
-				hopAsk--;
+				if (!Swapping()) hopAsk--;
 				SpendChain();
 			}
 			if (player.ReadyWeapon != hopGun || player.PendingWeapon != WP_NOCHANGE) hopCharge = 0;
@@ -121,7 +127,7 @@ extend class DoomPlayer
 		}
 		else
 		{
-			hopAsk = hopCharge = hopUlt = hopMeleeAsk = 0;
+			hopAsk = hopCharge = hopUlt = hopMeleeAsk = hopFireAsk = 0;
 			// without slide hopping the fists still want to know
 			hopFireOld = !!(player.cmd.buttons & BT_ATTACK);
 			hopAltOld = !!(player.cmd.buttons & BT_ALTATTACK);
@@ -132,7 +138,10 @@ extend class DoomPlayer
 		else if (hopCharge > 0) hopGlow = 255 * hopSpent / 6;
 		else hopGlow = max(0, hopGlow - 24);
 		SwapGun();
+		KickLock();
 		Super.PlayerThink();
+		KickUnlock();
+		FireBufferDone();
 		MeleeThink();
 		BeamThink();
 		SpinThink();
