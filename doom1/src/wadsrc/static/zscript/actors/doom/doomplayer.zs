@@ -59,7 +59,6 @@ class DoomPlayer : PlayerPawn
 	// them again. hopHeld are both together.
 	// Breaking it off gives a moment, longer the more there are. Then they go one after the other, faster and faster.
 	// A new one in time saves the rest.
-	const HOP_HISS = 5607;				// the sound channel of that
 	const HOP_MOST = 6;
 	int hopHeld, hopGrewTic;
 	int hopFade, hopFadeOf;				// tics until the next one goes, and how many it had; 0 = holding
@@ -182,24 +181,10 @@ class DoomPlayer : PlayerPawn
 		hopFade = hopFadeOf = hopHeld > 0 ? wait[min(hopFadeStep, 5)] : 0;
 	}
 
-	// They tremble: the time to save them is running. You hear it for as long as you see it, quicker towards the end.
+	// They tremble, without a sound: the time to save them is running
 	clearscope bool ChainLoose() const
 	{
 		return health > 0 && !hopCalm && hopHeld > 0 && hopKeep <= 0 && (hopGrace > 0 && hopUlt <= 0 || hopFadeOf > 0 && !(hopUlt > 0 && hopChain >= hopHeld));
-	}
-	bool hopRattle;
-	void ChainRattle()
-	{
-		bool on = ChainLoose();
-		if (on)
-		{
-			double late = hopFadeOf > 0 ? 1 : clamp(1 - hopGrace / 45., 0, 1);
-			A_StartSound("glean/loose", HOP_HISS, CHANF_LOOPING | CHANF_NOSTOP, 0.3);
-			A_SoundVolume(HOP_HISS, 0.22 + 0.3 * late);
-			A_SoundPitch(HOP_HISS, 0.85 + 0.45 * late);
-		}
-		else if (hopRattle) A_StopSound(HOP_HISS);
-		hopRattle = on;
 	}
 
 	// All these times belong to the level they were set in. The next one starts at zero, and so does an autosave from
@@ -296,7 +281,6 @@ class DoomPlayer : PlayerPawn
 		}
 	}
 
-
 	static double HopTurn(double from, double to, double most)
 	{
 		return from + clamp(deltaangle(from, to), -most, most);
@@ -323,17 +307,11 @@ class DoomPlayer : PlayerPawn
 		Gravity = Default.Gravity;
 		hopSliding = false;
 		ChainDrop();
-		ChainRattle();
 		BeamStop();
 		SpinThink();
 		hopKicking = 0;
 		LegThink();
-		if (HallDead())
-		{
-			// you load, and stand there again: that is done in here, not by the engine
-			if (player.playerstate != PST_DEAD) return;
-			player.cmd.buttons &= ~BT_USE;
-		}
+		HallDead();
 		if (!hopArcade && hopTube <= 0 && (hopShine || hopTuneLoud > 0)) ArcadeOff();
 		Super.DeathThink();
 	}

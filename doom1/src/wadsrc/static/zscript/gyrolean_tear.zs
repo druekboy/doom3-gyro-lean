@@ -7,6 +7,7 @@ extend class DoomPlayer
 	native static void ChugStart();
 	native static clearscope int, int ChugStage();
 	native static void FlipSwitch(Line which);
+	native static void ShutDoor(Sector which);
 	native static void SongAgain();
 
 	enum EScene
@@ -74,6 +75,8 @@ extend class DoomPlayer
 	void SceneButtons()
 	{
 		if (!Plain()) return;
+		if (hopScene == SCENE_Draco) CoinButtons();
+		else if (!hopCoinHeld && !(player.ReadyWeapon is "GleanCoinHand") && FindInventory("GleanCoinHand")) TakeInventory("GleanCoinHand", 1);
 		player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH | BT_ALTATTACK | BT_USER1 | BT_USER2);
 		if (hopScene == SCENE_Through || hopScene == SCENE_Rewind)
 		{
@@ -100,6 +103,7 @@ extend class DoomPlayer
 			SceneSet(SCENE_Chug);
 			hopTaped = true;
 			ChugStart();
+			DoorLock();
 			SceneEmpty();
 		}
 		else if (hopScene >= SCENE_Hush && player.usedown == false) A_StartSound("glean/deadsw", CHAN_AUTO, CHANF_DEFAULT, 0.8);
@@ -123,6 +127,7 @@ extend class DoomPlayer
 	void SceneThink()
 	{
 		if (hopScene == SCENE_None) return;
+		if (hopReturn) HallAgain();
 		hopSceneTic++;
 		WayMark();
 		if (hopScene == SCENE_Second) SecondThink();
@@ -168,6 +173,7 @@ extend class DoomPlayer
 				hopTear = GleanTear.Open(self);
 				if (!hopTear)
 				{
+					DoorFree();
 					SceneClear();
 					break;
 				}
@@ -198,6 +204,7 @@ extend class DoomPlayer
 			{
 				// the way so far is kept: some time you will have to go back
 				WayKeep();
+				Remember(0, 0, false);
 				HallGo();
 			}
 			break;
@@ -277,6 +284,32 @@ extend class DoomPlayer
 		return pos.y > BLAST_DOOR || s.ceilingplane.ZAtPoint((BLAST_X, -4640)) - s.floorplane.ZAtPoint((BLAST_X, -4640)) > 3;
 	}
 
+	// The last door shuts behind you, and nothing opens it until that has happened which happens behind it
+	Array<int> hopLockLine, hopLockWas;
+	private void DoorLock()
+	{
+		let s = Level.PointInSector((BLAST_X, -4640));
+		if (hopLockLine.Size() > 0) return;
+		for (int i = 0; i < s.lines.Size(); i++) if (s.lines[i].special != 0)
+		{
+			hopLockLine.Push(s.lines[i].Index());
+			hopLockWas.Push(s.lines[i].special);
+			s.lines[i].special = 0;
+		}
+		bool open = BlastOpen();
+		ShutDoor(s);
+		A_StartSound("glean/doorlock", CHAN_AUTO, CHANF_DEFAULT, open ? 1 : 0.8, ATTN_NONE);
+		if (open) A_QuakeEx(2, 2, 2, 10, 0, 64, "", QF_SCALEDOWN);
+	}
+	private void DoorFree(bool heard = true)
+	{
+		if (hopLockLine.Size() == 0) return;
+		for (int i = 0; i < hopLockLine.Size(); i++) Level.Lines[hopLockLine[i]].special = hopLockWas[i];
+		hopLockLine.Clear();
+		hopLockWas.Clear();
+		if (heard) A_StartSound("glean/doorfree", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
+	}
+
 	private void BlastStart()
 	{
 		A_StartSound("glean/blast", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
@@ -289,6 +322,7 @@ extend class DoomPlayer
 	private void BlastThink()
 	{
 		int t = hopSceneTic;
+		if (t == 62) DoorFree();
 		FSpawnParticleParams p;
 		p.style = STYLE_Normal;
 		if (t < 70 && pos.y < BLAST_DOOR)
@@ -521,9 +555,13 @@ class GleanTearHandler : StaticEventHandler
 
 	override void WorldLoaded(WorldEvent e)
 	{
-		if (e.IsSaveGame) return;
 		let mo = DoomPlayer(players[consoleplayer].mo);
 		if (!mo) return;
+		if (e.IsSaveGame)
+		{
+			mo.HallBack();
+			return;
+		}
 		mo.SceneClear();
 		if (Level.MapName ~== "GLWH")
 		{

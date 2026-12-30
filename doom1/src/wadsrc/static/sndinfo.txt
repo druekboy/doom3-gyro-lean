@@ -358,7 +358,6 @@ $rumble glean/blast
 glean/pop "sounds/glean/pop.wav"
 glean/kept "sounds/glean/kept.wav"
 glean/shatter "sounds/glean/shatter.wav"
-glean/loose "sounds/glean/loose.wav"
 glean/fall1 "sounds/glean/fall1.wav"
 glean/fall2 "sounds/glean/fall2.wav"
 glean/fall3 "sounds/glean/fall3.wav"
@@ -452,6 +451,7 @@ glean/door "sounds/glean/door.wav"
 glean/count "sounds/glean/count.wav"
 glean/countno "sounds/glean/countno.wav"
 glean/coinin "sounds/glean/coinin.wav"
+glean/coinflick "sounds/glean/coinflick.wav"
 glean/credit "sounds/glean/credit.wav"
 glean/revive "sounds/glean/revive.wav"
 $limit glean/door 2
@@ -461,6 +461,8 @@ glean/tearzap2 "sounds/glean/tearzap2.wav"
 glean/tearzap3 "sounds/glean/tearzap3.wav"
 glean/brown "sounds/glean/brown.wav"
 glean/deadsw "sounds/glean/deadsw.wav"
+glean/doorlock "sounds/glean/doorlock.wav"
+glean/doorfree "sounds/glean/doorfree.wav"
 glean/tearin "sounds/glean/tearin.wav"
 $random glean/tearzap { glean/tearzap1 glean/tearzap2 glean/tearzap3 }
 $rumble	glean/tearin	GLEANBIG
@@ -501,7 +503,6 @@ $volume glean/fall4 0.85
 $volume glean/fall5 0.85
 $volume glean/fall6 0.85
 $volume glean/shatter 0.85
-$volume glean/loose 0.85
 $volume glean/spend 0.85
 $volume glean/ulttick 0.85
 $volume glean/ultend 0.85

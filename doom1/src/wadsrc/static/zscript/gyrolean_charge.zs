@@ -210,7 +210,6 @@ extend class DoomPlayer
 		SlamThink();
 		FistThink();
 		ThruThink();
-		ChainRattle();
 		TrailThink();
 		PowerThink();
 		DipThink();

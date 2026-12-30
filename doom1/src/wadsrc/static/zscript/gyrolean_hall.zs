@@ -11,8 +11,8 @@ class WhCab : Actor
 
 	Default
 	{
-		Radius 20;
-		Height 100;
+		Radius 17;
+		Height 68;
 		Health 1000000;
 		Mass 100000;
 		+NOGRAVITY
@@ -45,7 +45,7 @@ class WhCab : Actor
 		broken = true;
 		Show(GLASS_Dark);
 		A_StartSound("glean/glassbreak", CHAN_AUTO, CHANF_DEFAULT, 0.8);
-		GleanArcade.Bits(pos + (AngleToVector(self.angle, 24), 66), 7, 3, 3, 8, 22, 3);
+		GleanArcade.Bits(pos + (AngleToVector(self.angle, 20), 42), 7, 3, 3, 8, 22, 3);
 		mo.HallShot();
 		return 0;
 	}
@@ -76,9 +76,9 @@ class WhCab : Actor
 }
 
 class WhProp : Actor { Default { Radius 1; Height 1; +NOGRAVITY +NOINTERACTION +NOBLOCKMAP +NOTONAUTOMAP } }
-class WhBig : WhProp { States { Spawn: WBIG ABCDEFGHIJKLMNOPQRSTUVWX -1; Stop; } }
+class WhBig : WhProp { States { Spawn: WBIG ABCDEFGHIJKLMN -1; WBI2 ABCDEFGHIJKLMN -1; Stop; } }
 class WhDraco : WhProp { States { Spawn: WDRC A -1; Stop; } }
-class WhBlock : Actor { Default { Radius 27; Height 100; +SOLID +NOGRAVITY +NOTONAUTOMAP } States { Spawn: TNT1 A -1; Stop; } }
+class WhBlock : Actor { Default { Radius 24; Height 68; +SOLID +NOGRAVITY +NOTONAUTOMAP } States { Spawn: TNT1 A -1; Stop; } }
 class WhSheet : WhProp { States { Spawn: WSHT A -1; Stop; } }
 class WhDesk : WhProp { States { Spawn: WDSK A -1; Stop; } }
 class WhScratch : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WSCR A -1; Stop; } }
@@ -106,6 +106,8 @@ class WhCoin : WhProp
 	int how, since;			// 0 falls, 1 runs, 2 lies, 3 is in somebody's fingers
 	double run, spin, bend;
 	Vector2 home;			// it doesn't get lost
+	DoomPlayer by;			// who threw it
+	Vector2 okay;			// where he could still pick it up
 	Default { XScale 0.8; YScale 0.8; +BRIGHT }
 	States { Spawn: WCOI A -1; Stop; }
 
@@ -117,7 +119,8 @@ class WhCoin : WhProp
 		if (how == 0)
 		{
 			vel.z -= 0.55;
-			to += vel;
+			if (by) Fly();
+			to = pos + vel;
 			pitch += spin;
 			roll += spin * 0.4;
 			if (to.z < floorz + 4)
@@ -127,8 +130,10 @@ class WhCoin : WhProp
 				vel.z = -vel.z * 0.46;
 				vel.xy = vel.xy * 0.8 + (frandom[Hall](-0.5, 0.5), frandom[Hall](-0.5, 0.5));
 				spin = frandom[Hall](14, 30);
-				if (vel.z < 1.6)
+				if (by && okay != to.xy) vel = ((okay - to.xy) * 0.09, max(vel.z, 2.4));		// not in there
+				else if (vel.z < 1.6)
 				{
+					home = to.xy;
 					how = 1;
 					since = 0;
 					run = 2.4;
@@ -161,8 +166,67 @@ class WhCoin : WhProp
 			}
 		}
 		Vector2 off = to.xy - home;
-		if (off.Length() > 26) to.xy = home + off.Unit() * 26;
+		if ((!by || how > 0) && off.Length() > 26) to.xy = home + off.Unit() * 26;
 		if (how < 2) SetOrigin(to, true);
+	}
+
+	private void Bounce(Vector2 n, double flat)
+	{
+		if (vel.xy dot n > 0) n = -n;
+		A_StartSound("glean/coinhit", CHAN_AUTO, CHANF_DEFAULT, clamp(flat * 0.09, 0.25, 1), 0.4, 1.1);
+		vel.xy = (vel.xy - 2 * (vel.xy dot n) * n) * 0.5;
+		spin = -spin;
+	}
+	private Line Fence(Vector2 a, Vector2 b)
+	{
+		let it = BlockLinesIterator.CreateFromPos((a, 0), 1, (b - a).Length() + 8);
+		while (it.Next())
+		{
+			let l = it.CurLine;
+			if (l.sidedef[1] && !(l.flags & (Line.ML_BLOCKING | Line.ML_BLOCKEVERYTHING | Line.ML_BLOCK_PLAYERS))) continue;
+			Vector2 p = l.v1.p, d = l.delta;
+			double u = (a.x - p.x) * d.y - (a.y - p.y) * d.x, v = (b.x - p.x) * d.y - (b.y - p.y) * d.x;
+			double s = (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x), t = (p.x + d.x - a.x) * (b.y - a.y) - (p.y + d.y - a.y) * (b.x - a.x);
+			if (u * v < 0 && s * t < 0) return l;
+		}
+		return null;
+	}
+
+	// through the air: off the walls, off the machines, off the heads
+	private void Fly()
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			double flat = vel.xy.Length();
+			if (flat < 0.1) break;
+			// where he can't go, it doesn't go either
+			let fence = Fence(pos.xy, pos.xy + vel.xy * 1.2);
+			if (fence)
+			{
+				Vector2 l = fence.delta.Unit();
+				Bounce((l.y, -l.x), flat);
+				continue;
+			}
+			FLineTraceData d;
+			if (!LineTrace(VectorAngle(vel.x, vel.y), vel.Length() + 4, -VectorAngle(flat, vel.z), 0, 0, 0, 0, d) || d.HitActor == by) break;
+			Vector2 n;
+			if (d.HitType == TRACE_HitWall)
+			{
+				Vector2 l = d.HitLine.delta.Unit();
+				n = (l.y, -l.x);
+			}
+			else if (d.HitType == TRACE_HitActor)
+			{
+				n = (pos.xy - d.HitActor.pos.xy).Unit();
+				if (d.HitActor.bIsMonster) d.HitActor.DamageMobj(self, by, 1, 'Coin');
+				let c = WhCab(d.HitActor);
+				if (c) c.pressed = 26;
+			}
+			else break;
+			Bounce(n, flat);
+		}
+		Vector2 next = pos.xy + vel.xy;
+		if (by && by.CheckPosition(next)) okay = next;
 	}
 }
 
@@ -218,19 +282,19 @@ class GleanHall : Thinker
 		int last = -1;
 		for (int d = 0; d < deep; d++)
 		{
-			int many = max(1, int(long_ / 51));
+			int many = max(1, int(long_ / 42));
 			for (int i = 0; i < many; i++)
 			{
-				Vector2 at = (x0, y0) + along * ((i + 0.5) * long_ / many + (d % 2) * 14 + frandom[Hall](-5, 5)) - out_ * (28 + d * 72 + frandom[Hall](0, 8));
+				Vector2 at = (x0, y0) + along * ((i + 0.5) * long_ / many + (d % 2) * 14 + frandom[Hall](-5, 5)) - out_ * (23 + d * 58 + frandom[Hall](0, 7));
 				double a = way + frandom[Hall](-11, 11) + (d > 1 ? frandom[Hall](-40, 40) : 0) + (turned ? 180 + frandom[Hall](-30, 30) : 0);
 				let c = Cab(at.x, at.y, 0, a, d == 0 && !turned, frandom[Hall](0.95, 1.12));
 				if (c.frame == last) c.frame = (c.frame + 3) % 8;
 				last = c.frame;
-				double up = 122 + random[Hall](0, 12);
-				for (int h = 1; h <= min(d, 2) && random[Hall](0, 9) < 7; h++)
+				double up = 76 + random[Hall](0, 7);
+				for (int h = 1; h <= d + 1 && d > 0 && random[Hall](0, 9) < 8; h++)
 				{
 					Cab(at.x + frandom[Hall](-12, 12), at.y + frandom[Hall](-12, 12), up, a + frandom[Hall](-50, 50), false, frandom[Hall](0.85, 1.02));
-					up += 102;
+					up += 65;
 				}
 				if (d == 0 && !turned)
 				{
@@ -239,7 +303,7 @@ class GleanHall : Thinker
 					s.angle = frandom[Hall](0, 360);
 					if (i % 5 == 1)
 					{
-						let w = Actor.Spawn("WhWeb", (at + out_ * 20 + along * 12, 130), NO_REPLACE);
+						let w = Actor.Spawn("WhWeb", (at + out_ * 16 + along * 10, 84), NO_REPLACE);
 						w.angle = way;
 					}
 				}
@@ -256,11 +320,11 @@ class GleanHall : Thinker
 
 	void Wall()
 	{
-		for (int r = 0; r < 3; r++) for (int c = 0; c < 8; c++)
+		for (int r = 0; r < 4; r++) for (int c = 0; c < 7; c++)
 		{
-			let b = WhBig(Prop("WhBig", (BIG_X, 3.5 * 39.5 - c * 39.5, (2 - r) * 121), 180));
-			b.frame = r * 8 + c;
-			b.scale = (1.08, 1.08);
+			let b = WhBig(Prop("WhBig", (BIG_X, 3 * 45. - c * 45, (3 - r) * 88), 180));
+			if (r * 7 + c >= 14) b.sprite = Actor.GetSpriteIndex('WBI2');
+			b.frame = (r * 7 + c) % 14;
 			big.Push(b);
 		}
 	}
@@ -285,10 +349,10 @@ class GleanHall : Thinker
 			h.Row(x + 4, 690, x + 116, 690, 270, 1);
 		}
 		// ... and up the far wall
-		for (int side = -1; side <= 1; side += 2) for (int i = 0; i < (side < 0 ? 8 : 12); i++)
+		for (int side = -1; side <= 1; side += 2) for (int i = 0; i < (side < 0 ? 9 : 14); i++)
 		{
-			double up = 118;
-			for (int k = 0; k < 3 && random[Hall](0, 9) < 8 - k; k++, up += 104) h.Cab(3414 + frandom[Hall](-6, 10), side * (190 + i * 51) + frandom[Hall](-10, 10), up, 180 + frandom[Hall](-24, 24), false, frandom[Hall](0.95, 1.05));
+			double up = 73;
+			for (int k = 0; k < 4 && random[Hall](0, 9) < 9 - k; k++, up += 65) h.Cab(3414 + frandom[Hall](-6, 10), side * (190 + i * 42) + frandom[Hall](-10, 10), up, 180 + frandom[Hall](-24, 24), false, frandom[Hall](0.95, 1.05));
 		}
 		// pushed together, in front of something
 		h.Row(2190, 810, 2190, 1196, 0, 1, true);
@@ -367,7 +431,7 @@ class GleanHall : Thinker
 				double d = (c.pos.xy - look).Length();
 				if (d > far || d <= far - 160) continue;
 				let g = glows[n++];
-				Vector3 at = (c.pos.xy + Actor.AngleToVector(c.angle, 34), 62);
+				Vector3 at = (c.pos.xy + Actor.AngleToVector(c.angle, 30), 42);
 				if ((g.pos - at).Length() > 1)
 				{
 					g.now = 0;
@@ -407,10 +471,9 @@ class GleanHall : Thinker
 
 extend class DoomPlayer
 {
-	const HALL_BACK_X = 2440.;			// where you stand again after a death
+	const HALL_START_X = -1240.;		// where you come out of the hole
 	const HALL_WAKE = 96;
-	const HALL_RISE = 30;				// dead for this long before a button counts
-	enum EPane { PANE_Off, PANE_Over, PANE_Try, PANE_Count, PANE_Tremble, PANE_Face, PANE_Shout }
+	enum EPane { PANE_Off, PANE_Over, PANE_Count, PANE_Tremble, PANE_Face, PANE_Shout }
 	GleanHall hopHall;
 	int hopPane, hopPaneTic, hopPaneN;	// what is on all the glass, since when
 	bool hopPlaying;					// the cheerful ones are on
@@ -422,8 +485,6 @@ extend class DoomPlayer
 	bool hopShotOne;
 	double hopSteps;
 	Vector3 hopStepAt;
-	int hopWayDesk;						// how much of the way was before the first swarm
-	int hopKeptAmmo[4];
 
 	clearscope bool InHall() const { return hopScene == SCENE_Swarm || hopScene == SCENE_Draco || hopScene == SCENE_Hall || hopScene == SCENE_Again; }
 
@@ -459,6 +520,7 @@ extend class DoomPlayer
 		hopTries = 1;
 		hopMet = false;
 		hopFound = 0;
+		HallBack();						// there was no save to load
 		hopBeat = hopBeatWait = hopDesk = hopFight = 0;
 		hopShotOne = false;
 		hopPlaying = true;
@@ -569,11 +631,6 @@ extend class DoomPlayer
 		case 10: if (Quiet(44)) Beat(SAY_You); break;
 		case 11:
 			if (!Quiet(175)) break;
-			hopWayDesk = hopWayX.Size();
-			hopKeptAmmo[0] = max(CountInv("Clip"), 50);
-			hopKeptAmmo[1] = CountInv("Shell");
-			hopKeptAmmo[2] = CountInv("RocketAmmo");
-			hopKeptAmmo[3] = CountInv("Cell");
 			SceneSet(SCENE_Swarm);
 			hopBeat = hopBeatWait = 0;
 			break;
@@ -772,29 +829,40 @@ extend class DoomPlayer
 		}
 	}
 
-	// ---- you are dead, and you do what everybody does
-	private bool HallDead()
-	{
-		if (!InHall()) return false;
-		if (player.playerstate != PST_DEAD) return true;
-		int t = Level.time - (player.respawn_time - 35);
-		if (hopSayWhich != SAY_Laugh || !hopSaying)
-		{
-			if (hopDeadTic == 0) A_StartSound("glean/halllaugh", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
-			Say(SAY_Laugh, true);
-		}
-		hopDeadTic++;
-		if (hopDeadTic > HALL_RISE && player.cmd.buttons & (BT_USE | BT_ATTACK) && !(player.oldbuttons & (BT_USE | BT_ATTACK))) HallAgain();
-		return true;
-	}
+	// ---- You are dead, and you do what everybody does: use, the menu, the quick load. It is Doom's own save that brings you
+	// back, to where you lay when you came through the hole. But it has not forgotten (glean_hall: how often, how much of
+	// the far corner you know, and whether you have seen the first coin)
+	native static int Memory(int now = -1);
+	static void Remember(int deaths, int found, bool met) { Memory(deaths * 1000 + found * 10 + met); }
+
 	int hopDeadTic;
+	bool hopReturn;				// just loaded
+	private void HallDead()
+	{
+		if (!InHall()) return;
+		if (hopDeadTic++ == 0)
+		{
+			Remember(hopTries, hopFound, hopMet);
+			A_StartSound("glean/halllaugh", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
+		}
+		if (hopSayWhich != SAY_Laugh || !hopSaying) Say(SAY_Laugh, true);
+	}
+
+	// a save has been loaded, or the level has begun anew
+	void HallBack()
+	{
+		int deaths = Memory() / 1000;
+		if (!InHall() || health <= 0 || deaths < hopTries) return;
+		hopTries = deaths + 1;
+		hopFound = max(hopFound, Memory() / 10 % 100);
+		hopMet = hopMet || Memory() % 10;
+		if (hopScene != SCENE_Draco) hopReturn = true;
+	}
 
 	private void HallAgain()
 	{
-		hopTries++;
+		hopReturn = false;
 		hopDeadTic = 0;
-		player.Resurrect();
-		player.PendingWeapon = WP_NOCHANGE;
 		Array<Actor> gone;
 		let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
 		Actor a;
@@ -805,8 +873,6 @@ extend class DoomPlayer
 			gone[i].Destroy();
 		}
 		// everything is as it was. Only one of you remembers
-		static const class<Inventory> kind[] = { "Clip", "Shell", "RocketAmmo", "Cell" };
-		for (int i = 0; i < 4; i++) SetInventory(kind[i], hopKeptAmmo[i]);
 		for (int i = 0; i < hopHall.front.Size(); i++)
 		{
 			let c = hopHall.front[i];
@@ -818,20 +884,19 @@ extend class DoomPlayer
 		hopHall.All(WhCab.GLASS_Hall);
 		if (hopHall.big.Size() == 0) hopHall.Wall();
 		hopHall.Bright(136);
-		SetOrigin((HALL_BACK_X, 0, floorz), false);
+		SetOrigin((HALL_START_X, 0, floorz), false);
 		ClearInterpolation();
 		vel = (0, 0, 0);
 		player.vel = (0, 0);
+		player.viewheight = player.mo.ViewHeight;
+		player.deltaviewheight = 0;
 		angle = 0;
 		pitch = roll = 0;
 		player.damagecount = player.bonuscount = 0;
-		hopWayX.Resize(min(hopWayDesk, hopWayX.Size()));
-		hopWayY.Resize(hopWayX.Size());
-		hopWayZ.Resize(hopWayX.Size());
-		hopWayA.Resize(hopWayX.Size());
+		WayClear();
 		hopBig = null;
 		hopBigTic = hopFight = hopFightEnd = hopFightNext = 0;
-		hopDoomed = false;
+		hopDoomed = hopPlaying = false;
 		hopDesk = 0;
 		hopBeat = hopBeatWait = 0;
 		DracoClear();
@@ -840,7 +905,7 @@ extend class DoomPlayer
 		hopHeavy = 1;
 		hopTaped = true;
 		hopTapeRate = 0;
-		Pane(PANE_Try, hopTries);
+		Pane(PANE_Over);
 		A_SetBlend(0x000000, 1, 18);
 		A_StopSound(CHAN_7);
 		A_StartSound("glean/hallhum", CHAN_7, CHANF_LOOPING, 0.35, ATTN_NONE);
@@ -879,7 +944,7 @@ extend class DoomPlayer
 			}
 			break;
 		case 6:
-			if (!Quiet(hopTries == 2 ? 200 : 260)) break;
+			if (pos.x < 2300 || !Quiet(hopTries == 2 ? 200 : 260)) break;		// they wait for you in the hall
 			Pane(PANE_Tremble);
 			A_StartSound("glean/press", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NONE, 0.8);
 			hopBeat = 7;
@@ -960,7 +1025,7 @@ class GleanCrawler : Actor
 
 	static GleanCrawler Begin(WhCab c, class<Actor> who)
 	{
-		let g = GleanCrawler(Spawn("GleanCrawler", c.pos + (AngleToVector(c.angle, 18), 48), NO_REPLACE));
+		let g = GleanCrawler(Spawn("GleanCrawler", c.pos + (AngleToVector(c.angle, 14), 30), NO_REPLACE));
 		g.who = who;
 		g.from = c;
 		g.a = g.pos;

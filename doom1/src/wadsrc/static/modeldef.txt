@@ -348,7 +348,7 @@ Model "WhBig" {
  Model 0 "big14.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG O 0 0
+ FrameIndex WBI2 A 0 0
 }
 Model "WhBig" {
  Path "models/wh"
@@ -357,7 +357,7 @@ Model "WhBig" {
  Model 0 "big15.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG P 0 0
+ FrameIndex WBI2 B 0 0
 }
 Model "WhBig" {
  Path "models/wh"
@@ -366,7 +366,7 @@ Model "WhBig" {
  Model 0 "big16.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG Q 0 0
+ FrameIndex WBI2 C 0 0
 }
 Model "WhBig" {
  Path "models/wh"
@@ -375,7 +375,7 @@ Model "WhBig" {
  Model 0 "big17.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG R 0 0
+ FrameIndex WBI2 D 0 0
 }
 Model "WhBig" {
  Path "models/wh"
@@ -384,7 +384,7 @@ Model "WhBig" {
  Model 0 "big18.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG S 0 0
+ FrameIndex WBI2 E 0 0
 }
 Model "WhBig" {
  Path "models/wh"
@@ -393,7 +393,7 @@ Model "WhBig" {
  Model 0 "big19.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG T 0 0
+ FrameIndex WBI2 F 0 0
 }
 Model "WhBig" {
  Path "models/wh"
@@ -402,7 +402,7 @@ Model "WhBig" {
  Model 0 "big20.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG U 0 0
+ FrameIndex WBI2 G 0 0
 }
 Model "WhBig" {
  Path "models/wh"
@@ -411,7 +411,7 @@ Model "WhBig" {
  Model 0 "big21.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG V 0 0
+ FrameIndex WBI2 H 0 0
 }
 Model "WhBig" {
  Path "models/wh"
@@ -420,7 +420,7 @@ Model "WhBig" {
  Model 0 "big22.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG W 0 0
+ FrameIndex WBI2 I 0 0
 }
 Model "WhBig" {
  Path "models/wh"
@@ -429,7 +429,43 @@ Model "WhBig" {
  Model 0 "big23.obj"
  USEACTORPITCH
  USEACTORROLL
- FrameIndex WBIG X 0 0
+ FrameIndex WBI2 J 0 0
+}
+Model "WhBig" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "big24.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WBI2 K 0 0
+}
+Model "WhBig" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "big25.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WBI2 L 0 0
+}
+Model "WhBig" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "big26.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WBI2 M 0 0
+}
+Model "WhBig" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "big27.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WBI2 N 0 0
 }
 Model "WhDraco" {
  Path "models/wh"

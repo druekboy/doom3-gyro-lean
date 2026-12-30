@@ -149,28 +149,32 @@ def warp(tall, lean, loom, twist, side):            # taller, forward, wider at 
         h = y/104; x, z = (x-20)*(1+loom*h), z*(1+loom*h); a = twist*h; x, z = x*math.cos(a)-z*math.sin(a), x*math.sin(a)+z*math.cos(a)
         return (x-lean*h*h*30, y*tall-abs(side)*h*2, z+side*h*h*26)
     return w
+# a marine's eyes are 41 above the floor: that is where the middle of the glass has to be, a bit more or less
+def small(tall, lean, loom, twist, side):
+    f = warp(1., lean*.7, loom, twist, side*.7); up = .625*(1+(tall-1.1)*.42)
+    return lambda x, y, z: (lambda q: (q[0]*.80, q[1]*up, q[2]*.84))(f(x, y, z))
 skins = [(0, (150, 34, 28), (236, 170, 40), (240, 226, 180), 'TOMB|TAXI'), (1, (24, 30, 74), (206, 96, 40), (232, 214, 150), 'MOON|JANITOR'), (2, (52, 28, 78), (240, 220, 90), (110, 200, 220), 'VOLT|ALLEY'), (3, (28, 70, 52), (190, 60, 120), (230, 190, 80), 'GRUB|HOTEL'), (4, (176, 112, 30), (220, 214, 196), (190, 44, 30), 'LAST|EXIT'), (1, (92, 24, 44), (60, 150, 160), (240, 200, 110), 'SALT|COMET'), (0, (34, 84, 110), (222, 222, 200), (220, 90, 40), 'STAR|MULE'), (3, (70, 62, 54), (90, 150, 70), (220, 210, 120), 'MR|TEETH')]
 shapes = [(1.0, .10, .10, .00, .05), (1.22, .35, .16, .06, -.12), (.92, -.12, .22, -.05, .22), (1.34, .50, .10, -.10, .10), (1.08, .15, .30, .08, -.26), (1.45, .22, .05, .04, .16), (.86, .05, .26, .10, -.06), (1.16, -.20, .12, -.08, .30)]
 for i, (sk, sh) in enumerate(zip(skins, shapes)):
     Image.fromarray(art(*sk)).save(f'{OUT}/models/wh/skin{i}.png')
     m = cabinet(w=30+(i*5) % 9, stick=i != 5, lean=rng.uniform(-1, 1))
-    for st, gl in (('hall', 'GNHALL'), ('play', f'GNPLAY{i % 3}'), ('dark', 'models/wh/scrdark.png')): m.save(f'{OUT}/models/wh/cab{i}{st}.obj', warp(*sh), dict(skin=f'models/wh/skin{i}.png', glass=gl))
+    for st, gl in (('hall', 'GNHALL'), ('play', f'GNPLAY{i % 3}'), ('dark', 'models/wh/scrdark.png')): m.save(f'{OUT}/models/wh/cab{i}{st}.obj', small(*sh), dict(skin=f'models/wh/skin{i}.png', glass=gl))
 dr = np.array(Image.open('/home/claude/uz/UZDoom/wadsrc/static/graphics/glean/GNDRA0.png').convert('RGBA')); al = dr[..., 3]; dr[..., 3] = np.where(al > 0, 255, 0)
 Image.fromarray(dr).save('/tmp/mk/dr.png')
 Image.fromarray(art(0, (58, 26, 116), (255, 196, 54), (255, 236, 160), 'DRACO', True, dr)).save(f'{OUT}/models/wh/skind.png')
 m = cabinet(w=34, stick=True)
-m.save(f'{OUT}/models/wh/draco.obj', warp(1.12, .06, .06, 0, 0), dict(skin='models/wh/skind.png', glass='GNDRACO'))
-# the wall of machines that is one picture: eight by three, each shows its piece. Nearly all glass
+m.save(f'{OUT}/models/wh/draco.obj', small(1.15, .06, .06, 0, 0), dict(skin='models/wh/skind.png', glass='GNDRACO'))
+# the wall of machines that is one picture: seven by four, each shows its piece. Nearly all glass
 def tiled(c, r_):
-    m = Mesh(); u = lambda a, b: ((c+a)/8, (r_+b)/3)
+    m = Mesh(); u = lambda a, b: ((c+a)/7, (r_+b)/4)
     P = [(26, 0, 18), (-24, 0, 18), (-24, 112, 18), (26, 112, 18), (26, 0, -18), (-24, 0, -18), (-24, 112, -18), (26, 112, -18)]
     for q, t in (((3, 2, 1, 0), (0, 0, .4, 1)), ((6, 7, 4, 5), (0, 0, .4, 1)), ((7, 6, 2, 3), (0, .9, .4, 1)), ((2, 6, 5, 1), (.5, 0, 1, 1))): m.quad([P[k] for k in q], [(t[0], t[1]), (t[2], t[1]), (t[2], t[3]), (t[0], t[3])], 's')
     for a in range(6):
         for b in range(4):
             q = [(a+x, b+y) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]; m.quad([(-24.3-2.2*(1-(p/3-1)**2)*(1-(z/2-1)**2), 9+97*p/6, 16.4*(1-z/2)) for p, z in q], [u(z/4, 1-p/6) for p, z in q], 'glass')
     return m
-for c in range(8):
-    for r_ in range(3): tiled(c, r_).save(f'{OUT}/models/wh/big{r_*8+c}.obj', lambda x, y, z: (x, y, z), dict(s='models/wh/bigbody.png', glass='GNBIG'))
+for c in range(7):
+    for r_ in range(4): tiled(c, r_).save(f'{OUT}/models/wh/big{r_*7+c}.obj', lambda x, y, z: (x, y*.76, z*1.2), dict(s='models/wh/bigbody.png', glass='GNBIG'))
 bb = np.array((40, 34, 44.))*(.7+.5*noise(128, 128, 9))[..., None]; bb[:, :3] *= .5; bb[:, 60:67] *= .4; bb[-7:] = (90, 20, 24); bb[:4] *= .4; Image.fromarray(quant(np.clip(bb, 0, 255), 28).astype(np.uint8)).save(f'{OUT}/models/wh/bigbody.png')
 # a sheet that has slipped to one side
 def sheet():
@@ -186,7 +190,7 @@ def sheet():
         for i in range(N):
             i2 = (i+1) % N; uvs = lambda jj, ii: (ii/N*3, 1-jj/K); q = [g[j][i], g[j+1][i], g[j+1][i2], g[j][i2]]; t = [uvs(j, i), uvs(j+1, i), uvs(j+1, i+1), uvs(j, i+1)]; m.quad(q, t, 's'); m.quad(q[::-1], t[::-1], 's')
     return m
-sheet().save(f'{OUT}/models/wh/sheet.obj', lambda x, y, z: (x-20, y, z), dict(s='models/wh/sheet.png'))
+sheet().save(f'{OUT}/models/wh/sheet.obj', lambda x, y, z: ((x-20)*.84, y*.635, z*.88), dict(s='models/wh/sheet.png'))
 yy, xx = np.mgrid[0:128, 0:128]; n_ = noise(128, 128, 18)*.6+noise(128, 128, 5)*.4; a = np.array((150, 144, 134.))*(.62+.5*n_)[..., None]; a[(xx % 32 < 1)] *= .8; Image.fromarray(quant(np.clip(a, 0, 255), 26).astype(np.uint8)).save(f'{OUT}/models/wh/sheet.png')
 # the desk, the chair and an old computer
 def boxm(m, x0, y0, z0, x1, y1, z1, mat, u=(0, 0, 1, 1)):
@@ -260,7 +264,7 @@ h, w = 24, 120; a = np.zeros((h, w, 4)); y, x = np.mgrid[0:h, 0:w]
 for i, (y0, x0, x1) in enumerate(((3, 4, 104), (6, 14, 116), (12, 0, 88), (17, 22, 112), (21, 8, 70))): q = np.abs(y-y0-2.2*np.sin(x/38+i)); m = (q < .8) & (x > x0) & (x < x1) & (rng.random((h, w)) < .86); a[m] = (196, 186, 168, 150); a[np.roll(m, 1, 0) & ~m] = (30, 26, 24, 120)
 sprite('WSCRA0', a, (60, 12))
 a = np.zeros((4, 4, 4)); a[1:3, 1:3] = (255, 250, 230, 255); sprite('WSPKA0', a, (2, 2))
-a = np.zeros((1, 1, 4)); [sprite(f'{s}{c}0', a, (0, 0)) for s, cs in (('WCAB', 'ABCDEFGH'), ('WCBD', 'ABCDEFGH'), ('WCBP', 'ABCDEFGH'), ('WBIG', 'ABCDEFGHIJKLMNOPQRSTUVWX'), ('WDRC', 'A'), ('WCON', 'A'), ('WSHT', 'A'), ('WDSK', 'A'), ('WCOI', 'A')) for c in cs]
+a = np.zeros((1, 1, 4)); [sprite(f'{s}{c}0', a, (0, 0)) for s, cs in (('WCAB', 'ABCDEFGH'), ('WCBD', 'ABCDEFGH'), ('WCBP', 'ABCDEFGH'), ('WBIG', 'ABCDEFGHIJKLMN'), ('WBI2', 'ABCDEFGHIJKLMN'), ('WDRC', 'A'), ('WCON', 'A'), ('WSHT', 'A'), ('WDSK', 'A'), ('WCOI', 'A')) for c in cs]
 # the cone of light: a texture that fades, on a mesh
 y, x = np.mgrid[0:64, 0:64]; a = np.zeros((64, 64, 3)); k = (1-y/64)**1.0*(.35+.65*(y/64))*2.0; a[:] = np.array((255, 226, 168))*(k*.085)[..., None]; Image.fromarray(a.astype(np.uint8)).save(f'{OUT}/models/wh/cone.png')
 with open(f'{OUT}/models/wh/cone.obj', 'w') as o:
@@ -274,7 +278,7 @@ with open(f'{OUT}/models/wh/cone.obj', 'w') as o:
 # ---- MODELDEF, lights, map
 one = lambda cls, spr, fr, obj, fl='': f'Model "{cls}" {{\n Path "models/wh"\n Scale 1 1 1\n AngleOffset 180\n Model 0 "{obj}.obj"\n USEACTORPITCH\n USEACTORROLL\n FrameIndex {spr} {fr} 0 0\n}}\n'
 md = ''.join(one('WhCab', spr, 'ABCDEFGH'[i], f'cab{i}{st}') for spr, st in (('WCAB', 'hall'), ('WCBD', 'dark'), ('WCBP', 'play')) for i in range(8))
-md += ''.join(one('WhBig', 'WBIG', chr(65+i), f'big{i}') for i in range(24))+one('WhDraco', 'WDRC', 'A', 'draco')+one('WhSheet', 'WSHT', 'A', 'sheet')+one('WhDesk', 'WDSK', 'A', 'desk')+one('WhCoin', 'WCOI', 'A', 'coin')+one('WhCone', 'WCON', 'A', 'cone')
+md += ''.join(one('WhBig', 'WBIG' if i < 14 else 'WBI2', chr(65+i%14), f'big{i}') for i in range(28))+one('WhDraco', 'WDRC', 'A', 'draco')+one('WhSheet', 'WSHT', 'A', 'sheet')+one('WhDesk', 'WDSK', 'A', 'desk')+one('WhCoin', 'WCOI', 'A', 'coin')+one('WhCone', 'WCON', 'A', 'cone')
 open(f'{OUT}/modeldef.txt', 'w').write('// Gyro Lean: made by doom1/warehouse/gen.py\n'+md)
 # ---- the map: one hall. What stands in blocks is walled off, and the machines are put along the walls by gyrolean_hall.zs
 BL = [(-1500, -800, 2250, -92), (-1500, 92, 2250, 796), (-1646, -88, -1380, 88), (2254, -800, 3400, -560), (3390, -556, 3496, 1646), (2100, 802, 2190, 1200), (2100, 1246, 2190, 1646), (2330, 690, 2450, 1520), (2590, 690, 2710, 1520), (2850, 690, 2970, 1520), (3110, 690, 3230, 1520), (2738, -46, 2776, 46)]

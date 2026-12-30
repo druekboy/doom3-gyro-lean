@@ -70,7 +70,8 @@ for i in range(5): save(f'step{i+1}', step(i), .6+.05*i, .3)
 save('pop', trill(), .98, 1.5)
 save('kept', kept(), .55, .3)
 save('hiss', hiss('wind'), .72, .3)
-for i in range(6): save(f'fall{i+1}', fall(i, 0), .62, .3)
+# fall1 to 6 and shatter (one arrow breaks off, all of them) are Drue's pick, stone with the trill's notes inside. They are not made here
+#for i in range(6): save(f'fall{i+1}', fall(i, 0), .62, .3)
 
 # THE PLASMA BEAM: a charge that climbs and trembles faster and faster, a roar without a seam, and the power going out
 t = T(.52); u = t / .52
@@ -296,6 +297,11 @@ save('credit', mix((0, .5*tone(987.8, .09, .25, .2)), (.09, .5*tone(1318.5, .09,
 t = T(1.5); u = np.clip(t/1.05, 0, 1); steps_ = np.floor(u*21)/21; g = 98*2**(3.2*steps_)
 save('revive', (.5*crush(square(2*np.pi*np.cumsum(g)/R, .25), 3, 4) + .35*crush(square(2*np.pi*np.cumsum(g*1.4983)/R, .5), 3, 4) + .35*chipnoise(1.5, 500, 9000, 1.)*u**2)*(.25+.75*u)*np.where(t < 1.05, 1, np.exp(-(t-1.05)/.12)) + mix((1.05, 1.1*kick(T(.44), 380, 42, .15)), (0, np.zeros(len(t))))[:len(t)], .85, 1.3)
 
+# the last door: a slab hits the ground, a bolt goes through it. And the bolt again, back out
+q = T(.9); slab = np.tanh(2.4*np.sin(glide(q, 120, 34, .05))*np.exp(-q/.16)) + .5*filt(noise(q), 'low', 900)*np.exp(-q/.07); bolt = lambda f: mix((0, .8*filt(noise(T(.3)), 'band', [700, 2600])*np.exp(-T(.3)/.016)), (0, .6*np.sin(glide(T(.3), f, f*.55, .02))*np.exp(-T(.3)/.07)), (0, .2*np.sin(2*np.pi*f*5.4*T(.3))*np.exp(-T(.3)/.05)))
+save('doorlock', mix((0, .8*slab), (.34, .7*bolt(300)), (.47, 1.*bolt(210))), .9, 1.3)
+save('doorfree', mix((0, .8*bolt(230)), (.12, 1.*bolt(330))), .7, 1.2)
+
 # --- BACK THROUGH TIME
 # it surges through him: a heart that starts, and starts running, under a chord that opens
 t = T(2.1); beats = [0, .5, .86, 1.12, 1.31, 1.45, 1.56]; hb = [(b, (.8+.1*i)*mix((0, np.tanh(2.2*np.sin(glide(T(.3), 110, 40, .03))*np.exp(-T(.3)/.09))), (.09, .5*np.tanh(2*np.sin(glide(T(.2), 90, 44, .03))*np.exp(-T(.2)/.06))))) for i, b in enumerate(beats)]
@@ -316,6 +322,8 @@ bw = backwards(5.2); save('backwards', mix((0, bw), (5.05, .9*kick(T(.5), 200, 4
 t = T(1.9); save('reborn', mix((0, .8*air(.8, 380, 1700, .7)[::1]), (.62, .9*np.tanh(2*np.sin(glide(T(1.2), 130, 36, .1))*np.exp(-T(1.2)/.35))), (.62, .5*np.concatenate([.35*crush(square(2*np.pi*440*2**(s/12)*T(.07), .25), 3, 4) for s in (0, 7, 12, 15, 19, 24)] + [.35*crush(square(2*np.pi*440*4*T(.7), .25), 3, 4)*np.exp(-T(.7)/.2)])), (.62, .35*current(.8, 70)*np.exp(-T(.8)/.25))), .8, 1.2)
 
 # --- THE COINS OF "CONTINUE?": they fall, they bounce, they roll to rest; somebody gives them; you close your hand
+# off the thumb: a nail on silver, and it hums while it turns
+q = T(.62); save('coinflick', (.8*ting(3300, .62, .16)[:len(q)]*(.72+.28*np.sign(np.sin(2*np.pi*21*q))) + .35*filt(noise(q), 'high', 3000)*np.exp(-q/.006)), .6, 1.)
 for i, f0 in enumerate((2650, 3050, 3480)): save(f'coinhit{i+1}', ting(f0, .34, .09) + .25*ting(f0*1.37, .34, .04), .6, .8)
 q = T(.16); save('cointake', .6*ting(2300, .16, .03) + .5*filt(noise(q), 'band', [500, 2500])*np.exp(-q/.02), .5)
 t = T(2.4); warm = sum(np.sin(2*np.pi*f*t*(1+.0012*k))*np.exp(-np.maximum(t-.05*k, 0)/(1.1-.12*k))*np.minimum(np.maximum(t-.05*k, 0)/.03, 1)*a for k, (f, a) in enumerate(((523.25, .6), (659.26, .5), (783.99, .45), (1046.5, .35), (1318.5, .25)))); save('gift', warm + .12*filt(noise(t), 'band', [2000, 6000])*np.exp(-t/.5), .5, .6)

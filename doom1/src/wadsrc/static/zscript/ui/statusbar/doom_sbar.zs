@@ -580,10 +580,9 @@ class DoomStatusBar : BaseStatusBar
 	private double ArcadeShown(double frac)
 	{
 		let mo = DoomPlayer(CPlayer.mo);
-		if (!mo) return 0;
-		if (mo.hopArcadeTic <= 0) return mo.Jolted(frac);
+		if (!mo || mo.hopArcadeTic <= 0 || mo.InHall() || mo.hopScene == DoomPlayer.SCENE_Rewind) return 0;		// it is stone until the power is yours
 		double t = (Level.maptime + frac - mo.hopArcadeTic) / 18;
-		return max(clamp(mo.hopArcade ? t : 1 - t, 0, 1), mo.Jolted(frac));
+		return clamp(mo.hopArcade ? t : 1 - t, 0, 1);
 	}
 
 	// a number, or what it has been taken apart into: the machine speaks with it

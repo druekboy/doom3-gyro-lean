@@ -1030,6 +1030,26 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, HallGo)
 	return 0;
 }
 
+// a door slams, wherever it was
+DEFINE_ACTION_FUNCTION(_DoomPlayer, ShutDoor)
+{
+	PARAM_PROLOGUE;
+	PARAM_POINTER_NOT_NULL(sec, sector_t);
+	DDoor* door = sec->ceilingdata ? dyn_cast<DDoor>(sec->ceilingdata.Get()) : nullptr;
+	if (!sec->ceilingdata && sec->CenterCeiling() - sec->CenterFloor() > 1)
+	{
+		door = sec->Level->CreateThinker<DDoor>(sec, DDoor::doorClose, 14., 0, 0, 0);
+	}
+	if (door)
+	{
+		door->m_Type = DDoor::doorClose;
+		door->m_Direction = -1;
+		door->m_Speed = 14;
+		door->m_Kick = 0;
+	}
+	return 0;
+}
+
 // a switch does what it does without doing anything
 DEFINE_ACTION_FUNCTION(_DoomPlayer, FlipSwitch)
 {
@@ -1260,23 +1280,28 @@ static void AddBinds()
 	}
 }
 
-// Dead: any button brings you back, not only "use". Not the first moment, when you are still shooting, and not what
-// isn't meant for the game: Escape, the console, function keys, the wheel, the sticks.
-static bool riseNow = false;
-static bool RiseButton(int key)
+// What is not put back when you load a game: how often you have died in the warehouse, and what you know of it
+CVAR(Int, glean_hall, 0, CVAR_ARCHIVE | CVAR_NOSET)
+DEFINE_ACTION_FUNCTION(_DoomPlayer, Memory)
 {
-	AActor* mo = Me();
-	if (!mo || mo->health > 0 || players[consoleplayer].playerstate != PST_DEAD || gamestate != GS_LEVEL || demoplayback
-		|| menuactive != MENU_Off || ConsoleState != c_up || paused || chatmodeon) return false;
-	if (mo->Level->time < players[consoleplayer].respawn_time - TICRATE / 3) return false;		// that is a second after death
-	if (key == KEY_ESCAPE || key == KEY_GRAVE || key == KEY_TAB || key == KEY_PAUSE || key == KEY_LALT || key == KEY_RALT || (key >= KEY_F1 && key <= KEY_F1 + 9)
-		|| key == KEY_F12 - 1 || key == KEY_F12 || key == KEY_VOLUMEDOWN || key == KEY_VOLUMEUP || key == 0xa0 || key == 0xb7 || key == 0xdb || key == 0xdc
-		|| (key >= KEY_MWHEELUP && key <= KEY_PAD_RTHUMB_UP) || key == KEY_PAD_GUIDE) return false;		// mute, print, the Windows keys
-	const FString& bind = Bindings.GetBinding(key);
-	for (const char* other : { "menu", "toggle", "screenshot", "quick", "save", "load", "pause", "messagemode" })
-		if (!strnicmp(bind.GetChars(), other, strlen(other))) return false;
-	return riseNow = true;
+	PARAM_PROLOGUE;
+	PARAM_INT(now);
+	if (now >= 0) { UCVarValue v; v.Int = now; glean_hall->ForceSet(v, CVAR_Int); }
+	ACTION_RETURN_INT(glean_hall);
 }
+
+extern FString (*PreferredSave)();
+extern FString BackupSaveName;
+bool GyroLean_DeadInHall()
+{
+	static const FName marine("DoomPlayer"), scene("hopScene");
+	AActor* mo = gamestate == GS_LEVEL ? Me() : nullptr;
+	if (!mo || mo->health > 0 || !mo->IsKindOf(marine)) return false;
+	const int at = mo->IntVar(scene);
+	return at == 6 || at == 7 || at >= 10;
+}
+// and the list of saves begins on that one
+static const bool preferred = (PreferredSave = [] { return GyroLean_DeadInHall() ? BackupSaveName : FString(); }, true);
 
 static bool padUsed = false;
 static int PadUsed() { return padUsed; }
@@ -1291,7 +1316,6 @@ bool GyroLean_Event(event_t* ev)
 		if (ev->data1 >= KEY_FIRSTJOYBUTTON) padUsed = true;
 		else if (ev->data1 == 0x11 || ev->data1 == 0x1e || ev->data1 == 0x1f || ev->data1 == 0x20 || ev->data1 == 0x39) padUsed = false;
 	}
-	if (ev->type == EV_KeyDown && RiseButton(ev->data1)) return true;
 	if (ev->type == EV_KeyUp && ev->data1)
 	{
 		for (int a = 0; a < NUM_ACTS; a++) for (int& key : heldKeys[a]) if (key == ev->data1)
@@ -1394,11 +1418,9 @@ uint32_t GyroLean_Buttons()
 	if (botParry > 0 && Me()) return Parrier();
 	if (botCrouch != -99 && Me()) return Bot();
 #endif
-	const bool rise = riseNow;
-	riseNow = false;
 	const int m = Playing() ? gl.moves | gl.movesHit : 0;
 	gl.movesHit = 0;
-	return (rise && Me() && Me()->health <= 0 ? BT_USE : 0) | (m & 3 ? BT_JUMP : 0) | (m & 12 ? BT_CROUCH : 0);
+	return (m & 3 ? BT_JUMP : 0) | (m & 12 ? BT_CROUCH : 0);
 }
 
 bool GyroLean_Running()

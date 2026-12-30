@@ -50,6 +50,8 @@
 #include "v_draw.h"
 #include "v_font.h"
 #include "vm.h"
+#include "gyrolean.h"
+#include "g_levellocals.h"
 
 EXTERN_CVAR(Int, cl_gfxlocalization)
 EXTERN_CVAR(Bool, m_quickexit)
@@ -545,6 +547,7 @@ CCMD (quickload)
 		return;
 	}
 
+	if (GyroLean_DeadInHall()) { primaryLevel->DoReborn(consoleplayer, true); return; }		// the save that Doom has just made
 	if (savegameManager.quickSaveSlot == NULL || savegameManager.quickSaveSlot == (FSaveGameNode*)1)
 	{
 		M_StartControlPanel(true);

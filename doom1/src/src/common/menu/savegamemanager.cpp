@@ -327,6 +327,8 @@ DEFINE_ACTION_FUNCTION(FSavegameManager, DoSave)
 //
 //=============================================================================
 
+FString (*PreferredSave)() = nullptr;		// the line to begin on when loading, if the game has a reason to want one
+
 unsigned FSavegameManagerBase::ExtractSaveData(int index)
 {
 	std::unique_ptr<FResourceFile> resf;
@@ -341,6 +343,11 @@ unsigned FSavegameManagerBase::ExtractSaveData(int index)
 		else
 		{
 			index = LastAccessed < 0? 0 : LastAccessed;
+			if (PreferredSave)
+			{
+				const FString want = PreferredSave();
+				if (want.IsNotEmpty()) for (unsigned i = 0; i < SaveGames.Size(); i++) if (SaveGames[i]->Filename.CompareNoCase(want) == 0) index = i;
+			}
 		}
 	}
 
