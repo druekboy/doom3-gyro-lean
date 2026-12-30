@@ -116,7 +116,7 @@ extend class DoomPlayer
 			return;
 		}
 		bool ask = altNow;
-		if (w is "Pistol" || w is "Chaingun" || w is "ID24Incinerator" && UltOn() || w is "ID24CalamityBlade" && hopBlade) hopAltAsk = 0;		// they act on the press itself
+		if (w is "Pistol" && UltOn() || w is "Chaingun" || w is "ID24Incinerator" && UltOn() || w is "ID24CalamityBlade" && hopBlade) hopAltAsk = 0;		// they act on the press itself
 		if (w is "Fist" && hopDash > 0)
 		{
 			// a little early still counts
@@ -124,13 +124,9 @@ extend class DoomPlayer
 			if (hopDash > PRESS_KEEP) hopAltAsk = 0;
 			return;
 		}
-		if (w is "Pistol")
+		if (w is "Pistol" && UltOn())
 		{
-			if (ask)
-			{
-				if (UltOn()) TorchFlash();
-				else TorchSwitch();
-			}
+			if (ask) PinMulti();
 			return;
 		}
 		if (w is "Chaingun")
@@ -173,26 +169,6 @@ extend class DoomPlayer
 	}
 
 	// --- what alt fire is during a timed ult
-
-	// Pistol: everything the torch has, at once
-	int hopFlashTic;				// when it went off; the engine lights the level for it
-	void TorchFlash()
-	{
-		// not one after the other, and it costs some of the clock
-		if (hopUlt <= ULT_ARROW / 2 || (hopFlashTic > 0 && abs(Level.maptime - hopFlashTic) < 35 * 4)) return;
-		hopUlt -= ULT_ARROW / 2;
-		hopFlashTic = Level.maptime;
-		A_StartSound("glean/flash", CHAN_AUTO);
-		Array<Actor> seen;
-		let it = BlockThingsIterator.Create(self, 900);
-		while (it.Next())
-		{
-			let m = it.thing;
-			if (!m.bIsMonster || !m.bShootable || m.health <= 0 || Distance2D(m) > 900 || abs(deltaangle(angle, AngleTo(m))) > 50 || !CheckSight(m)) continue;
-			seen.Push(m);
-		}
-		for (int i = 0; i < seen.Size(); i++) GleanStun.Give(seen[i], seen[i].bBoss ? 25 : 70);
-	}
 
 	// Minigun: it goes on a mount. You can't walk, but it is as fast as it gets, hardly spreads, pushes whoever it hits
 	// and its shield takes a third of what comes from the front. The other button or a jump ends it.
@@ -298,34 +274,6 @@ extend class DoomPlayer
 		PlayAttacking();
 		player.SetPsprite(PSP_WEAPON, begin);
 		return true;
-	}
-
-	// The pistol's torch. The engine moves its light along with the view, see GyroLean_AfterView
-	Actor hopTorch;
-	bool hopTorchOn;
-
-	void TorchSwitch()
-	{
-		if (!hopTorchOn && !ArrowPay()) return;		// off is free
-		hopTorchOn = !hopTorchOn;
-		A_StartSound("glean/torch", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, hopTorchOn ? 1.7 : 1.45);
-	}
-
-	void TorchThink()
-	{
-		bool on = hopTorchOn && health > 0 && player.ReadyWeapon is "Pistol";
-		if (on && !hopTorch) hopTorch = Spawn("GleanTorch", pos);
-		if (!on && hopTorch) hopTorch.Destroy();
-		if (hopTorch && HopArrows())
-		{
-			// its lamp runs on an arrow, and shows it a little
-			Color c = GleanArcade.Hue(hopAltOf);
-			double part = 0.2 + 0.12 * sin(Level.maptime * 9) + (random[Arcade](0, 40) == 0 ? 0.4 : 0);
-			hopTorch.args[0] = int(255 + (c.r - 255) * part);
-			hopTorch.args[1] = int(236 + (c.g - 236) * part);
-			hopTorch.args[2] = int(196 + (c.b - 196) * part);
-		}
-		if (hopTorch) hopTorch.SetOrigin((pos.xy, player.viewz), true);
 	}
 
 	// The minigun's barrels
@@ -840,26 +788,6 @@ class GleanMineSmoke : Actor
 	Spawn:
 		PUFF BCD 7;
 		Stop;
-	}
-}
-
-class GleanTorch : SpotLight
-{
-	Default
-	{
-		DynamicLight.SpotInnerAngle 7;
-		DynamicLight.SpotOuterAngle 24;
-		+DYNAMICLIGHT.NOSHADOWMAP
-		+NOINTERACTION
-	}
-
-	override void BeginPlay()
-	{
-		Super.BeginPlay();
-		args[0] = 255;
-		args[1] = 236;
-		args[2] = 196;
-		args[3] = 560;
 	}
 }
 

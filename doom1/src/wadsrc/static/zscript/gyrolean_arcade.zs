@@ -769,6 +769,13 @@ extend class DoomPlayer
 		}
 	}
 
+	void LeakStop()
+	{
+		hopLeak = hopLeakGo = 0;
+		hopLeakLoud = false;
+		A_StopSound(HOP_FIRE);
+	}
+
 	void LeakPush(double by) { hopLeakGo += by * (0.35 + hopLeak / 700); }
 
 	clearscope bool InLeak(Actor a, double more) const
@@ -854,7 +861,7 @@ extend class DoomPlayer
 
 	bool Infused(Actor by)
 	{
-		return hopArcade || hopNeonTic == Level.maptime || UltOn() || by && (by is "GleanRocket" || by is "GleanBFGBall" || by is "GleanWave");
+		return hopArcade || hopNeonTic == Level.maptime || UltOn() || by && (by is "GleanPinball" || by is "GleanRocket" || by is "GleanBFGBall" || by is "GleanWave");
 	}
 
 	// one bullet of an ult, for the eye

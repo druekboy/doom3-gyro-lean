@@ -325,17 +325,15 @@ glean/fall3 "sounds/glean/fall3.wav"
 glean/fall4 "sounds/glean/fall4.wav"
 glean/fall5 "sounds/glean/fall5.wav"
 glean/fall6 "sounds/glean/fall6.wav"
-// the plasma beam, the minigun's motor, the torch and a mine that gives up
+// the plasma beam, the minigun's motor and a mine that gives up
 glean/charge "sounds/glean/charge.wav"
 glean/beam "sounds/glean/beam.wav"
 glean/beamend "sounds/glean/beamend.wav"
 glean/spin "sounds/glean/spin.wav"
-glean/torch dsswtchn
 glean/mineout dsswtchx
 // an arrow burnt down, and the last one
 glean/ulttick "sounds/glean/ulttick.wav"
 glean/ultend "sounds/glean/ultend.wav"
-glean/flash "sounds/glean/flash.wav"
 
 glean/whoosh "sounds/glean/whoosh.wav"
 glean/thud "sounds/glean/thud.wav"
@@ -384,6 +382,13 @@ glean/clashup "sounds/glean/clashup.wav"
 glean/leakfire "sounds/glean/leakfire.wav"
 glean/leakin "sounds/glean/leakin.wav"
 glean/leakout "sounds/glean/leakout.wav"
+glean/pinload "sounds/glean/pinload.wav"
+glean/pinshoot "sounds/glean/pinshoot.wav"
+glean/pinhit "sounds/glean/pinhit.wav"
+glean/pinwall "sounds/glean/pinwall.wav"
+glean/pinback "sounds/glean/pinback.wav"
+glean/pinout "sounds/glean/pinout.wav"
+$limit glean/pinhit 6
 glean/switch "sounds/glean/switch.wav"
 glean/tink1 "sounds/glean/tink1.wav"
 glean/tink2 "sounds/glean/tink2.wav"

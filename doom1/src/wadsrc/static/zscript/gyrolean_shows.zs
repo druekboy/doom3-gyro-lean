@@ -75,6 +75,7 @@ extend class DoomPlayer
 		hopUlt = hopArcadeLeft = hopHang = hopTube = hopJackTic = hopFeastTic = hopScore = hopTallyTic = 0;
 		hopArcade = false;
 		hopArcadeTic = 0;
+		LeakStop();
 		NotesOut();
 	}
 
@@ -108,6 +109,7 @@ extend class DoomPlayer
 		{
 			// behind the black screen Doom takes everything back
 			hopArcade = false;
+			LeakStop();
 			hopArcadeTic = 0;
 			hopGlow = 0;
 			ShineThink();

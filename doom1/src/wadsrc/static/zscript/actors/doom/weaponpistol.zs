@@ -54,6 +54,15 @@ class Pistol : DoomWeapon
 		PISG C 4;
 		PISG B 5 A_ReFire;
 		Goto Ready;
+	Alt:
+		PISG A 3 A_PinLoad;
+		PISG A 1 A_WeaponOffset(0, 5, WOF_ADD);
+		PISG A 1 A_WeaponOffset(0, 5, WOF_ADD);
+		PISG B 2 A_PinShoot;
+		PISG C 4;
+		PISG C 1 A_WeaponOffset(0, 32);
+		PISG B 4;
+		Goto Ready;
 	Big:
 		PISG A 1;
 		PISG B 3 A_BigShot;

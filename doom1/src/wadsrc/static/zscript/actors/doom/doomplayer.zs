@@ -224,10 +224,12 @@ class DoomPlayer : PlayerPawn
 		if (hopParryTic > now) hopParryTic = 0;
 		if (hopWindTic > now + 1) hopWindTic = 0;
 		if (hopWardTic > now) hopWardTic = 0;
+		if (hopPinTic > now) hopPinTic = 0;
+		if (hopPinBackTic > now) hopPinBackTic = 0;
+		if (hopPinMulti > now) hopPinMulti = 0;
 		if (hopFed > now) hopFed = 0;
 		if (hopDodged > now) hopDodged = 0;
 		if (hopQuickTic > now) hopQuickTic = 0;
-		if (hopFlashTic > now) hopFlashTic = 0;
 		if (hopSpinTic > now) hopSpinTic = 0;
 		if (hopBeamTic > now) hopBeamTic = 0;
 		if (hopWasTic > now) hopWasTic = 0;
@@ -321,7 +323,6 @@ class DoomPlayer : PlayerPawn
 		ChainRattle();
 		BeamStop();
 		SpinThink();
-		TorchThink();
 		hopKicking = 0;
 		LegThink();
 		if (!hopArcade && hopTube <= 0 && (hopShine || hopTuneLoud > 0)) ArcadeOff();

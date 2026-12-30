@@ -242,16 +242,6 @@ void GyroLean_LegShape(FGameTexture* tex, const FVector2* corners, float u1, flo
 	legs.fresh = tex != nullptr;
 }
 
-static void FlashBang()
-{
-	static const FName marine("DoomPlayer"), tic("hopFlashTic");
-	AActor* mo = players[consoleplayer].mo;
-	if (!mo || !mo->IsKindOf(marine) || mo->IntVar(tic) <= 0) return;
-	const double t = (mo->Level->maptime + I_GetTimeFrac() - mo->IntVar(tic)) / 16;
-	if (t < 0 || t > 1) return;
-	twod->AddColorOnlyQuad(0, 0, twod->GetWidth(), twod->GetHeight(), PalEntry(uint8_t(215 * (1 - t) * (1 - t)), 255, 250, 232));
-}
-
 EXTERN_CVAR(Bool, glean_slimbar)
 EXTERN_CVAR(Bool, glean_arcade_world)
 EXTERN_CVAR(Int, glean_arcade)
@@ -912,7 +902,6 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, HiScore)
 
 void GyroLean_GunFire()
 {
-	FlashBang();
 	UltFlash();
 	if (!gun.fresh) return;
 	static const FName marine("DoomPlayer"), wind("hopWind"), of("hopWindOf"), locked("hopLocked"), lock("hopLockTic"), ult("hopUlt"), glow("hopGlow"),

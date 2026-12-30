@@ -92,7 +92,6 @@ t = T(.09); save('ulttick', .7*crush(square(2*np.pi*660*t, .25), 4, 4)*np.exp(-t
 t = T(.55); ph = glide(t, 520, 60, .13)
 save('ultend', .8*crush(square(ph, .3), 4, 4)*np.exp(-t/.18) + .5*kick(t, 200, 45, .12) + .5*chipnoise(.55, 8000, 600, .12)*np.exp(-t/.14), .7, 1.2)
 # ALT FIRE IN AN ULT: the flash (a crack, then ringing ears)
-t = T(1.3); save('flash', 1.2*click(t) + .9*kick(t, 400, 60, .08) + .9*filt(noise(t), 'high', 1800)*np.exp(-t/.05) + .28*np.sin(2*np.pi*3150*t)*np.minimum(t/.03, 1)*np.exp(-t/.4), .85, 1.3)
 
 # SPENDING THE ARROWS. They are pulled back, whip down into the gun and lock in, each a step higher: the whoosh is
 # TAIL seconds long, then comes the blow
@@ -224,6 +223,13 @@ run = [(.095 + .035*i, .20*square(2*np.pi*f*T(.09), .25)*np.exp(-T(.09)/.03)) fo
 dry = mix((0, 1.7*edge()), (0, shing), (.078, ching(2349)), (.078, .5*edge()), (.078, .8*splash), (.078, .16*kick(T(.12), 300, 110, .03)), *spray, *run)
 wet = mix((0, dry), *[(d, g*filt(dry, 'high', 1500)) for d, g in ((.061, .26), (.113, .20), (.187, .14), (.271, .09))]); save('clash', wet, .96, .42)
 save('clashup', mix(*[(.16 + .055*i, (.42*square(2*np.pi*f*T(.34), .25) + .5*glass(f*2, .34, .10))*np.exp(-T(.34)/(.05 + .05*(i == 3)))) for i, f in enumerate((1174.7, 1480, 1760, 2349.3))]), .6)
+# the pistol's ball: the plunger is pulled, let go; a bumper kicks and rings; the glass; it comes home; it is gone
+t = T(.16); save('pinload', mix(*[(.018*i, (.5 + .05*i)*(filt(noise(T(.02)), 'band', [900 + 260*i, 2600 + 420*i])*np.exp(-T(.02)/.004) + .4*np.sin(2*np.pi*(420 + 70*i)*T(.02))*np.exp(-T(.02)/.006))) for i in range(7)]), .7)
+t = T(.5); save('pinshoot', mix((0, 1.0*kick(T(.2), 330, 70, .04)), (0, .8*click(T(.05))), (.004, .6*np.sin(glide(t, 260, 1500, .10) + 2.2*np.sin(2*np.pi*47*t)*np.exp(-t/.10))*np.exp(-t/.11)), (.01, .5*sweep(.3, 900, 8000)*np.exp(-T(.3)/.12)), (.02, .25*glass(2100, .45, .10))), .9, 1.2)
+t = T(.9); save('pinhit', mix((0, 1.0*kick(T(.14), 380, 90, .028)), (0, .7*click(T(.04))), (.003, .75*glass(1318.5, .9, .24)), (.003, .30*square(2*np.pi*659.3*T(.2), .25)*np.exp(-T(.2)/.045)), (.055, .35*glass(1318.5, .8, .18))), .9, 1.2)
+save('pinwall', mix((0, .9*filt(noise(T(.05)), 'band', [1500, 7000])*np.exp(-T(.05)/.004)), (0, .7*glass(1870, .22, .035)), (0, .5*kick(T(.08), 300, 140, .015))), .75)
+save('pinback', mix((0, 1.1*kick(T(.2), 260, 60, .05)), (0, .9*click(T(.05))), *[(.07 + .062*i, (.42*square(2*np.pi*f*T(.42), .25) + .45*glass(f*2, .42, .13))*np.exp(-T(.42)/(.06 + .10*(i == 5)))) for i, f in enumerate((659.3, 830.6, 987.8, 1318.5, 1661.2, 1975.5))]), .85)
+t = T(.55); save('pinout', mix(*[(.09*i, .5*square(2*np.pi*f*T(.16), .5)*np.exp(-T(.16)/.05)) for i, f in enumerate((415.3, 349.2, 277.2, 196))]), .5)
 # the edge of the leak: a fire made of little squares, and a hum under it. It loops
 n = int(R*2.4); t = np.arange(n)/R; x = np.zeros(n)
 for k in range(230):

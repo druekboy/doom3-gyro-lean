@@ -862,6 +862,12 @@ class DoomStatusBar : BaseStatusBar
 			DrawArcadeSaid(frac, -rx * 320 / unit);
 		}
 		DrawJackpot(mo, now);
+		// the ball: how many it has had, and that it came home
+		double pin = now - mo.hopPinTic, back = now - mo.hopPinBackTic;
+		if (mo.hopPinBackTic > 0 && back >= 0 && back < 40)
+			ArcadeText("EXTRA BALL!", 160, 40 + (back > 32 ? (back - 32) ** 2 * 0.3 : 0), int(back / 2) % 2 ? Font.CR_WHITE : cr2[int(back / 3) % 6], DI_TEXT_ALIGN_CENTER, back < 4 ? 2.4 - 0.25 * back : 1.4, back > 32 ? (40 - back) / 8 : 1);
+		else if (mo.hopPinTic > 0 && pin >= 0 && pin < 28 && mo.hopPinHits > 1)
+			ArcadeText(String.Format("%d HITS", mo.hopPinHits), 160, 40, cr2[mo.hopPinHits % 6], DI_TEXT_ALIGN_CENTER, pin < 4 ? 1.7 - 0.12 * pin : 1.2, pin > 20 ? (28 - pin) / 8 : 1);
 		// steel on steel: a cross of light where it hit, and the word for it
 		double hit = now - mo.hopParryTic;
 		if (mo.hopParryTic > 0 && hit >= 0 && hit < 26) DrawParry(mo, hit);

@@ -127,6 +127,14 @@ def coin(n, k, frames, plain=False, pure=False):
 for k in range(8): save(f'{SPR}/GNOC{"ABCDEFGH"[k]}0.png', coin(34, k, 8, pure=True), (17, 32))        # on the ground: only pure colours get through the arcade's eyes
 for k in range(8): save(f'{SPR}/GNOA{"ABCDEFGH"[k]}0.png', coin(34, k, 8), (17, 17)); save(f'{SPR}/GNOB{"ABCDEFGH"[k]}0.png', coin(13, k, 8), (6, 6))
 
+# the steel ball of the pistol: six steps of steel, a stripe of light that rolls round it, a spark on top. 248: the arcade's filter leaves it alone
+def ball(f, n=17):
+    y, x = np.indices((n, n)); m = (n - 1) / 2; X, Y = (x - m) / (m - .7), (y - m) / (m - .7); r2 = X * X + Y * Y; on = r2 <= 1; Z = np.sqrt(np.clip(1 - r2, 0, 1)); a = np.zeros((n, n, 4), 'uint8')
+    g = np.array([(26, 18, 66), (58, 60, 130), (112, 132, 196), (176, 204, 240), (228, 244, 255), (255, 255, 255)]); L = np.clip((-.45 * X - .72 * Y + .62 * Z) * .62 + .34, 0, 1); s5 = np.clip(np.floor(L * 5.2 + BAY[y % 4, x % 4] * .8), 0, 5).astype(int)
+    a[on] = np.c_[g[s5[on]], np.full(on.sum(), 248)]; lo = np.arctan2(X, Z) + f * np.pi / 4; la = np.arcsin(np.clip(Y * .9 + .25 * X, -1, 1)); st = on & (np.abs(la - .12) < .30); H = np.array([(255, 36, 56), (255, 132, 0), (255, 232, 28), (40, 236, 72), (28, 150, 255), (196, 64, 255)])
+    a[st, :3] = H[(np.floor(lo[st] / (np.pi / 3)) % 6).astype(int)]; hi = np.hypot(X + .38, Y + .48) < .20; a[hi & on, :3] = 255; o = grow(on) & ~on; a[o] = (*INK, 248); return a
+for f in range(4): save(f'{SPR}/GNPB{"ABCD"[f]}0.png', np.pad(ball(f), ((1, 1), (1, 1), (0, 0))), (9, 15))
+
 save(f'{GFX}/GNMEDAL.png', coin(38, 0, 8, True))
 
 # ---------------------------------------------------------------- letters

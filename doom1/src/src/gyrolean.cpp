@@ -985,23 +985,9 @@ void GyroLean_View(FRenderViewpoint& vp)
 	vp.Angles.Pitch = DAngle::fromDeg(std::clamp(vp.Angles.Pitch.Normalized180().Degrees() - gl.nP + gl.look, -89., 89.));
 }
 
-AActor* GyroLean_Torch()
-{
-	static const FName marine("DoomPlayer"), torch("hopTorch");
-	AActor* mo = gamestate == GS_LEVEL ? Me() : nullptr;
-	return mo && mo->IsKindOf(marine) ? mo->PointerVar<AActor>(torch) : nullptr;
-}
-
 void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw)
 {
 	gl.focal = viewwidth * 0.5 / vw.FocalTangent;
-	// the torch shines where the gun points, on every frame
-	if (AActor* t = GyroLean_Torch()) for (auto light : t->AttachedLights)
-	{
-		light->Pos = vp.Pos - DVector3(0, 0, 6);
-		light->Yaw = vp.Angles.Yaw + DAngle::fromDeg(gl.nY);
-		light->Pitch = DAngle::fromDeg(glean_classic ? 4. + gl.look : vp.Angles.Pitch.Normalized180().Degrees());
-	}
 	if (!MyView(vp)) return;
 	static const FName marine("DoomPlayer"), shine("hopShine");
 	if (Me()->IsKindOf(marine)) if (AActor* l = Me()->PointerVar<AActor>(shine)) for (auto light : l->AttachedLights) light->Pos = vp.Pos + DVector3(vp.Angles.Yaw.Cos() * 34, vp.Angles.Yaw.Sin() * 34, -16);
@@ -1515,12 +1501,12 @@ bool GyroLean_Arcade()
 	return mo && mo->IsKindOf(marine) && mo->BoolVar(on);
 }
 
-// Our own lights work even where Doom's stay dark (r_dynlights 0): the torch, and what the arrows' power gives off.
+// Our own lights work even where Doom's stay dark (r_dynlights 0): what the arrows' power gives off.
 static bool OurLight(FDynamicLight* light)
 {
-	static const FName ours("GleanLight"), torch("GleanTorch");
+	static const FName ours("GleanLight");
 	AActor* of = light->target.Get();
-	return of && (of->IsKindOf(ours) || of->IsKindOf(torch));
+	return of && of->IsKindOf(ours);
 }
 
 void GyroLean_TickLights(FLevelLocals* Level)
