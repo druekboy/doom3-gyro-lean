@@ -1159,7 +1159,7 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 	PARAM_FLOAT(turn);		// degrees, clockwise. 0 points to the right
 	if (seen <= 0) return 0;
 	static const FStepArrow shapes[] = {
-		{ { 34.6, -1.6 }, { 18.4, -17.8 }, { 16.8, -18.4 }, { 8.4, -18.4 }, { 4.6, -14.6 }, { 4.6, -12.4 }, { 10, -7 }, { -9.2, -7 }, { -11.6, -4.6 } },		// chunky: Drue's
+		{ { 34.6, 0 }, { 16.2, -18.4 }, { 10.6, -18.4 }, { 7, -14.8 }, { 7, -9.2 }, { 9.7, -6.5 }, { -7.6, -6.5 }, { -11.6, -2.5 } },		// chunky, Drue's: three times the same bar, 13 wide, its ends trimmed by 4
 		{ { 34.6, -1.2 }, { 27, -6.5 }, { 20.5, -12.6 }, { 13, -16.6 }, { 1.5, -17.6 }, { 8, -13.4 }, { 11, -8.2 }, { -5, -7.4 }, { -12.4, -10.6 }, { -8.4, -3.4 } },					// horns
 		{ { 34.6, -2.6 }, { 20.4, -16.8 }, { 18.6, -17.6 }, { 13.4, -17.6 }, { 11.2, -15.4 }, { 11.2, -8.2 }, { -9.6, -8.2 }, { -11.2, -6.6 }, { -11.2, -3.2 }, { -7.6, -3.2 } },		// steel
 		{ { 34.6, -0.8 }, { 3, -17.6 }, { 9.4, -7.6 }, { -11.6, -9.4 }, { -5.4, 0 } } };																					// dart
@@ -1209,21 +1209,26 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 		PalEntry off(255, uint8_t(color.r * 0.2 + 30), uint8_t(color.g * 0.2 + 28), uint8_t(color.b * 0.2 + 42));
 		if (in < 0.8) off = Mix(off, black, 0.4);
 		// the wire inside, zigzag
-		const double saw = fabs(fmod(x + 60, 6) - 3) - 1.5;
-		if (fabs(y - saw * 0.9) < 0.6 && x < 27) off = Mix(off, white, 0.28);
+		const double bar = (x + fabs(y) - 25.4) * M_SQRT1_2;
+		const bool side = clean && fabs(bar) < fabs(y);
+		const double saw = fabs(fmod((side ? x - fabs(y) : x) + 60, 6) - 3) - 1.5;
+		if (fabs((side ? bar : y) - saw * (clean ? 0.6 : 0.9)) < 0.6 && x < 27) off = Mix(off, white, 0.28);
 		if (gleam) off = Mix(off, white, 0.45);
 		if (!gas) return off;
 		if (gone > -18 && Y < gone + 2) return white;			// where it burns down
-		// fuller towards the tip, and a pulse that runs there
-		const double along = std::clamp((x + 8) / 40, 0., 1.);
+		// fuller towards the tip, and a pulse that runs there. In the chunky one all three bars carry it
+		const double arm = (x + fabs(y) - 25.4) * M_SQRT1_2;
+		const bool wing = clean && fabs(arm) < fabs(y);
+		const double off_ = wing ? arm : y, at = wing ? (x - fabs(y) + 7.8) * M_SQRT1_2 * 1.55 : x + 8;		// beside its middle, and how far along
+		const double along = std::clamp(at / 40, 0., 1.);
 		double p = along * 0.9 - beat;
 		p -= floor(p);
 		const double pulse = p < 0.26 ? sin(p / 0.26 * M_PI) : 0;
 		// the bolt: from its tail to its tip, never twice the same, and the wilder the more it strikes out
-		const uint32_t knot = uint32_t(std::max(0., x + 12) / 5);
-		const double f = (x + 12) / 5 - knot, kick = clean ? 1.2 + 4 * wild + flash : 1.6 + 5.5 * wild + 2 * flash;
-		const double path = ((Chance(tic / 2, knot, who + 90) - 0.5) * (1 - f) + (Chance(tic / 2, knot + 1, who + 90) - 0.5) * f) * kick * (x > 26 ? std::max(0., (32 - x) / 6) : 1);
-		const double bolt = std::max(0., 1 - fabs(y - path) / (1.5 + 0.9 * pulse + 0.6 * wild));
+		const uint32_t knot = uint32_t(std::max(0., at + 4) / 5), which = who + 90 + (wing ? y < 0 ? 300 : 600 : 0);
+		const double f = (at + 4) / 5 - knot, kick = clean ? 1.2 + 4 * wild + flash : 1.6 + 5.5 * wild + 2 * flash;
+		const double path = ((Chance(tic / 2, knot, which) - 0.5) * (1 - f) + (Chance(tic / 2, knot + 1, which) - 0.5) * f) * kick * (at > 34 ? std::max(0., (40 - at) / 6) : 1);
+		const double bolt = std::max(0., 1 - fabs(off_ - path) / (1.5 + 0.9 * pulse + 0.6 * wild));
 		const double heat = 0.24 + 0.22 * along + 0.10 * std::min(in, 4.) / 4 + 0.30 * pulse + 0.62 * bolt + flash * 0.55 + 0.05 * sin(time * 0.4 + y * 0.7 + hue);
 		const double step_ = floor(std::clamp(heat, 0., 1.4) * 5 + g * 0.9) / 5;
 		const PalEntry body = Mix(color, next, std::clamp(along - 0.55, 0., 1.) * 0.9);
