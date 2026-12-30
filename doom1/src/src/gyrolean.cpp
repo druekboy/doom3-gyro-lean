@@ -219,6 +219,18 @@ CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
 CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
 CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL t%d held %d chain %d ult %d keep %d hp %d vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Level->maptime, mo->IntVar("hopHeld"), mo->IntVar("hopChain"), mo->IntVar("hopUlt"), mo->IntVar("hopKeep"), mo->health, mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
+static int testRecord = 0;
+CCMD(glean_test_record) { testRecord = atoi(argv[1]); }		// writes down a run, for a ghost to do again
+static void Record()
+{
+	static int last = 0;
+	AActor* m = players[consoleplayer].mo;
+	if (!testRecord || !m || m->Level->maptime == last) return;
+	last = m->Level->maptime;
+	const uint32_t b = players[consoleplayer].cmd.buttons;
+	const int f = (m->Z() <= m->floorz + 0.1 ? 1 : 0) | (m->BoolVar("hopSliding") ? 2 : 0) | (b & BT_JUMP ? 4 : 0) | (b & BT_CROUCH ? 8 : 0) | (b & BT_ATTACK ? 16 : 0) | (b & BT_ALTATTACK ? 32 : 0) | (b & BT_USER1 ? 64 : 0) | (b & BT_USER2 ? 128 : 0) | (m->IntVar("hopTic") == last ? 256 : 0);
+	Printf("GLR %.1f %.1f %.1f %.1f %.1f %d %d\n", m->X(), m->Y(), m->Z(), m->Angles.Yaw.Degrees(), players[consoleplayer].viewz - m->Z(), f, m->IntVar("hopChain"));
+}
 CCMD(glean_test_add)		// a clean hop, or one that counts for two
 {
 	static VMFunction* add = PClass::FindFunction("DoomPlayer", "ChainAdd");
@@ -1427,6 +1439,7 @@ static uint32_t Bot()
 uint32_t GyroLean_Buttons()
 {
 #ifndef _WIN32
+	Record();
 	if (botCoin && Me() && Me()->IntVar("hopScene") == 7 && Me()->IntVar("hopCredit") > 0 && gametic % 40 < 3) return BT_USE;
 	if (botParry > 0 && Me()) return Parrier();
 	if (botCrouch != -99 && Me()) return Bot();
