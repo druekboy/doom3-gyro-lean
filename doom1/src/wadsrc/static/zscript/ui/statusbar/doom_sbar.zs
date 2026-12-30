@@ -94,13 +94,13 @@ class DoomStatusBar : BaseStatusBar
 	}
 
 	// wide, tall: squashed and stretched from its middle. fill: what is left of it
-	private void DrawHopArrow(double x, double y, double hue, double lit = 0, double seen = 1, bool ghost = false, double wide = 1, double tall = 1, double fill = 1, double wild = 0)
+	private void DrawHopArrow(double x, double y, double hue, double lit = 0, double seen = 1, bool ghost = false, double wide = 1, double tall = 1, double fill = 1, double wild = 0, double turn = 0)
 	{
 		double w = wide, h = tall;
 		x += 9 * (1 - wide);
 		y += 9 * (1 - tall);
 		[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
-		DoomPlayer.DrawBlade(x, y, w, h, hue, clamp(lit, -1, 1), seen, ghost, Level.maptime + hopFrac, fill, wild);
+		DoomPlayer.DrawBlade(x, y, w, h, hue, clamp(lit, -1, 1), seen, ghost, Level.maptime + hopFrac, fill, wild, turn);
 	}
 
 	// They hang on springs: turning and landing sways them, a new one knocks the others aside.
@@ -129,11 +129,12 @@ class DoomStatusBar : BaseStatusBar
 			hopAt[i] = clamp(hopAt[i] + hopSpeed[i], -5, 5);
 			hopLift[i] = clamp(hopLift[i] + hopRise[i], -4, 5);
 		}
-		// the blow of a new one, two tics after it began to fall
-		if (Level.maptime - mo.hopTic == 2 && mo.hopTic > 0 && hopKnock != mo.hopTic)
+		// the blow of a new one, four tics after it began to fall
+		if (Level.maptime - mo.hopTic == 4 && mo.hopTic > 0 && hopKnock != mo.hopTic)
 		{
 			hopKnock = mo.hopTic;
 			int at = min(mo.hopChain, HOP_MOST) - 1;
+			if (mo.hopCame > 0 && mo.hopUlt <= 0 && at < 5) S_StartSound(String.Format("glean/turn%d", at + 1), CHAN_AUTO, CHANF_UI, 0.5);
 			for (int i = 0; i < HOP_MOST; i++)
 			{
 				if (i == at) continue;
@@ -245,7 +246,7 @@ class DoomStatusBar : BaseStatusBar
 				p = p * p;
 				double size = 1 - 0.35 * p;
 				if (k > 0 && p <= 0) continue;
-				DrawHopArrow(x + (151 - x) * p, y - 3 + 138 * p, i + k * 0.5, k == 0 ? 0.8 : 0.2, k == 0 ? 1 : 0.5 - 0.1 * k, false, size * (1 - 0.3 * p), size * (1 + 0.6 * p));
+				DrawHopArrow(x + (151 - x) * p, y - 3 + 138 * p, i + k * 0.5, k == 0 ? 0.8 : 0.2, k == 0 ? 1 : 0.5 - 0.1 * k, false, size * (1 - 0.1 * p), size * (1 + 0.25 * p), 1, 0, 90 * min(1, p * 2.2));
 			}
 		}
 	}
@@ -382,7 +383,7 @@ class DoomStatusBar : BaseStatusBar
 			{
 				bool last = i == (fading ? hopShown : filled) - 1;
 				if (now - me.hopNoTic < 10 && me.hopNoTic > 0) nudge = (Level.maptime & 1 ? 1.5 : -1.5) * (1 - (now - me.hopNoTic) / 10);
-				double ax = nudge + x + i * HOP_STEP - (i - 2.5) * close, y = HOP_TOP, hue = i, lit = 0, here = 1, wide = 1, tall = 1;
+				double ax = nudge + x + i * HOP_STEP - (i - 2.5) * close, y = HOP_TOP, hue = i, lit = 0, here = 1, wide = 1, tall = 1, turn = 0;
 				ax += hopWas[i] + (hopAt[i] - hopWas[i]) * frac;
 				y += hopLiftWas[i] + (hopLift[i] - hopLiftWas[i]) * frac;
 				if (i < going)
@@ -394,23 +395,36 @@ class DoomStatusBar : BaseStatusBar
 				if (loose && me.hopGrace < 26 && random[ArcadeUi](0, 9) == 0) lit = -0.6;
 				// each breathes by itself
 				if (!full && i < filled) lit += 0.09 + 0.09 * sin(now * 7 + i * 70);
-				if (last && !fading && age < 14)
+				int newest = i - (filled - max(me.hopCame, 1));		// two at once: one after the other
+				if (newest >= 0 && i < filled && !fading && age < 22)
 				{
-					if (age < 2)
+					double t = age - 2 * newest;
+					bool came = me.hopCame > 0 && me.hopUlt <= 0;
+					if (!came) t = age + 4;				// nothing new: the blow alone
+					if (t < 0) continue;
+					if (t < 4)
 					{
-						// it comes down like a fist
-						double t = age / 2;
-						y -= 30 * (1 - t * t);
-						tall = 1.45 - 0.3 * t;
-						wide = 0.75;
+						// it comes down from the top, pointing where it falls
+						t /= 4;
+						for (int k = 2; k > 0; k--)
+						{
+							double was = max(0, t - k * 0.16);
+							DrawHopArrow(ax, y - 44 * (1 - was * was), i, 0.2, 0.34 - 0.12 * k, false, 1, 1, 1, 0, 90);
+						}
+						y -= 44 * (1 - t * t);
+						turn = 90;
 					}
 					else
 					{
-						double t = age - 2, ring = exp(-t * 0.34) * cos(t * 62);
-						tall = 1 - 0.42 * ring;
-						wide = 1 + 0.34 * ring;
+						// lands, and swings round to where the others point, a little too far, and back
+						t -= 4;
+						double k = min(t / 5, 1), ring = exp(-t * 0.42) * cos(t * 60);
+						if (came) turn = t < 5 ? 90 * (1 - k * k * (3 - 2 * k)) : -13 * exp(-(t - 5) * 0.55) * sin((t - 5) * 58);
+						tall = 1 - 0.20 * ring;
+						wide = 1 + 0.16 * ring;
 						y += 3 * ring;
 						DrawHopSparks(ax + 9, HOP_TOP + 17, t + 2, 10, 0.55, i * 4);
+						if (came && t >= 5) DrawHopSparks(ax + 18, HOP_TOP + 9, t - 4, 7, 0.4, i * 4 + 2);
 					}
 				}
 				if (fading && last)
@@ -431,7 +445,7 @@ class DoomStatusBar : BaseStatusBar
 					if (wave < 0.8) y -= 1;
 				}
 				// every hop flashes the whole row
-				if (!fading && age >= 1.5 && age < 5) lit = max(lit, last ? 1 : 1 - abs(i - filled + 1) * 0.15 - (age - 2) * 0.25);
+				if (!fading && age >= 4 && age < 10) lit = max(lit, last ? 1 - max(0, age - 9) : 1 - abs(i - filled + 1) * 0.15 - (age - 4) * 0.22);
 				if (me.hopUlt > 0 && i < filled)
 				{
 					// it burns faster and faster: it starts to shake
@@ -445,7 +459,7 @@ class DoomStatusBar : BaseStatusBar
 				{
 					// this one burns down right now
 					double left = ((me.hopUlt - 1) % DoomPlayer.ULT_ARROW + 1 - frac) / DoomPlayer.ULT_ARROW;
-					DrawHopArrow(ax, y, hue, max(lit, Level.maptime % 4 < 2 ? 0.35 : 0.1), here, false, wide, tall, left);
+					DrawHopArrow(ax, y, hue, max(lit, Level.maptime % 4 < 2 ? 0.35 : 0.1), here, false, wide, tall, left, 0, turn);
 					double at = y + 18 * (1 - left);
 					for (int k = 0; k < 3; k++) Fill(ArcadeColor(i + k), int(ax + 4 + (Level.maptime * 5 + k * 4) % 11), int(at - (Level.maptime * 2 + k * 3) % 6), 1, 1);
 				}
@@ -458,7 +472,7 @@ class DoomStatusBar : BaseStatusBar
 						hopHereX[i] = ax;
 						hopHereY[i] = y;
 					}
-					DrawHopArrow(ax, y, hue, lit, here, i >= filled, wide, tall, 1, wild);
+					DrawHopArrow(ax, y, hue, lit, here, i >= filled, wide, tall, 1, wild, turn);
 				}
 			}
 			if (going > 0) DrawWind(me, x, now, frac);
@@ -484,7 +498,7 @@ class DoomStatusBar : BaseStatusBar
 				{
 					double p = clamp((leak - k * 0.4) / 3, 0, 1);
 					p = p * p;
-					DrawHopArrow(fx + (151 - fx) * p, HOP_TOP + 134 * p, me.hopAltOf, k == 0 ? 0.6 : 0.1, k == 0 ? 1 : 0.4 - 0.1 * k, false, 0.8 - 0.3 * p, 0.8 + 0.4 * p);
+					DrawHopArrow(fx + (151 - fx) * p, HOP_TOP + 134 * p, me.hopAltOf, k == 0 ? 0.6 : 0.1, k == 0 ? 1 : 0.4 - 0.1 * k, false, 0.8 - 0.3 * p, 0.8 - 0.1 * p, 1, 0, 90 * min(1, p * 2.2));
 				}
 				else DrawHopSparks(160, 146, leak - 3, 7, 0.5, me.hopAltOf);
 			}
@@ -501,7 +515,7 @@ class DoomStatusBar : BaseStatusBar
 			// this one just went out for good: it tips over and breaks
 			BeginStatusBar(true);
 			double x = 160 - me.hopFadeFrom * HOP_STEP / 2. + me.hopFallAt * HOP_STEP;
-			DrawHopArrow(x + gone * 0.7, HOP_TOP + 2 - 0.8 * gone + gone * gone * 0.36, me.hopFallAt, gone < 1.5 ? 1 : -0.5, 1 - max(0, gone - 6) / 8, false, abs(cos(gone * 17)) * 0.7 + 0.3, 1);
+			DrawHopArrow(x + gone * 0.7, HOP_TOP + 2 - 0.8 * gone + gone * gone * 0.36, me.hopFallAt, gone < 1.5 ? 1 : -0.5, 1 - max(0, gone - 6) / 8, false, 1, 1, 1, 0, gone * gone * 1.6);
 			DrawHopRubble(x + 5, gone, 9, me.hopFallAt);
 		}
 		gone = now - me.hopDropTic;
@@ -512,7 +526,7 @@ class DoomStatusBar : BaseStatusBar
 			for (int i = 0; i < me.hopDropOf; i++)
 			{
 				double side = i - (me.hopDropOf - 1) * 0.5, x = 160 + side * HOP_STEP - HOP_STEP / 2.;
-				DrawHopArrow(x + side * gone * 0.75, HOP_TOP - (1.4 + (i * 5) % 3 * 0.4) * gone + 0.2 * gone * gone, i, gone < 2.5 ? 1 : -0.3, 1 - max(0, gone - 6) / 14, false, abs(cos(gone * (14 + i * 3))) * 0.7 + 0.3, 1);
+				DrawHopArrow(x + side * gone * 0.75, HOP_TOP - (1.4 + (i * 5) % 3 * 0.4) * gone + 0.2 * gone * gone, i, gone < 2.5 ? 1 : -0.3, 1 - max(0, gone - 6) / 14, false, 1, 1, 1, 0, gone * (9 + i * 3) * (i % 2 ? 1 : -1));
 				DrawHopRubble(x + 5, gone, 10, i * 3);
 			}
 		}

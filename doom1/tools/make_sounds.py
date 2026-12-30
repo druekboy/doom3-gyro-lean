@@ -332,3 +332,10 @@ def chug(k):          # one stroke of an engine that wants to run
     return thump + .75*putt + .45*air_
 st = [x/35 for x in (0, 17, 31, 42, 51, 58, 64, 69)]; t = T(2.75); o = np.clip((t-.6)/1.45, 0, 1)**2; ch = sum(crush(square(2*np.pi*110*2**(s/12)*t*(1+.002*k), .25+.05*k), 4, 4) for k, s in enumerate((0, 7, 12, 15, 19, 24)))/6; end = 72/35
 save('surge', mix(*[(a, (.65+.07*k)*chug(k)) for k, a in enumerate(st)], *[(a, .18*crush(square(2*np.pi*note(220, min(k, 5))*2*T(.12), .25), 3, 4)*np.exp(-T(.12)/.05)) for k, a in enumerate(st)], (0, .75*filt(ch, 'low', 4200)*o*np.where(t < end, 1, np.exp(-(t-end)/.16))), (0, .3*chipnoise(2.75, 800, 9000, 1.6)*o*(t < end)), (end, 1.1*kick(T(.6), 360, 34, .22)), (end, .5*filt(noise(T(.4)), 'high', 1500)*np.exp(-T(.4)/.07))), .95, 1.4)
+
+# an arrow swings round into the row: a ratchet that speeds up, and the clack of its bolt
+def turn(i):
+    tick = lambda k: filt(noise(T(.02)), 'band', (1800*2**(k/4+i/12), 5200*2**(k/4+i/12))) * np.exp(-T(.02)/.003)
+    ring = lambda s: sum(np.sin(2*np.pi*note(262, i)*h*T(s))*np.exp(-T(s)/d)*a for h, d, a in ((4, .05, .5), (6.7, .03, .35), (10.9, .016, .25)))
+    return mix(*[(.143*(k/5)**.8, (.25+.09*k)*tick(k)) for k in range(5)], (.143, ring(.2)), (.143, .7*click(T(.05))), (.143, .5*kick(T(.12), 340, 120, .025)))
+for i in range(5): save(f'turn{i+1}', turn(i), .6, .8)

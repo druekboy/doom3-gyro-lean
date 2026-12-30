@@ -218,6 +218,12 @@ CCMD(glean_test_key) { event_t ev = {}; ev.type = argv.argc() > 1 && atoi(argv[1
 CCMD(glean_test_mouse) { event_t ev = {}; ev.type = EV_Mouse; ev.x = float(atof(argv[1]) * m_sensitivity_x); ev.y = float(-atof(argv[2]) * m_sensitivity_y); GyroLean_Event(&ev); }
 CCMD(glean_test_move) { event_t ev = {}; ev.type = atoi(argv[2]) ? EV_KeyDown : EV_KeyUp; ev.data1 = atoi(argv[1]) ? 0x1D : 0x39; GyroLean_Event(&ev); }
 CCMD(glean_test_vel) { AActor* mo = players[consoleplayer].mo; Printf("GL t%d held %d chain %d ult %d keep %d hp %d vel %.2f air %d z %.1f eye %.1f at %.0f %.0f\n", mo->Level->maptime, mo->IntVar("hopHeld"), mo->IntVar("hopChain"), mo->IntVar("hopUlt"), mo->IntVar("hopKeep"), mo->health, mo->Vel.XY().Length(), mo->Z() > mo->floorz, mo->Z() - mo->floorz, players[consoleplayer].viewz - mo->Z(), mo->X(), mo->Y()); }
+CCMD(glean_test_add)		// a clean hop, or one that counts for two
+{
+	static VMFunction* add = PClass::FindFunction("DoomPlayer", "ChainAdd");
+	VMValue params[] = { players[consoleplayer].mo, argv.argc() > 1 ? atoi(argv[1]) : 1 };
+	VMCall(add, params, 2, nullptr, 0);
+}
 CCMD(glean_test_chain) { players[consoleplayer].mo->IntVar("hopChain") = players[consoleplayer].mo->IntVar("hopHeld") = atoi(argv[1]); players[consoleplayer].mo->IntVar("hopKeep") = argv.argc() > 2 ? atoi(argv[2]) : 200; }
 static int testBalls = 0, testHurt = 0;
 CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit

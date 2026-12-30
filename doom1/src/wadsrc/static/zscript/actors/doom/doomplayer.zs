@@ -39,6 +39,7 @@ class DoomPlayer : PlayerPawn
 	const OVER_MOST = 12.;				// past the arrows' speed, and no further
 	int hopBoost;						// tics since something threw you, counting down
 	const HOP_GAIN = 0.35;				// of what is missing to the top speed
+	int hopCame;		// how many arrows the last hop brought
 	int hopTiming, hopChain, hopTic, hopAir, hopGround, hopSlide, hopJumpAge, hopSlideAge, hopOld, hopLetGo;
 	bool hopLanded, hopSliding;
 	double hopFloor, hopDuck, hopGravity;
@@ -46,7 +47,7 @@ class DoomPlayer : PlayerPawn
 	int hopKeep;						// tics that nothing breaks it
 	int hopFed, hopDodged;				// when the last kill and the last dodge were
 
-	native static clearscope void DrawBlade(double left, double top, double dx, double dy, double hue, double lit, double seen, bool ghost, double time, double fill, double wild);
+	native static clearscope void DrawBlade(double left, double top, double dx, double dy, double hue, double lit, double seen, bool ghost, double time, double fill, double wild, double turn);
 	native static int LevelSong();
 	native static Color, double GunSparks();
 	native static clearscope int HiScore(int score);
@@ -111,6 +112,7 @@ class DoomPlayer : PlayerPawn
 		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
 		int before = hopChain;
 		ChainHold();
+		hopCame = 0;
 		if (hopUlt > 0)
 		{
 			// time instead of arrows, and the speed still grows
@@ -126,6 +128,7 @@ class DoomPlayer : PlayerPawn
 			return;
 		}
 		hopChain = min(hopChain + arrows, HOP_MOST);
+		hopCame = hopChain - before;
 		if (hopChain > hopHeld)
 		{
 			hopHeld = hopChain;
