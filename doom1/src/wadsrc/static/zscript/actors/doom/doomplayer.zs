@@ -139,9 +139,9 @@ class DoomPlayer : PlayerPawn
 		if (hopChain == HOP_MOST && before < HOP_MOST)
 		{
 			hopPopTic = Level.maptime;
-			A_StartSound("glean/pop", CHAN_AUTO);
+			// the big sound comes when the last one snaps in, see SwayTick
 		}
-		else A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.7);
+		A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.7);
 	}
 
 	void ChainHold()

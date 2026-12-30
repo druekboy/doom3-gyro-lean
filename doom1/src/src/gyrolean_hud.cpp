@@ -291,6 +291,7 @@ void GyroLean_LegShape(FGameTexture* tex, const FVector2* corners, float u1, flo
 EXTERN_CVAR(Bool, glean_slimbar)
 EXTERN_CVAR(Bool, glean_arcade_world)
 EXTERN_CVAR(Int, glean_arcade)
+EXTERN_CVAR(Int, glean_arrow)
 PalEntry GyroLean_Hue(int i);
 
 // an ult goes off: one white moment, then a breath of colour
@@ -1118,25 +1119,27 @@ struct FStepArrow
 	static constexpr int FINE = 2, L = -22, W = 68, T = -28, H = 56;		// what is measured, and how finely
 	float deep[H * FINE][W * FINE], nx[H * FINE][W * FINE], ny[H * FINE][W * FINE];		// how far inside, and which way is out
 
-	static double Far(double x, double y)
+	std::vector<std::pair<double, double>> p;
+
+	double Far(double x, double y) const
 	{
-		static const double p[][2] = { { 34.6, -2.6 }, { 34.6, 2.6 }, { 20.4, 16.8 }, { 18.6, 17.6 }, { 13.4, 17.6 }, { 11.2, 15.4 }, { 11.2, 8.2 }, { -9.6, 8.2 }, { -11.2, 6.6 }, { -11.2, 3.2 }, { -7.6, 3.2 },
-			{ -7.6, -3.2 }, { -11.2, -3.2 }, { -11.2, -6.6 }, { -9.6, -8.2 }, { 11.2, -8.2 }, { 11.2, -15.4 }, { 13.4, -17.6 }, { 18.6, -17.6 }, { 20.4, -16.8 } };
-		const int n = int(countof(p));
 		double d = 1e9;
 		bool in = false;
-		for (int i = 0, j = n - 1; i < n; j = i++)
+		for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++)
 		{
-			const double ex = p[j][0] - p[i][0], ey = p[j][1] - p[i][1], wx = x - p[i][0], wy = y - p[i][1];
-			const double t = std::clamp((wx * ex + wy * ey) / (ex * ex + ey * ey), 0., 1.), qx = wx - ex * t, qy = wy - ey * t;
+			const double ex = p[j].first - p[i].first, ey = p[j].second - p[i].second, wx = x - p[i].first, wy = y - p[i].second;
+			const double t = std::clamp((wx * ex + wy * ey) / std::max(ex * ex + ey * ey, 1e-6), 0., 1.), qx = wx - ex * t, qy = wy - ey * t;
 			d = std::min(d, qx * qx + qy * qy);
-			if ((p[i][1] > y) != (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) in = !in;
+			if ((p[i].second > y) != (p[j].second > y) && x < ex * (y - p[i].second) / ey + p[i].first) in = !in;
 		}
 		return in ? sqrt(d) : -sqrt(d);
 	}
 
-	FStepArrow()
+	// the upper half, from the tip to the tail
+	FStepArrow(std::initializer_list<std::pair<double, double>> half)
 	{
+		p = half;
+		for (size_t i = p.size(); i-- > 0;) p.push_back({ p[i].first, -p[i].second });
 		for (int y = 0; y < H * FINE; y++) for (int x = 0; x < W * FINE; x++)
 		{
 			const double px = L + (x + 0.5) / FINE, py = T + (y + 0.5) / FINE;
@@ -1155,7 +1158,13 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 	PARAM_FLOAT(hue); PARAM_FLOAT(lit); PARAM_FLOAT(seen); PARAM_BOOL(ghost); PARAM_FLOAT(time); PARAM_FLOAT(fill); PARAM_FLOAT(wild);	// wild: 0 = calm, 1 = it wants out
 	PARAM_FLOAT(turn);		// degrees, clockwise. 0 points to the right
 	if (seen <= 0) return 0;
-	static const FStepArrow step;
+	static const FStepArrow shapes[] = {
+		{ { 34.6, -2.6 }, { 20.4, -16.8 }, { 18.6, -17.6 }, { 13.4, -17.6 }, { 11.2, -15.4 }, { 11.2, -8.2 }, { -9.6, -8.2 }, { -11.2, -6.6 }, { -11.2, -3.2 }, { -7.6, -3.2 } },		// steel
+		{ { 34.6, -1.2 }, { 27, -6.5 }, { 20.5, -12.6 }, { 13, -16.6 }, { 1.5, -17.6 }, { 8, -13.4 }, { 11, -8.2 }, { -5, -7.4 }, { -12.4, -10.6 }, { -8.4, -3.4 } },					// horns
+		{ { 34.6, -3 }, { 31, -3 }, { 31, -6 }, { 28, -6 }, { 28, -9 }, { 25, -9 }, { 25, -12 }, { 22, -12 }, { 22, -15 }, { 19, -15 }, { 19, -17.6 }, { 10, -17.6 }, { 10, -8 }, { -8, -8 }, { -8, -5 }, { -11, -5 } },	// stairs
+		{ { 34.6, -0.8 }, { 3, -17.6 }, { 9.4, -7.6 }, { -11.6, -9.4 }, { -5.4, 0 } } };																					// dart
+	const int kind = std::clamp(int(glean_arrow), 0, 3);
+	const FStepArrow& step = shapes[kind];
 	const PalEntry white(255, 255, 255, 255), black(255, 0, 0, 0), color = GyroLean_HueMix(hue), next = GyroLean_HueMix(hue + 0.55);
 	const double on = ghost ? 0 : lit < 0 ? 1 + lit : 1, gone = -18 + 36 * (1 - std::clamp(fill, 0., 1.)), flash = std::max(lit, 0.);
 	const uint32_t tic = uint32_t(time), who = uint32_t(int(floor(hue * 8)) & 63);
@@ -1188,7 +1197,7 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 			PalEntry c(255, tone(86), tone(90), tone(106));
 			// bolts in the wings and in the two ends of the tail
 			static const double bolts[][2] = { { 15.6, 14.9 }, { 15.6, -14.9 }, { -9.2, 5.6 }, { -9.2, -5.6 }, { 32.2, 0 } };
-			for (auto& b : bolts) if (const double r = hypot(x - b[0], y - b[1]); r < 1.5) return add(PalEntry(255, r < 0.7 ? 232 : 60, r < 0.7 ? 234 : 58, r < 0.7 ? 242 : 74), color, 0.2 * glow);
+			if (!kind) for (auto& b : bolts) if (const double r = hypot(x - b[0], y - b[1]); r < 1.5) return add(PalEntry(255, r < 0.7 ? 232 : 60, r < 0.7 ? 234 : 58, r < 0.7 ? 242 : 74), color, 0.2 * glow);
 			return add(c, color, (d > 2.1 ? 0.62 : 0.30) * glow * (gas ? 1 : 0.3));
 		}
 		if (d < 4.1) return gas ? add(PalEntry(255, 18, 14, 28), color, 0.5 * glow) : PalEntry(255, 18, 14, 28);

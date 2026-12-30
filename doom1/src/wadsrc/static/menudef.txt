@@ -473,6 +473,7 @@ OptionMenu "ZoomPicture" protected
 	Option "View widens with arrows",		glean_speed_fov,	GleanWideView
 	Slider "Speed lines",					glean_speed_lines,	0, 1, 0.1, 1
 	Option "Ults turn the world arcade",	glean_arcade_world,	OnOff
+	Option "Arrow shape",					glean_arrow,		GleanArrow
 	Option "Arrow and ult effects",			glean_arcade,		GleanArcade
 	Slider "$DSPLYMNU_QUAKEINTENSITY",		r_quakeintensity,	0.0, 1.0, 0.05, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
 	StaticText " "
@@ -1751,6 +1752,14 @@ OptionMenu "HUDOptions" protected
 	Slider "$DSPLYMNU_MENUDIM",               "dimamount", 0, 1.0, 0.05, 2, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
 	ColorPicker "$DSPLYMNU_DIMCOLOR",         "dimcolor"
 
+}
+
+OptionValue "GleanArrow"
+{
+	0, "Steel"
+	1, "Horns"
+	2, "16 bit"
+	3, "Dart"
 }
 
 OptionValue GleanArcade

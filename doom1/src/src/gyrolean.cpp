@@ -72,6 +72,7 @@ GLCVAR(Bool, glean_minimap_rotate, false)			// it turns, the arrow points up
 GLCVAR(Float, glean_minimap_zoom, 1.f)
 GLCVAR(Float, glean_minimap_back, 0.f)			// 0 = only the walls, 1 = black
 GLCVAR(Float, glean_speed_fov, 2.f)				// the view widens with the arrows: 0 = never, 1 = standard, 2 = dramatic
+CVAR(Int, glean_arrow, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)		// the shape of the arrows: steel, horns, stairs, dart
 CVAR(Int, glean_arcade, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)		// 1 = everything the arrows' power does to the eye, 0 = without flashing
 EXTERN_CVAR(Float, snd_musicvolume)
 CVAR(Bool, glean_arcade_world, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// an ult turns the world into an arcade
