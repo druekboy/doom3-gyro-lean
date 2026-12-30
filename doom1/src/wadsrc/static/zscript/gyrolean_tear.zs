@@ -19,7 +19,8 @@ extend class DoomPlayer
 		SCENE_Through,
 		SCENE_Swarm,		// the room is an arcade, and it is full
 		SCENE_Continue,		// "CONTINUE?" (gyrolean_continue.zs)
-		SCENE_Second		// level one again, with everything you can do
+		SCENE_Second,		// level one again, with everything you can do
+		SCENE_Rewind		// and how you get there (gyrolean_rewind.zs)
 	}
 	int hopScene, hopSceneTic;
 	Line hopSceneLine;
@@ -49,13 +50,20 @@ extend class DoomPlayer
 		hopHeavy = 0;
 		hopTear = null;
 		hopSceneLine = null;
+		WayClear();
 		TapeClear();
 	}
 
 	// Doom's marine: he walks, he shoots, and he opens doors
 	clearscope bool Plain() const
 	{
-		return hopScene >= SCENE_Plain && hopScene <= SCENE_Swarm;
+		return hopScene >= SCENE_Plain && hopScene <= SCENE_Swarm || hopScene == SCENE_Rewind;
+	}
+
+	// all that happens now is the machine's doing, and it has every colour
+	clearscope bool Theirs() const
+	{
+		return hopScene == SCENE_Swarm || hopScene == SCENE_Continue || hopScene == SCENE_Rewind || hopScene == SCENE_Second && hopSceneTic < 90;
 	}
 
 	// before anybody has seen the buttons
@@ -63,11 +71,15 @@ extend class DoomPlayer
 	{
 		if (!Plain()) return;
 		player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH | BT_ALTATTACK | BT_USER1 | BT_USER2);
-		if (hopScene == SCENE_Through) player.cmd.buttons &= ~(BT_ATTACK | BT_USE);
+		if (hopScene == SCENE_Through || hopScene == SCENE_Rewind)
+		{
+			player.cmd.buttons &= ~(BT_ATTACK | BT_USE);
+			if (hopScene == SCENE_Rewind) player.cmd.yaw = player.cmd.pitch = 0;
+		}
 		if (hopHeavy <= 0) return;
 		// from a walk down to half of it, however hard you push
 		double keep = 1 - 0.5 * hopHeavy;
-		if (hopScene == SCENE_Through) keep = 0;
+		if (hopScene == SCENE_Through || hopScene == SCENE_Rewind) keep = 0;
 		double most = 6400 + 6400 * (1 - hopHeavy);
 		player.cmd.forwardmove = int(clamp(player.cmd.forwardmove, -most, most) * keep);
 		player.cmd.sidemove = int(clamp(player.cmd.sidemove, -most * 0.96, most * 0.96) * keep);
@@ -108,6 +120,7 @@ extend class DoomPlayer
 	{
 		if (hopScene == SCENE_None) return;
 		hopSceneTic++;
+		WayMark();
 		if (hopScene == SCENE_Continue) ContinueThink();
 		if (hopScene == SCENE_Second) SecondThink();
 		if (health <= 0) return;
@@ -151,6 +164,9 @@ extend class DoomPlayer
 			break;
 		case SCENE_Swarm:
 			SwarmThink();
+			break;
+		case SCENE_Rewind:
+			RewindThink();
 			break;
 		}
 	}
@@ -415,6 +431,7 @@ class GleanTearHandler : StaticEventHandler
 			GleanContinue.Draw(mo, e.FracTic);
 			DoomPlayer.ShowNote(8, 0);
 		}
+		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) GleanContinue.Clock(mo, e.FracTic);
 	}
 
 	override void UiTick()
@@ -422,6 +439,14 @@ class GleanTearHandler : StaticEventHandler
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
 		double sick = mo ? mo.SceneSick() : 0;
 		GleanTear t = mo ? mo.hopTear : null;
+		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;
+		PPShader.SetEnabled("gleanback", back > 0.005 || glare > 0.002);
+		if (back > 0.005 || glare > 0.002)
+		{
+			PPShader.SetUniform1f("gleanback", "force", back);
+			PPShader.SetUniform1f("gleanback", "light", glare);
+			PPShader.SetUniform1f("gleanback", "tick", mo.hopSceneTic % 35000);
+		}
 		PPShader.SetEnabled("gleansick", sick > 0 && !automapactive && !menuactive);
 		if (sick > 0)
 		{

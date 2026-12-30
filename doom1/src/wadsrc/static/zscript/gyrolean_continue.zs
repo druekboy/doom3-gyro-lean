@@ -8,7 +8,7 @@ extend class DoomPlayer
 	const CONT_EVERY = 38;			// tics for each number
 	const CONT_FALL = 26;			// how long the coin falls, until it is in
 	const CONT_LIFE = 40;			// from the chin up
-	const CONT_ROAR = 82;
+	const CONT_SURGE = 58;			// from the first beat of his heart until it bursts
 	int hopCount, hopCountTic;		// 9 to 0, -1 = "NO?"
 	int hopCoinTic;					// tics since the coin began to fall
 	int hopCredit;
@@ -57,9 +57,8 @@ extend class DoomPlayer
 		if (hopLifeTic > 0)
 		{
 			hopLifeTic++;
-			if (hopLifeTic == CONT_LIFE + 6) A_StartSound("glean/roar", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
-			if (hopLifeTic == CONT_ROAR) A_StartSound("glean/tube", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
-			if (hopLifeTic == CONT_ROAR + 12) SecondRun();
+			if (hopLifeTic == CONT_LIFE) A_StartSound("glean/surge", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+			if (hopLifeTic >= CONT_LIFE + CONT_SURGE) RewindStart();
 			return;
 		}
 		// the word, letter by letter, like tubes
@@ -104,40 +103,32 @@ extend class DoomPlayer
 	}
 
 	// --- and again
-	const SECOND_DARK = 14;			// until the dot is there
-	const SECOND_OPEN = 34;
 	void SecondStart()
 	{
 		SceneSet(SCENE_Second);
-		hopHeavy = 1;
-		hopGrewTic = Level.maptime;
+		A_StartSound("glean/reborn", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+		A_SetPitch(0);
 	}
 
 	void SecondThink()
 	{
-		if (hopSceneTic == SECOND_DARK) A_StartSound("glean/tube", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NONE, 1.3);
-		if (hopSceneTic == SECOND_OPEN + 40)
+		int t = hopSceneTic;
+		if (t == 24)
 		{
-			SaidPickup("Picked up a second chance.");
+			// it is in you now: once around, and back in
+			hopPower = 6;
+			GleanArcade.Show("ArcadeWave", (pos.xy, floorz + 1), 1.6);
+			GleanArcade.Bits(pos + (AngleToVector(angle, 30), 30), 16, 5, 7, 14, 26, 4);
+			GleanArcade.Flare(pos + (0, 0, 34), 4, 260, 16);
+			hopArcadeLeft = 26;
+			A_QuakeEx(1.2, 1.2, 1.2, 10, 0, 64, "", QF_SCALEDOWN);
+		}
+		if (t == 90)
+		{
+			Inventory.PrintPickupMessage(true, "Picked up a second chance.");
 			A_StartSound("misc/i_pkup", CHAN_AUTO, CHANF_DEFAULT, 1);
 			player.bonuscount = 6;
 		}
-	}
-
-	private void SaidPickup(String what)
-	{
-		Inventory.PrintPickupMessage(true, what);
-	}
-
-	// for the picture: see tube.fp. The way it went, backwards
-	clearscope double SecondStage(double frac) const
-	{
-		if (hopScene != SCENE_Second) return -1;
-		double t = hopSceneTic + frac;
-		if (t < SECOND_DARK) return 4;
-		if (t >= SECOND_OPEN) return -1;
-		double left = (SECOND_OPEN - t) / (SECOND_OPEN - SECOND_DARK);		// 1 to 0
-		return left > 0.6 ? 2 + (left - 0.6) * 2.5 : left > 0.3 ? 1 + (left - 0.3) / 0.3 : left / 0.3 * 0.9;
 	}
 }
 
@@ -176,18 +167,12 @@ class GleanContinue ui
 		GleanPage p;
 		p.Screen_(mo.hopSceneTic + frac);
 		double mid = p.wide / 2, life = mo.hopLifeTic > 0 ? mo.hopLifeTic + frac : 0, jolt = 0;
-		if (life > DoomPlayer.CONT_LIFE + 6 && life < DoomPlayer.CONT_LIFE + 26)
+		double surge = life > DoomPlayer.CONT_LIFE ? clamp((life - DoomPlayer.CONT_LIFE) / DoomPlayer.CONT_SURGE, 0, 1) : 0;
+		if (surge > 0)
 		{
-			jolt = (DoomPlayer.CONT_LIFE + 26 - life) / 20 * 3;
+			jolt = surge * surge * 4;
 			p.ox += int(frandom[Arcade](-jolt, jolt)) * p.k;
 			p.oy += int(frandom[Arcade](-jolt, jolt)) * p.k;
-		}
-		if (life > DoomPlayer.CONT_ROAR)
-		{
-			// one white dot is left of it
-			double f = clamp((life - DoomPlayer.CONT_ROAR) / 9, 0, 1), wide = p.wide * (1 - f) ** 3, high = max(2, 200 * (1 - min(1, f * 2.6)) ** 2);
-			if (f < 1) p.Box(mid - max(1.5, wide / 2), 100 - high / 2, max(3, wide), high, 0xffffffff);
-			return;
 		}
 		if (life <= 0) Eyes(p, t, 2 + clamp(9 - mo.hopCount, 0, 9));
 		bool gone = life > 8;
@@ -195,17 +180,50 @@ class GleanContinue ui
 		if (!gone) Center(p, "CONTINUE?", 9, 1.3, t / 3, life > 0 ? 0 : 1);
 
 		// him: grey and dead. What comes back into him comes from the chin
-		double fs = 2.5, fw = 24 * fs, fh = 29 * fs, fx = mid - fw / 2, fy = gone ? 62 - 6 * min(1, (life - 8) / 10) : 43, up = life > 0 ? clamp(life / DoomPlayer.CONT_LIFE, 0, 1) : 0;
+		// his heart: he jumps a little with every beat, and they come faster
+		static const double beat[] = { 0, 17, 30, 39, 46, 51, 55 };
+		double pound = 0;
+		if (surge > 0) for (int i = 0; i < 7; i++)
+		{
+			double since = life - DoomPlayer.CONT_LIFE - beat[i];
+			if (since >= 0 && since < 9) pound = max(pound, (1 - since / 9) ** 2);
+		}
+		double rush = clamp((surge - 0.80) / 0.20, 0, 1), fs = 2.5 * (1 + 0.16 * pound + 0.35 * surge + 7 * rush ** 3), fw = 24 * fs, fh = 29 * fs, up = life > 0 ? clamp(life / DoomPlayer.CONT_LIFE, 0, 1) : 0;
+		double fx = mid - fw / 2, fy = gone ? 79 + 21 * min(1, (life - 8) / 14) - fh / 2 : 43;
 		double seen = clamp((t - 26) / 10, 0, 1);
 		if (gone)
 		{
-			// light in his back
-			double grow = clamp((life - DoomPlayer.CONT_LIFE) / 8, 0, 1);
-			if (grow > 0) DoomPlayer.DrawRays(p.ox + mid * p.k, p.oy + (fy + fh / 2) * p.k, p.k, 30 + 90 * grow, p.time, 0.9);
+			// light in his back, more with every beat
+			if (surge > 0)
+			{
+				DoomPlayer.DrawRays(p.ox + mid * p.k, p.oy + 100 * p.k, p.k, 40 + 190 * surge + 26 * pound, p.time * (1 + surge), 0.55 + 0.45 * surge);
+				for (int i = 0; i < 7; i++)
+				{
+					// a ring for each of them
+					double since = life - DoomPlayer.CONT_LIFE - beat[i];
+					if (since < 0 || since > 20) continue;
+					double r = 26 + since * (7 + i);
+					int parts = 40;
+					for (int k = 0; k < parts; k++)
+					{
+						double a = k * 360. / parts;
+						Color c = GleanArcade.Hue(i + k * 6 / parts);
+						p.Box(mid + cos(a) * r - 1.5, 100 + sin(a) * r - 1.5, 3, 3, Color(int(255 * (1 - since / 20)), c.r, c.g, c.b));
+					}
+				}
+				// it flows into him from everywhere
+				for (int i = 0; i < 46; i++)
+				{
+					double f = (p.time * (0.02 + 0.035 * surge) + GleanPage.Dice(i, 1)) % 1., a = GleanPage.Dice(i, 2) * 360, r = (1 - f) ** 2 * 190 + 24;
+					Color c = GleanArcade.Hue(i);
+					double s = 1 + 2.5 * (1 - f);
+					p.Box(mid + cos(a) * r * 1.3, 100 + sin(a) * r, s, s, Color(int(255 * min(1, f * 4)), c.r, c.g, c.b));
+				}
+			}
 		}
 		if (seen > 0)
 		{
-			let dead = TexMan.CheckForTexture("STFDEAD0", TexMan.Type_Any), alive = TexMan.CheckForTexture(life > DoomPlayer.CONT_LIFE + 4 ? "STFEVL0" : "STFGOD0", TexMan.Type_Any);
+			let dead = TexMan.CheckForTexture("STFDEAD0", TexMan.Type_Any), alive = TexMan.CheckForTexture(surge > 0.8 ? "STFEVL0" : "STFGOD0", TexMan.Type_Any);
 			double breathe = mo.hopCountTic < 5 && life <= 0 ? 0.25 * (1 - mo.hopCountTic / 5.) : 0;
 			int cut = int(p.oy + (fy + fh * (1 - up)) * p.k);
 			if (dead.IsValid() && up < 1)
@@ -230,13 +248,7 @@ class GleanContinue ui
 		}
 		if (gone)
 		{
-			double r = life - DoomPlayer.CONT_LIFE - 4;
-			if (r > 0)
-			{
-				// and somebody else is awake, too
-				double e = min(1, r / 7), size = 0.6 + 0.9 * e * e;
-				p.Lit(String.Format("GNDR%s%d", r > 3 && r < 30 ? "B" : "A", int(r / 3) % 4), mid - 62 * size, 100 - 56 * size - (r < 30 ? 0 : (r - 30) * 1.2), size);
-			}
+			if (rush > 0) Screen.Dim(0xffffff, rush * rush, 0, 0, W, H);
 			Glass(p);
 			return;
 		}
@@ -269,6 +281,27 @@ class GleanContinue ui
 		else if (int(p.time / 8) % 3) p.Small("PRESS FIRE", mid, sy, Font.CR_WHITE, 1.7, 1, 1);
 		if (t > 40) p.Small(String.Format("CREDIT %d", mo.hopCredit), p.wide - 8, 188, mo.hopCredit > 0 && int(p.time / 4) % 2 ? Font.CR_WHITE : Font.CR_CYAN, 1, 1, 2);
 		Glass(p);
+	}
+
+	// the time you spent, running back
+	static void Clock(DoomPlayer mo, double frac)
+	{
+		double t = mo.hopSceneTic + frac, seen = clamp((t - 34) / 10, 0, 1) * clamp((DoomPlayer.BACK_RISE + DoomPlayer.BACK_LONG + 2 - t) / 6, 0, 1);
+		if (seen <= 0) return;
+		GleanPage p;
+		p.Screen_(t);
+		int tics = mo.BackClock(frac), s = tics / 35;
+		DoomPlayer.ShowNote(8, 1);
+		String say = String.Format("%d:%02d.%02d", s / 60, s % 60, (tics % 35) * 100 / 35);
+		double x = p.wide / 2 - GleanPage.BigWidth(say, 1.2) / 2, y = 16 - 40 * (1 - seen);
+		p.Big(say, x, y, 1.2);
+		// two arrows to the left: back
+		for (int i = 0; i < 2; i++) for (int k = 0; k < 7; k++)
+		{
+			Color c = GleanArcade.Hue(k + int(t / 3));
+			p.Box(x - 26 + i * 9 + k, y + 13 - k, 1.01, 2 * k + 1, c);
+		}
+		DoomPlayer.ShowNote(8, 0);
 	}
 
 	// an old tube

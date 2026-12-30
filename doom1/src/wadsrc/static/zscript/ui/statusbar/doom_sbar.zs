@@ -1074,7 +1074,7 @@ class DoomStatusBar : BaseStatusBar
 
 		// the stone goes over it
 		CarvedStone("GLNCL" .. carveBlood / 2, left);
-		if (mo && mo.Plain())			// it sleeps. When something rips open behind you, it is watching
+		if (mo && mo.Plain() && mo.hopScene <= DoomPlayer.SCENE_Through)			// it sleeps. When something rips open behind you, it is watching
 		{
 			DrawImage((mo.hopScene >= DoomPlayer.SCENE_Torn && Level.maptime % 97 > 4 ? "GLNCP" : "GLNCS") .. grip, (left, 150), DI_ITEM_OFFSETS);
 		}

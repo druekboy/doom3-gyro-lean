@@ -238,7 +238,7 @@ def SOU(s):                                     # a horned skull with fire behin
 def EYE(s):                                     # one green eye over a mouth full of blue
     s.E(12,12,10,9.6,(255,40,50)); 
     for x,y in ((2,4),(5,1),(9,0)): s.R(x,y,2,3,BN,True); s.P(x+1,y+3,BN,True)
-    s.P(1,14,(200,20,40),True); s.P(4,21,BN,True); s.P(9,22,BN,True)
+    s.P(1,14,(200,20,40),True); s.P(5,19,BN,True); s.P(9,21,BN,True)
     s.E(12,8.5,4,3,WH,raw=True); s.E(12,8.5,2.2,2.2,GN if s.f!='C' else YE,raw=True); s.R(11,7,2,3,K,raw=True)
     M=s.f=='C'; s.R(5,14,14,5 if M else 3,(24,40,170),raw=True); s.R(6,13,12,1,K,raw=True)
     for x in range(5,19,3): s.R(x,13,2,2,WH,raw=True)
@@ -306,27 +306,223 @@ def MAS(s):                                     # the other boss: a brain the si
     s.R(23,29,10,4,DG); s.R(22,31,12,3,GY); s.E(28,35,5,3.6,GY); s.E(28,35,3.6,2.4,K,raw=True); [s.P(x,y,GY,raw=True) for x,y in ((26,34),(29,34),(26,36),(29,36),(27,35),(28,35))]
     if M: s.E(28,37,7,4,YE,raw=True); s.E(28,37,4,2.4,WH,raw=True); [s.R(x,36,2,1,OR,raw=True) for x in (18,36)]
 SIZE=dict(GRU=(18,17,4),SHO=(18,17,4),NAZ=(18,17,4),GUN=(22,20,3.6),IMP=(20,19,3.6),PIG=(22,19,3.4),GHO=(22,19,3.4),SOU=(20,17,3),EYE=(24,23,3.2),PAI=(26,20,3.2),HRN=(24,25,3.4),BAR=(24,25,3.6),BON=(22,28,3.2),FAT=(34,27,3.2),SPI=(30,23,3.6),FLM=(24,28,3.2),BIG=(42,45,3),MAS=(56,40,3.6))
+# ---- From the few big pixels of the sheet to twice as many small ones: corners are cut, every patch of one colour gets a
+# round form with light from the upper left, its colours move towards blue in the dark and towards yellow in the light,
+# and materials show. What is still missing after that is drawn by hand, in small pixels (class Fine and below).
+from scipy.ndimage import distance_transform_edt, gaussian_filter, label
+BAYER=np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])/16.-.47
+def twice(key):                          # scale2x
+    p=np.pad(key,1,mode='edge'); B,D,F,H_,E=p[:-2,1:-1],p[1:-1,:-2],p[1:-1,2:],p[2:,1:-1],p[1:-1,1:-1]; o=np.zeros((key.shape[0]*2,key.shape[1]*2),key.dtype)
+    ok=(B!=H_)&(D!=F); o[::2,::2]=np.where(ok&(D==B),D,E); o[::2,1::2]=np.where(ok&(B==F),F,E); o[1::2,::2]=np.where(ok&(D==H_),D,E); o[1::2,1::2]=np.where(ok&(H_==F),F,E); return o
+def ramp(c,v):                           # v: 0 dark to 1 light, .5 = as it is
+    c=np.array(c,float); dark=c*(.30,.24,.42)+(10,2,26); mid=c*(.66,.60,.74)+(4,0,12); hi=c+(255-c)*(.42,.40,.26); top=c+(255-c)*(.80,.80,.62)
+    stops=[(0,dark),(.27,mid),(.5,c),(.76,hi),(1,top)]
+    for (a,x),(b,y) in zip(stops,stops[1:]):
+        if v<=b: return x+(y-x)*(v-a)/(b-a)
+    return top
+class Fine:                              # small pixels, on top. Same numbers as the sheet, in halves
+    def __init__(s,a,f): s.a,s.f,s.h,s.w=a,f,a.shape[0],a.shape[1]
+    def P(s,x,y,c,m=False,on=True):
+        X=int(round(x*2)); Y=int(round(y*2))
+        for q in ((X,s.w-1-X) if m else (X,)):
+            if 0<=q<s.w and 0<=Y<s.h and (not on or s.a[Y,q,3]>0): s.a[Y,q]=(*[int(v) for v in c],255)
+    def L(s,x0,y0,x1,y1,c,m=False,on=True):
+        n=int(max(abs(x1-x0),abs(y1-y0))*2)
+        for i in range(n+1): s.P(x0+(x1-x0)*i/max(n,1),y0+(y1-y0)*i/max(n,1),c,m,on)
+    def D(s,x,y,k=.6,m=False):           # darker (or lighter) than it is there
+        X=int(round(x*2)); Y=int(round(y*2))
+        for q in ((X,s.w-1-X) if m else (X,)):
+            if 0<=q<s.w and 0<=Y<s.h and s.a[Y,q,3]>0: s.a[Y,q,:3]=np.clip(s.a[Y,q,:3]*k+(0 if k<1 else 18),0,255)
+    def DL(s,x0,y0,x1,y1,k=.6,m=False):
+        n=int(max(abs(x1-x0),abs(y1-y0))*2)
+        for i in range(n+1): s.D(x0+(x1-x0)*i/max(n,1),y0+(y1-y0)*i/max(n,1),k,m)
+    def A(s,x,y,art,pal,m=False,on=False):
+        for Y,r in enumerate(art.strip('\n').split('\n')):
+            for X,ch in enumerate(r):
+                if ch in pal: s.P(x+X/2,y+Y/2,pal[ch],m,on)
+    def spots(s,x0,y0,x1,y1,n,k=.72,seed=1,m=True):
+        r=np.random.default_rng(seed)
+        for _ in range(n): s.D(r.uniform(x0,x1),r.uniform(y0,y1),k,m)
+    def fur(s,x0,y0,x1,y1,seed=2,k=.62):
+        r=np.random.default_rng(seed)
+        for _ in range(int((x1-x0)*(y1-y0)*1.1)):
+            x,y=r.uniform(x0,x1),r.uniform(y0,y1); s.D(x,y,k); s.D(x,y+.5,k); s.D(x+.5,y,1.22)
+MATTE={}                                 # which colours are metal
+FIRE={YE,OR,GN,(220,255,180)}
+METAL={GY,DG,WH,(190,200,224),(150,150,170)}
+def paint(s,name):
+    h,w=s.h,s.w; keys=[None]; key=np.zeros((h+2,w+2),int); raw=np.zeros((h+2,w+2),int)
+    for y in range(h):
+        for x in range(w):
+            if s.on[y,x]:
+                c=(*s.c[y,x],int(s.raw[y,x]))
+                if c not in keys: keys.append(c)
+                key[y+1,x+1]=keys.index(c)
+    k2=twice(key); H2,W2=k2.shape; solid=k2>0; g=np.zeros((H2,W2,4),int)
+    whole=np.minimum(distance_transform_edt(solid),9.); height=np.sqrt(np.clip(1-(1-whole/9)**2,0,1))*9*.55
+    for i in range(1,len(keys)):
+        if keys[i][3]: continue
+        lab,n=label(k2==i)
+        for j in range(1,n+1):
+            m=lab==j; d=distance_transform_edt(np.pad(m,1))[1:-1,1:-1]; r=max(1.5,min(d.max(),7.)); d=np.minimum(d,r); height[m]+=(np.sqrt(np.clip(1-(1-d/r)**2,0,1))*r*.95)[m]
+    flat=gaussian_filter(height,.75); gy,gx=np.gradient(flat); nz=1/np.sqrt(gx**2+gy**2+1); lum=(gx*.55+gy*.72)*nz*.62+nz*.46       # light from the upper left
+    ao=np.zeros_like(lum)
+    for i in range(1,len(keys)):          # a patch that lies under another one is darker where they meet, below it
+        m=k2==i; up=np.roll(m,1,0)|np.roll(m,2,0); ao[up&~m&solid]+=.10
+    low=np.linspace(.06,-.10,H2)[:,None]; edge=np.zeros((H2,W2)); fire=np.isin(k2,[i for i in range(1,len(keys)) if keys[i][3] and tuple(keys[i][:3]) in FIRE]); edge=distance_transform_edt(fire)
+    lab,n=label(fire)
+    for j in range(1,n+1):
+        if (lab==j).sum()<34: edge[lab==j]=2.6      # an eye, not a fire
+    for y,x in zip(*np.nonzero(solid)):
+        c=keys[k2[y,x]]; rgb=c[:3]
+        if c[3]:
+            if tuple(rgb) in FIRE:        # hot in the middle, and it eats itself up at the edge
+                q=edge[y,x]; rgb=np.array(rgb,float); rgb=rgb*(.86,.62,.55) if q<1.1 and (x*7+y*13)%5 else rgb*(1,.86,.8) if q<2.1 and (x+y)%2 else rgb+(255-rgb)*.45 if q>3.4 else rgb
+            g[y,x]=(*np.clip(rgb,0,255).astype(int),255); continue
+        if max(rgb)<=30: g[y,x]=(*rgb,255); continue
+        v=lum[y,x]+low[y,0]-ao[y,x]
+        if tuple(rgb) in METAL: v=v*1.25-.12+(.22 if (x+y*2)%13<2 else 0)*(v>.35)
+        v=np.clip(v,0,1); v=np.clip((np.floor(v*7+BAYER[y%4,x%4]*.38+.5))/7,0,1)
+        g[y,x]=(*np.clip(ramp(rgb,v),0,255).astype(int),255)
+    # between two colours the darker one gives a line, not black
+    return g,k2,keys
+DETAIL={}; LIST=[]
 def creature(n):
-    w,h,k=SIZE[n]; k=max(1,round(k)); 
+    w,h,k=SIZE[n]; k=max(1,round(k))
     for f in 'ABC':
-        s=Sheet(w,h,f); globals()[n](s); g=np.zeros((h+2,w+2,4),int); on=np.zeros((h+2,w+2),bool); on[1:-1,1:-1]=s.on
-        for y in range(h):
-            for x in range(w):
-                if not s.on[y,x]: continue
-                c=tuple(s.c[y,x])
-                if not s.raw[y,x] and max(c)>30:
-                    if y==0 or not s.on[y-1,x]: c=lit(c,.5)
-                    elif y+1<h and not s.on[y+1,x] or x+1<w and not s.on[y,x+1]: c=dim(c,.78)
-                if s.hole[y,x]: continue
-                g[y+1,x+1]=(*c,255)
-        ink=np.zeros_like(on)
-        for dy,dx in ((0,1),(0,-1),(1,0),(-1,0)):
-            r=np.zeros_like(on); ys=slice(max(dy,0),on.shape[0]+min(dy,0)); yt=slice(max(-dy,0),on.shape[0]+min(-dy,0)); xs=slice(max(dx,0),on.shape[1]+min(dx,0)); xt=slice(max(-dx,0),on.shape[1]+min(-dx,0)); r[ys,xs]=on[yt,xt]; ink|=r
-        g[ink&~on]=(14,6,26,255)
-        if n=='GHO': g[ink&~on]=(170,160,255,255)
+        s=Sheet(w,h,f); globals()[n](s); g,k2,keys=paint(s,n)
+        F=Fine(g[2:-2,2:-2],f)
+        if n in DETAIL: DETAIL[n](F)
+        solid=g[...,3]>0
+        if n=='GHO':
+            q=np.indices(solid.shape).sum(0); hole=(q//2%3==0)&(np.pad(twice(s.raw.astype(int)),2)==0)&(np.random.default_rng(3).random(solid.shape)>.12); g[hole]=0
+        ink=np.zeros_like(solid)
+        for dy,dx in ((0,1),(0,-1),(1,0),(-1,0)): ink|=np.roll(np.roll(solid,dy,0),dx,1)
+        near=np.zeros((*solid.shape,3))
+        for dy,dx in ((1,0),(0,1),(0,-1),(-1,0)):
+            r=np.roll(np.roll(g,dy,0),dx,1); near=np.where((r[...,3]>0)[...,None],r[...,:3],near)
+        rim=ink&~solid; g[rim]=np.c_[np.clip(near[rim]*(.16,.10,.22)+(8,2,18),0,255).astype(int),np.full(rim.sum(),255)]
+        if n=='GHO': g[rim]=(170,160,255,255)
         g[...,3]=np.where(g[...,3]>0,248,0)       # not quite solid: that is how arcade.fp knows them
-        a=g.repeat(k,0).repeat(k,1).astype('uint8'); p=f'{out}/GC{n}{f}.png'; Image.fromarray(a,'RGBA').save(p); b=open(p,'rb').read(); c=b'grAb'+struct.pack('>ii',(w+2)*k//2,(h+2)*k-k)
-        open(p,'wb').write(b[:33]+struct.pack('>I',8)+c+struct.pack('>I',zlib.crc32(c))+b[33:])
+        a=g.repeat(k,0).repeat(k,1).astype('uint8'); Image.fromarray(a,'RGBA').save(f'{out}/GH{n}{f}.png')
+        LIST.append(f'Graphic "GC{n}{f}", {a.shape[1]}, {a.shape[0]}\n{{\n\tXScale 2\n\tYScale 2\n\tOffset {(w+2)*k}, {(h+2)*k*2-2*k}\n\tPatch "graphics/glean/GH{n}{f}.png", 0, 0\n}}\n')
+# BY HAND BEGINS
+# ---- by hand. d: a dark line, l: a light one. x, y in the sheet's own pixels, halves are the small ones
+def _soldier(F,coat,skin=SK):
+    d=dim(coat,.5); l=lit(coat,.45); sk=dim(skin,.72)
+    F.L(5.5,3.5,7,4 if F.f=='C' else 3.5,(60,30,30),True)                                  # brows
+    F.P(8.5,5.5,sk); F.P(9,5.5,lit(skin,.4)); F.P(8.5,6,sk)                                 # nose
+    if F.f!='C': F.L(8,6.5,9.5,6.5,(150,70,60))
+    F.P(4.5,5,sk,True); F.L(5.5,6.5,7,7,sk,True)                                            # ears, jaw
+    F.L(6.5,7.5,8.5,9,d,True); F.L(6,7.5,8,9,l,True)                                        # collar
+    F.L(3,8,3,11,d,True); F.P(3.5,8,l,True); F.L(4,8.5,4.5,10.5,d,True)                      # sleeves
+    F.P(8.5,12,YE); F.P(9,12,WH); F.P(8.5,12.5,(200,140,20)); F.P(9,12.5,YE)                 # buckle
+    for x in (5,11.5): F.L(x,12,x+1,12,dim((150,90,50),1.1)); F.L(x,12.5,x+1,12.5,(80,44,28))  # pouches
+def _GRU(F):
+    _soldier(F,(196,190,84)); G=(60,210,70)
+    for x in (5,6.5,8,9.5,11,12.5): F.L(x,.5,x-.5,2,dim(G,.55)); F.L(x+.5,.5,x+.5,1.5,lit(G,.5))
+    F.L(5,2.5,12.5,2.5,dim(G,.45)); F.spots(6,13,8,16,7,.7,4); F.L(6,14,7,14,(60,90,40)); F.L(11,14.5,12,14.5,(60,90,40)); F.L(5,16,6,16,(190,80,70)); F.L(10,16,11,16,(190,80,70))
+    F.L(6,11,12.5,8.5,(200,208,230)); F.L(7,12,11,10,(40,42,66)); F.P(8,11.5,(200,208,230)); F.P(12.5,8,K); F.P(3.5,12.5,(214,140,80)); F.P(4,12,(214,140,80))
+def _SHO(F):
+    _soldier(F,(62,64,92)); 
+    F.L(6,.5,11.5,.5,(255,240,216)); F.D(8,1.5,.8); F.D(10,1,.8); F.L(12,1.5,13,4,(214,160,120)); F.L(4.5,4.5,4.5,5.5,(214,160,120))
+    F.L(5.5,6.5,6.5,6.5,(196,150,110)); F.L(11,6.5,12,6.5,(196,150,110)); F.L(6.5,7,11,7,(190,144,104))    # stubble
+    for y in (8,9): F.L(6.5,y,7.5,y,(255,120,110)); F.L(10.5,y,11.5,y,(255,120,110)); F.L(6.5,y+.5,7.5,y+.5,(130,14,30)); F.L(10.5,y+.5,11.5,y+.5,(130,14,30))
+    F.L(3,10,14,10,(226,232,250)); F.L(3,10.5,14.5,10.5,(120,128,164)); F.L(3,11,8,11,(50,52,80)); F.L(7.5,11,10.5,11,(226,150,76)); F.L(7.5,12.5,10.5,12.5,(96,50,24)); [F.L(x,11.5,x,12,(120,66,30)) for x in (8,9,10)]
+    F.P(14.5,10,K); F.P(14.5,10.5,K); F.L(5,16,6.5,16,(255,110,100)); F.L(10,16,11.5,16,(255,110,100)); F.L(6,14,7,14.5,(36,38,60)); F.L(10.5,14.5,12,14,(36,38,60))
+def _NAZ(F):
+    _soldier(F,(60,120,255)); F.L(5,1,12,1,(130,180,255)); F.L(4,2,13.5,2,(16,24,76)); F.L(5,3,12.5,3,(16,24,76)); F.P(8.5,1,YE); F.P(9,1,(255,250,180)); F.P(8.5,1.5,(200,140,20)); F.P(9,1.5,YE)
+    F.L(8.5,8,8.5,11.5,(24,50,160)); [F.P(9.5,y,YE) for y in (8.5,9.5,11)]; F.L(4,10,13.5,10,(226,232,250)); F.L(4.5,10.5,13,10.5,(70,76,110)); F.L(9.5,11.5,9.5,12.5,(50,52,80)); F.L(6,14,7,14.5,(20,46,130)); F.L(10.5,14.5,12,14,(20,46,130)); F.L(5,16,6.5,16,(96,96,130)); F.L(10,16,11.5,16,(96,96,130))
+def _GUN(F):
+    R=(236,48,44); F.L(6.5,.5,14,.5,(236,110,90)); F.L(6,2,15,2,(84,20,18)); F.L(7,1,14,1.5,(120,30,24)); F.L(6.5,4.5,14.5,4.5,(90,80,120)); [F.L(x,5.5,x,6.5,(50,32,36)) for x in (8,9.5,11,12.5)]; F.L(8,5,13,5,(150,110,104))
+    F.L(1.5,7.5,4,7.5,(255,190,160),True); F.L(1.5,9,4,9.5,(130,16,24),True); F.L(5,8.5,5,13,(130,16,24),True); F.L(10.5,8,10.5,10,(130,16,24)); F.L(6,8,8,8,(255,140,120)); F.L(13,8,16,8,(255,140,120))
+    for i in range(6): F.P(5+i*2,7+i,(255,250,200)); F.P(6.5+i*2,7.5+i,(140,80,10)); F.P(5+i*2,7.5+i,(255,180,40))
+    F.L(1.5,12,2.5,12,(190,110,80),True); F.P(1.5,13,(190,110,80),True); F.L(8.5,11.5,16,11.5,(226,232,250)); F.L(8.5,13,16,13,(50,52,84)); F.L(9,14,15,14,(40,42,70)); F.P(10,12.5,RD); F.P(11,12.5,GN)
+    for a in range(0,360,45): F.P(18.2+2.6*np.cos(np.radians(a)),12.7+2.6*np.sin(np.radians(a)),(226,232,250) if 180<=a<=315 else (60,64,96))
+    F.L(6.5,16.5,8,16.5,(110,20,30)); F.L(13.5,16.5,15,16.5,(110,20,30)); F.L(6,18.5,8,18.5,(130,90,120)); F.L(13,18.5,15,18.5,(130,90,120))
+def _IMP(F):
+    B=(226,112,30); d=(120,40,14); l=(255,190,110); F.L(5.5,1.8,8.4,2.5,d,True); F.L(5.5,1.2,8,1.8,l,True); F.P(9,5,d,True); F.P(9.5,4,l,True)                  # heavy brows
+    F.L(9.5,1,9.5,2.5,d,True); F.L(7.5,1.5,8,2,l,True); F.L(5,5,6.5,6.5,d,True); F.P(9,4.5,d,True)
+    if F.f!='C': F.L(7.5,6.5,12,6.5,(90,24,10)); F.P(8,6.5,BN,True)
+    else: [F.P(x,7.5,BN) for x in (7.5,9,10.5,12)]; F.L(8,7,11.5,7,(170,20,30))
+    F.L(5,8.5,9,9,l,True); F.L(9.5,9,9.5,12.5,(170,90,30)); [F.L(8,y,9,y+.3,(190,100,40),True) for y in (10,11,12)]; F.L(5,10.5,7.5,11,d,True); F.L(4,9,4,12,d,True)     # chest and belly
+    F.L(1.5,11.5,1.5,14,d,True); F.L(2.5,10,2.5,13.5,l,True); F.P(1,15.5,WH,True); F.P(2,15.5,BN,True); F.P(3,15.5,WH,True); F.L(6.5,14,6.5,17,l,True); F.L(8.5,14.5,8,18,d,True); F.P(6,16,d,True); F.L(6,18.5,8,18.5,BN,True); F.spots(5,8,14,18,26,.72,3)
+def _pig(F,c,d,l):
+    F.L(4.5,2.8,8.4,3.5,d,True); F.L(5,2.2,8,2.8,l,True); F.P(9.5,6,d,True); F.P(9.5,6.5,K,True); F.L(10,5.5,11.5,5.5,l)              # brow, nostrils
+    [F.L(9+i*.2,y,12.8-i*.2,y,d) for i,y in enumerate((4,4.8))]; F.L(3,7.5,18.5,7.5,(255,170,190) if c[0]>200 else l); F.L(3,12.5 if F.f!='C' else 14.5,18.5,12.5 if F.f!='C' else 14.5,d)
+    for x in range(4,18,3): F.P(x,9.5,(200,196,214)); F.P(x+.5,8,(255,255,255))
+    for x in range(3,19,3): F.P(x+1.5,(12.5 if F.f=='C' else 10.5),(200,196,214))
+    F.L(1.5,9.5,2,12.5,d,True); F.L(2.2,9,2.6,12,l,True); F.L(3.5,16,6.5,16,l,True); F.L(4,17.5,7,17.5,d,True); [F.P(x,18.5,WH,True) for x in (3.5,5,6.5)]; F.L(3,1.5,3,3,(190,180,150),True); F.spots(4,1,18,7,16,.74,5); F.spots(2,13,20,16,14,.74,6)
+def _PIG(F): _pig(F,(255,84,150),(140,14,70),(255,190,214))
+def _GHO(F): _pig(F,(130,110,255),(50,34,160),(200,190,255))
+def _SOU(F):
+    d=(120,104,130); 
+    F.L(5.5,9.5,8.5,10,(90,76,100),True); F.L(5.5,9,8.5,9.4,WH,True); F.L(9.5,7,9,9,d); F.L(9,9,9.8,9.6,d); F.L(12,7.4,12.6,8.6,d); F.L(5,13,6.5,14,d,True); F.L(4.8,12.5,6.2,13.4,WH,True); F.P(9.5,12,d,True); F.P(9.5,13.5,d,True)
+    [F.L(x+.5,15,x+.5,16.5,(190,180,200)) for x in (6,8,10,12)]; F.P(7,11,(255,170,160),True); [F.L(x,6,x+.3,7.2,(90,96,124),True) for x in (1.5,2.5)]
+    for x,y,c in ((7,3,WH),(9.5,2,WH),(12,4,WH),(5,6,YE),(14.5,5,YE),(10.5,4,(255,250,180)),(8,5,(255,250,180)),(4.5,8,(255,70,20)),(15.5,7,(255,70,20)),(6.5,2,(255,70,20)),(12.5,3,(255,70,20))): F.P(x,y,c); F.P(x,y+.5,c)
+def _EYE(F):
+    d=(130,8,30); l=(255,170,160); F.L(7.5,5.5,9,4.6,d,True); F.L(9,4.6,11.5,4.2,d,True); F.L(7.5,11,9,12,d,True); F.L(9,12,11.5,12.2,l,True)     # lids
+    for a in range(0,360,30): F.P(11.7+1.7*np.cos(np.radians(a)),8.2+1.9*np.sin(np.radians(a)),(12,120,40) if F.f!='C' else (200,120,0))
+    F.P(11,7,WH); F.P(11.5,7,WH); F.P(11,7.5,WH); [F.L(*q,(255,130,130)) for q in ((8.5,8,9.3,8.3),(14.5,8.6,15.2,8.2),(9,10,9.6,9.6),(14.3,10,14.8,10.4))]
+    M=F.f=='C'; F.L(4.5,12.5,19,12.5,d); F.L(5,13,18.5,13,(255,120,130))
+    for x in range(5,19,3): F.P(x,14.5,(196,200,226)); F.P(x+1,13,(196,200,226))
+    F.L(6.5,16 if not M else 17,17,16 if not M else 17,(70,96,230)); F.L(7,15.5,16,15.5,(12,20,110))
+    F.spots(3,5,8,20,34,.74,7); F.spots(4,3,9,8,10,1.25,8); F.L(5,18.5,8,20.5,d,True); F.L(2.5,9,3.5,14,l); [F.L(x,3,x+.4,4,(196,186,160),True) for x in (5.5,9.5)]
+def _PAI(F):
+    d=(100,44,20); l=(250,180,124); F.L(9.5,6,11,5,d,True); F.L(11,5,13,4.7,d,True); F.L(10,10.5,13,11.2,l,True); F.P(12,7,WH); F.P(12,7.5,WH); [F.P(12.7+2.4*np.cos(np.radians(a)),7.8+2.1*np.sin(np.radians(a)),(220,120,0)) for a in range(0,360,40)]
+    F.L(6.5,12.5,12.5,12.5,d,True); F.L(7,15.5 if F.f!='C' else 18.5,12.5,15.5 if F.f!='C' else 18.5,l,True); [F.P(x+.5,14,(200,190,160)) for x in range(8,18,3)]
+    F.L(5.5,8,6.5,13,l); F.spots(5,3,12,18,40,.72,9); [F.L(6+i,16.5+i*.4,7+i,17+i*.4,d,True) for i in range(0,5,2)]; F.L(1.5,11,3,10.8,l,True); F.L(1,14,1.5,15.5,d,True); F.L(4.5,2,4.5,4.5,(190,180,150),True)
+    if F.f=='C': F.P(12.5,15.5,K); F.P(13.5,15.5,K); F.P(13,16.5,K)
+def _goat(F,c,d,l):
+    F.L(8,3.8,10.6,4.5,d,True); F.L(8,3.2,10.5,3.9,l,True); F.P(11,6.5,d,True); F.P(10.5,6.5,l,True); F.P(10.5,7,K,True); F.L(9,8,11,8.6,d,True)      # brow, snout
+    if F.f!='C': F.P(9.5,8,BN,True)
+    F.L(5,9.6,10.5,9.8,l,True); F.L(5,12.4,10.4,12.8,d,True); F.L(6,11.8,10,12.2,l,True); [F.L(8.5,y,11,y,d,True) for y in (13.8,15)]; [F.L(8.7,y+.5,10.8,y+.5,l,True) for y in (13.8,15)]; F.L(5.5,13,6.5,15.5,d,True)   # chest, belly, ribs
+    F.L(2.5,9.5,4.5,9.6,l,True); F.L(4.6,10,4.4,13,d,True); F.L(2,12,2.5,16,l,True); F.L(3.4,12.5,3,16.5,d,True); F.L(1.5,15,3,15.2,d,True)
+    F.fur(5,16,19,22,11); F.L(6,16.3,18,16.3,(70,34,18)); F.L(5.5,23.5,8.5,23.5,(140,120,130),True); F.P(7.5,24,K,True); F.L(4,1.5,4,4,(196,186,160),True); [F.L(x,4.5,x,5.5,(196,186,160),True) for x in (5,6.5)]; F.spots(4,9,20,15,24,.78,12)
+def _HRN(F): _goat(F,(226,170,112),(120,72,44),(255,226,184))
+def _BAR(F): _goat(F,(255,60,96),(130,10,46),(255,180,190))
+def _BON(F):
+    d=(130,116,124); F.L(7.5,3.5,10,3.8,d,True); F.L(7.5,3,10,3.2,WH,True); F.L(11.5,2,11,4,d); F.P(10.5,7,K); [F.L(x,8.8,x,9.6,(90,80,96)) for x in (9,10,11,12,13)]; F.L(8,7.5,9,8.5,d,True)
+    [ (F.L(6.5,y,10,y+.4,WH,True),F.L(6.5,y+.6,10,y+1,(70,76,110),True)) for y in (10.5,12.2,13.8)]; [F.P(11,y,WH) for y in (10.5,12,13.5,15,16.5)]; [F.P(11,y+.5,(70,76,110)) for y in (10.5,12,13.5,15)]
+    F.L(1,5,5.5,5,WH,True); F.L(1,9.5,5.5,9.5,(50,52,84),True); F.L(5.5,6,5.5,9,(60,64,96),True); F.P(1.2,5.7,(60,64,96),True); F.P(1.2,8.7,(60,64,96),True); F.L(2.5,12,4.5,12.2,d,True); F.L(2.5,14.6,4,14.8,d,True); F.L(1,19.5,3.5,19.5,(255,130,130),True); F.L(1,20.5,3.5,20.5,(120,8,24),True); F.L(7,18.3,14.5,18.3,(255,140,140)); F.L(7,19.5,14.5,19.5,(120,14,30)); F.L(7,22.8,8.8,23,d,True); F.L(6.5,24,8.6,24.2,WH,True)
+def _FAT(F):
+    d=(140,84,40); l=(255,224,166); F.L(12.5,2.8,15.8,3.5,d,True); F.L(12.5,2.2,15.5,2.9,l,True); F.P(16,6.2,d,True); F.L(13,6.4,15,7,d,True); F.L(12.5,8.6,16.5,9.4,d,True); F.L(12.5,9.2,16.5,10,l,True)
+    F.L(8,11,14,13.4,d,True); F.L(8,10.5,14,12.8,l,True); F.L(14,13.4,16.5,13.4,d,True); F.L(8,18.8,16.5,19.6,d,True); F.L(8.5,18.2,16.5,19,l,True); F.L(10,21.6,16.5,22.4,d,True); F.P(16.5,16.2,(100,50,24)); F.L(16,15.8,17.5,15.8,l); F.spots(8,2,17,24,60,.78,13)
+    F.L(0,11,7.5,11,WH,True); [F.P(x,12.6,(60,64,96),True) for x in (.8,3.6,6.6)]; F.L(0,18.5,7.5,18.5,(40,42,70),True); [F.P(3.7+3.4*np.cos(np.radians(a)),15.2+3.4*np.sin(np.radians(a)),(226,232,250) if a>180 else (50,52,84),True) for a in range(0,360,30)]; F.L(7.8,12,9.5,13,(110,30,40),True); F.L(7.8,16,9.5,17,(110,30,40),True); [F.P(x,26.5,BN,True) for x in (9.5,11,12.5)]
+def _SPI(F):
+    d=(170,50,90); l=(255,214,220)
+    for q in ((7,5,9,3.4),(9,3.4,10,5),(10,5,12,3),(12,3,13,4.6),(13,4.6,14.6,2),(7.4,7.4,9,6),(9,6,11,7),(11,7,13,5.8)): F.L(*q,d,True); F.L(q[0],q[1]+.6,q[2],q[3]+.6,l,True)
+    F.L(14.7,1,14.7,7.5,d); F.L(8.5,7.4,12,8.6,(110,20,60),True); F.P(10,8,WH,True); F.L(12,11.6,17.5,11.6,d); F.L(5,13,24.5,13,WH); [F.P(x,14.5,(60,64,96)) for x in range(6,25,3)]; [F.P(x+.5,14.5,(226,232,250)) for x in range(6,25,3)]; F.L(9,15.2,20.5,15.2,(36,38,60)); [F.P(x,15,RD if (x+(F.f=='B'))%2 else YE) for x in (10,11,18,19)]
+    F.L(2,11,2,11.5,WH,True); F.P(5.5,12.5,WH,True); F.L(13.5,17,13.5,18,(200,206,230)); F.L(14.3,18.3,15,18.3,WH)
+def _FLM(F):
+    d=(170,110,84); l=(255,250,236); F.L(8.5,5,11,5.8,d,True); F.L(8.5,4.6,11,5.3,l,True); F.P(11.5,8,d,True); F.L(9,8,10.5,9.4,d,True); F.L(11,9.5,12.5,9.5,(110,40,40)); [F.L(8.5,y,11,y+.5,d,True) for y in (10.6,12.4,14.2)]; [F.L(8.5,y-.5,11,y,l,True) for y in (10.6,12.4,14.2)]; F.L(11.7,10,11.7,16.5,d)
+    F.L(9,17.3,14.5,17.3,(220,150,100)); F.L(9,18.4,14.5,18.4,(80,44,28)); F.L(8.5,21,8.5,25,l,True); F.L(10.2,20,10.2,26,d,True); F.L(8.5,23,10,23.2,d,True); F.L(8.2,27.4,10.4,27.4,d,True)
+    for x,y in ((1,3),(3,2),(5,3),(2,4.5)): F.P(x,y+(F.f=='C')*-1.5,WH,True); F.P(x+.5,y+1+(F.f=='C')*-1.5,(255,250,180),True); F.P(x-.5,y-1+(F.f=='C')*-1.5,(255,70,20),True)
+def _BIG(F):
+    d=(110,34,20); l=(255,190,130); M=F.f=='C'
+    F.L(14.5,7.2,19.5,9,d,True); F.L(14.5,6.6,19.5,8.2,l,True); F.L(20.7,8,20.7,11,d); F.P(19.5,11.3,K,True); F.L(17.5,11.6,20,11.6,d,True); F.L(15.5,12,16,14.6,d,True); F.L(16,11.8,25.5,11.8,(150,20,30)); F.L(16,14.9,25.5,14.9,(150,20,30))
+    for x in (16,19,22,25): F.P(x,13.5,(200,190,170)); F.P(x+.5,12,WH)
+    [F.L(x,y,x+1.4,y+1.6,(186,172,140),True) for x,y in ((5.2,3.6),(6.2,5),(8,6.4),(10,7),(12,7.4))]; F.L(4.6,1,5.4,4,WH,True)
+    F.L(9,15.6,19.5,16,l,True); F.L(10,20,19.6,21,d,True); F.L(10,19.4,19.4,20.2,l,True); F.L(20.8,16.6,20.8,23.4,(90,24,14)); F.L(13,22.8,19,23.4,d,True); F.L(5.5,14.6,10,13.8,l,True); F.L(11.6,15,12.4,20,d,True); F.L(4.4,20,5,26,l); F.L(7,19,7,26.5,d); F.L(4,23.4,6.6,24,d); F.L(4,28.6,8,28.6,d); [F.L(x,30,x,31.4,WH) for x in (3.5,5.5,7.5)]
+    for i in range(6): F.L(14.4+2*i,24.4+i%2,15.2+2*i,26+i%2,(255,170,170)); F.L(15.2+2*i,26.6+i%2,14.4+2*i,28.8+i%2,(110,4,30))
+    F.L(13.5,23.8,28,23.8,(90,10,20)); F.L(13,30.2,28.6,30.2,(150,160,196)); [F.P(x,31.2,YE) for x in (15,18,21,24,27)]
+    F.L(32,22,40.4,22,WH); F.L(33,24.6,40,24.6,(90,96,130)); [F.P(x,23.4,(60,64,96)) for x in (33,36,39)]; F.L(31.5,25.4,41.4,25.4,(170,178,206)); F.L(31.5,27.4,41.4,27.4,(40,42,66)); [F.L(x,28.6,x,31,(226,232,250)) for x in (33,35.5,38)]; F.P(34.5,29.6,RD); F.P(35,29.6,(255,160,160)); F.P(37,29.6,GN if not M else YE)
+    [F.P(36.2+3.1*np.cos(np.radians(a)),33.2+2.8*np.sin(np.radians(a)),(226,232,250) if a>180 else (60,64,96)) for a in range(0,360,24)] if not M else None
+    F.L(29,17,33,20,(60,20,20)); F.L(30,16,34,19,(150,40,40)); F.L(11.5,33,12,37,l); F.L(17,33,16.6,41,d); F.L(12,38,16,38.6,d); [F.L(x,43.6,x,44.4,BN) for x in (10.5,13,15.5,17.5)]
+    a=.5*(F.f=='B')*2; F.L(23.4,32.4,30.4,32.4,WH); [F.P(x,34.4,(60,64,96)) for x in (24,27,30)]; F.L(25.2,36.4,25.2,41.6-a,WH); F.L(28.6,36.4,28.6,41.6-a,(40,42,66)); F.L(26.4,37,26.4,41-a,(255,170,60)); F.L(22,42.4-a,31.4,42.4-a,WH); F.spots(9,15,20,23,46,.8,14); F.spots(15,5,21,11,16,.8,15)
+def _MAS(F):
+    d=(160,30,76); l=(255,206,216); M=F.f=='C'
+    for q in ((13,12,15,8),(15,8,17,10),(17,10,19,5),(19,5,21.4,8),(21.4,8,23,3),(23,3,25.4,6),(25.4,6,27.4,2),(12.6,16,15,12.6),(15,12.6,17.4,14),(18.6,11.4,21.6,12.6),(21.6,12.6,24,9),(24,9,26.6,11)): F.L(*q,d,True); F.L(q[0]+.4,q[1]+.8,q[2]+.4,q[3]+.8,l,True)
+    F.L(27.7,1.6,27.7,13,d); F.L(16.5,13.6,25,15,(120,10,50),True); F.L(16.5,13,25,14.2,l,True); F.P(19.5,15.5,WH,True); F.P(20,15.5,WH,True); F.P(19.5,16,WH,True); F.L(18.5,19.4,24.5,19.8,d,True); F.L(26,18,27,20,d,True)
+    F.L(19.5,20.6,35.5,20.6,d); F.L(20,24.9,35,24.9,(200,20,60)); [ (F.P(x+.5,22.8,(200,190,206)),F.P(x,21,WH)) for x in range(20,36,3)]
+    F.L(6,24,49.5,24,WH); F.L(6,25.4,49.5,25.4,(110,118,150)); [ (F.P(x,27.4,(60,64,96)),F.P(x+.5,27.4,(226,232,250))) for x in range(7,50,4)]; F.L(8.4,20.4,15.4,20.4,(255,170,190),True); [F.L(x,21.6,x,23.8,(110,10,50),True) for x in (10,12,14)]
+    for q in ((9.6,25,3.8,17),(14.6,28,10.8,22)): F.L(*q,WH,True)
+    F.L(1.8,20,1.4,34,WH,True); F.L(4.2,19,3.6,34,(60,64,96),True); F.L(10.6,24,12.4,35,WH,True); F.L(13.4,24.6,14.8,35,(60,64,96),True); [F.P(x,y,RD,True) for x,y in ((3.4,18.6),(10.8,23.4))]
+    F.L(22,31,33.4,31,WH); F.L(22,33.4,33.4,33.4,(50,52,84)); [F.P(27.6+4.4*np.cos(np.radians(a)),34.8+3.1*np.sin(np.radians(a)),(226,232,250) if a>180 else (60,64,96)) for a in range(0,360,20)] if not M else None
+    [F.P(x,29.6,GN if (int(x)+(F.f=='B'))%2 else (20,90,40)) for x in (24,25,26,29,30,31)]
+for n_ in SIZE: DETAIL[n_]=globals()['_'+n_]
+# BY HAND ENDS
 for n in SIZE: creature(n)
 for n, (b, s, a) in ITEM.items(): make(n, b, s, a, dict(BOM=2, FLO=2, STA=2).get(n, 1), 'AB', False)
 b, sec, a = ITEM['ORB']; make('ORB', 'y', 'r', a, 1, 'B', False)
+open(f'{out}/textures.glean.critters.txt','w').write('// Gyro Lean: the arcade\'s creatures have twice as many pixels as they are large (make_critters.py)\n'+'\n'.join(LIST))

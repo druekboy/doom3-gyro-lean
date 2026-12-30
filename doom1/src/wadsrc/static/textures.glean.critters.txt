@@ -1,0 +1,432 @@
+// Gyro Lean: the arcade's creatures have twice as many pixels as they are large (make_critters.py)
+Graphic "GCGRUA", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHGRUA.png", 0, 0
+}
+
+Graphic "GCGRUB", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHGRUB.png", 0, 0
+}
+
+Graphic "GCGRUC", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHGRUC.png", 0, 0
+}
+
+Graphic "GCSHOA", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHSHOA.png", 0, 0
+}
+
+Graphic "GCSHOB", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHSHOB.png", 0, 0
+}
+
+Graphic "GCSHOC", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHSHOC.png", 0, 0
+}
+
+Graphic "GCNAZA", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHNAZA.png", 0, 0
+}
+
+Graphic "GCNAZB", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHNAZB.png", 0, 0
+}
+
+Graphic "GCNAZC", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHNAZC.png", 0, 0
+}
+
+Graphic "GCGUNA", 192, 176
+{
+	XScale 2
+	YScale 2
+	Offset 96, 168
+	Patch "graphics/glean/GHGUNA.png", 0, 0
+}
+
+Graphic "GCGUNB", 192, 176
+{
+	XScale 2
+	YScale 2
+	Offset 96, 168
+	Patch "graphics/glean/GHGUNB.png", 0, 0
+}
+
+Graphic "GCGUNC", 192, 176
+{
+	XScale 2
+	YScale 2
+	Offset 96, 168
+	Patch "graphics/glean/GHGUNC.png", 0, 0
+}
+
+Graphic "GCIMPA", 176, 168
+{
+	XScale 2
+	YScale 2
+	Offset 88, 160
+	Patch "graphics/glean/GHIMPA.png", 0, 0
+}
+
+Graphic "GCIMPB", 176, 168
+{
+	XScale 2
+	YScale 2
+	Offset 88, 160
+	Patch "graphics/glean/GHIMPB.png", 0, 0
+}
+
+Graphic "GCIMPC", 176, 168
+{
+	XScale 2
+	YScale 2
+	Offset 88, 160
+	Patch "graphics/glean/GHIMPC.png", 0, 0
+}
+
+Graphic "GCPIGA", 144, 126
+{
+	XScale 2
+	YScale 2
+	Offset 72, 120
+	Patch "graphics/glean/GHPIGA.png", 0, 0
+}
+
+Graphic "GCPIGB", 144, 126
+{
+	XScale 2
+	YScale 2
+	Offset 72, 120
+	Patch "graphics/glean/GHPIGB.png", 0, 0
+}
+
+Graphic "GCPIGC", 144, 126
+{
+	XScale 2
+	YScale 2
+	Offset 72, 120
+	Patch "graphics/glean/GHPIGC.png", 0, 0
+}
+
+Graphic "GCGHOA", 144, 126
+{
+	XScale 2
+	YScale 2
+	Offset 72, 120
+	Patch "graphics/glean/GHGHOA.png", 0, 0
+}
+
+Graphic "GCGHOB", 144, 126
+{
+	XScale 2
+	YScale 2
+	Offset 72, 120
+	Patch "graphics/glean/GHGHOB.png", 0, 0
+}
+
+Graphic "GCGHOC", 144, 126
+{
+	XScale 2
+	YScale 2
+	Offset 72, 120
+	Patch "graphics/glean/GHGHOC.png", 0, 0
+}
+
+Graphic "GCSOUA", 132, 114
+{
+	XScale 2
+	YScale 2
+	Offset 66, 108
+	Patch "graphics/glean/GHSOUA.png", 0, 0
+}
+
+Graphic "GCSOUB", 132, 114
+{
+	XScale 2
+	YScale 2
+	Offset 66, 108
+	Patch "graphics/glean/GHSOUB.png", 0, 0
+}
+
+Graphic "GCSOUC", 132, 114
+{
+	XScale 2
+	YScale 2
+	Offset 66, 108
+	Patch "graphics/glean/GHSOUC.png", 0, 0
+}
+
+Graphic "GCEYEA", 156, 150
+{
+	XScale 2
+	YScale 2
+	Offset 78, 144
+	Patch "graphics/glean/GHEYEA.png", 0, 0
+}
+
+Graphic "GCEYEB", 156, 150
+{
+	XScale 2
+	YScale 2
+	Offset 78, 144
+	Patch "graphics/glean/GHEYEB.png", 0, 0
+}
+
+Graphic "GCEYEC", 156, 150
+{
+	XScale 2
+	YScale 2
+	Offset 78, 144
+	Patch "graphics/glean/GHEYEC.png", 0, 0
+}
+
+Graphic "GCPAIA", 168, 132
+{
+	XScale 2
+	YScale 2
+	Offset 84, 126
+	Patch "graphics/glean/GHPAIA.png", 0, 0
+}
+
+Graphic "GCPAIB", 168, 132
+{
+	XScale 2
+	YScale 2
+	Offset 84, 126
+	Patch "graphics/glean/GHPAIB.png", 0, 0
+}
+
+Graphic "GCPAIC", 168, 132
+{
+	XScale 2
+	YScale 2
+	Offset 84, 126
+	Patch "graphics/glean/GHPAIC.png", 0, 0
+}
+
+Graphic "GCHRNA", 156, 162
+{
+	XScale 2
+	YScale 2
+	Offset 78, 156
+	Patch "graphics/glean/GHHRNA.png", 0, 0
+}
+
+Graphic "GCHRNB", 156, 162
+{
+	XScale 2
+	YScale 2
+	Offset 78, 156
+	Patch "graphics/glean/GHHRNB.png", 0, 0
+}
+
+Graphic "GCHRNC", 156, 162
+{
+	XScale 2
+	YScale 2
+	Offset 78, 156
+	Patch "graphics/glean/GHHRNC.png", 0, 0
+}
+
+Graphic "GCBARA", 208, 216
+{
+	XScale 2
+	YScale 2
+	Offset 104, 208
+	Patch "graphics/glean/GHBARA.png", 0, 0
+}
+
+Graphic "GCBARB", 208, 216
+{
+	XScale 2
+	YScale 2
+	Offset 104, 208
+	Patch "graphics/glean/GHBARB.png", 0, 0
+}
+
+Graphic "GCBARC", 208, 216
+{
+	XScale 2
+	YScale 2
+	Offset 104, 208
+	Patch "graphics/glean/GHBARC.png", 0, 0
+}
+
+Graphic "GCBONA", 144, 180
+{
+	XScale 2
+	YScale 2
+	Offset 72, 174
+	Patch "graphics/glean/GHBONA.png", 0, 0
+}
+
+Graphic "GCBONB", 144, 180
+{
+	XScale 2
+	YScale 2
+	Offset 72, 174
+	Patch "graphics/glean/GHBONB.png", 0, 0
+}
+
+Graphic "GCBONC", 144, 180
+{
+	XScale 2
+	YScale 2
+	Offset 72, 174
+	Patch "graphics/glean/GHBONC.png", 0, 0
+}
+
+Graphic "GCFATA", 216, 174
+{
+	XScale 2
+	YScale 2
+	Offset 108, 168
+	Patch "graphics/glean/GHFATA.png", 0, 0
+}
+
+Graphic "GCFATB", 216, 174
+{
+	XScale 2
+	YScale 2
+	Offset 108, 168
+	Patch "graphics/glean/GHFATB.png", 0, 0
+}
+
+Graphic "GCFATC", 216, 174
+{
+	XScale 2
+	YScale 2
+	Offset 108, 168
+	Patch "graphics/glean/GHFATC.png", 0, 0
+}
+
+Graphic "GCSPIA", 256, 200
+{
+	XScale 2
+	YScale 2
+	Offset 128, 192
+	Patch "graphics/glean/GHSPIA.png", 0, 0
+}
+
+Graphic "GCSPIB", 256, 200
+{
+	XScale 2
+	YScale 2
+	Offset 128, 192
+	Patch "graphics/glean/GHSPIB.png", 0, 0
+}
+
+Graphic "GCSPIC", 256, 200
+{
+	XScale 2
+	YScale 2
+	Offset 128, 192
+	Patch "graphics/glean/GHSPIC.png", 0, 0
+}
+
+Graphic "GCFLMA", 156, 180
+{
+	XScale 2
+	YScale 2
+	Offset 78, 174
+	Patch "graphics/glean/GHFLMA.png", 0, 0
+}
+
+Graphic "GCFLMB", 156, 180
+{
+	XScale 2
+	YScale 2
+	Offset 78, 174
+	Patch "graphics/glean/GHFLMB.png", 0, 0
+}
+
+Graphic "GCFLMC", 156, 180
+{
+	XScale 2
+	YScale 2
+	Offset 78, 174
+	Patch "graphics/glean/GHFLMC.png", 0, 0
+}
+
+Graphic "GCBIGA", 264, 282
+{
+	XScale 2
+	YScale 2
+	Offset 132, 276
+	Patch "graphics/glean/GHBIGA.png", 0, 0
+}
+
+Graphic "GCBIGB", 264, 282
+{
+	XScale 2
+	YScale 2
+	Offset 132, 276
+	Patch "graphics/glean/GHBIGB.png", 0, 0
+}
+
+Graphic "GCBIGC", 264, 282
+{
+	XScale 2
+	YScale 2
+	Offset 132, 276
+	Patch "graphics/glean/GHBIGC.png", 0, 0
+}
+
+Graphic "GCMASA", 464, 336
+{
+	XScale 2
+	YScale 2
+	Offset 232, 328
+	Patch "graphics/glean/GHMASA.png", 0, 0
+}
+
+Graphic "GCMASB", 464, 336
+{
+	XScale 2
+	YScale 2
+	Offset 232, 328
+	Patch "graphics/glean/GHMASB.png", 0, 0
+}
+
+Graphic "GCMASC", 464, 336
+{
+	XScale 2
+	YScale 2
+	Offset 232, 328
+	Patch "graphics/glean/GHMASC.png", 0, 0
+}

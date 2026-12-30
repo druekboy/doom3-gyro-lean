@@ -397,13 +397,16 @@ glean/tinklast "sounds/glean/tinklast.wav"
 glean/swell "sounds/glean/swell.wav"
 $random glean/tink { glean/tink1 glean/tink2 glean/tink3 }
 glean/glitch "sounds/glean/glitch.wav"
+glean/surge "sounds/glean/surge.wav"
+glean/backwards "sounds/glean/backwards.wav"
+glean/reborn "sounds/glean/reborn.wav"
 glean/door "sounds/glean/door.wav"
 glean/count "sounds/glean/count.wav"
 glean/countno "sounds/glean/countno.wav"
 glean/coinin "sounds/glean/coinin.wav"
 glean/credit "sounds/glean/credit.wav"
 glean/revive "sounds/glean/revive.wav"
-$limit glean/door 4
+$limit glean/door 2
 glean/rip "sounds/glean/rip.wav"
 glean/tearhum "sounds/glean/tearhum.wav"
 glean/tearzap1 "sounds/glean/tearzap1.wav"

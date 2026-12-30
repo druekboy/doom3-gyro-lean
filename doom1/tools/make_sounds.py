@@ -295,3 +295,22 @@ save('credit', mix((0, .5*tone(987.8, .09, .25, .2)), (.09, .5*tone(1318.5, .09,
 # life comes back into him, from the chin up
 t = T(1.5); u = np.clip(t/1.05, 0, 1); steps_ = np.floor(u*21)/21; g = 98*2**(3.2*steps_)
 save('revive', (.5*crush(square(2*np.pi*np.cumsum(g)/R, .25), 3, 4) + .35*crush(square(2*np.pi*np.cumsum(g*1.4983)/R, .5), 3, 4) + .35*chipnoise(1.5, 500, 9000, 1.)*u**2)*(.25+.75*u)*np.where(t < 1.05, 1, np.exp(-(t-1.05)/.12)) + mix((1.05, 1.1*kick(T(.44), 380, 42, .15)), (0, np.zeros(len(t))))[:len(t)], .85, 1.3)
+
+# --- BACK THROUGH TIME
+# it surges through him: a heart that starts, and starts running, under a chord that opens
+t = T(2.1); beats = [0, .5, .86, 1.12, 1.31, 1.45, 1.56]; hb = [(b, (.8+.1*i)*mix((0, np.tanh(2.2*np.sin(glide(T(.3), 110, 40, .03))*np.exp(-T(.3)/.09))), (.09, .5*np.tanh(2*np.sin(glide(T(.2), 90, 44, .03))*np.exp(-T(.2)/.06))))) for i, b in enumerate(beats)]
+chord = sum(crush(square(2*np.pi*110*2**(s/12)*t*(1+.002*k), .25+.05*k), 4, 4) for k, s in enumerate((0, 7, 12, 15, 19, 24))) / 6; open_ = np.clip(t/1.6, 0, 1)**2.2
+save('surge', mix(*hb, (0, .8*filt(chord, 'low', 3800)*open_*np.where(t < 1.62, 1, np.exp(-(t-1.62)/.16))), (0, .3*chipnoise(2.1, 800, 9000, 1.6)*open_*(t < 1.62)), (1.62, 1.1*kick(T(.48), 360, 34, .2)), (1.62, .5*filt(noise(T(.4)), 'high', 1500)*np.exp(-T(.4)/.07))), .9, 1.4)
+# time runs backwards: everything that ever rang, the wrong way round. It swells, races, and stops dead
+def backwards(s):
+    n = int(R*s); x = np.zeros(n+R)
+    k = 0.; i = 0
+    while k < s-.05:
+        u = k/s; fast = .30-.255*np.sin(np.pi*min(u*1.12, 1)); L = max(.09, fast*1.7); q = T(L)
+        g = 220*2**([0, 12, 7, 15, 3, 19, 10, 24][i % 8]/12)*(1+.9*np.sin(np.pi*u)); hit = (.6*crush(square(2*np.pi*g*q, .25), 3, 4) + .5*np.sin(glide(q, 170, 50, .04)))*np.exp(-q/(L*.3)); hit = hit[::-1]
+        a = int(R*k); x[a:a+len(hit)] += hit*(.35+.5*np.sin(np.pi*u)); k += fast; i += 1
+    t = T(s); u = t/s; bow = np.sin(np.pi*np.clip(u*1.08, 0, 1)); wind = filt(noise(t), 'band', [250, 4500])*bow**1.5; g = 180*2**(3.4*bow); tape = crush(saw(2*np.pi*np.cumsum(g*(1+.02*np.sin(2*np.pi*9*t)))/R), 3, 4)*bow**2
+    return x[:n]*.75 + .55*wind + .16*tape
+bw = backwards(5.2); save('backwards', mix((0, bw), (5.05, .9*kick(T(.5), 200, 40, .14))), .85, 1.2)
+# born again: one deep breath in, and something new in your hands
+t = T(1.9); save('reborn', mix((0, .8*air(.8, 380, 1700, .7)[::1]), (.62, .9*np.tanh(2*np.sin(glide(T(1.2), 130, 36, .1))*np.exp(-T(1.2)/.35))), (.62, .5*np.concatenate([.35*crush(square(2*np.pi*440*2**(s/12)*T(.07), .25), 3, 4) for s in (0, 7, 12, 15, 19, 24)] + [.35*crush(square(2*np.pi*440*4*T(.7), .25), 3, 4)*np.exp(-T(.7)/.2)])), (.62, .35*current(.8, 70)*np.exp(-T(.8)/.25))), .8, 1.2)

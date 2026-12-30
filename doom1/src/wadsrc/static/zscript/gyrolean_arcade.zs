@@ -14,7 +14,7 @@ class GleanArcade play
 	clearscope static int Power()
 	{
 		let mo = DoomPlayer(players[consoleplayer].mo);
-		return mo ? clamp(mo.hopPower, 1, 6) : 1;
+		return mo ? (mo.Theirs() ? 6 : clamp(mo.hopPower, 1, 6)) : 1;
 	}
 
 	// its picture in as many colours as there are arrows
@@ -647,6 +647,13 @@ extend class DoomPlayer
 		if (hopTube > 0)
 		{
 			TubeThink();
+			return;
+		}
+		if (hopScene == SCENE_Rewind)
+		{
+			// it is all there is, and it runs out (gyrolean_rewind.zs)
+			if (hopArcade != (hopLeak > 0)) hopArcadeTic = Level.maptime;
+			hopArcade = hopLeak > 0;
 			return;
 		}
 		if (health <= 0 && hopArcade)

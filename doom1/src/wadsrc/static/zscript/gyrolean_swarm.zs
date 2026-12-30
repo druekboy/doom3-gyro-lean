@@ -56,6 +56,8 @@ extend class DoomPlayer
 				hopRoof.Push(o);
 			}
 		}
+		hopRoofWas.Clear();
+		for (int i = 0; i < hopRoof.Size(); i++) hopRoofWas.Push(hopRoof[i].ceilingplane.ZAtPoint(hopRoof[i].centerspot));
 		// walls that nobody was ever meant to see
 		for (int i = 0; i < hopRoof.Size(); i++) for (int k = 0; k < hopRoof[i].lines.Size(); k++)
 		{
@@ -133,7 +135,7 @@ extend class DoomPlayer
 		{
 			let a = all[i];
 			GleanArcade.Blast(a.pos + (0, 0, a.height * 0.5), clamp(a.height / 70, 0.5, 1), 10, i);
-			a.A_StartSound(String.Format("glean/burst%d", 1 + i % 8), CHAN_AUTO, CHANF_DEFAULT, 0.7, 0.6);
+			a.A_StartSound(String.Format("glean/burst%d", 1 + i % 8), CHAN_AUTO, CHANF_DEFAULT, i < 3 ? 0.6 : 0.2, 0.6);
 			a.ClearCounters();
 			a.Destroy();
 		}
@@ -265,7 +267,7 @@ class GleanDoor : Actor
 			p.brings = what;
 			p.big = max(d.height / 56., 0.85) * (what is "Demon" ? 1.15 : 1);
 			p.A_SetScale(0.05, p.big * 1.15);
-			p.A_StartSound("glean/door", CHAN_BODY, CHANF_DEFAULT, 1, 0.6, p.big > 1.5 ? 0.45 : frandom[Swarm](0.85, 1.2));
+			p.A_StartSound("glean/door", CHAN_BODY, CHANF_DEFAULT, p.big > 1.5 ? 1. : 0.4, p.big > 1.5 ? 0.3 : 1.4, p.big > 1.5 ? 0.45 : frandom[Swarm](0.75, 1.05));
 			GleanArcade.Bits((at, low + 30), 5, 5, 6, 10, 18, 5);
 			return p;
 		}
@@ -304,7 +306,10 @@ class GleanDoor : Actor
 		m.target = mo;
 		m.bNoInfighting = true;
 		if (m.SeeState) m.SetState(m.SeeState);
-		if (m.SeeSound) m.A_StartSound(m.SeeSound, CHAN_VOICE, CHANF_DEFAULT, 1, big > 1.5 ? 0.1 : ATTN_NORM, big > 1.5 ? 0.8 : 1);
+		// a crowd is a murmur with a few voices in it
+		bool speaks = big > 1.5 || mo.hopSceneTic < DoomPlayer.SWARM_ALL || random[Swarm](0, 4) == 0;
+		if (!speaks) m.ActiveSound = m.PainSound = "";
+		if (m.SeeSound && speaks) m.A_StartSound(m.SeeSound, CHAN_VOICE, CHANF_DEFAULT, big > 1.5 ? 1. : 0.7, big > 1.5 ? 0.1 : ATTN_NORM, big > 1.5 ? 0.8 : 1);
 		if (brings is "Cyberdemon")
 		{
 			mo.hopBig = m;

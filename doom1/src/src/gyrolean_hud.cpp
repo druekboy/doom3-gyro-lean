@@ -317,7 +317,11 @@ static int Power()
 	if (GyroLean_Note(6) || GyroLean_Note(8)) return 6;
 	static const FName marine("DoomPlayer"), power("hopPower");
 	AActor* mo = players[consoleplayer].mo;
-	return mo && mo->IsKindOf(marine) ? std::clamp(mo->IntVar(power), 1, 6) : 1;
+	static const FName scene("hopScene"), tic("hopSceneTic");
+	if (!mo || !mo->IsKindOf(marine)) return 1;
+	const int at = mo->IntVar(scene);
+	if (at == 6 || at == 7 || at == 9 || at == 8 && mo->IntVar(tic) < 90) return 6;		// what the machine does has all of its colours
+	return std::clamp(mo->IntVar(power), 1, 6);
 }
 static int one = -1;		// only this colour, for a moment
 static PalEntry Lit(int i)

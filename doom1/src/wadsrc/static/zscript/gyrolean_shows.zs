@@ -131,7 +131,6 @@ extend class DoomPlayer
 	clearscope double TubeStage(double frac) const
 	{
 		if (hopScene == SCENE_Continue) return -1;
-		if (hopScene == SCENE_Second) return SecondStage(frac);
 		double t = hopTube - 1 + frac;
 		if (hopTube <= 0) return -1;
 		if (t < TUBE_LOSE) return t / TUBE_LOSE;

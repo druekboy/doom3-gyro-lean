@@ -239,6 +239,7 @@ CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 CCMD(glean_test_door) { auto& s = players[consoleplayer].mo->Level->sectors[1]; Printf("GL door %.0f me %.0f vel %.1f high %.0f z %.0f fit %.0f\n", s.ceilingplane.ZatPoint(s.centerspot), players[consoleplayer].mo->X(), players[consoleplayer].mo->Vel.X, players[consoleplayer].mo->Height, players[consoleplayer].mo->Z(), GyroLean_Fit(players[consoleplayer].mo, players[consoleplayer].mo->Pos().XY())); }
 CCMD(glean_test_yaw) { Printf("GL yaw %.2f lean %.1f neck %.1f open %d\n", (players[consoleplayer].mo->Angles.Yaw + DAngle::fromBam(LocalViewAngle)).Normalized360().Degrees(), gl.lean, gl.nY, gl.open); }
 CCMD(glean_test_tear) { players[consoleplayer].mo->IntVar("hopScene") = 3; players[consoleplayer].mo->IntVar("hopSceneTic") = argv.argc() > 1 ? atoi(argv[1]) : 64; }
+CCMD(glean_test_scene) { players[consoleplayer].mo->IntVar("hopScene") = atoi(argv[1]); players[consoleplayer].mo->IntVar("hopSceneTic") = atoi(argv[2]); }
 CCMD(glean_test_at) { AActor* mo = players[consoleplayer].mo; mo->SetOrigin(atof(argv[1]), atof(argv[2]), 0, false); P_FindFloorCeiling(mo); mo->SetZ(mo->floorz); mo->Angles.Yaw = DAngle::fromDeg(atof(argv[3])); mo->Vel.Zero(); }
 CCMD(glean_test_exit) { primaryLevel->ExitLevel(0, false); }
 CCMD(glean_test_secret) { P_GiveSecret(primaryLevel, players[consoleplayer].mo, true, true, -1); }
@@ -1309,6 +1310,8 @@ CCMD(glean_test_dark) { for (auto& sec : players[consoleplayer].mo->Level->secto
 // test robot: presses crouch and jump a given number of tics from the landing
 static int botCrouch = -99, botJump = 0, botRelease = 0;
 CCMD(glean_test_bot) { botCrouch = atoi(argv[1]); botJump = atoi(argv[2]); botRelease = atoi(argv[3]); }
+static bool botCoin = false;
+CCMD(glean_test_coin) { botCoin = true; }
 static int botParry = 0;		// presses the ult that many tics before something hits
 CCMD(glean_test_parry) { botParry = atoi(argv[1]); }
 static uint32_t Parrier()
@@ -1344,6 +1347,7 @@ static uint32_t Bot()
 uint32_t GyroLean_Buttons()
 {
 #ifndef _WIN32
+	if (botCoin && Me() && Me()->IntVar("hopScene") == 7 && Me()->IntVar("hopCredit") > 0 && gametic % 40 < 3) return BT_USE;
 	if (botParry > 0 && Me()) return Parrier();
 	if (botCrouch != -99 && Me()) return Bot();
 #endif
@@ -1506,6 +1510,27 @@ int GyroLean_Note(int slot);
 
 // Everything that sounds, and the music, 1 = as it is. The moment before the blast is silent; what comes after it is not
 // loud either; and when you die in the arcade its power goes first.
+// Twenty at once are not twenty times as loud: the more there is to hear around you, the quieter each of them gets. This
+// is what keeps every arcade, and every tear, from turning into a wall of noise. 1 = nothing to do
+static double Crowd(AActor* mo, double most)
+{
+	static double gain = 1, last = 0;
+	const double now = I_msTimeF(), dt = std::clamp((now - last) / 1000, 0., 0.1);
+	last = now;
+	double power = 0;
+	if (mo && soundEngine) for (FSoundChan* c = soundEngine->GetChannels(); c; c = c->NextChan)
+	{
+		if (c->ChanFlags & (CHANF_FORGETTABLE | CHANF_LOOP | CHANF_UI | CHANF_EVICTED)) continue;
+		// what is left of it where you stand; Doom's sounds are gone at 1200 units
+		double near = c->Volume;
+		if (c->Source != nullptr && c->Source != mo && c->DistanceScale > 0) near *= std::clamp(1.1 - (((AActor*)c->Source)->Pos() - mo->Pos()).Length() * c->DistanceScale / 1100, 0., 1.);
+		power += near * near;
+	}
+	const double want = most <= 0 ? 1 : 1 / sqrt(std::max(1., power / most));
+	gain += (want - gain) * (1 - exp(-dt / (want < gain ? 0.04 : 0.6)));		// down at once, up slowly
+	return gain;
+}
+
 static void Mood(AActor* mo)
 {
 	static const FName wind("hopWind"), of("hopWindOf"), hang("hopHang"), hangOf("hopHangOf"), tube("hopTube");
@@ -1527,6 +1552,12 @@ static void Mood(AActor* mo)
 			sound = t < 46 ? 1 : 0.4;
 		}
 	}
+	static const FName scene("hopScene"), arcade("hopArcade");
+	const int at = mo ? mo->IntVar(scene) : 0;
+	if (at == 7) sound = 1;			// CONTINUE?
+	const bool tear = at == 6 || at == 9;
+	sound *= Crowd(mo, tear ? 1.3 : mo && mo->BoolVar(arcade) ? 2. : 0.);
+	if (tear) song *= 0.8;
 	if (GyroLean_Note(7)) song *= 0.25;
 	static double was = 1;
 	if (fabs(sound - was) > 0.004)
