@@ -30,6 +30,79 @@ void main()
 		FragColor = plain;
 		return;
 	}
+	if (radius > 0.0)
+	{
+		// The leak: where this point of the picture is in the world, seen from your feet, in cubes of ten units
+		float deep = min(texture(DepthOf, uv).r, 20000.0);
+		vec2 see = (uv * 2.0 - 1.0) * tan;
+		vec3 v = vec3(see.x, see.y / 1.2, 1.0) * deep;
+		float ahead = v.z * cos(turn.y) - v.y * sin(-turn.y), high = v.y * cos(turn.y) - v.z * sin(turn.y);
+		vec3 w = vec3(ahead * cos(turn.x) + v.x * sin(turn.x), ahead * sin(turn.x) - v.x * cos(turn.x), high + eye.z);
+		float cube = clamp(deep / 40.0, 4.0, 24.0);
+		cube = exp2(floor(log2(cube) + 0.5));
+		vec3 q = floor((w + vec3(eye.xy, 0.0) + 0.01) / cube);
+		vec2 mid = (q.xy + 0.5) * cube - eye.xy;
+		float away = length(vec3(mid, max(0.0, abs((q.z + 0.5) * cube - 28.0) - 34.0) * 0.8));
+		// it licks outwards, never the same twice
+		float way = atan(mid.y, mid.x), beat = floor(tick / 2.0);
+		float lick = sin(way * 5.0 + tick * 0.21) * 0.5 + sin(way * 9.0 - tick * 0.34) * 0.3 + sin(way * 17.0 + tick * 0.55) * 0.2;
+		float rim = radius * (1.0 + 0.09 * lick) + pow(hash(vec2(floor(way * 13.0), beat)), 6.0) * (26.0 + radius * 0.16);
+		// where it stands on the ground it burns: the fire of the bar's horns, from GNFRING, four pictures of 25 by 34
+		float level = length(w.xy) / deep, slope = high / deep, turn_ = atan(w.y, w.x);
+		{
+			float many = exp2(floor(log2(max(radius, 30.0) / 34.0) + 0.5)) * 1.2732395, spot = floor(turn_ * many);
+			vec4 got = vec4(0.0);
+			float whose = 0.0;
+			for (int k = -1; k <= 1; k++)
+			{
+				float n = spot + float(k), seed = hash(vec2(n, 3.0)), at_ = (n + 0.5 + (seed - 0.5) * 0.4) / many;
+				float wave = sin(tick * 0.11 + n * 1.9) * 0.5 + sin(tick * 0.063 + n * 4.1) * 0.5;
+				float stand = radius * (1.0 + 0.09 * (sin(at_ * 5.0 + tick * 0.21) * 0.5 + sin(at_ * 9.0 - tick * 0.34) * 0.3)) * (0.94 + 0.12 * hash(vec2(n, 8.0)));
+				float gone = stand / max(level, 0.001), foot = slope * gone + eye.z;
+				if (gone > deep + 2.0 || foot < -4.0) continue;
+				float tall = (25.0 + 15.0 * seed + 10.0 * wave) * (0.65 + 0.35 * min(radius / 200.0, 1.0) + 0.7 * min(max(radius - 260.0, 0.0) / 400.0, 1.0)), grain = tall / 34.0;		// low enough to see over while it is close
+				float x = (turn_ - at_) * stand / grain + 12.5, y = 33.0 - (foot + 2.0) / grain;
+				if (x < 0.0 || x >= 25.0 || y < 0.0 || y >= 34.0) continue;
+				float shot = mod(floor(tick / 3.0 + n * 3.0), 4.0);
+				vec4 f = texture(Flames, vec2((floor(x) + 0.5 + 25.0 * shot) / 100.0, (floor(y) + 0.5) / 34.0));
+				if (f.a > 0.5 && (got.a < 0.5 || seed > whose)) { got = f; whose = seed + n * 0.0001; }
+			}
+			if (got.a > 0.5)
+			{
+				vec3 tone = vec3(1.0);
+				if (got.b > 0.05 && got.b < 0.5) tone = vec3(0.05, 0.02, 0.10);
+				else if (got.b < 0.05)
+				{
+					float layer = floor(got.r * 255.0 / 40.0 + 0.5);
+					float inner = layer > 4.0 ? 0.0 : layer > 1.5 ? 2.0 : 1.0;		// from outside in, so that even two colours alternate
+					tone = hue(600.0 * power - tick * 0.16 + floor(whose * 6.0) - inner);
+					tone = power < 2.0 ? (layer > 4.0 ? tone * 0.72 : layer > 1.5 ? mix(tone, vec3(1.0), 0.5) : tone) : tone;
+					if (got.g * 255.0 > 0.5) tone = mix(tone, vec3(1.0), 0.45);
+				}
+				FragColor = vec4(tone, plain.a);
+				return;
+			}
+		}
+		float in_ = rim - away + (hash(q.xy + q.z * 7.0) - 0.5) * cube * 1.3;
+		float band = 5.0 + radius * 0.03;
+		if (in_ < 0.0)
+		{
+			// sparks that have jumped over, and its light on what is still Doom's
+			float spark = hash(q.xy * 1.7 + q.z * 3.0 + beat * 0.37);
+			vec3 tone = hue(floor(way * 2.0) + floor(tick / 5.0) + q.z);
+			float glow = exp(in_ / (24.0 + radius * 0.12));
+			if (in_ > -band * 5.0 && spark > 0.965 - 0.05 * glow) FragColor = vec4(spark > 0.985 ? vec3(1.0) : tone, plain.a);
+			else FragColor = vec4(plain.rgb * (1.0 + tone * glow * 0.9) + tone * glow * 0.07, plain.a);
+			return;
+		}
+		if (in_ < band)
+		{
+			vec3 tone = hue(q.x + q.y + q.z + floor(tick / 3.0));
+			float hot = hash(q.xy + q.z * 5.0 + beat);
+			FragColor = vec4(in_ < band * 0.45 && hot > 0.35 ? vec3(1.0) : mix(tone, vec3(1.0), hot > 0.8 ? 0.5 : 0.0), plain.a);
+			return;
+		}
+	}
 	vec3 c = texture(InputTexture, uv).rgb;
 	if (edge < 0.07 && reach < 1.0)
 	{

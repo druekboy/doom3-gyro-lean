@@ -24,7 +24,14 @@ HardwareShader PostProcess Scene
 {
 	Name "gleanarcade"
 	Shader "shaders/glean/arcade.fp" 330
+	Texture DepthOf "*depth"
+	Texture Flames "graphics/glean/GNFRING.png"
 	Uniform float reach
+	Uniform float radius
+	Uniform float tick
+	Uniform vec2 tan
+	Uniform vec2 turn
+	Uniform vec3 eye
 	Uniform float time
 	Uniform float power
 }

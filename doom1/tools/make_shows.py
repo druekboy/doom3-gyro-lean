@@ -109,7 +109,7 @@ def fire(high, f, F=4):
     o = grow(a[..., 3] > 0) & (a[..., 3] == 0); a[o] = (*INK, 255); return a
 for i, high in enumerate((7, 11, 16, 22, 29)):
     for f in range(4): save(f'{GFX}/GNFR{i}{f}.png', fire(high, f))
-print({i: fire(h, 0).shape[:2] for i, h in enumerate((7, 11, 16, 22, 29))})
+save(f'{GFX}/GNFRING.png', np.concatenate([fire(29, f)[:, :25] for f in range(4)], 1))        # all four in a row: the edge of the leak (arcade.fp)
 
 # ---------------------------------------------------------------- its coin: two arrows stamped into gold
 def coin(n, k, frames, plain=False, pure=False):

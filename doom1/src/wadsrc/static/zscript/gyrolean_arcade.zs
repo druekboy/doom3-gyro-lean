@@ -372,8 +372,8 @@ class ArcadeSkin : Thinker
 		age++;
 		let mo = DoomPlayer(players[consoleplayer].mo);
 		bool world = mo && mo.hopArcade;
-		// the wave has come back past it
-		if ((masked || gone) && !world && (!mo || Level.maptime - mo.hopArcadeTic > far / 110.))
+		// the wave has come back past it, or it has left the leak
+		if ((masked || gone) && (glean_leak ? !mo || !mo.InLeak(who, 20) : !world && (!mo || Level.maptime - mo.hopArcadeTic > far / 110.)))
 		{
 			if (gone || kind != "FLO" && kind != "ORB" && age % 2 == 0) GleanArcade.Bits(who.pos + (0, 0, who.height * 0.5), gone ? 5 : 3, 3, 4, 6, 14, 4);
 			masked = gone = false;
@@ -690,7 +690,8 @@ extend class DoomPlayer
 				}
 			}
 		}
-		if (hopArcade)
+		if (glean_leak) LeakThink();
+		else if (hopArcade)
 		{
 			double front = (Level.maptime - hopArcadeTic) * 110;
 			for (int i = hopTurning.Size() - 1; i >= 0; i--)
@@ -720,6 +721,59 @@ extend class DoomPlayer
 			if (hopTuneLoud <= 0) A_StopSound(HOP_TUNE);
 		}
 		hopTune = tune;
+	}
+
+	// --- the arcade leaks out around you, as far as your arrows reach. It is not steady: it breathes, a kill pushes it out,
+	// and it falls back as they burn down
+	double hopLeak, hopLeakGo;
+	bool hopLeakLoud;
+	const HOP_FIRE = 5611;
+	double LeakReach() const
+	{
+		static const double far[] = { 70, 140, 200, 270, 390, 520, 900 };
+		if (!hopArcade) return 0;
+		// slowly at first, and then it falls in on you
+		double most = max(1, hopUltOf), n = hopUlt > 0 ? most * (clamp(hopUlt / (most * ULT_ARROW), 0, 1) ** 0.6) : clamp(hopSpent, 1, 6) * min(1, hopArcadeLeft / 12.);
+		n = clamp(n, 0, 6);
+		int i = min(int(n), 5);
+		return far[i] + (far[i + 1] - far[i]) * (n - i);
+	}
+
+	void LeakThink()
+	{
+		double want = LeakReach();
+		hopLeakGo = hopLeakGo * 0.74 + (want - hopLeak) * (want > hopLeak ? 0.11 : 0.07);
+		hopLeak = max(0, hopLeak + hopLeakGo);
+		if (want <= 0 && hopLeak < 12) hopLeak = hopLeakGo = 0;
+		// you hear its fire, louder and higher the closer it comes
+		if (hopLeak > 0)
+		{
+			if (!hopLeakLoud) A_StartSound("glean/leakin", CHAN_AUTO, CHANF_DEFAULT, 0.45 + 0.05 * hopPower);
+			A_StartSound("glean/leakfire", HOP_FIRE, CHANF_LOOPING | CHANF_NOSTOP, 0.01, ATTN_NONE);
+			double close = clamp(1 - (hopLeak - 60) / 500, 0, 1);
+			A_SoundVolume(HOP_FIRE, 0.16 + 0.30 * close + min(abs(hopLeakGo) / 160, 0.2));
+			A_SoundPitch(HOP_FIRE, 0.85 + 0.45 * close * close);
+		}
+		else if (hopLeakLoud)
+		{
+			A_StopSound(HOP_FIRE);
+			A_StartSound("glean/leakout", CHAN_AUTO, CHANF_DEFAULT, 0.5);
+		}
+		hopLeakLoud = hopLeak > 0;
+		if (hopLeak <= 0) return;
+		for (int i = hopTurning.Size() - 1; i >= 0; i--)
+		{
+			let a = hopTurning[i];
+			if (!a) hopTurning.Delete(i);
+			else if (InLeak(a, 0)) ArcadeTurn(a, CheckSight(a));
+		}
+	}
+
+	void LeakPush(double by) { hopLeakGo += by * (0.35 + hopLeak / 700); }
+
+	clearscope bool InLeak(Actor a, double more) const
+	{
+		return a && hopLeak > 0 && Distance2D(a) - a.radius * 0.5 < hopLeak + more;
 	}
 
 	void ArcadeTurn(Actor a, bool seen)

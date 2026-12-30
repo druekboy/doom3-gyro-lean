@@ -88,6 +88,7 @@ class GleanChainHandler : StaticEventHandler
 			GleanArcade.Chevrons(at, 0, -40, 1 + power, 6 + power * 0.7, 180, 24, 8 + power * 0.7);
 			m.A_StartSound(note[min(n, 7)], CHAN_AUTO, CHANF_DEFAULT, 1., 0.6, n < 8 ? 1. : min(1 + 0.03 * (n - 7), 1.35));
 			let s = ArcadeSkin.Get(m, false);
+			mo.LeakPush(16);
 			if (s && mo.hopArcade)
 			{
 				s.gone = true;			// what is really left of him shows when the arcade is over
@@ -117,13 +118,21 @@ class GleanChainHandler : StaticEventHandler
 		{
 			if (mo.hopArcade)
 			{
-				if (e.Thing is "Blood" || e.Thing is "BloodSplatter")
+				if (glean_leak && !mo.InLeak(e.Thing, 0))
+				{
+					if (ArcadeSkin.Double(e.Thing).Length() > 0) mo.hopTurning.Push(e.Thing);
+				}
+				else if (e.Thing is "Blood" || e.Thing is "BloodSplatter")
 				{
 					// no blood in there
 					GleanArcade.Bits(e.Thing.pos, 2, 4, 5, 2, 16, 4);
 					e.Thing.A_SetRenderStyle(0, STYLE_None);
 				}
-				else if (ArcadeSkin.Double(e.Thing).Length() > 0) mo.ArcadeTurn(e.Thing, false);
+				else if (ArcadeSkin.Double(e.Thing).Length() > 0)
+				{
+					mo.ArcadeTurn(e.Thing, false);
+					if (glean_leak) mo.hopTurning.Push(e.Thing);
+				}
 			}
 			if (e.Thing.target == mo && !mo.UltOn() && mo.hopAltTic > 0 && Level.maptime - mo.hopAltTic < 60 && mo.Leaks(e.Thing) && !(e.Thing is "GleanPellet" && random[Arcade](0, 2))) ArcadeLeak.On(e.Thing, mo.hopAltOf);
 			if (e.Thing.target == mo && e.Thing is "ID24IncineratorFlame" && mo.UltOn())
@@ -170,12 +179,18 @@ class GleanChainHandler : StaticEventHandler
 		rush += clamp(want - rush, -0.06, 0.05);
 		// the arcade rolls in and out
 		double went = mo ? (Level.maptime - mo.hopArcadeTic) / 16. : 1;
-		bool see = mo && (mo.health > 0 || mo.hopTube > 0) && !automapactive && (mo.hopArcade || mo.hopArcadeTic > 0 && went < 1);
+		bool see = mo && (mo.health > 0 || mo.hopTube > 0) && !automapactive && (glean_leak ? mo.hopLeak > 0 : mo.hopArcade || mo.hopArcadeTic > 0 && went < 1);
 		PPShader.SetEnabled("gleanarcade", see);
 		if (see)
 		{
 			went = clamp(went, 0, 1);
-			PPShader.SetUniform1f("gleanarcade", "reach", mo.hopArcade ? (went >= 1 ? 2. : went) : 1 - went);
+			PPShader.SetUniform1f("gleanarcade", "radius", glean_leak ? mo.hopLeak * (1 + 0.02 * sin(Level.maptime * 9)) : 0);
+			PPShader.SetUniform1f("gleanarcade", "tick", Level.maptime % 35000);
+			double up = tan(players[consoleplayer].FOV / 2) / 1.3333333;
+			PPShader.SetUniform2f("gleanarcade", "tan", (up * Screen.GetWidth() / max(Screen.GetHeight(), 1), up));
+			PPShader.SetUniform2f("gleanarcade", "turn", (mo.angle * (3.14159265 / 180), mo.pitch * (3.14159265 / 180)));
+			PPShader.SetUniform3f("gleanarcade", "eye", (mo.pos.x - floor(mo.pos.x / 1280) * 1280, mo.pos.y - floor(mo.pos.y / 1280) * 1280, players[consoleplayer].viewz - mo.pos.z));
+			PPShader.SetUniform1f("gleanarcade", "reach", glean_leak ? 2. : mo.hopArcade ? (went >= 1 ? 2. : went) : 1 - went);
 			PPShader.SetUniform1f("gleanarcade", "power", GleanArcade.Power());
 			PPShader.SetUniform1f("gleanarcade", "time", (Level.maptime % 35000) / 35.);
 		}
