@@ -6,7 +6,7 @@ extend class DoomPlayer
 
 	native static clearscope double, double Hand();	// where your hand is: 0 in the middle, 200 at the bottom
 	native static void HandPut(double x, double y);
-	native static clearscope void DrawCoin(double x, double y, double cell, double radius, double nx, double ny, double nz, double roll, double time);
+	native static clearscope void DrawCoin(double x, double y, double cell, double radius, double nx, double ny, double nz, double roll, double time, bool dragon = false);
 
 	const CONT_WORD = 36;			// after a second of nothing
 	const CONT_EVERY = 42;			// tics for each number
@@ -115,7 +115,7 @@ extend class DoomPlayer
 		bool press = ScenePress();
 		// the clock
 		if (hopCountTic == 0) A_StartSound("glean/count", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE, 0.7 + 0.035 * hopCount);
-		if (hopCredit == 0) hopCountTic++;
+		if (hopCredit == 0 && hopCoinsIn < COINS) hopCountTic++;
 		if (hopCountTic >= (hopCount < 0 ? 64 : CONT_EVERY))
 		{
 			hopCount = hopCount < 0 ? 9 : hopCount - 1;
@@ -207,7 +207,7 @@ extend class DoomPlayer
 		// one goes through him, and it is not enough. The second nearly is
 		// each has its turn, however fast you are
 		hopJoltTic++;
-		if (hopCoinsIn > hopJolt && (hopCoinInTic >= JOLT_AT || hopCoinsIn > hopJolt + 1) && (hopJolt == 0 || hopJoltTic > (hopJolt == 1 ? 30 : 50)))
+		if (hopCoinsIn > hopJolt && (hopCoinInTic >= JOLT_AT || hopCoinsIn > hopJolt + 1) && (hopJolt == 0 || hopJoltTic > (hopJolt == 1 ? 30 : 50)) && (hopJolt < 2 || hopJoltTic > 104))
 		{
 			hopJolt++;
 			hopJoltTic = 0;
@@ -467,12 +467,7 @@ extend class DoomPlayer
 			hopArcadeLeft = 26;
 			A_QuakeEx(1.2, 1.2, 1.2, 10, 0, 64, "", QF_SCALEDOWN);
 		}
-		if (t == 90)
-		{
-			Inventory.PrintPickupMessage(true, "Picked up a second chance.");
-			A_StartSound("misc/i_pkup", CHAN_AUTO, CHANF_DEFAULT, 1);
-			player.bonuscount = 6;
-		}
+		GiftThink(t - GIFT_AT);
 	}
 }
 

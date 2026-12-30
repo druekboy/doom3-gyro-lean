@@ -148,6 +148,7 @@ def three(b):                  # three times as large, with the corners cut
             o[y * 3:y * 3 + 3, x * 3:x * 3 + 3] = k
     return o
 GL = {c: np.array([ch == '#' for ch in b]).reshape(6, 5) for c, b in f.G.items()}
+GL["'"] = np.array([c == '#' for c in '..#..' + '..#..' + '.#...' + '.' * 15]).reshape(6, 5)
 GL[','] = np.array([c == '#' for c in '....................' + '..#..' + '.#...']).reshape(6, 5)
 for ch, b in GL.items():
     if ch == '!': b = b.copy(); 
@@ -160,3 +161,15 @@ for ch, b in GL.items():
     a[(dn | rt), 1] = np.where(big, 2, a[..., 1])[(dn | rt)]; a[(up | lf), 1] = np.where(big, 1, a[..., 1])[(up | lf)]
     save(f'{GFX}/GNW{ord(ch):02X}.png', a)
 
+
+# ... and the machine's own: white, so that they take any colour, with a hard edge that holds on any wall
+for ch, b in GL.items():
+    big = np.pad(three(b), 3); h, w = big.shape; a = np.zeros((h, w, 4)); y, x = np.indices((h, w))
+    edge = grow(grow(big)); a[edge] = (*INK, 255)
+    lo = np.roll(big, 1, 0) & ~big; a[lo] = (70, 70, 70, 255)
+    a[big] = (222, 222, 222, 255); a[big & (y < 9)] = (255, 255, 255, 255); a[big & (y > 14)] = (186, 186, 186, 255)
+    a[big & ~np.roll(big, 1, 0)] = (255, 255, 255, 255); a[big & ~np.roll(big, -1, 0)] = (140, 140, 140, 255)
+    save(f'{GFX}/GNV{ord(ch):02X}.png', a)
+for ch, rows in (('0', '###|#.#|#.#|#.#|###'), ('1', '.#.|##.|.#.|.#.|###')):
+    big = np.pad(np.array([[c == '#' for c in r] for r in rows.split('|')]), 1); a = np.zeros((*big.shape, 4)); a[grow(big)] = (*INK, 255); a[big] = (255, 255, 255, 255)
+    save(f'{GFX}/GNBIT{ch}.png', a)

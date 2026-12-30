@@ -50,6 +50,7 @@ extend class DoomPlayer
 		hopHeavy = 0;
 		hopTear = null;
 		LessonClear();
+		SayClear();
 		hopSceneLine = null;
 		WayClear();
 		TapeClear();
@@ -124,6 +125,7 @@ extend class DoomPlayer
 		WayMark();
 		if (hopScene == SCENE_Continue) ContinueThink();
 		if (hopScene == SCENE_Second) SecondThink();
+		SayThink();
 		if (health <= 0) return;
 		switch (hopScene)
 		{
@@ -433,6 +435,8 @@ class GleanTearHandler : StaticEventHandler
 			DoomPlayer.ShowNote(8, 0);
 		}
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) GleanContinue.Clock(mo, e.FracTic);
+		if (mo && mo.hopScene == DoomPlayer.SCENE_Second) GleanGift.Draw(mo, e.FracTic);
+		if (mo && (mo.hopSaying || mo.hopSaid)) DoomPlayer.SayDraw(mo, e.FracTic);
 	}
 
 	override void UiTick()

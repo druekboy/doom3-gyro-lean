@@ -387,7 +387,7 @@ extend class DoomPlayer
 
 	void LessonThink()
 	{
-		if (hopSceneTic == 120 && !hopGhost)
+		if (hopSceneTic == GIFT_AT + GIFT_DONE + 24 && !hopGhost)
 		{
 			hopGhost = GleanGhost.Begin("hop");
 			if (hopGhost)

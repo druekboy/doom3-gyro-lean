@@ -903,7 +903,7 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
 DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawCoin)
 {
 	PARAM_PROLOGUE;
-	PARAM_FLOAT(cx); PARAM_FLOAT(cy); PARAM_FLOAT(cell); PARAM_FLOAT(radius); PARAM_FLOAT(nx); PARAM_FLOAT(ny); PARAM_FLOAT(nz); PARAM_FLOAT(roll); PARAM_FLOAT(time);
+	PARAM_FLOAT(cx); PARAM_FLOAT(cy); PARAM_FLOAT(cell); PARAM_FLOAT(radius); PARAM_FLOAT(nx); PARAM_FLOAT(ny); PARAM_FLOAT(nz); PARAM_FLOAT(roll); PARAM_FLOAT(time); PARAM_BOOL(dragon);
 	static const PalEntry gold[] = { PalEntry(255, 46, 22, 10), PalEntry(255, 104, 56, 12), PalEntry(255, 164, 98, 14), PalEntry(255, 218, 150, 26), PalEntry(255, 250, 204, 58), PalEntry(255, 255, 238, 138), PalEntry(255, 255, 255, 232) };
 	static const uint8_t order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 	const double tip = 20 * 3.14159265358979 / 180, thick = 0.15;
@@ -916,11 +916,17 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawCoin)
 	const DVector3 v0 = n ^ u, u0 = u;
 	const DVector3 a = u0 * cos(roll) + v0 * sin(roll), b = v0 * cos(roll) - u0 * sin(roll), light = DVector3(-0.48, 0.66, 0.58);
 	// what is stamped on it: 1 = higher than the ground
-	auto stamp = [](double p, double q, bool head) -> double
+	static const char* const beast[] = { "##...........##", "###.........###", ".###.......###.", "..###.###.###..", "...#########...", "..###########..", "..#...###...#..", "..###..#..###..", "...#########...", "...###.#.###...", "....#######....", "....#.#.#.#....", ".....#####....." };
+	auto stamp = [&](double p, double q, bool head) -> double
 	{
 		const double r = sqrt(p * p + q * q);
 		if (r > 0.84) return 1;
 		if (r > 0.76) return 0;
+		if (head && dragon)
+		{
+			const int c = int(floor(p / 1.24 * 15 + 7.5)), l = int(floor(6.5 - q / 1.16 * 13));
+			return c >= 0 && c < 15 && l >= 0 && l < 13 && beast[l][c] == '#' ? 1 : 0;
+		}
 		if (head)
 		{
 			if (p > -0.52 && p <= 0.06 && fabs(q) < 0.19) return 1;
@@ -1135,16 +1141,36 @@ struct FStepArrow
 		return in ? sqrt(d) : -sqrt(d);
 	}
 
-	// the upper half, from the tip to the tail
-	FStepArrow(std::initializer_list<std::pair<double, double>> half)
+	// How deep inside the three bars. Straight planes all of it, so that what lies inside is three slimmer bars, with the
+	// same sharp corners
+	double Bars(double x, double y) const
 	{
+		const double out_ = Far(x, y);
+		if (out_ <= 0) return out_;
+		const double q = 0.70710678, fore = (34.6 - x - fabs(y)) * q;
+		double deep_ = std::min({ fore, 6.5 - fabs(y), x + 11.6, (x + 11.6 + 6.5 - fabs(y) - 4) * q });		// the tail
+		for (int side = -1; side <= 1; side += 2)
+		{
+			const double u = side * y, front = (34.6 - x - u) * q, along = 30 - (34.6 - x + u) * q;		// along: from its end
+			const double back = 13 - front;
+			deep_ = std::max(deep_, std::min({ front, back, along, (34.6 - x + u) * q, (along + front - 4) * q, (along + back - 4) * q }));
+		}
+		return std::max(deep_, 0.01);
+	}
+	bool bars = false;
+	double Deep(double x, double y) const { return bars ? Bars(x, y) : Far(x, y); }
+
+	// the upper half, from the tip to the tail
+	FStepArrow(std::initializer_list<std::pair<double, double>> half, bool three = false)
+	{
+		bars = three;
 		p = half;
 		for (size_t i = p.size(); i-- > 0;) p.push_back({ p[i].first, -p[i].second });
 		for (int y = 0; y < H * FINE; y++) for (int x = 0; x < W * FINE; x++)
 		{
 			const double px = L + (x + 0.5) / FINE, py = T + (y + 0.5) / FINE;
-			deep[y][x] = float(Far(px, py));
-			const double gx = Far(px - 0.7, py) - Far(px + 0.7, py), gy = Far(px, py - 0.7) - Far(px, py + 0.7), len = std::max(0.01, sqrt(gx * gx + gy * gy));
+			deep[y][x] = float(Deep(px, py));
+			const double gx = Deep(px - 0.7, py) - Deep(px + 0.7, py), gy = Deep(px, py - 0.7) - Deep(px, py + 0.7), len = std::max(0.01, sqrt(gx * gx + gy * gy));
 			nx[y][x] = float(gx / len);
 			ny[y][x] = float(gy / len);
 		}
@@ -1159,7 +1185,7 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 	PARAM_FLOAT(turn);		// degrees, clockwise. 0 points to the right
 	if (seen <= 0) return 0;
 	static const FStepArrow shapes[] = {
-		{ { 34.6, 0 }, { 16.2, -18.4 }, { 10.6, -18.4 }, { 7, -14.8 }, { 7, -9.2 }, { 9.7, -6.5 }, { -7.6, -6.5 }, { -11.6, -2.5 } },		// chunky, Drue's: three times the same bar, 13 wide, its ends trimmed by 4
+		{ { { 34.6, 0 }, { 16.2, -18.4 }, { 10.6, -18.4 }, { 7, -14.8 }, { 7, -9.2 }, { 9.7, -6.5 }, { -7.6, -6.5 }, { -11.6, -2.5 } }, true },		// chunky, Drue's: three times the same bar, 13 wide, its ends trimmed by 4
 		{ { 34.6, -1.2 }, { 27, -6.5 }, { 20.5, -12.6 }, { 13, -16.6 }, { 1.5, -17.6 }, { 8, -13.4 }, { 11, -8.2 }, { -5, -7.4 }, { -12.4, -10.6 }, { -8.4, -3.4 } },					// horns
 		{ { 34.6, -2.6 }, { 20.4, -16.8 }, { 18.6, -17.6 }, { 13.4, -17.6 }, { 11.2, -15.4 }, { 11.2, -8.2 }, { -9.6, -8.2 }, { -11.2, -6.6 }, { -11.2, -3.2 }, { -7.6, -3.2 } },		// steel
 		{ { 34.6, -0.8 }, { 3, -17.6 }, { 9.4, -7.6 }, { -11.6, -9.4 }, { -5.4, 0 } } };																					// dart

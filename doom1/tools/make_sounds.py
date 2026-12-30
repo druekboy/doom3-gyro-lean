@@ -340,3 +340,17 @@ def turn(i):
     ring = lambda s: sum(np.sin(2*np.pi*note(262, i)*h*T(s))*np.exp(-T(s)/d)*a for h, d, a in ((4, .06, .5), (6.7, .035, .4), (10.9, .018, .3)))
     return mix((0, .4*hum), (s, ring(.22)), (s, .8*click(T(.05))), (s, .7*kick(T(.14), 340, 100, .03)))
 for i in range(5): save(f'turn{i+1}', turn(i), .65, .9)
+
+# the machine has no voice. Its words clatter onto the screen: digits, letters, a word that lands, and a laugh
+def blip(i):
+    t = T(.055); f0 = [150, 178, 134, 200][i]
+    return .8*crush(square(glide(t, f0*1.5, f0, .008), .25), 4, 3)*env(t, .002, .016) + .25*crush(square(2*np.pi*f0*4.02*t, .5), 4, 3)*np.exp(-t/.008) + .2*click(t)
+for i in range(4): save(f'talk{i+1}', blip(i), .55, .9)
+t = T(.03); save('talkbit', .6*crush(square(2*np.pi*1480*t, .5), 4, 3)*np.exp(-t/.004) + .4*click(t), .3)
+t = T(.34); save('talkhit', .9*kick(t, 260, 44, .09) + .55*crush(saw(glide(t, 190, 62, .05)), 6, 3)*np.exp(-t/.08) + .4*chipnoise(.34, 7000, 500, .05)*np.exp(-t/.05), .85, 1.4)
+def ha(k):
+    t = T(.17); f0 = 150*2**(-k/12); s = saw(2*np.pi*np.cumsum(f0*(1.25-.6*t/.17))/R) + .5*square(2*np.pi*f0*.5*t, .3)
+    body = filt(s, 'band', (520, 980)) + .7*filt(s, 'band', (1500, 2300)) + .5*filt(s, 'low', 260)
+    breath = filt(noise(t), 'band', (900, 3500))*np.exp(-t/.018)
+    return crush(np.tanh(1.6*(body*np.clip((t-.012)/.012, 0, 1)*np.exp(-t/.07) + .8*breath)), 5, 4)
+for i, k in enumerate((0, 2, 4, 7)): save(f'talkha{i+1}', ha(k), .75, 1.2)

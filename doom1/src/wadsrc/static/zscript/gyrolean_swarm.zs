@@ -194,7 +194,9 @@ extend class DoomPlayer
 		{
 			if (hopBigTic == 0 && CheckSight(hopBig) && abs(deltaangle(angle, AngleTo(hopBig))) < 55) hopBigTic = t;
 			// once you have had a good look at him, or have been looking away for long enough
-			if (hopBigTic > 0 && t - hopBigTic > 55 || t > SWARM_BIG + 210) hopDoomed = true;
+			// and it has said what it had to say
+			bool told = hopSayQueue == 0 && (!hopSaying || hopSaying.Over());
+			if (hopBigTic > 0 && t - hopBigTic > 55 && told || t > SWARM_BIG + 250) hopDoomed = true;
 		}
 		else if (t > SWARM_BIG + 100) hopDoomed = true;		// there was no room for him
 	}

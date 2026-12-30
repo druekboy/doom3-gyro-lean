@@ -539,6 +539,20 @@ class DoomStatusBar : BaseStatusBar
 			BeginStatusBar(true);
 			DrawHopArrow(151 + (Level.maptime & 1 ? 1.5 : -1.5), HOP_TOP, 0, 0, 1 - (now - me.hopNoTic) / 14, true);
 		}
+		if (me.hopScene == DoomPlayer.SCENE_Second && hopShown < 1)
+		{
+			// the places for them, burnt in one by one, and then you have to fill them
+			BeginStatusBar(true);
+			for (int i = 0; i < HOP_MOST; i++)
+			{
+				double since = me.hopSceneTic + frac - DoomPlayer.GiftBurn(i), seen = clamp((me.hopSceneTic < 100 ? 0 : DoomPlayer.GiftBurn(5) + 260 - me.hopSceneTic - frac) / 40., 0, 1);
+				if (since < 0 || seen <= 0) continue;
+				double x = 160 - 3 * HOP_STEP + i * HOP_STEP - (i - 2.5), hot = clamp(1 - since / 16, 0, 1), shake = since < 4 ? 2.5 - since * 0.6 : 0;
+				DrawHopArrow(x, HOP_TOP, i, 0, seen, true, 1 + 0.25 * hot * hot, 1 + 0.25 * hot * hot);
+				if (hot > 0) DrawHopArrow(x, HOP_TOP + shake, i, hot, hot, false, 1 + 0.25 * hot * hot, 1 + 0.25 * hot * hot);
+				if (since < 16) DrawHopSparks(x + 9, HOP_TOP + 9, since, 11, 0.6, i * 3);
+			}
+		}
 		double gone = now - me.hopFallTic;
 		if (me.hopFallTic > 0 && gone >= 0 && gone < 14)
 		{
@@ -1122,6 +1136,7 @@ class DoomStatusBar : BaseStatusBar
 		{
 			DrawImage((mo.hopScene >= DoomPlayer.SCENE_Torn && Level.maptime % 97 > 4 ? "GLNCP" : "GLNCS") .. grip, (left, 150), DI_ITEM_OFFSETS);
 		}
+		else if (mo && mo.GiftSleeps() > 0) DrawImage((mo.GiftSleeps() > 1 ? "GLNCS" : "GLNCP") .. grip, (left, 150), DI_ITEM_OFFSETS);		// until it melts
 		else if (mo && mo.hopFed > 0)		// it feeds on your kills
 		{
 			double flare = 1 - (Level.maptime - mo.hopFed) / 16.;
