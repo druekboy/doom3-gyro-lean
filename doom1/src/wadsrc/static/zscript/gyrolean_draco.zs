@@ -432,7 +432,7 @@ class GleanPanes ui
 		Font f = Font.GetFont("arcadefont");
 		if (!f) return;
 		double x = cx - text.Length() * 3 * s;
-		for (int i = 0; i < int(text.Length()); i++) c.DrawText(f, Font.CR_UNTRANSLATED, x + i * 6 * s + random[PaneUi](-int(shake), int(shake)), top + random[PaneUi](-int(shake), int(shake)), text.Mid(i, 1), DTA_ScaleX, s, DTA_ScaleY, s, DTA_Color, tint | 0xff000000);
+		for (int i = 0; i < int(text.Length()); i++) c.DrawText(f, Font.CR_UNTRANSLATED, x + i * 6 * s, top + random[PaneUi](-int(shake), int(shake)), text.Mid(i, 1), DTA_ScaleX, s, DTA_ScaleY, s, DTA_Color, tint | 0xff000000);
 	}
 
 	// three by five, for a long word: C E I N O T U ? S R
