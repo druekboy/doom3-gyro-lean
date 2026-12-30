@@ -1756,9 +1756,9 @@ OptionMenu "HUDOptions" protected
 
 OptionValue "GleanArrow"
 {
-	0, "Steel"
+	0, "Chunky"
 	1, "Horns"
-	2, "16 bit"
+	2, "Steel"
 	3, "Dart"
 }
 
