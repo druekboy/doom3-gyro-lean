@@ -864,60 +864,30 @@ class GleanPanes ui
 		for (int y = 0; y < 360; y += 3) c.Dim(0, 0.22, 0, y, 320, 1);
 	}
 
-	// the level that you have come from, and your little marine in it
+	// nobody plays. And then it is you
 	private static void Desk(DoomPlayer mo, bool leaves)
 	{
 		let c = TexMan.GetCanvas("GNDESK");
 		if (!c) return;
 		c.Clear(0, 0, 96, 72, 0xff060608);
-		if (mo.hopDesk == 0 && !leaves)
+		if (mo.hopDesk == DoomPlayer.DESK_Off && !leaves)
 		{
 			Tube(c, 96, 72, 6, false);		// off
 			return;
 		}
-		let room = Tex("GNCAM");
-		if (room.IsValid()) for (int i = 0; i < 2; i++) c.DrawTexture(room, false, 6, 6, DTA_TopLeft, true, DTA_DestWidthF, 84., DTA_DestHeightF, 60., DTA_Alpha, i ? 0.5 : 1., DTA_LegacyRenderStyle, i ? STYLE_Add : STYLE_Normal);
-		if (mo.hopDesk == 0) return;
 		int t = Level.maptime - mo.hopDeskTic;
-		static const String view[] = { "1", "2A8", "3A7", "4A6", "5", "4A6", "3A7", "2A8" };
-		bool walks = mo.vel.xy.Length() > 0.6, flip = false;
-		double x = 64, foot = 84, tall = 50;		// on a picture of 128 by 96
-		int side = 4;
-		if (mo.hopDesk == 1)
-		{
-			// he stands the way you stand, and goes where you go
-			side = int(floor(-mo.angle / 45 + 4.5 + 16)) % 8;
-			x += clamp(-mo.pos.y * 0.16, -34, 34);
-			foot -= clamp((mo.pos.x - 2500) * 0.05, -8, 10);
-			tall = 50 * (foot - 44) / 40;
-		}
-		else if (mo.hopDesk == 2)
-		{
-			side = t < 14 ? 4 : t < 22 ? 3 : t < 30 ? 2 : t < 38 ? 1 : 0;
-			walks = false;
-			// nearer, until he fills it
-			double k = clamp((t - 60) / 50., 0, 1);
-			tall = 50 + 34 * k * k * (3 - 2 * k);
-			foot = 84 + 26 * k;
-		}
+		if (leaves || mo.hopDesk == DoomPlayer.DESK_Demo) GleanDemo.Draw(c, 6, 6, 84, 60, leaves ? Level.maptime + GleanDemo.TITLE : t);
 		else
 		{
-			side = 0;
-			walks = t < 90;
-			tall = max(30, 84 - t * 0.6);
-			foot = max(70, 110 - t * 0.45);
-		}
-		String f = walks ? String.Format("%c", 65 + Level.maptime / 4 % 4) : "A";
-		flip = side > 4;
-		String v = view[side];
-		String called = "PLAY"..f..v.Left(1);
-		if (v.Length() > 1) called = String.Format("PLAY%s%s%s%s", f, v.Left(1), f, v.Mid(2));
-		let man = Tex(called);
-		if (man.IsValid())
-		{
-			Vector2 s = TexMan.GetScaledSize(man);
-			double k = tall / 56 * 0.66;
-			c.DrawTexture(man, false, 6 + x * 0.66 - s.x * k / 2, 6 + foot * 0.63 - s.y * k, DTA_TopLeft, true, DTA_DestWidthF, s.x * k, DTA_DestHeightF, s.y * k, DTA_FlipX, flip);
+			let room = Tex("GNCAM");
+			if (room.IsValid()) for (int i = 0; i < 2; i++) c.DrawTexture(room, false, 6, 6, DTA_TopLeft, true, DTA_DestWidthF, 84., DTA_DestHeightF, 60., DTA_Alpha, i ? 0.7 : 1., DTA_LegacyRenderStyle, i ? STYLE_Add : STYLE_Normal);
+			// it cuts over, and at the end it breaks
+			double bad = mo.hopDesk == DoomPlayer.DESK_Live ? max(0, 1 - t / 9.) : mo.hopDesk == DoomPlayer.DESK_Breaks ? min(0.8, 0.12 + t / 110.) : Level.maptime / 3 * 7919 % 97 < 5 ? 0.12 : 0;
+			for (int i = 0; i < int(bad * 60); i++)
+			{
+				int x = random[PaneUi](4, 80), y = random[PaneUi](6, 65), g = random[PaneUi](30, 220);
+				c.Clear(x, y, x + random[PaneUi](2, 26), y + random[PaneUi](1, 2), Color(255, g, g, g));
+			}
 		}
 		Tube(c, 96, 72, 6);
 	}

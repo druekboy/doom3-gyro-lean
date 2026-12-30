@@ -208,7 +208,7 @@ extend class DoomPlayer
 				hopHall.All(WhCab.GLASS_Play);
 				hopHall.Bright(150);
 				for (int i = 0; i < hopHall.front.Size(); i++) hopHall.front[i].pitch = hopHall.front[i].roll = hopHall.front[i].tipBy = 0;
-				hopDesk = 1;
+				DeskSet(DESK_Demo);
 			}
 			if (t > 40 && t % 3 == 0) RewindFolk(t > 48);
 			if (t == BACK_RISE - 16) A_StartSound("glean/backwards", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);

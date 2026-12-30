@@ -198,8 +198,8 @@ def boxm(m, x0, y0, z0, x1, y1, z1, mat, u=(0, 0, 1, 1)):
     for q in ((3, 2, 1, 0), (4, 5, 6, 7), (0, 4, 7, 3), (2, 6, 5, 1), (7, 6, 2, 3), (0, 1, 5, 4)): m.quad([P[k] for k in q], [(u[0], u[1]), (u[2], u[1]), (u[2], u[3]), (u[0], u[3])], mat)
 d = Mesh(); W1, W2 = (0, 0, .5, .5), (.5, 0, 1, .5)
 boxm(d, -16, 26, -34, 16, 29, 34, 'w'); [boxm(d, a, 0, b, a+3, 26, b+3, 'w') for a in (-15, 12) for b in (-33, 30)]; boxm(d, 2, 10, -33, 15, 26, -14, 'w')
-boxm(d, -8, 29, -13, 12, 34, 13, 'c'); boxm(d, -7, 34, -11, 11, 52, 11, 'c'); boxm(d, -15.5, 29, -11, -9.5, 30.6, 11, 'k'); boxm(d, -13, 29, 14, -9, 30.5, 17, 'c')
-crt(d, lambda t, s_: (-7.2, 35.5+15*t, 9.6*(1-2*s_)), (-1, 0, 0), 1.0, 1)
+boxm(d, -10, 29, -17, 13, 34, 17, 'c'); boxm(d, -9, 34, -15, 14, 59, 15, 'c'); boxm(d, -15.5, 29, -11, -9.5, 30.6, 11, 'k'); boxm(d, -14, 29, 19, -10, 30.5, 22, 'c')
+crt(d, lambda t, s_: (-9.2, 36+20.6*t, 13.2*(1-2*s_)), (-1, 0, 0), 1.3, 1)
 c_ = lambda x, z: (x-34, z); boxm(d, -46, 15, -9, -29, 17, 9, 'w'); boxm(d, -47, 17, -9, -45, 40, 9, 'w'); [boxm(d, a, 0, b, a+2, 15, b+2, 'w') for a in (-46, -31) for b in (-9, 7)]
 d.save(f'{OUT}/models/wh/desk.obj', lambda x, y, z: (x, y, z), dict(w='models/wh/wood.png', c='models/wh/beige.png', k='models/wh/keys.png', glass='GNDESK'))
 yy, xx = np.mgrid[0:64, 0:64]; w_ = np.array((104, 70, 42.))*(.66+.5*noise(64, 64, 9)+.14*np.sin(yy/2.2+noise(64, 64, 14)*9))[..., None]; Image.fromarray(quant(np.clip(w_, 0, 255), 24).astype(np.uint8)).save(f'{OUT}/models/wh/wood.png')

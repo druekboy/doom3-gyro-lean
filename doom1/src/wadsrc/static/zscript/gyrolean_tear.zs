@@ -129,6 +129,7 @@ extend class DoomPlayer
 	{
 		if (hopScene == SCENE_None) return;
 		if (hopReturn) HallAgain();
+		DeskThink();
 		hopSceneTic++;
 		WayMark();
 		if (hopScene == SCENE_Second) SecondThink();
@@ -422,10 +423,6 @@ class GleanTear : Actor
 		t.up = low + t.tall + 6;
 		t.SetOrigin((at, t.up), false);
 		t.A_StartSound("glean/tearhum", CHAN_BODY, CHANF_LOOPING, 0.34, 0.6);
-		// somebody has to film what the old computer will show
-		let cam = Spawn("GleanEye", (at - (0, 60), low + 44), NO_REPLACE);
-		cam.angle = 270;
-		TexMan.SetCameraToTexture(cam, "GNCAM", 90);
 		t.Lamps();
 		return t;
 	}

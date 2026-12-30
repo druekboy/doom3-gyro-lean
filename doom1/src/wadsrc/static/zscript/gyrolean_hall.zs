@@ -479,7 +479,7 @@ extend class DoomPlayer
 	bool hopPlaying;					// the cheerful ones are on
 	int hopTries;
 	int hopBeat, hopBeatWait;			// how far it has got with what it has to say, and tics of silence it leaves
-	int hopDesk, hopDeskTic;			// the monitor: 0 off, 1 the marine, 2 he looks at you, 3 he backs away
+	int hopDesk, hopDeskTic;			// the old computer (EDesk)
 	int hopFight, hopFightNext;			// tics into the swarm, 0 = not yet
 	int hopFightEnd;					// the last screen has gone out
 	bool hopShotOne, hopBah;
@@ -612,24 +612,33 @@ extend class DoomPlayer
 			break;
 		case 5: if (Quiet(40)) Beat(SAY_Halls); break;
 		case 6:
-			if (pos.x > 2150 && hopDesk == 0)
-			{
-				hopDesk = 1;
-				hopDeskTic = Level.maptime;
-			}
+			if (pos.x > 2150 && hopDesk == DESK_Off) DeskSet(DESK_Demo);
 			if (Quiet(175) && pos.x > 2300) Beat(SAY_Game);
 			break;
 		case 7: if (Quiet(70)) Beat(SAY_StandUp); break;
-		case 8: if (Quiet(140) && (Distance2D(hopHall.desk) < 270 || hopBeatWait > 240)) Beat(SAY_NotHim); break;
+		case 8:
+			if (!Quiet(140) || Distance2D(hopHall.desk) > 190 && hopBeatWait < 420) break;
+			DeskSet(DESK_Live);
+			hopHall.desk.A_StartSound("glean/monclick", CHAN_AUTO, CHANF_DEFAULT, 0.8, 0.3, 1.3);
+			hopBeat = 12;
+			hopBeatWait = 0;
+			break;
+		case 12:
+			// you have had time to see who that is
+			if (Quiet(100))
+			{
+				Beat(SAY_NotHim);
+				hopBeat = 9;
+			}
+			break;
 		case 9:
-			if (!Quiet(105)) break;
-			hopDesk = 2;
-			hopDeskTic = Level.maptime;
+			if (!Quiet(56)) break;
+			DeskSet(DESK_Turns);
 			A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NONE, 0.6);
 			hopBeat = 10;
 			hopBeatWait = 0;
 			break;
-		case 10: if (Quiet(44)) Beat(SAY_You); break;
+		case 10: if (Quiet(DESK_FACE + DESK_NEAR - 14)) Beat(SAY_You); break;
 		case 11:
 			if (!Quiet(175)) break;
 			SceneSet(SCENE_Swarm);
@@ -792,13 +801,12 @@ extend class DoomPlayer
 		switch (hopBeat)
 		{
 		case 0:
-			hopDesk = 3;
-			hopDeskTic = Level.maptime;
+			DeskSet(DESK_Breaks);
 			Beat(SAY_First);
 			break;
 		case 1:
 			if (!Quiet(70)) break;
-			hopDesk = 0;
+			DeskSet(DESK_Off);
 			hopHall.desk.A_StartSound("glean/monclick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3);
 			Beat(SAY_Others);
 			break;
@@ -899,7 +907,7 @@ extend class DoomPlayer
 		hopBig = null;
 		hopBigTic = hopFight = hopFightEnd = hopFightNext = 0;
 		hopDoomed = hopPlaying = false;
-		hopDesk = 0;
+		DeskSet(DESK_Off);
 		hopBeat = hopBeatWait = 0;
 		DracoClear();
 		SayClear();
