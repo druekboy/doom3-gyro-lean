@@ -1209,7 +1209,7 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 		PalEntry off(255, uint8_t(color.r * 0.2 + 30), uint8_t(color.g * 0.2 + 28), uint8_t(color.b * 0.2 + 42));
 		if (in < 0.8) off = Mix(off, black, 0.4);
 		// the wire inside, zigzag
-		const double bar = (x + fabs(y) - 25.4) * M_SQRT1_2;
+		const double bar = (x + fabs(y) - 25.4) * 0.70710678;
 		const bool side = clean && fabs(bar) < fabs(y);
 		const double saw = fabs(fmod((side ? x - fabs(y) : x) + 60, 6) - 3) - 1.5;
 		if (fabs((side ? bar : y) - saw * (clean ? 0.6 : 0.9)) < 0.6 && x < 27) off = Mix(off, white, 0.28);
@@ -1217,9 +1217,9 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 		if (!gas) return off;
 		if (gone > -18 && Y < gone + 2) return white;			// where it burns down
 		// fuller towards the tip, and a pulse that runs there. In the chunky one all three bars carry it
-		const double arm = (x + fabs(y) - 25.4) * M_SQRT1_2;
+		const double arm = (x + fabs(y) - 25.4) * 0.70710678;
 		const bool wing = clean && fabs(arm) < fabs(y);
-		const double off_ = wing ? arm : y, at = wing ? (x - fabs(y) + 7.8) * M_SQRT1_2 * 1.55 : x + 8;		// beside its middle, and how far along
+		const double off_ = wing ? arm : y, at = wing ? (x - fabs(y) + 7.8) * 0.70710678 * 1.55 : x + 8;		// beside its middle, and how far along
 		const double along = std::clamp(at / 40, 0., 1.);
 		double p = along * 0.9 - beat;
 		p -= floor(p);
