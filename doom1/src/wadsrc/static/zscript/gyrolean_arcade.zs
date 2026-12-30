@@ -572,6 +572,8 @@ extend class DoomPlayer
 			A_QuakeEx(shake, shake, shake, 4, 0, 64, "", QF_SCALEDOWN);
 			GleanArcade.Flare(pos + (AngleToVector(angle, 26), height * 0.6), i, 60 + 14 * i, 7);
 		}
+		// a parry gets its moment before the ult goes off over it
+		if (hopWind >= WindOver(n) && hopParryTic >= hopWindTic && Level.maptime - hopParryTic < 15) return;
 		if (++hopWind > WindOver(n))
 		{
 			hopWind = 0;

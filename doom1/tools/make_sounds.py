@@ -204,11 +204,21 @@ def ping(f, s, d): t = T(s); return sum(a*np.sin(2*np.pi*f*r*t)*np.exp(-t/(d/q))
 def hum(s): t = T(s); return filt(.5*saw(2*np.pi*120*t) + .3*square(2*np.pi*240*t, .3), 'band', [100, 3000])
 for i, f in enumerate((2350, 2790, 3130)): t = T(.3); save(f'tink{i+1}', mix((0, .8*ping(f, .3, .05)), (0, .5*click(t)), (.004, .22*hum(.26)*np.exp(-T(.26)/.06))), .7)
 t = T(1.1); save('tinklast', mix((0, 1.0*ping(1975, 1.1, .20)), (0, .5*ping(2960, 1.1, .12)), (0, .8*click(T(.1))), (.004, .3*hum(.6)*np.exp(-T(.6)/.15))), .9)
-# steel on steel, with a chord of the machine behind it; and what you get for it
-def steel(f, s, d): t = T(s); return sum(a*np.sin(2*np.pi*f*r*t*(1 - .012*np.exp(-t/.02)) + p)*np.exp(-t/(d/q)) for r, a, q, p in ((1, .8, 1, 0), (1.52, .7, 1.2, 1), (2.31, .75, 1.5, 2), (3.17, .55, 2, .4), (4.62, .5, 2.6, 1.7), (6.9, .35, 3.6, .9), (9.4, .25, 5, 2.2)))
-t = T(1.3); ch = sum(saw(2*np.pi*f*d*T(.7)) for f in (220, 330, 440, 660) for d in (.996, 1.004))
-save('clash', mix((0, 1.1*kick(T(.3), 260, 46, .09)), (0, 1.0*filt(noise(T(.12)), 'high', 1800)*np.exp(-T(.12)/.018)), (0, .85*steel(910, 1.3, .34)), (.012, .6*steel(1283, 1.1, .26)), (.02, .5*filt(noise(T(.5)), 'high', 5200)*np.exp(-T(.5)/.11)), (.01, .16*filt(crush(ch, 3, 4), 'low', 5200)*np.exp(-T(.7)/.16))), .96, 1.5)
-save('clashup', mix(*[(.05 + .055*i, (.5*square(2*np.pi*f*T(.3), .25) + .4*ping(f*2, .3, .07))*np.exp(-T(.3)/(.05 + .03*(i == 3)))) for i, f in enumerate((659.3, 880, 1108.7, 1318.5))]), .6)
+# a blade that slides along another one, SHING, and springs off it, CHING, in a spray of light. Nothing heavy in it
+def glass(f, s, d, up=0.): t = T(s); return sum(a*np.sin(glide(t, f*r*(1 - up), f*r, .03) + p)*np.exp(-t/(d/q)) for r, a, q, p in ((1, 1, 1, 0), (1.004, .7, 1.1, 2), (1.53, .55, 1.2, 1), (2.09, .6, 1.5, 3), (2.756, .45, 1.8, .5), (3.62, .35, 2.4, 1.7), (4.35, .25, 3, .9)))
+def sweep(s, lo, hi, width=.35):      # noise with a bright band that runs upwards
+    t = T(s); n = noise(t); out = np.zeros(len(t)); k = 14
+    for i in range(k):
+        f = lo*(hi/lo)**(i/(k - 1)); c = i/(k - 1); out += filt(n, 'band', [f*.86, min(f*1.16, 19000)])*np.exp(-((t/s - c*.8 - .08)/(width/2))**2)
+    return out
+t = T(.30); shing = 1.7*sweep(.30, 2400, 11500)*np.minimum(t/.012, 1) + .62*glass(3150, .30, .14, .35)*np.minimum(t/.03, 1)
+def ching(f): return 1.05*glass(f, 1.5, .34) + .6*glass(f*1.498, 1.5, .24) + .22*np.sin(2*np.pi*f*2*T(1.5) + 3*np.sin(2*np.pi*11*T(1.5)))*np.exp(-T(1.5)/.25)
+ts = T(1.1); splash = filt(noise(ts), 'high', 5200)*(np.exp(-ts/.035) + .16*np.exp(-ts/.20))*(1 + .35*np.sin(2*np.pi*31*ts)) + .35*filt(noise(ts), 'band', [2200, 5200])*np.exp(-ts/.07)
+spray = [(.17 + .62*rng.random()**1.6, (.26*rng.random() + .07)*glass(rng.uniform(3500, 7600), .22, .05)) for _ in range(26)]
+run = [(.13 + .035*i, .20*square(2*np.pi*f*T(.09), .25)*np.exp(-T(.09)/.03)) for i, f in enumerate((1760, 2217.5, 2637, 3520, 4435, 5274))]
+dry = mix((0, .5*click(T(.05))), (0, shing), (.115, ching(2349)), (.115, .8*splash), (.115, .16*kick(T(.12), 300, 110, .03)), *spray, *run)
+wet = mix((0, dry), *[(d, g*filt(dry, 'high', 1500)) for d, g in ((.061, .26), (.113, .20), (.187, .14), (.271, .09))]); save('clash', wet, .96, .42)
+save('clashup', mix(*[(.16 + .055*i, (.42*square(2*np.pi*f*T(.34), .25) + .5*glass(f*2, .34, .10))*np.exp(-T(.34)/(.05 + .05*(i == 3)))) for i, f in enumerate((1174.7, 1480, 1760, 2349.3))]), .6)
 t = T(.5); save('switch', mix((0, .8*kick(T(.12), 420, 120, .02)), (0, .9*click(T(.1))), (.035, .6*click(T(.1))), (.05, .5*hum(.45)*np.exp(-T(.45)/.12))), .8)
 t = T(1.5); e = np.sin(np.pi*np.clip(t/1.5, 0, 1)**.55)**1.3; save('swell', e*(filt(sum(saw(2*np.pi*f*d*t) for f in (110, 220, 277.2, 329.6, 440, 554.4) for d in (.997, 1.004)), 'low', 2600)*.12 + .25*np.sin(2*np.pi*880*t)*e + .35*hum(1.5)), .7)
 t = T(.16); save('glitch', crush(filt(noise(t), 'band', [600, 9000])*(chipnoise(.16, 60, 40, .1) > 0)[:len(t)] + .5*square(2*np.pi*97*t, .3), 5, 3)*np.exp(-t/.09), .5)
