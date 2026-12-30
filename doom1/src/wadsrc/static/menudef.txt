@@ -455,6 +455,7 @@ OptionMenu "ZoomMovement" protected
 	Title "Movement"
 	Option "Slide hopping",					glean_slidehop,		OnOff
 	Option "Slide turns",					glean_slide_limit,	GleanSlideTurns
+	Option "Carving in the air",			glean_carve,		OnOff
 	Option "Always run",					cl_run,				OnOff
 	StaticText " "
 	Slider "Walking speed",					glean_move_walk,	0.25, 2, 0.05, 2

@@ -533,3 +533,5 @@ glean/cordlash "sounds/glean/cordlash.wav"
 glean/spirit "sounds/glean/spirit.wav"
 glean/wings "sounds/glean/wings.wav"
 $random glean/clash { glean/clash1 glean/clash2 glean/clash3 }
+glean/carve "sounds/glean/carve.wav"
+glean/snake "sounds/glean/snake.wav"

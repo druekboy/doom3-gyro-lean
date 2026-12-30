@@ -458,3 +458,11 @@ q = T(.36); save('cordlash', mix((0, .6*filt(noise(T(.13)), 'band', [700, 3200])
 q = T(3.6); u = q/3.6; save('spirit', reverb(sum(a*(np.sin(2*np.pi*f_*q*(1+.004*k)+.6*np.sin(2*np.pi*(4.6+.2*k)*q))+.25*saw(2*np.pi*f_*.998*q)) for k, (f_, a) in enumerate(((220, .5), (277.2, .4), (329.6, .4), (440, .4), (554.4, .3), (659.3, .25), (880, .16))))*np.minimum(q/.5, 1)*(.4+.6*u)*np.minimum(1, (3.6-q)/.5)+.35*filt(noise(q), 'band', [500, 4200])*u**1.5*np.minimum(1, (3.6-q)/.5), 1.6, .4, 6000), .75, .8)
 def beat(v): q = T(.5); return v*(filt(noise(q), 'low', 620)*np.sin(np.pi*np.clip(q/.34, 0, 1))**2*1.6+.7*np.sin(glide(q, 95, 42, .1))*np.exp(-q/.12))
 save('wings', mix((0, beat(.6)), (.30, beat(1.)), (.30, .4*sum(crush(square(2*np.pi*f_*T(1.)*2, .25), 3, 4) for f_ in (220, 277.2, 329.6, 440))/4*np.exp(-T(1.)/.3))), .85, 1.2)
+# --- CARVING: air that is cut by something long, and one bend after the other
+q = T(.62); w = np.sin(np.pi*np.clip(q/.62, 0, 1))**1.6; f0 = 420+1500*np.sin(np.pi*np.clip(q/.62, 0, 1)); y = filt(noise(q), 'band', [300, 3800]); ph = 2*np.pi*np.cumsum(f0)/R; lo = filt(y*np.sin(ph), 'low', 900)*np.sin(ph)*2
+save('carve', w*(lo+.35*filt(noise(q), 'band', [500, 1500])+.10*np.sin(2*np.pi*np.cumsum(f0*.25)/R)), .55, .9)
+def snake():
+    parts = [(0, .8*lvl((w*lo)[:int(.34*R)]*np.linspace(1, 0, int(.34*R)), .8)), (.05, .9*kick(T(.22), 210, 62, .06))]
+    for k, (a, f_) in enumerate(((.03, 440), (.10, 660), (.17, 880))): t = T(.5); g = f_*(1+.035*np.exp(-t/.02)); ph = 2*np.pi*np.cumsum(g*(1+.006*np.sin(2*np.pi*9*t)))/R; parts.append((a, (.30-.03*k)*(np.sin(ph)+.35*crush(square(ph, .25), 4, 4)+.25*np.sin(3*ph))*np.minimum(t/.004, 1)*np.exp(-t/(.10+.05*k))))
+    return mix(*parts)
+save('snake', reverb(snake(), .7, .25, 5000), .85, 1.1)

@@ -70,9 +70,12 @@ def beast(neck, headdir, jaw=30, wing=0., paw=0., fine=.05, tail=None, hs=.92):
     e = V(*neck[-1][0]); head(e+np.array(headdir)/np.linalg.norm(headdir)*.30*hs, look(headdir), hs, jaw)
 NECK = [((.66, 0, 2.5), .56), ((.90, 0, 3.05), .48), ((1.08, 0, 3.50), .43), ((1.32, 0, 3.74), .42)]
 def light(): lamp((5, -7, 8), (0, 0, 2.4), 3000, 3, (1, .95, .86)); lamp((-6, 4, 7), (0, 0, 2.5), 2200, 3, (.75, .7, 1)); lamp((6, 2, 1), (0, 0, 2), 200, 3, (.5, 1, .35))
+SPREAD = 0.
 def wing_(s, up=0.):
     R_ = V(-.25, s*.48, 2.18); E = V(-1.0-.1*up, s*(1.05), 3.0+.25*up); Wr = V(-.62+.1*up, s*1.45, 4.15+.35*up)
     tips = [V(-.9, s*1.9, 5.75+.3*up), V(-2.35, s*2.1, 5.15+.3*up), V(-3.25, s*2.1, 3.95+.2*up), V(-3.2, s*1.8, 2.6), V(-2.2, s*1.1, 1.55)]
+    if SPREAD:
+        a_ = math.radians(-SPREAD*s); Z = np.array([[math.cos(a_), -math.sin(a_), 0], [math.sin(a_), math.cos(a_), 0], [0, 0, 1]]); E, Wr = R_+Z@(E-R_), R_+Z@(Wr-R_); tips = [R_+Z@(t-R_) for t in tips]
     for a, b, r0, r1, r2 in ((R_, E, .23, .15, .13), (E, Wr, .15, .115, .125)): p = spline([a, (a+b)/2+V(-.06, 0, .03), b], 8); v, f = tubemesh(p, np.interp(np.linspace(0, 1, len(p)), [0, .5, 1], [r0, r1, r2]), 14); add('arm', v, f, paint(v, None), MATS['hide'])
     spike(Wr, V(.55, 0, .8), .42, .085, (.2, 0, -.3)); F = []
     for t in tips[:4]: mid = (Wr+t)/2+V(-.02, 0, .26)+(Wr-t)*.05; p = spline([Wr, mid, t], 12); F.append(p); v, f = tubemesh(p, np.linspace(.085, .02, len(p)), 8, groove=.05); add('finger', v, f, np.repeat(np.linspace(1, 2.2, len(p))[:, None]*HORN*.35, 8, 0), MATS['spike']); spike(t, t-mid, .16, .03)

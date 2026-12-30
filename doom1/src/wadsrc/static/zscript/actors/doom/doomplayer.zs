@@ -71,8 +71,9 @@ class DoomPlayer : PlayerPawn
 	bool hopKick;						// a new one pushes
 	bool hopOverEdge;					// slid off something, still holding on
 	const SLIDE_LONG = 10;				// tics; up to here the jump is low and quick
-	const SLIDE_MID = 40;
-	const SLIDE_FULL = 70;
+	const SLIDE_MID = 19;				// and then a step every quarter of a second
+	const SLIDE_FULL = 28;
+	const SLIDE_OVER = 16;				// how long the highest one waits for you
 
 	// How exact a hop has to be, by difficulty, in tics (35 a second): how early before the landing you may press slide,
 	// how late after it, when a jump counts once slide is let go, from and to, and how long a jump waits for its turn
@@ -303,6 +304,8 @@ class DoomPlayer : PlayerPawn
 
 	override void DeathThink()
 	{
+		CarveEnd();
+		LeanThink();
 		bNoFriction = false;
 		Gravity = Default.Gravity;
 		hopSliding = false;
@@ -382,6 +385,9 @@ class DoomPlayer : PlayerPawn
 		double heading = speed > 0.1 ? VectorAngle(Vel.x, Vel.y) : Angle;
 		double toward = push > 0.1 ? VectorAngle(wish.x, wish.y) : Angle;
 
+		// leaning into a curve (gyrolean_carve.zs): the way follows your eyes, in the air and in the slide after it
+		if (CarveThink(cmd, speed > walk * 0.95)) toward = Angle;
+
 		if (hopKick && speed > walk * 0.9 && speed < top)
 		{
 			Vel.xy *= (speed + (top - speed) * 0.6) / speed;
@@ -413,6 +419,7 @@ class DoomPlayer : PlayerPawn
 			}
 			hopAir = 0;
 			hopFlung = 0;
+			hopCarved = false;
 			hopGround = min(hopGround + 1, 99);
 			hopFloor = pos.z;
 			int late = HopWindow(HOPW_Late);
@@ -464,14 +471,15 @@ class DoomPlayer : PlayerPawn
 					hopWasTic = Level.maptime;
 				}
 				hopLetGo = slideHeld ? 0 : hopLetGo + 1;
-				int hold = 9 + 3 * hopHeld;
 				bool good = hopTiming == 2;
-				if (good && hopSlide > SLIDE_FULL + 5) speed *= 0.94;
+				int hold = good ? SLIDE_FULL + SLIDE_OVER : 9 + 3 * hopHeld;		// a slide that will be a jump costs nothing
+				if (good && hopSlide > hold + 20) speed *= 0.94;
 				else if (hopSlide > hold && !(good && speed > top)) speed *= good ? 0.988 : max(0.93, 0.99 - (hopSlide - hold) * 0.004);
 				int level = SlideLevel(hopSlide);
 				if (good && slideHeld && level > 1 && level != SlideLevel(hopSlide - 1)) A_StartSound("glean/kept", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NORM, level == 2 ? 1. : 1.5);
 				double before = heading;
 				heading = SlideTurn(heading, toward, push, hopSlide > 1 ? cmd.yaw * (360. / 65536.) : 0);
+				if (hopCarve != 0) hopBent = clamp(hopBent + deltaangle(before, heading) * hopCarve, hopBent, max(hopBent, CARVE_FULL - 1));		// it counts, and it ends in the air
 				speed *= SlideKeep(before, heading);
 				Vel.xy = AngleToVector(heading, speed);
 				if (hopLetGo > HopWindow(HOPW_To))
@@ -553,14 +561,22 @@ class DoomPlayer : PlayerPawn
 			if (hopFlung > 0) hopFlung--;
 			else if (push > 0.1)
 			{
+				double bend = 2.5;
+				if (hopCarve != 0) bend += 2.5 * min(hopHeld, HOP_MOST) / HOP_MOST;		// the more arrows the tighter
 				double off = abs(deltaangle(heading, toward));
 				if (speed < walk) Vel.xy += wish * walk * 0.12;
 				else if (off > 100) Vel.xy *= 0.93;						// pulling back brakes
-				else Vel.xy = AngleToVector(HopTurn(heading, toward, 2.5), speed);
+				else
+				{
+					double now = HopTurn(heading, toward, bend);
+					if (hopCarve != 0) speed = CarveBend(deltaangle(heading, now), speed, top);
+					Vel.xy = AngleToVector(now, speed);
+				}
 			}
 			player.Vel *= 0.85;		// the gun calms down
 		}
 		SmearThink();
+		LeanThink();
 		// a jump doesn't get you up anything you couldn't step on before
 		MaxStepHeight = player.onground ? Default.MaxStepHeight : clamp(Default.MaxStepHeight - max(0., pos.z - max(hopFloor, floorz)), 0., Default.MaxStepHeight);
 
