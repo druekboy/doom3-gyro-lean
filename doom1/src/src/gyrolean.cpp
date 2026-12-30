@@ -1984,9 +1984,10 @@ void GyroLean_Draw2D()
 //==========================================================================
 // the levels and the monsters keep up with you
 //==========================================================================
-bool GyroLean_ShotDoor(line_t* line, AActor*& shooter, int side)
+static bool kicks = false;
+bool GyroLean_KickedDoor(line_t* line, AActor*& shooter, int side)
 {
-	if (!glean_slidehop || !line->special || side != 0 || !line->backsector || !(line->activation & (SPAC_Use | SPAC_UseThrough))) return false;
+	if (!kicks || !glean_slidehop || !line->special || side != 0 || !line->backsector || !(line->activation & (SPAC_Use | SPAC_UseThrough))) return false;
 	if (line->flags & ML_SECRET) return false;		// looks like a wall on the map: that is for you to find
 	AActor* who = shooter;
 	if (who && !who->player && (who->flags & MF_MISSILE)) who = who->target;
@@ -2013,7 +2014,7 @@ bool GyroLean_ShotDoor(line_t* line, AActor*& shooter, int side)
 	return true;
 }
 
-// A kick. What opens is up to the rules for a shot; one that is already on its way up only gets there sooner.
+// A kick opens what you can open by hand; one that is already on its way up only gets there sooner.
 DEFINE_ACTION_FUNCTION(_DoomPlayer, KickDoor)
 {
 	PARAM_PROLOGUE;
@@ -2029,8 +2030,11 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, KickDoor)
 	if (!door)
 	{
 		AActor* shooter = who;
-		if (!GyroLean_ShotDoor(line, shooter, side)) ACTION_RETURN_BOOL(false);
-		P_ActivateLine(line, who, side, SPAC_Impact);
+		kicks = true;			// a shot doesn't
+		const bool opens = GyroLean_KickedDoor(line, shooter, side);
+		if (opens) P_ActivateLine(line, who, side, SPAC_Impact);
+		kicks = false;
+		if (!opens) ACTION_RETURN_BOOL(false);
 		door = rising();
 	}
 	if (!door) ACTION_RETURN_BOOL(false);

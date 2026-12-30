@@ -71,6 +71,6 @@ struct FGyroLeanShift
 };
 void GyroLean_MakeHands();		// the fists, with longer arms
 struct line_t;
-bool GyroLean_ShotDoor(line_t* line, AActor*& shooter, int side);			// a door you can open by hand also opens to your shot
+bool GyroLean_KickedDoor(line_t* line, AActor*& shooter, int side);			// a door you can open by hand also opens to your boot
 void GyroLean_Lead(AActor* source, AActor* dest, AActor* missile);		// fireballs aim ahead of a player with arrows
 DAngle GyroLean_Scatter(AActor* shooter, DAngle angle);					// bullets miss a fast player more often
