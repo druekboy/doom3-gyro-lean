@@ -436,3 +436,25 @@ def humming(f0, rough):
     def make(q): ph = 2*np.pi*f0*q; w = 1+rough*(.35*np.sin(2*np.pi*1.5*q)*np.sin(2*np.pi*4*q)); return filt((.5*saw(ph)+.35*square(ph*2, .3)+.25*np.sin(ph*7)+.35*np.sin(ph*.5))*w, 'low', 700+f0*9)+rough*.10*filt(noise(q), 'high', 3000)*(np.sin(2*np.pi*13*q) > .7)
     return make
 save('hum1', seamless(humming(62, .3), 2.), .5, .9, True); save('hum2', seamless(humming(128, 1.), 2.), .55, 1.1, True)
+# a boot in it
+q = T(.11); save('blip', (.7*crush(square(glide(q, 420, 980, .03), .25), 4, 4)+.3*np.sin(glide(q, 210, 490, .03)))*np.exp(-q/.028)*np.minimum(q/.002, 1), .5, .9)
+# --- THREE OLD GAMES: a shot, a hit, a bump, the end, the start, and no
+q = T(.16); save('gshot', crush(square(glide(q, 1500, 260, .05), .25), 4, 3)*np.exp(-q/.06), .5, .8)
+save('gboom', (.8*chipnoise(.24, 5200, 500, .07)+.4*crush(square(glide(T(.24), 300, 70, .05), .5), 4, 3))*np.exp(-T(.24)/.07), .55, 1.)
+q = T(.07); save('gbump', crush(square(2*np.pi*440*q, .5), 4, 3)*np.exp(-q/.03), .45, .8)
+save('gover', mix(*[(i*.16, .6*tone(f_, .2, .25, .13)) for i, f_ in enumerate((392, 330, 262, 196))]), .55, .9)
+save('gstart', mix(*[(i*.09, .6*tone(f_, .14, .25, .09)) for i, f_ in enumerate((262, 330, 392, 523))]), .5, .9)
+q = T(.34); save('gnope', filt(crush(square(2*np.pi*92*q, .5), 4, 3)*(np.sin(2*np.pi*11*q) > -.2), 'low', 2600)*np.minimum(1, (.34-q)/.03), .6, 1.2)
+# --- THE MACHINE UNDER THE CLOTH: a tube that tries, a tube that has it, two dragons in a small speaker, steps, a sword, a cord, and she
+q = T(.30); save('tubetick', mix((0, .9*filt(noise(T(.05)), 'band', [1200, 5200])*np.exp(-T(.05)/.005)), (.004, .5*np.sin(glide(q, 340, 120, .02))*np.exp(-q/.03)), (.02, .30*filt(saw(2*np.pi*100*q)+.5*square(2*np.pi*200*q, .2), 'band', [180, 2600])*np.exp(-q/.07)*(np.sin(2*np.pi*21*q) > -.3))), .6, 1.)
+q = T(2.2); save('tubeon', mix((0, 1.*relay()), (.01, .8*np.sin(glide(q, 210, 50, .06))*(1+.4*np.sin(2*np.pi*50*q))*np.exp(-q/.22)), (.03, .30*filt(saw(2*np.pi*100*q), 'low', 1500)*np.exp(-q/.5)), (.05, .10*np.sin(glide(q, 1200, 7400, .35))*np.exp(-q/.7)), (.1, .22*filt(noise(q), 'high', 3500)*np.exp(-q/.18))), .8, 1.2)
+def clash(k):
+    s = .55; t = T(s); roar = crush(filt(.6*saw(glide(t, (300, 210, 380)[k], 90, .16)*(1+.0*t))*(1+.6*np.sin(2*np.pi*(33+7*k)*t))+.6*chipnoise(s, 3400, 700, .2), 'band', [160, 2600]), 5, 3)*np.exp(-t/.16)*np.minimum(t/.01, 1)
+    return mix((0, .9*roar), (.10, .55*crush(square(glide(T(.12), 1700, 500, .02), .25), 4, 3)*np.exp(-T(.12)/.03)), (.10, .5*kick(T(.2), 160, 60, .05)))
+for k in range(3): save(f'clash{k+1}', clash(k), .6, 1.)
+q = T(.12); save('herostep', .7*crush(square(glide(q, 190, 95, .015), .5), 5, 3)*np.exp(-q/.02)+.4*chipnoise(.12, 5200, 1800, .02)*np.exp(-q/.018)+.18*np.sin(2*np.pi*2300*q)*np.exp(-q/.02), .5, .9)
+q = T(1.1); save('swordlow', crush(mix((0, .4*chipnoise(.22, 9000, 2400, .1)*np.sin(np.pi*T(.22)/.22)), (.17, sum(a*np.sin(2*np.pi*f_*q)*np.exp(-q/d) for f_, a, d in ((1320, .5, .30), (2093, .35, .2), (3301, .25, .12), (660, .3, .35)))), (.17, .5*kick(T(.2), 180, 70, .04))), 3, 5), .55, .9)
+q = T(.36); save('cordlash', mix((0, .6*filt(noise(T(.13)), 'band', [700, 3200])*np.sin(np.pi*T(.13)/.13)**2), (.10, .95*np.sin(glide(q, 240, 90, .02))*np.exp(-q/.03)+.7*filt(noise(q), 'band', [300, 2100])*np.exp(-q/.014)), (.19, .45*np.sin(glide(q, 210, 100, .02))*np.exp(-q/.02)), (.25, .25*np.sin(glide(q, 230, 110, .02))*np.exp(-q/.02))), .6, 1.)
+q = T(3.6); u = q/3.6; save('spirit', reverb(sum(a*(np.sin(2*np.pi*f_*q*(1+.004*k)+.6*np.sin(2*np.pi*(4.6+.2*k)*q))+.25*saw(2*np.pi*f_*.998*q)) for k, (f_, a) in enumerate(((220, .5), (277.2, .4), (329.6, .4), (440, .4), (554.4, .3), (659.3, .25), (880, .16))))*np.minimum(q/.5, 1)*(.4+.6*u)*np.minimum(1, (3.6-q)/.5)+.35*filt(noise(q), 'band', [500, 4200])*u**1.5*np.minimum(1, (3.6-q)/.5), 1.6, .4, 6000), .75, .8)
+def beat(v): q = T(.5); return v*(filt(noise(q), 'low', 620)*np.sin(np.pi*np.clip(q/.34, 0, 1))**2*1.6+.7*np.sin(glide(q, 95, 42, .1))*np.exp(-q/.12))
+save('wings', mix((0, beat(.6)), (.30, beat(1.)), (.30, .4*sum(crush(square(2*np.pi*f_*T(1.)*2, .25), 3, 4) for f_ in (220, 277.2, 329.6, 440))/4*np.exp(-T(1.)/.3))), .85, 1.2)

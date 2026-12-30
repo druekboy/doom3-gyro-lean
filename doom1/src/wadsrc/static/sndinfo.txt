@@ -468,6 +468,13 @@ glean/brown "sounds/glean/brown.wav"
 glean/deadsw "sounds/glean/deadsw.wav"
 glean/doorlock "sounds/glean/doorlock.wav"
 glean/doorfree "sounds/glean/doorfree.wav"
+glean/blip "sounds/glean/blip.wav"
+glean/gshot "sounds/glean/gshot.wav"
+glean/gboom "sounds/glean/gboom.wav"
+glean/gbump "sounds/glean/gbump.wav"
+glean/gover "sounds/glean/gover.wav"
+glean/gstart "sounds/glean/gstart.wav"
+glean/gnope "sounds/glean/gnope.wav"
 glean/tearin "sounds/glean/tearin.wav"
 $random glean/tearzap { glean/tearzap1 glean/tearzap2 glean/tearzap3 }
 $rumble	glean/tearin	GLEANBIG
@@ -515,3 +522,14 @@ $volume glean/ultend 0.85
 glean/mount dspstop
 glean/lock dsdorcls
 // a fist drawn back
+glean/tubetick "sounds/glean/tubetick.wav"
+glean/tubeon "sounds/glean/tubeon.wav"
+glean/clash1 "sounds/glean/clash1.wav"
+glean/clash2 "sounds/glean/clash2.wav"
+glean/clash3 "sounds/glean/clash3.wav"
+glean/herostep "sounds/glean/herostep.wav"
+glean/swordlow "sounds/glean/swordlow.wav"
+glean/cordlash "sounds/glean/cordlash.wav"
+glean/spirit "sounds/glean/spirit.wav"
+glean/wings "sounds/glean/wings.wav"
+$random glean/clash { glean/clash1 glean/clash2 glean/clash3 }

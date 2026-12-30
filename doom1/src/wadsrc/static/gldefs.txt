@@ -35,6 +35,7 @@ HardwareShader PostProcess Scene
 	Uniform float time
 	Uniform float power
 	Uniform vec3 door
+	Uniform vec3 splash
 }
 
 // the same, behind your gun: what the tear has done to everything outside the door
@@ -53,6 +54,7 @@ HardwareShader PostProcess BeforeBloom
 	Uniform float time
 	Uniform float power
 	Uniform vec3 door
+	Uniform vec3 splash
 }
 
 HardwareShader PostProcess Scene

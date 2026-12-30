@@ -53,6 +53,7 @@ extend class DoomPlayer
 		SceneSet(SCENE_None);
 		hopHeavy = 0;
 		hopTear = null;
+		GameClear();
 		LessonClear();
 		SayClear();
 		hopSceneLine = null;
@@ -76,6 +77,7 @@ extend class DoomPlayer
 	void SceneButtons()
 	{
 		if (!Plain()) return;
+		if (InHall() && hopScene != SCENE_Draco) GameButtons();
 		if (hopScene == SCENE_Draco) CoinButtons();
 		else if (hopPurse == 0 && !(player.ReadyWeapon is "GleanCoinHand") && FindInventory("GleanCoinHand")) TakeInventory("GleanCoinHand", 1);
 		player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH | BT_ALTATTACK | BT_USER1 | BT_USER2);
@@ -130,6 +132,7 @@ extend class DoomPlayer
 		if (hopScene == SCENE_None) return;
 		if (hopReturn) HallAgain();
 		DeskThink();
+		GameThink();
 		hopSceneTic++;
 		WayMark();
 		if (hopScene == SCENE_Second) SecondThink();
@@ -280,6 +283,26 @@ extend class DoomPlayer
 	// ---- the blow behind the door. All that is on the other side of it is an arcade, and this little room isn't
 	const BLAST_X = 3008.;
 	const BLAST_DOOR = -4630.;			// E1M1's last door; the level lies north of it
+	const BLAST_FACE = -4648.;			// its side towards you
+	const SPLASH = 150.;
+	// how far it has come in under the door
+	clearscope double Splashed() const
+	{
+		if (hopScene != SCENE_Torn && hopScene != SCENE_Through) return 0;
+		return hopScene == SCENE_Through ? SPLASH : SPLASH * (1 - (1 - clamp((hopSceneTic - 5) / 15., 0, 1)) ** 3);
+	}
+	// you step into it: it tickles
+	double hopBlip;
+	private void SplashStep()
+	{
+		Vector2 off = pos.xy - (BLAST_X, BLAST_FACE);
+		if (off.y > 0 || pos.z > floorz + 1 || (max(abs(off.x) - 26, 0), off.y).Length() > Splashed() * 0.62) return;
+		hopBlip += vel.xy.Length();
+		if (hopBlip < 34) return;
+		hopBlip = 0;
+		A_StartSound("glean/blip", CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NONE, frandom[Tear](0.8, 1.35));
+		GleanArcade.Bits((pos.xy, floorz + 2), 3, 2.2, 3, 8, 18, 4);
+	}
 	clearscope bool BlastOpen() const
 	{
 		let s = Level.PointInSector((BLAST_X, -4640));
@@ -344,11 +367,12 @@ extend class DoomPlayer
 		}
 		// light under the door, every colour, and less and less
 		p.flags = SPF_FULLBRIGHT;
-		if (t < 150 && pos.y < BLAST_DOOR) for (int i = 0; i < (t < 60 ? 9 : 3); i++)
+		SplashStep();
+		if (pos.y < BLAST_DOOR && (t < 150 || !BlastOpen() && t % 2 == 0)) for (int i = 0; i < (t < 60 ? 9 : t < 150 ? 3 : 1); i++)
 		{
 			p.color1 = GleanArcade.Hue(random[Tear](0, 5));
 			p.pos = (BLAST_X + frandom[Tear](-30, 30), BLAST_DOOR - 20, floorz + 1);
-			p.vel = (frandom[Tear](-0.5, 0.5), frandom[Tear](-2.6, -0.6) * (1 - t / 170.), frandom[Tear](0, 0.5));
+			p.vel = (frandom[Tear](-0.5, 0.5), frandom[Tear](-2.6, -0.6) * max(0.35, 1 - t / 170.), frandom[Tear](0, 0.5));
 			p.accel = (0, 0, 0);
 			p.lifetime = random[Tear](8, 26);
 			p.size = frandom[Tear](1, 3);
@@ -617,7 +641,7 @@ class GleanTearHandler : StaticEventHandler
 		GleanTear t = mo ? mo.hopTear : null;
 		if (mo && mo.hopScreen) mo.hopScreen.Paint();
 		if (mo) GleanPanes.Paint(mo);
-		bool blast = mo && !automapactive && (mo.hopScene == DoomPlayer.SCENE_Torn || mo.hopScene == DoomPlayer.SCENE_Through) && mo.BlastOpen();
+		bool blast = mo && !automapactive && (mo.hopScene == DoomPlayer.SCENE_Torn || mo.hopScene == DoomPlayer.SCENE_Through);
 		PPShader.SetEnabled("gleanblast", blast);
 		if (blast)
 		{
@@ -630,7 +654,8 @@ class GleanTearHandler : StaticEventHandler
 			PPShader.SetUniform1f("gleanblast", "reach", 2);
 			PPShader.SetUniform1f("gleanblast", "power", 6);
 			PPShader.SetUniform1f("gleanblast", "time", (Level.maptime % 35000) / 35.);
-			PPShader.SetUniform3f("gleanblast", "door", (0, 1, DoomPlayer.BLAST_DOOR - mo.pos.y));
+			PPShader.SetUniform3f("gleanblast", "door", (0, 1, mo.BlastOpen() ? DoomPlayer.BLAST_DOOR - mo.pos.y : 99999));
+			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X - mo.pos.x, DoomPlayer.BLAST_FACE - mo.pos.y, mo.Splashed()));
 		}
 		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;
 		PPShader.SetEnabled("gleanback", back > 0.005 || glare > 0.002);

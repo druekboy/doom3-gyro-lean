@@ -4,7 +4,7 @@
 
 class WhCab : Actor
 {
-	enum EGlass { GLASS_Hall, GLASS_Play, GLASS_Dark }
+	enum EGlass { GLASS_Hall, GLASS_Play, GLASS_Dark, GLASS_Game }
 	int glass, pressed;				// what is on it; tics that somebody has been leaning on it from inside
 	bool front, broken;
 	double tipTo, tipBy;
@@ -28,6 +28,7 @@ class WhCab : Actor
 		WCAB A -1;
 		WCBD A -1;
 		WCBP A -1;
+		WCBG A -1;
 		Stop;
 	}
 
@@ -35,7 +36,7 @@ class WhCab : Actor
 	{
 		if (broken) what = GLASS_Dark;
 		glass = what;
-		sprite = GetSpriteIndex(what == GLASS_Hall ? 'WCAB' : what == GLASS_Play ? 'WCBP' : 'WCBD');
+		sprite = GetSpriteIndex(what == GLASS_Hall ? 'WCAB' : what == GLASS_Play ? 'WCBP' : what == GLASS_Game ? 'WCBG' : 'WCBD');
 	}
 
 	override int DamageMobj(Actor inflictor, Actor source, int damage, Name mod, int flags, double angle)
@@ -84,6 +85,12 @@ class WhDesk : WhProp { States { Spawn: WDSK A -1; Stop; } }
 class WhScratch : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WSCR A -1; Stop; } }
 class WhStar : WhProp { Default { RenderStyle "Add"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPK A -1; Stop; } }
 class WhCone : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WCON A -1; Stop; } }
+class WhPaint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WPNT A -1; Stop; } }
+class WhThrough : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WTHR A -1; Stop; } }
+class WhCord : WhProp { States { Spawn: WCRD ABCDEFG -1; Stop; } }
+class WhSocket : WhProp { States { Spawn: WSOC A -1; Stop; } }
+class WhGlint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WGLI A -1; Stop; } }
+class WhSpirit : WhProp { Default { RenderStyle "Translucent"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPR ABCD -1; Stop; } }
 class WhDust : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WDUS ABC -1; Stop; } }
 class WhWeb : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE } States { Spawn: WWEB A -1; Stop; } }
 
@@ -250,6 +257,12 @@ class GleanHall : Thinker
 	WhSheet cloth;
 	WhCone cone;
 	WhGlow star, spill, lamp, boss;
+	WhCord cord;					// (nobody mentions it)
+	WhGlint glint[2];
+	WhPaint paint;
+	WhThrough through;
+	WhSpirit spirit;
+	WhGlow pane, tip;
 	int age;
 
 	private WhCab Cab(double x, double y, double z, double a, bool first, double size)
@@ -366,6 +379,15 @@ class GleanHall : Thinker
 		Actor.Spawn("WhBlock", (DRACO_X, DRACO_Y, 0), NO_REPLACE);
 		h.cloth = WhSheet(h.Prop("WhSheet", (DRACO_X, DRACO_Y, 0), 318));
 		h.cone = WhCone(h.Prop("WhCone", (DRACO_X + 14, DRACO_Y - 12, 0.5), 0));
+		h.paint = WhPaint(h.Prop("WhPaint", (DRACO_X, DRACO_Y, 0), 318));
+		h.through = WhThrough(h.Prop("WhThrough", (DRACO_X, DRACO_Y, 0), 318));
+		h.cord = WhCord(h.Prop("WhCord", (DRACO_X, DRACO_Y, 0), 0));
+		h.Prop("WhSocket", (1560.5, DRACO_Y + 180, 0), 0);
+		for (int i = 0; i < 2; i++) h.glint[i] = WhGlint(h.Prop("WhGlint", (DRACO_X + 11.5 + (i ? 1.6 : -1.6), DRACO_Y + 70 + (i ? -0.6 : 0.6), i ? 4.2 : 1.8), 0));
+		h.pane = WhGlow(Actor.Spawn("WhGlow", (DRACO_X + 22, DRACO_Y - 20, 42), NO_REPLACE));
+		h.tip = WhGlow(Actor.Spawn("WhGlow", (DRACO_X + 20, DRACO_Y + 58, 16), NO_REPLACE));
+		h.tip.tint = Color(255, 255, 222, 164);
+		h.pane.tint = Color(255, 176, 130, 255);
 		let far = h.Prop("WhStar", (DRACO_X + 14, DRACO_Y - 12, 372), 0);
 		far.scale = (1.6, 1.6);
 		for (int i = 0; i < 110; i++)
@@ -450,6 +472,16 @@ class GleanHall : Thinker
 		star.want = 250 * shine;
 		spill.want = min(1, shine) * (110 + 46 * mo.hopTries) * (mo.hopTries > 1 ? 1 : 0);
 		cone.alpha = clamp(shine, 0, 1.3) * 0.85;
+		// two bits of metal at the rim of it
+		for (int i = 0; i < 2; i++) if (glint[i])
+		{
+			double w = max(0, sin(age * 3.1 + i * 50)) ** 12, near_ = mo.Distance2D(glint[i]);
+			glint[i].alpha = cord.frame ? 0 : clamp(shine, 0, 1) * (0.35 + 0.65 * w);
+			double size = (0.22 + 0.4 * w) * (0.45 + min(near_, 400) / 260);
+			glint[i].scale = (size, size);
+		}
+		if (tip) tip.want = 46 * min(1.2, shine + 0.3);
+		if (pane) pane.want = mo.hopScene != DoomPlayer.SCENE_Draco || mo.hopDark ? 0 : mo.hopStage == DoomPlayer.STAGE_See ? 90 * mo.hopWake : 96;
 		if (shine > 0.3 && mo.Distance2D(draco) < 600)
 		{
 			FSpawnParticleParams p;
@@ -524,6 +556,7 @@ extend class DoomPlayer
 		HallBack();						// there was no save to load
 		hopBeat = hopBeatWait = hopDesk = hopFight = 0;
 		hopShotOne = false;
+		hopNotice = hopGamed = 0;
 		hopPlaying = true;
 		Pane(PANE_Off);
 		hopHall = GleanHall.Build();
@@ -573,6 +606,7 @@ extend class DoomPlayer
 	{
 		int t = hopSceneTic;
 		HallSteps();
+		if (GameHolds()) return;
 		if (t < HALL_WAKE)
 		{
 			// up from the floor
@@ -592,6 +626,7 @@ extend class DoomPlayer
 			if (pos.x < -60 || !Quiet(140)) break;
 			// it stops
 			hopPlaying = false;
+			if (hopGame) hopGame.tic = 0;
 			A_StartSound("glean/screensoff", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
 			A_StopSound(CHAN_7);
 			hopHall.Bright(84);

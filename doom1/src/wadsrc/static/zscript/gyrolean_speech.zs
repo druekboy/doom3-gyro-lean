@@ -378,7 +378,7 @@ extend class DoomPlayer
 		SAY_Game, SAY_StandUp, SAY_NotHim, SAY_You, SAY_First, SAY_Others, SAY_Show, SAY_Capable,
 		SAY_Laugh, SAY_Played, SAY_Machines, SAY_Welcome, SAY_Respawn, SAY_NoHelp, SAY_Time, SAY_AllIGot,
 		SAY_Ending, SAY_AllDay, SAY_OneMore, SAY_Quarter, SAY_Never, SAY_Coming, SAY_Nothing, SAY_ComeOut,
-		SAY_Broken, SAY_TurnedOn, SAY_Coins, SAY_Collector, SAY_Where,
+		SAY_Broken, SAY_TurnedOn, SAY_Coins, SAY_Collector, SAY_Dots, SAY_Playing, SAY_Where,
 		SAY_Ha, SAY_Who, SAY_Stop, SAY_Slot, SAY_Dont, SAY_No, SAY_Over, SAY_ISaid,
 		SAY_All
 	}
@@ -425,6 +425,8 @@ extend class DoomPlayer
 			"4/Who 3/turned 3/that 4w3/on?",
 			"2/You 2/don't 3/have 3/any 4nw3/coins, | 3nt3/do 4nw4/you?",
 			"5sw6/HEY, -3 3/that's 3/a | 3nw3/Collector's 5sw5/ITEM!",
+			"3ht9/...",
+			"2h/You're -3 3ht4/playing?",
 			"3ht5/... -5 3h/Where 2h/did 3h/that | 2h/come 2ht3/from?",
 			"5sw4/Ha.",
 			"6sw8/WHO 2/is | 3w3/throwing 4sw5/those?",

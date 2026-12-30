@@ -215,6 +215,78 @@ Model "WhCab" {
  USEACTORROLL
  FrameIndex WCBP H 0 0
 }
+Model "WhCab" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cab0game.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCBG A 0 0
+}
+Model "WhCab" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cab1game.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCBG B 0 0
+}
+Model "WhCab" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cab2game.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCBG C 0 0
+}
+Model "WhCab" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cab3game.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCBG D 0 0
+}
+Model "WhCab" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cab4game.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCBG E 0 0
+}
+Model "WhCab" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cab5game.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCBG F 0 0
+}
+Model "WhCab" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cab6game.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCBG G 0 0
+}
+Model "WhCab" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cab7game.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCBG H 0 0
+}
 Model "WhBig" {
  Path "models/wh"
  Scale 1 1 1
@@ -511,4 +583,94 @@ Model "WhCone" {
  USEACTORPITCH
  USEACTORROLL
  FrameIndex WCON A 0 0
+}
+Model "WhPaint" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "paint.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WPNT A 0 0
+}
+Model "WhThrough" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "through.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WTHR A 0 0
+}
+Model "WhCord" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cord0.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCRD A 0 0
+}
+Model "WhCord" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cord1.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCRD B 0 0
+}
+Model "WhCord" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cord2.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCRD C 0 0
+}
+Model "WhCord" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cord3.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCRD D 0 0
+}
+Model "WhCord" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cord4.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCRD E 0 0
+}
+Model "WhCord" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cord5.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCRD F 0 0
+}
+Model "WhCord" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "cord6.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCRD G 0 0
+}
+Model "WhSocket" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "socket.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSOC A 0 0
 }

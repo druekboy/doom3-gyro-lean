@@ -413,9 +413,11 @@ canvastexture GNSCR 192 184
 // ... and the glass in the warehouse: one picture for all of them, three that still play, the wall that is one, Draco's,
 // and the old computer
 canvastexture GNHALL 48 48
+canvastexture GNGAME 48 48
 canvastexture GNPLAY0 48 48
 canvastexture GNPLAY1 48 48
 canvastexture GNPLAY2 48 48
 canvastexture GNBIG 320 360
-canvastexture GNDRACO 48 48
+canvastexture GNDRACO 96 96
+canvastexture GNSIDE 250 232
 canvastexture GNDESK 96 72

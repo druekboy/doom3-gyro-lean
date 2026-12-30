@@ -23,7 +23,7 @@ void main()
 	// where the wave is: from the gun, low in the middle, in blocks of eight
 	vec2 block = floor(at / 8.0), from = vec2(grid.x * 0.5, grid.y * 0.12) / 8.0;
 	float far = length(block - from) / (length(grid) / 8.0) + hash(block) * 0.12;
-	float edge = reach * 1.15 - far;
+	float edge = reach * 1.15 - far, spill = 0.0;
 	vec4 plain = texture(InputTexture, TexCoord);
 	if (edge < 0.0)
 	{
@@ -91,7 +91,39 @@ void main()
 			float along = dot(mid, vec2(-door.y, door.x));
 			in_ = dot(mid, door.xy) - door.z + sin(along * 0.11 + tick * 0.23) * 4.0 + sin(along * 0.31 - tick * 0.41) * 2.0 + (hash(q.xy + q.z * 7.0 + beat) - 0.5) * cube * 1.6;
 		}
-		float band = 5.0 + radius * 0.03;
+		if (splash.z > 0.0 && w.z < 9.0)
+		{
+			// what the blow has pushed through under the door: fingers of it on the floor, and drops. It stays there
+			vec2 s = mid - splash.xy, near = w.xy - splash.xy;
+			float side = max(abs(s.x) - 26.0, 0.0), into = -s.y;
+			if (abs(near.x) < 32.0 && abs(near.y) < 3.0 && w.z < 2.6)
+			{
+				// the gap itself. Now and then somebody walks past on the other side
+				float who = fract(tick / 260.0) * 460.0 - 230.0, stutter = hash(vec2(floor(tick / 3.0), 9.0));
+				if (abs(near.x - who) > 7.0 && stutter > 0.07)
+				{
+					vec3 tone = hue(floor(near.x / 9.0) + floor(tick / 7.0));
+					FragColor = vec4(mix(tone, vec3(1.0), 0.35 + 0.3 * sin(tick * 0.17 + near.x * 0.2)), plain.a);
+					return;
+				}
+			}
+			if (into > -4.0)
+			{
+				float d = length(vec2(side, max(into, 0.0))), th = atan(side * sign(s.x), max(into, 0.0) + 14.0) * 7.0 + s.x * 0.05;
+				float f = floor(th), fr = fract(th) * 2.0 - 1.0;
+				float R = splash.z * (0.46 + 0.54 * hash(vec2(f, 5.0)) * (1.0 - fr * fr));
+				in_ = max(in_, R - d + (hash(q.xy + q.z * 7.0 + beat) - 0.5) * cube * 1.2);
+				vec2 drop = floor((mid + eye.xy) / 18.0);
+				float one_ = hash(drop * 1.3);
+				if (one_ > 0.74 && d < splash.z * 1.25)
+				{
+					vec2 c_ = (drop + 0.3 + 0.4 * vec2(hash(drop + 3.0), hash(drop + 7.0))) * 18.0 - eye.xy;
+					in_ = max(in_, 2.0 + 7.0 * hash(drop + 11.0) - length(mid - c_));
+				}
+				spill = 0.55 * exp(-d / 26.0) * step(abs(s.x), 40.0);
+			}
+		}
+		float band = splash.z > 0.0 && w.z < 9.0 ? 4.0 : 5.0 + radius * 0.03;
 		if (in_ < 0.0)
 		{
 			// sparks that have jumped over, and its light on what is still Doom's
@@ -138,6 +170,7 @@ void main()
 	float a = texture(InputTexture, uv).a;
 	if (a > 0.935 && a < 0.985) pure = 1.0;
 	vec3 made = mix(night, c, pure);
+	made += hue(floor(tick / 7.0) + floor(at.x / 24.0)) * spill;
 	if (mod(at.y, 2.0) > 0.5) made *= 0.93;
 	FragColor = vec4(made, plain.a);
 }
