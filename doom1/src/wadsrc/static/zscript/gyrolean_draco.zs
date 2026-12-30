@@ -402,7 +402,7 @@ extend class DoomPlayer
 		p.Screen_(Level.maptime + frac);
 		up = up * up * (3 - 2 * up);
 		// his other hand: the fist that Doom has for him, seen from the other side
-		double step = mo.vel.xy.Length() * 0.5, x = p.wide * 0.335 + sin(p.time * 9) * step, y = 131 + 90 * (1 - up) + abs(cos(p.time * 9)) * step;
+		double step = mo.vel.xy.Length() * 0.5, x = p.wide * 0.335 + sin(p.time * 9) * step, y = 131 + 90 * (1 - up) + abs(cos(p.time * 9)) * step + (mo.hopSaying ? 30 * clamp(min(mo.hopSaying.tic, mo.hopSaying.leaves >= 0 ? mo.hopSaying.leaves + 14 - mo.hopSaying.tic : 99) / 9., 0, 1) : 0);		// out of the way of what is written there
 		DrawCoin(p.ox + x * p.k, p.oy + y * p.k, p.k * 0.5, 26, 0.35 * sin(p.time * 3), 0.1, 1, 0, p.time, true);
 		let fist = TexMan.CheckForTexture("PUNGA0", TexMan.Type_Any);
 		if (fist.IsValid())
@@ -543,6 +543,12 @@ class GleanPanes ui
 		{
 			c.Clear(0, 0, SIDE, SIDE, 0xff140609);
 			Word(c, "HA", 24, 15, 2.5, Color(255, 150, 40));
+		}
+		// while it speaks they lose their picture
+		if (mo.hopCrack > 0.06 && mo.hopPane != DoomPlayer.PANE_Off) for (int i = 0; i < 2 + int(mo.hopCrack * 8); i++)
+		{
+			int y = random[PaneUi](EDGE, SIDE - EDGE - 5), g = random[PaneUi](0, 2);
+			c.Clear(random[PaneUi](0, 20), y, random[PaneUi](24, SIDE), y + random[PaneUi](1, 4), g == 0 ? 0xff78ff96 : g == 1 ? 0xff140609 : 0xffff3a22);
 		}
 		Tube(c, SIDE, SIDE, EDGE, mo.hopPane != DoomPlayer.PANE_Off);
 	}
@@ -742,13 +748,13 @@ class GleanPanes ui
 		int shown = st == DoomPlayer.STAGE_Sheet ? (t - 116) / 3 : 9;
 		bool coin = st == DoomPlayer.STAGE_Ask && t / 18 % 2 || st >= DoomPlayer.STAGE_One && st < DoomPlayer.STAGE_In && t / 14 % 2, number = st == DoomPlayer.STAGE_Count;
 		String ask = "CONTINUE?";
-		Small(c, ask.Left(min(shown, 9)), 24.5 - (9 - min(shown, 9)) * 2, number || st >= DoomPlayer.STAGE_Ask && st < DoomPlayer.STAGE_In ? 12 : 21, gold);
+		Small(c, ask.Left(min(shown, 9)), 24.5 - (9 - min(shown, 9)) * 2, number || st >= DoomPlayer.STAGE_Ask && st < DoomPlayer.STAGE_In ? 16 : 21, gold);
 		if (coin)
 		{
-			Small(c, "INSERT", 24.5, 25, Color(255, 246, 214));
-			Small(c, "COIN", 24.5, 32, Color(255, 246, 214));
+			Small(c, "INSERT", 24.5, 27, Color(255, 246, 214));
+			Small(c, "COIN", 24.5, 34, Color(255, 246, 214));
 		}
-		if (number) Word(c, String.Format("%d", max(mo.hopCount, 0)), 24.5, 19, 3, Color(255, 246, 214));
+		if (number) Word(c, String.Format("%d", max(mo.hopCount, 0)), 24.5, 23, 3, Color(255, 246, 214));
 		Tube(c, SIDE, SIDE, EDGE);
 	}
 }

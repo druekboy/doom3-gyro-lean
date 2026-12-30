@@ -90,13 +90,13 @@ class WhWeb : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE } States
 // what a screen throws on the floor before it. A few of them follow you around
 class WhGlow : GleanLight
 {
-	double want, now;
+	double want, now, flicker;
 	Color tint;
 	override void Tick()
 	{
 		if (isFrozen()) return;
 		now += clamp(want - now, -22, 14);
-		Shine(now, tint);
+		Shine(now * (1 - frandom[HallFx](0, 1) * flicker), tint);
 	}
 }
 
@@ -353,6 +353,7 @@ class GleanHall : Thinker
 		let mo = DoomPlayer(players[consoleplayer].mo);
 		if (!mo) return;
 		bool on = mo.HallGlow();
+		for (int i = 0; i < glows.Size(); i++) glows[i].flicker = min(0.8, mo.hopCrack * 2.5);
 		if (age % 9 == 1) for (int i = 0; i < piles.Size(); i++) piles[i].bInvisible = abs(piles[i].pos.x - mo.pos.x) > (piles[i].pos.z > 1 ? 900 : 620) || mo.Distance2D(piles[i]) > 1300;
 		if (age % 5 == 1)
 		{
@@ -986,6 +987,12 @@ class GleanCrawler : Actor
 		// flat, and then round, with a bounce
 		double size = 0.35 + 0.65 * e, fat = f < 1 ? 0.10 + 0.9 * (1 - (1 - f) ** 3) + 0.14 * sin(f * 540) * (1 - f) : 1;
 		scale = (GetDefaultByType(who).scale.x * size * fat, GetDefaultByType(who).scale.y * size * (1 + 0.12 * (1 - fat)));
+		// he doesn't belong here either
+		if (random[Hall](0, 6) == 0)
+		{
+			scale.x *= frandom[Hall](0.4, 2.2);
+			SetOrigin(pos + (frandom[Hall](-7, 7), frandom[Hall](-7, 7), 0), false);
+		}
 		if (t == COMES)
 		{
 			if (from) from.Show(WhCab.GLASS_Dark);

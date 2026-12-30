@@ -245,7 +245,8 @@ extend class DoomPlayer
 	}
 
 	// how much the whole picture suffers, 0 to 1
-	clearscope double SceneSick() const
+	clearscope double SceneSick() const { return max(SceneSickness(), hopCrack); }
+	private clearscope double SceneSickness() const
 	{
 		if (hopScene == SCENE_Chug)
 		{

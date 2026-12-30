@@ -169,7 +169,7 @@ for ch, b in GL.items():
     lo = np.roll(big, 1, 0) & ~big; a[lo] = (70, 70, 70, 255)
     a[big] = (222, 222, 222, 255); a[big & (y < 9)] = (255, 255, 255, 255); a[big & (y > 14)] = (186, 186, 186, 255)
     a[big & ~np.roll(big, 1, 0)] = (255, 255, 255, 255); a[big & ~np.roll(big, -1, 0)] = (140, 140, 140, 255)
-    save(f'{GFX}/GNV{ord(ch):02X}.png', a)
+#    save(f'{GFX}/GNV{ord(ch):02X}.png', a)
 for ch, rows in (('0', '###|#.#|#.#|#.#|###'), ('1', '.#.|##.|.#.|.#.|###')):
     big = np.pad(np.array([[c == '#' for c in r] for r in rows.split('|')]), 1); a = np.zeros((*big.shape, 4)); a[grow(big)] = (*INK, 255); a[big] = (255, 255, 255, 255)
     save(f'{GFX}/GNBIT{ch}.png', a)

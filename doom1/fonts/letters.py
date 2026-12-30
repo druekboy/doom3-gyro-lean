@@ -15,3 +15,10 @@ def glyph(c):
     r = L[c].split(' '); w = len(r[0]); a = np.zeros((9, w), bool)
     for j, q in enumerate(r): a[j] = [x == '#' for x in q]
     return a
+if __name__ == '__main__':
+    # letters.py graphicsdir: GNT41.png = the letter, GNU41.png = its glow; eight pixels a dot, 24 around it
+    import sys; from PIL import Image; from scipy.ndimage import gaussian_filter as blur
+    for c in L:
+        g = np.kron(glyph(c).astype(float), np.ones((8, 8))); g[6::8] *= .5; g[7::8] *= .28; g = np.pad(g, 24); h = np.pad(np.kron(glyph(c).astype(float), np.ones((8, 8))), 24)
+        for n, a in (('T', g), ('U', np.clip(blur(h, 9)*1.5, 0, 1))):
+            im = np.full(a.shape+(4,), 255, np.uint8); im[..., 3] = (a*255).astype(np.uint8); Image.fromarray(im).save(f'{sys.argv[1]}/GN{n}{ord(c):02X}.png', optimize=True)

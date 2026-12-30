@@ -1,37 +1,49 @@
-// Gyro Lean: the machine speaks. It has no voice, only words, and it says them with your own glass: the numbers down there
-// fall apart into noughts and ones, those crawl along the edge of the picture, and where they lock into each other they
-// are letters. How big, how hard and how fast a word lands is how it is said.
+// Gyro Lean: Dracea speaks. It has no voice, only words, and it writes them on the inside of your own glass: the numbers
+// down there fall apart into noughts and ones, those crawl along the edge of the bar, and where they lock into each other
+// they are letters. It doesn't belong in here, and it shows: the letters break, and so does the picture around them.
 //
-// A line is written like this:  size, how, slash, the word.  | = the next row, -9 = a breath of so many tics.
-// size 1 to 6; how: nothing = as it is, s = all of it at once, hard; h = it hurts; n = with a sneer
+// How a word is said is written before it:   size, how, weight, slowness, slash, the word.   "5sw7/STOP."  "2t3/slowly"
+//   size 1 to 6; capitals are up to the word itself
+//   how: nothing = letter by letter; s = all of it at once, hard; h = it hurts, it hangs; n = with a sneer, it sways
+//   w0 to w9: how much it shakes. Without it the size and the how decide
+//   t1 to t9: so many tics for every letter
+// | = the next row, -9 = a breath of so many tics
 
 class GleanSay
 {
-	const LEAD = 7;					// tics that a letter is still bits
-	const TRIP = 13;				// ... after they have come all the way along the edge
+	const LEAD = 6;					// tics that a letter is still bits
+	const TRIP = 12;				// ... after they have come all the way along the bar
 	const HOLD = 30;				// the line stays, once it is said
 	const GONE = 15;
-	const CELL = 17.;				// a letter, at size 1.0
+	const PIXELS = 8.;					// GNT: pixels for a dot of a letter, and what is empty around it
+	const PAD = 24.;
+	const LEFT = 15.;				// where a row begins, and where the last one stands
+	const BASE = 140.;
 	Array<String> words;
 	Array<int> size, how, at;		// at: the tic of its first letter
-	Array<double> x, y;				// its left edge, its base, from the middle
+	Array<double> each, weight;		// tics for a letter; how much it shakes
+	Array<double> x, y;				// its left edge from the first one's, its base from the last row's
 	double high, wide;
 	int tic, said, leaves;			// leaves: since when it falls apart, -1 = it doesn't
 	int laughs;						// instead of words, until it is stopped
 	double back;					// it is sucked back in: how fast
+	double cracks;					// how hard it has just hit the picture
 
-	static double Scale(int size)
+	static double Scale(int size)		// a dot of it, on a page 200 high
 	{
-		static const double all[] = { 0.42, 0.42, 0.56, 0.70, 0.88, 1.14, 1.55 };
-		return all[clamp(size, 0, 6)];
+		static const double most[] = { 0.8, 0.85, 1.08, 1.34, 1.74, 2.3, 3.1 };
+		return most[clamp(size, 0, 6)];
 	}
 
-	static double, int Pace(int how, int size)		// tics for a letter, and after the word
+	static clearscope TextureID Pic(int c, bool glow = false) { return TexMan.CheckForTexture(String.Format(glow ? "GNU%02X" : "GNT%02X", c), TexMan.Type_Any); }
+
+	static clearscope double Dots(int c)		// how wide it is
 	{
-		if (how == 1) return 0, 7 + size;
-		if (how == 2) return 1.5, 5;
-		if (how == 3) return 1.7, 4;
-		return 1.05, 4;
+		let t = Pic(c);
+		if (!t.IsValid()) return 4;
+		int w, h;
+		[w, h] = TexMan.GetSize(t);
+		return (w - 2 * PAD) / PIXELS;
 	}
 
 	static GleanSay Make(String line)
@@ -46,21 +58,17 @@ class GleanSay
 		}
 		Array<String> parts;
 		line.Split(parts, " ", TOK_SKIPEMPTY);
-		int t = LEAD + TRIP, first = 0;
-		double px = 0, row = 0, tall = 0, before = 0;
+		int t = LEAD + TRIP, r = 0;
+		double px = 0, tall = 0;
 		Array<double> rowHigh;
 		Array<int> rowOf;
-		int r = 0;
 		for (int i = 0; i <= parts.Size(); i++)
 		{
-			bool ends = i == parts.Size();
-			String w = ends ? "|" : parts[i];
+			String w = i == parts.Size() ? "|" : parts[i];
 			if (w == "|")
 			{
-				for (int k = first; k < s.words.Size(); k++) s.x[k] -= px / 2;		// in the middle
 				s.wide = max(s.wide, px);
 				rowHigh.Push(tall);
-				first = s.words.Size();
 				px = tall = 0;
 				r++;
 				continue;
@@ -70,45 +78,50 @@ class GleanSay
 				t += w.Mid(1).ToInt();
 				continue;
 			}
-			int cut = w.IndexOf("/"), z = w.Left(1).ToInt();
-			String h = w.Mid(1, cut - 1), word = w.Mid(cut + 1).MakeUpper();
-			int how = h == "s" ? 1 : h == "h" ? 2 : h == "n" ? 3 : 0;
-			double k = Scale(z), each;
-			int after;
-			[each, after] = Pace(how, z);
-			if (px > 0) px += 6 + 4 * k;
+			int cut = w.IndexOf("/"), z = w.Left(1).ToInt(), kind = 0;
+			String word = w.Mid(cut + 1);
+			double heavy = -1, slow = -1, k = Scale(z);
+			for (int n = 1; n < cut; n++)
+			{
+				int c = w.ByteAt(n);
+				if (c == 115) kind = 1;			// s
+				if (c == 104) kind = 2;			// h
+				if (c == 110) kind = 3;			// n
+				if (c == 119) heavy = w.ByteAt(++n) - 48;
+				if (c == 116) slow = w.ByteAt(++n) - 48;
+			}
+			if (heavy < 0) heavy = kind == 1 ? max(0, (z - 2) * 1.6) : kind == 2 ? 0.7 : kind == 3 ? 1.6 : 0;
+			if (slow < 0) slow = kind == 1 ? 0 : kind == 2 ? 1.6 : kind == 3 ? 1.7 : 1.05;
+			if (px > 0) px += 1.5 + 2.6 * k;
 			s.words.Push(word);
 			s.size.Push(z);
-			s.how.Push(how);
+			s.how.Push(kind);
 			s.at.Push(t);
+			s.each.Push(slow);
+			s.weight.Push(heavy);
 			s.x.Push(px);
 			s.y.Push(0);
 			rowOf.Push(r);
-			px += word.Length() * CELL * k + 2 * k;
-			tall = max(tall, 18 * k);
-			t += int(ceil(each * word.Length())) + after;
+			for (int n = 0; n < int(word.Length()); n++) px += (Dots(word.ByteAt(n)) + 1) * k;
+			tall = max(tall, k);
+			t += int(ceil(slow * word.Length())) + (kind == 1 ? 7 + z : 4);
 			int last = word.ByteAt(word.Length() - 1);
 			t += last == 44 ? 6 : last == 46 || last == 33 ? 9 : last == 63 ? 11 : 0;
 		}
 		s.said = t;
 		for (int i = 0; i < s.words.Size(); i++)
 		{
-			double down = 0;
-			for (int k = 0; k <= rowOf[i]; k++) down += rowHigh[k] + (k ? 7 : 0);
-			s.y[i] = down;
+			// up from the last row: small letters may hang down two dots
+			double up = 0;
+			for (int k = rowOf[i] + 1; k < rowHigh.Size(); k++) up += rowHigh[k] * 7 + 3.2 * rowHigh[k - 1] + 1;
+			s.y[i] = -up;
+			s.high = max(s.high, up + 7 * rowHigh[rowOf[i]]);
 		}
-		for (int k = 0; k < rowHigh.Size(); k++) s.high += rowHigh[k] + (k ? 7 : 0);
 		return s;
 	}
 
 	// when letter k of word i is one
-	clearscope double Lands(int i, int k) const
-	{
-		double each;
-		int after;
-		[each, after] = Pace(how[i], size[i]);
-		return at[i] + each * k;
-	}
+	clearscope double Lands(int i, int k) const { return at[i] + each[i] * k; }
 
 	clearscope bool Over() const { return laughs ? leaves >= 0 : tic >= said; }
 	clearscope static int HaEvery(int n) { return n % 7 == 6 ? 15 : 6; }
@@ -128,6 +141,7 @@ class GleanSay
 	// true = there is nothing left of it
 	bool Think(Actor who)
 	{
+		cracks = 0;
 		if (back > 0)
 		{
 			int was = tic;
@@ -137,19 +151,26 @@ class GleanSay
 			return tic <= 0;
 		}
 		tic++;
-		if (leaves >= 0) return tic > leaves + GONE;
+		if (leaves >= 0)
+		{
+			if (tic == leaves + 1) cracks = 0.22;
+			return tic > leaves + GONE;
+		}
 		if (laughs)
 		{
 			for (int n = max(0, laughs - 1); n < laughs + 2; n++) if (HaAt(n) == tic)
 			{
 				laughs = n + 1;
+				cracks = 0.16 + 0.05 * (n % 7);
 				who.A_StartSound(String.Format("glean/talkha%d", 1 + min(3, (n % 7) / 2)), CHAN_AUTO, CHANF_UI, 0.62, ATTN_NONE, 1.12 - 0.04 * (n % 7));
 			}
 			return false;
 		}
+		if (tic == TRIP) cracks = 0.42;		// it has got in
 		for (int i = 0; i < words.Size(); i++)
 		{
 			if (tic == at[i] - LEAD) who.A_StartSound("glean/talkbit", CHAN_AUTO, CHANF_UI, 0.4, ATTN_NONE, frandom[Say](0.8, 1.3));
+			if (tic == at[i]) cracks = max(cracks, 0.045 * weight[i] + (how[i] == 1 ? 0.06 * size[i] : random[Say](0, 3) == 0 ? 0.18 : 0));
 			if (how[i] == 1)
 			{
 				if (tic != at[i]) continue;
@@ -158,7 +179,7 @@ class GleanSay
 			}
 			for (int k = 0; k < int(words[i].Length()); k++) if (int(Lands(i, k)) == tic)
 			{
-				if (k % 2 == 0) who.A_StartSound("glean/talk", CHAN_AUTO, CHANF_UI, how[i] == 2 ? 0.45 : 0.65, ATTN_NONE, how[i] == 2 ? 0.92 - 0.02 * k : how[i] == 3 ? 1.15 + 0.12 * sin(k * 80) : 1.45 - 0.12 * size[i]);
+				if (k % 2 == 0 || each[i] >= 2) who.A_StartSound("glean/talk", CHAN_AUTO, CHANF_UI, how[i] == 2 ? 0.45 : 0.65, ATTN_NONE, how[i] == 2 ? 0.92 - 0.02 * k : how[i] == 3 ? 1.15 + 0.12 * sin(k * 80) : 1.45 - 0.12 * size[i]);
 				break;
 			}
 		}
@@ -166,20 +187,37 @@ class GleanSay
 		return false;
 	}
 
-	// one letter, w wide: bits, then what they mean
-	private ui static void Letter(GleanPage p, int c, double cx, double base, double k, int how, double since, double gone, int seed, Color tint)
+	// the glass is bent: down to the middle
+	private ui static double Sag(double x, double wide)
 	{
-		double w = CELL * k, h = 18 * k;
+		double u = x / wide * 2 - 1;
+		return 9.4 * (1 - u * u) - 5.5;
+	}
+
+	private ui static void Put(GleanPage p, TextureID t, double x, double y, double big, double alpha, Color tint, double turn, bool add)
+	{
+		int w, h;
+		[w, h] = TexMan.GetSize(t);
+		double s = big / PIXELS * p.k;
+		// x, y: the middle of the letter
+		Screen.DrawTexture(t, true, p.ox + x * p.k, p.oy + y * p.k, DTA_DestWidthF, w * s, DTA_DestHeightF, h * s, DTA_CenterOffset, true, DTA_Rotate, turn, DTA_Alpha, alpha, DTA_Color, tint | 0xff000000, DTA_LegacyRenderStyle, add ? STYLE_Add : STYLE_Translucent);
+	}
+
+	// One letter. x: its left edge, base: what it stands on, k: a dot of it
+	private ui static void Letter(GleanPage p, int c, double x, double base, double k, int how, double weight, double since, double gone, int seed, double bad)
+	{
+		double w = Dots(c) * k, cx = x + w / 2, u = cx / p.wide * 2 - 1, turn = atan(9.4 * 4 * u / p.wide);
+		base += Sag(cx, p.wide);
 		if (since < 0 || gone > 0)
 		{
 			// eight of them, the real ones: they come one after the other, flicker, and pull together
-			double come = gone > 0 ? 1 : clamp((since + LEAD) / LEAD, 0, 1), pull = gone > 0 ? 0 : clamp((since + 2.2) / 2.2, 0, 1);
+			double come = gone > 0 ? 1 : clamp((since + LEAD) / LEAD, 0, 1), pull = gone > 0 ? 0 : clamp((since + 2.2) / 2.2, 0, 1), h = 7 * k;
 			for (int i = 0; i < 8; i++)
 			{
 				if (gone <= 0 && come * 11 < i + 1) break;
-				int bit = c >> (7 - i) & 1, turn = int(p.time / 2);
-				if (gone <= 0 && come < 0.6 && GleanPage.Dice(turn + i * 3, seed) > 0.6) bit = 1 - bit;
-				double bs = max(0.62, 0.86 * k), bx = cx + (i % 2 ? 0.25 : -0.25) * w * (1 - pull) - 2.5 * bs, by = base - h + (i / 2 + 0.5) * h / 4 * (1 - pull) + h / 2 * pull - 3.5 * bs, seen = 1;
+				int bit = c >> (7 - i) & 1, now = int(p.time / 2);
+				if (gone <= 0 && come < 0.6 && GleanPage.Dice(now + i * 3, seed) > 0.6) bit = 1 - bit;
+				double bs = clamp(0.36 * k, 0.42, 0.9), bx = cx + (i % 2 ? 0.25 : -0.25) * w * (1 - pull) - 2.5 * bs, by = base - h + (i / 2 + 0.5) * h / 4 * (1 - pull) + h / 2 * pull - 3.5 * bs, seen = 1;
 				if (gone > 0)
 				{
 					double d = max(0, gone - GleanPage.Dice(seed, i) * 4);
@@ -187,113 +225,145 @@ class GleanSay
 					by += 0.32 * d * d - GleanPage.Dice(seed, i + 19) * 2 * d;
 					seen = clamp(1 - d / 11, 0, 1);
 				}
-				p.Plain(bit ? "GNBIT1" : "GNBIT0", bx, by, bs, seen * (0.45 + 0.55 * come), gone > 0 ? tint : bit ? Color(120, 255, 130) : Color(46, 170, 74));
+				p.Plain(bit ? "GNBIT1" : "GNBIT0", bx, by, bs, seen * (0.45 + 0.55 * come), bit ? Color(120, 255, 130) : Color(46, 170, 74));
 			}
 			return;
 		}
-		double s = k, dx = 0, dy = 0;
-		Color t = tint;
-		if (how == 1)
-		{
-			// it comes at you, and the whole line feels it
-			s *= since < 2 ? 1 + 0.9 * (1 - since / 2) ** 2 : 1 + 0.14 * exp(-(since - 2) * 0.35) * cos((since - 2) * 75);
-			if (since < 2.5) t = Color(255, 255, 255);
-		}
+		int beat = int(p.time / 2);
+		double s = k, dx = 0, dy = 0, heat = clamp(1 - since / 5, 0, 1);
+		// how it lands
+		if (how == 1) s *= since < 2 ? 1 + 0.9 * (1 - since / 2) ** 2 : 1 + 0.14 * exp(-(since - 2) * 0.35) * cos((since - 2) * 75);
+		else if (how == 2) s *= since < 3 ? 0.8 + 0.2 * since / 3 : 1;
+		else s *= since < 2.5 ? 1.4 - 0.4 * since / 2.5 : 1;
+		// how much it weighs: most of it at first, and it never stops
+		double shake = weight * k * (0.10 + 0.28 * exp(-since * 0.09));
+		if (how == 3) dy = sin(p.time * 11 - seed * 47) * shake * 1.5;
 		else if (how == 2)
 		{
-			s *= since < 3 ? 0.8 + 0.2 * since / 3 : 1;
-			dx = (GleanPage.Dice(int(p.time / 2), seed) - 0.5) * 0.9;
-			dy = (GleanPage.Dice(int(p.time / 2), seed + 7) - 0.5) * 0.9 + min(1.6, since * 0.02);
+			dx = (GleanPage.Dice(beat, seed) - 0.5) * shake;
+			dy = (GleanPage.Dice(beat, seed + 7) - 0.5) * shake + min(1.5 * k, since * 0.02);		// it sinks
 		}
-		else if (how == 3)
+		else
 		{
-			s *= since < 3 ? 1.35 - 0.35 * since / 3 : 1;
-			dy = sin(p.time * 11 - seed * 47) * 1.6 * k;
+			dx = (GleanPage.Dice(beat, seed) - 0.5) * 2 * shake;
+			dy = (GleanPage.Dice(beat, seed + 7) - 0.5) * 2 * shake;
+			turn += (GleanPage.Dice(beat, seed + 13) - 0.5) * weight * 2.6;
 		}
-		else s *= since < 2.5 ? 1.45 - 0.45 * since / 2.5 : 1;
-		if (since < 1) t = Color(200, 255, 205);
-		p.Plain(String.Format("GNV%02X", c), cx + dx - 10.5 * s, base + dy - 9 * k - 12 * s, s, 1, t);
+		// now and then it is not the letter that it was
+		if (GleanPage.Dice(beat, seed + 31) < 0.012 + 0.10 * bad || since < 1.5 && GleanPage.Dice(beat, seed) < 0.4)
+		{
+			static const int wrong[] = { 48, 49, 63, 88, 72, 35, 37, 45 };
+			c = wrong[int(GleanPage.Dice(beat, seed + 3) * 7.99)];
+		}
+		let pic = Pic(c), glow = Pic(c, true);
+		if (!pic.IsValid() || !glow.IsValid()) return;
+		double y = base + dy - 2.5 * k;			// nine dots high, two of them below the line
+		x = cx + dx;
+		bool loud = how == 1 || weight >= 3;
+		Color ink = Color(int(120 + 135 * heat + (loud ? 60 * (1 - heat) : 0)), 255, int(150 + 105 * heat + (loud ? 40 * (1 - heat) : 0)));
+		Put(p, glow, x, y, s * 1.12, 0.62, 0, turn, false);
+		Put(p, glow, x, y, s, 0.55 + 0.45 * heat, Color(30, 200, 80), turn, true);
+		Put(p, pic, x + 3.4, y + 2.4, s, 0.15, Color(90, 255, 140), turn, true);			// once more, on the back of the glass
+		if (bad > 0.06)
+		{
+			double apart = 0.6 + 3 * bad;
+			Put(p, pic, x - apart, y, s, min(0.8, 0.3 + bad), Color(255, 40, 60), turn, true);
+			Put(p, pic, x + apart, y, s, min(0.8, 0.3 + bad), Color(40, 120, 255), turn, true);
+		}
+		Put(p, pic, x, y, s, 1, ink, turn, false);
 	}
 
-	// two bits on their way: out of the number they were, to the edge of the glass, along it, and up to where they belong
+	// two bits on their way: out of the number they were, up to the edge of the bar, along it, and up to where they belong
 	private ui static void Crawl(GleanPage p, int c, double f, Vector2 to, int seed)
 	{
-		bool right = (seed / 23 + seed) % 2;
-		double edge = right ? p.wide - 4 : 4, from = right ? p.wide - 72 : 62;
+		double from = (seed / 23 + seed) % 3 ? p.wide - 72 : 62;
 		for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++)
 		{
 			double g = clamp(f * 1.12 - i * 0.12 - k * 0.022, 0, 1);
 			if (g <= 0) continue;
-			double all = abs(edge - from) + 178 + abs(to.x - edge), way = g * all, x, y;
-			if (way < abs(edge - from)) { x = from + (right ? way : -way); y = 183; }
-			else if ((way -= abs(edge - from)) < 178) { x = edge; y = 183 - way; }
+			double along = abs(to.x - from), up = max(1, 165 - to.y), way = g * (18 + along + up), x = from, y = 183;
+			if (way < 18) y = 183 - way;
+			else if ((way -= 18) < along)
+			{
+				x = from + (to.x > from ? way : -way);
+				y = 165;
+			}
 			else
 			{
-				double h = (way - 178) / max(1, abs(to.x - edge));
-				x = edge + (to.x - edge) * h;
-				y = 5 + (to.y - 5) * h * h * h;
+				x = to.x;
+				y = 165 - (way - along);
 			}
 			p.Plain(c >> (seed + i * 3) % 8 & 1 ? "GNBIT1" : "GNBIT0", x - 2, y - 3, 0.62, k ? 0.5 - 0.18 * k : 1, k ? Color(46, 170, 74) : Color(150, 255, 160));
 		}
 	}
 
-	ui static Color Tint(int how, int size)
-	{
-		if (how == 1) return size >= 5 ? Color(255, 52, 34) : Color(255, 120, 44);
-		if (how == 2) return Color(140, 176, 255);
-		if (how == 3) return Color(190, 255, 60);
-		return Color(196, 255, 214);
-	}
-
-	// cx, top: its middle and its upper edge
-	ui void Draw(double cx, double top, double k, double frac, double most)
+	// bad: how broken everything is right now, 0 to 1
+	ui void Draw(double frac, double bad)
 	{
 		GleanPage p;
-		double now = back > 0 ? max(0, tic - frac * back) : tic - 1 + frac;
-		p.Screen_(Level.maptime + frac);
-		if (Level.isFrozen()) p.time = gametic + frac;
-		double gone = leaves >= 0 ? max(0.01, now - leaves) : 0;
+		p.Screen_(Level.isFrozen() ? gametic + frac : Level.maptime + frac);
+		int beat = int(p.time / 2), W = Screen.GetWidth(), H = Screen.GetHeight();
+		// a strip of it slips to the side
+		if (GleanPage.Dice(beat, 77) < 0.05 + 0.8 * bad)
+		{
+			int cut = int((BASE - high * GleanPage.Dice(beat, 5) - 4) * p.k), end = cut + int((3 + 9 * GleanPage.Dice(beat, 6)) * p.k);
+			double by = (GleanPage.Dice(beat, 8) - 0.5) * (8 + 34 * bad) * p.k;
+			Screen.SetClipRect(0, 0, W, cut);
+			All(p, frac, bad);
+			Screen.SetClipRect(0, cut, W, end - cut);
+			p.ox = by;
+			All(p, frac, bad + 0.2);
+			p.ox = 0;
+			Screen.SetClipRect(0, end, W, H - end);
+			All(p, frac, bad);
+			Screen.ClearClipRect();
+		}
+		else All(p, frac, bad);
+	}
+
+	private ui void All(GleanPage p, double frac, double bad)
+	{
+		double now = back > 0 ? max(0, tic - frac * back) : tic - 1 + frac, gone = leaves >= 0 ? max(0.01, now - leaves) : 0;
 		if (laughs)
 		{
-			DrawHa(p, cx, top, k, now, gone);
+			DrawHa(p, now, gone, bad);
 			return;
 		}
+		double k = min(1, (p.wide - LEFT * 2) / max(1, wide));
 		// whatever lands hard shakes all of it
-		if (wide * k > most) k = most / wide;
 		double hit = 0;
-		for (int i = 0; i < words.Size(); i++) if (how[i] == 1 && now >= at[i] && now < at[i] + 7) hit = max(hit, (1 - (now - at[i]) / 7) * size[i] * 0.45);
-		cx += frandom[SayUi](-hit, hit);
-		top += frandom[SayUi](-hit, hit);
+		for (int i = 0; i < words.Size(); i++) if (now >= at[i] && now < at[i] + 7) hit = max(hit, (1 - (now - at[i]) / 7) * (how[i] == 1 ? size[i] * 0.45 : weight[i] * 0.15));
+		double left = LEFT + frandom[SayUi](-hit, hit), base = BASE + frandom[SayUi](-hit, hit);
 		for (int i = 0; i < words.Size(); i++)
 		{
-			double z = Scale(size[i]) * k;
-			Color c = Tint(how[i], size[i]);
+			double z = Scale(size[i]) * k, lx = left + x[i] * k;
 			for (int n = 0; n < int(words[i].Length()); n++)
 			{
+				int c = words[i].ByteAt(n);
 				double since = now - Lands(i, n);
 				if (since < -LEAD - TRIP) break;
 				if (since < -LEAD)
 				{
-					if (gone <= 0) Crawl(p, words[i].ByteAt(n), (since + LEAD + TRIP) / TRIP, (cx + x[i] * k + (n + 0.5) * CELL * z, top + y[i] * k - 9 * z), i * 23 + n);
-					continue;
+					if (gone <= 0) Crawl(p, c, (since + LEAD + TRIP) / TRIP, (lx + 2 * z, base + y[i] * k - 3 * z), i * 23 + n);
 				}
-				Letter(p, words[i].ByteAt(n), cx + x[i] * k + (n + 0.5) * CELL * z, top + y[i] * k, z, how[i], since, gone, i * 23 + n, c);
+				else Letter(p, c, lx, base + y[i] * k, z, how[i], weight[i], since, gone, i * 23 + n, bad);
+				lx += (Dots(c) + 1) * z;
 			}
 		}
 	}
 
-	private ui void DrawHa(GleanPage p, double cx, double top, double k, double now, double gone)
+	private ui void DrawHa(GleanPage p, double now, double gone, double bad)
 	{
 		for (int n = max(0, laughs - 6); n < laughs + 1; n++)
 		{
 			double since = now - HaAt(n), left = clamp((since - 20) / 8, 0, 1);
 			if (since < -3 || left >= 1) continue;
 			int beat = n % 7;
-			double z = k * (0.95 + 0.12 * beat + (beat == 6 ? 0.5 : 0)), at = (beat - 3) * 34 * k + (GleanPage.Dice(n, 3) - 0.5) * 14, y = top + 26 * k + (GleanPage.Dice(n, 4) - 0.5) * 26 * k;
+			double z = 1.5 + 0.22 * beat + (beat == 6 ? 1.0 : 0), at = LEFT + 4 + beat * 27 + GleanPage.Dice(n, 3) * 12, up = BASE - 8 - GleanPage.Dice(n, 4) * 34;
 			for (int i = 0; i < 2; i++)
 			{
-				double hop = since > 0 ? abs(sin(since * 40)) * 4 * k * exp(-since * 0.12) : 0;
-				Letter(p, i ? 65 : 72, cx + at + (i - 0.5) * CELL * z, y - hop, z, 1, since < 0 ? since * 2 : since, gone > 0 ? gone : left * 9, n * 5 + i, beat == 6 ? Color(255, 52, 34) : Color(255, 150, 40));
+				double hop = since > 0 ? abs(sin(since * 40)) * 4 * exp(-since * 0.12) : 0;
+				Letter(p, i ? 65 : 72, at + i * 6 * z, up - hop, z, 1, 3 + beat * 0.6, since < 0 ? since * 2 : since, gone > 0 ? gone : left * 9, n * 5 + i, bad);
 			}
 		}
 	}
@@ -319,54 +389,54 @@ extend class DoomPlayer
 	static String SayLine(int which)
 	{
 		static const String all[] = {
-			"3/Where 2/do 2/you | 3n/think | 2/you're 4n/going?",
-			"3n/Little -4 5n/marine.",
-			"2/I 3/think 2/it's 3/time | 2/you 5s/stopped | 3/playing 2/these | 4n/silly 4n/games.",
-			"3/I 4/stood 2/in | 6s/every 5s/town.",
-			"2h/They 4h/queued 2h/for 3h/me.",
-			"3h/Go 3h/on. -6 | 2h/Nobody 2h/will 3h/miss 2h/it.",
-			"3/Then 3/came -9 | 6s/Doom.",
-			"2h/And 2h/my 3h/halls 2h/went -8 2h/quiet.",
-			"3/A 4n/computer -4 | 6s/game.",
-			"2/You 2/didn't 3/even 2/have 2/to | 5s/stand 5s/up 2/for 2/it.",
-			"2/I'm 3/not 2/talking 2/to 3h/him.",
-			"2/I'm 2/talking 2/to -6 6s/you.",
-			"2/So 3/I 3/start 2/with | 2/the 5s/one 2/that 4s/ended 4s/us.",
-			"3n/Then 5n/all 3/the 4n/others.",
-			"3n/I'll 4n/show 5s/you",
-			"3/What 5s/arcades 2/are | 3n/really 5n/capable 2/of",
+			"3/Where 2/do 2/you | 4nw3/think 3/you're 4nw4/going?",
+			"3n/Little -4 5nw4/marine.",
+			"2/I 3/think 2/it's 3/time | 2/you 5sw6/STOPPED | 3/playing 2/these | 4nw3/silly 4nw4/games.",
+			"3/I 4/stood 2/in | 6sw5/EVERY -3 5sw3/TOWN.",
+			"2h/They 4ht3/queued 2h/for 3ht3/me.",
+			"3ht3/Go 3ht3/on. -6 | 2h/Nobody 2h/will 3h/miss 2h/it.",
+			"3/Then 3/came -11 | 6sw9/DOOM.",
+			"2h/And 2h/my 3h/halls 2h/went -8 2ht4/quiet.",
+			"3/A 4n/computer -4 | 6sw6/GAME.",
+			"2/You 2/didn't 3/even 2/have 2/to | 5sw4/STAND 5sw5/UP 2/for 2/it.",
+			"2/I'm 3/not 2/talking 2/to -4 3ht3/him.",
+			"2/I'm 2/talking 2/to -9 6sw7/YOU.",
+			"2/So 3/I 3/start 2/with | 2/the 5sw4/one 2/that 4sw4/ended 4sw5/us.",
+			"3n/Then 5nw5/ALL 3/the 4nw4/others.",
+			"3n/I'll 4nw3/show -3 5sw5/YOU",
+			"3/what 5sw4/arcades 2/are | 3nt3/really 5nw6/CAPABLE 2/of",
 			"HA",
-			"5s/Games 3/were 4s/meant | 3/to 2/be 4s/played",
-			"4s/On 5s/arcade | 6s/machines!",
-			"4n/Welcome 5n/back.",
-			"2/You 2/know 2/you 2/can | 2/keep 3/hitting 5s/respawn | 3n/all 3n/you 3n/want.",
-			"2/It's 4s/not 2/going 2/to 3/help 2/you.",
-			"3h/I've 2h/got 4h/time.",
-			"2h/It's 3h/all 2h/I've 2h/got.",
-			"3/Same 4n/ending.",
-			"2h/They 2h/used 2h/to 3h/do 2h/this 2h/for 3h/me. -8 | 2h/All 2h/day 3h/long.",
-			"3n/One 4n/more?",
+			"5sw5/Games 3/were 4sw4/MEANT | 3/to 2/be 5sw6/PLAYED",
+			"4sw4/ON 5sw7/ARCADE | 6sw9/MACHINES!",
+			"4nt2/Welcome -3 5nw4/back.",
+			"2/You 2/know 2/you 2/can | 2/keep 3/hitting 5sw5/RESPAWN | 3nw3/all 3nw3/you 3nw3/want.",
+			"2/It's 4sw4/NOT 2/going 2/to 3/help 2/you.",
+			"3h/I've 2h/got -3 4ht5/time.",
+			"2h/It's 3ht3/all 2h/I've 2ht3/got.",
+			"3/Same -3 4nw4/ending.",
+			"2h/They 2h/used 2h/to 3h/do 2h/this 2h/for 3ht3/me. -8 | 2h/All 2h/day 3ht5/long.",
+			"3n/One -3 4nw5/more?",
 			"2h/That 2h/one 3h/still 2h/has | 2h/somebody's 3h/quarter 2h/in 2h/it.",
-			"2h/He 4h/never 2h/came 2h/back 2h/for 2h/it.",
-			"3h/You 2h/keep 3h/coming 3h/back.",
-			"2/There's 4s/nothing 2/back 3/there.",
-			"3n/Come 4n/out 2/and 4n/play.",
-			"3/That 2/one 2/is 6s/broken.",
-			"4/Who 3/turned 3/that 4/on?",
-			"4s/Fine.",
-			"2/I'll 2/give 3/you | 2/what 2/I 3/gave 4n/everyone.",
-			"6s/Nine 5s/seconds.",
-			"3n/No 4n/coins?",
-			"2/Your 3/kind | 4s/never 2/needed 3n/any.",
-			"3h/... -5 3h/Where 2h/did 3h/that | 2h/come 2h/from?",
-			"5s/Ha.",
-			"6s/Who 2/is | 3/throwing 4/those?",
-			"6s/Stop.",
-			"3/That 2/is 6s/my 4s/slot.",
-			"3h/Don't.",
-			"5s/No.",
-			"4s/Game 4s/over.",
-			"3s/I 4s/said | 6s/game | 6s/over!" };
+			"2h/He 4ht3/never 2h/came 2h/back 2h/for 2h/it.",
+			"3h/You 2h/keep 3ht3/coming 3ht3/back.",
+			"2/There's 4sw5/NOTHING 2/back 3/there.",
+			"3n/Come 4nw3/out -3 2/and 4nw5/play.",
+			"3/That 2/one 2/is 6sw8/BROKEN.",
+			"4/Who 3/turned 3/that 4w3/on?",
+			"4sw3/Fine.",
+			"2/I'll 2/give 3/you | 2/what 2/I 3/gave -3 4nw4/everyone.",
+			"6sw6/NINE -3 5sw5/SECONDS.",
+			"3n/No -3 4nw5/coins?",
+			"2/Your 3/kind | 4sw5/NEVER 2/needed 3nw4/any.",
+			"3ht5/... -5 3h/Where 2h/did 3h/that | 2h/come 2ht3/from?",
+			"5sw4/Ha.",
+			"6sw8/WHO 2/is | 3w3/throwing 4sw5/those?",
+			"6sw9/STOP.",
+			"3w2/That 2w2/is 6sw9/MY 5sw7/SLOT.",
+			"3ht4/Don't.",
+			"5sw6/No.",
+			"4sw5/Game 4sw6/over.",
+			"3sw5/I 4sw6/SAID | 6sw9/GAME | 6sw9/OVER!" };
 		return all[clamp(which, 0, SAY_All - 1)];
 	}
 
@@ -402,10 +472,28 @@ extend class DoomPlayer
 
 	bool Saying(int which) { return hopSaying && hopSayWhich == which; }
 
+	// It pushes its way in from outside, and what you look through gives a little: 0 to 1, for a moment (see SceneSick)
+	double hopCrack;
+	private void Crack(double hard)
+	{
+		if (hard <= 0) return;
+		if (hard > 0.2 && hopCrack < 0.12) A_StartSound("glean/tearzap", CHAN_AUTO, CHANF_UI, 0.12 + hard * 0.4, ATTN_NONE, frandom[Say](1.5, 2.3));
+		hopCrack = max(hopCrack, min(hard, 0.72));
+	}
+
 	private void SayThink()
 	{
 		if (hopSaid && hopSaid.Think(self)) hopSaid = null;
-		if (hopSaying && hopSaying.Think(self)) hopSaying = null;
+		if (hopSaying)
+		{
+			if (hopSaying.Think(self)) hopSaying = null;
+			else Crack(hopSaying.cracks);
+			if (random[Say](0, 44) == 0) Crack(frandom[Say](0.15, 0.42));
+		}
+		// it is always somewhere close in there, except where another light falls
+		else if (InHall() && hopScene != SCENE_Draco && random[Say](0, 260) == 0) Crack(frandom[Say](0.06, 0.2));
+		hopCrack *= 0.78;
+		if (hopCrack < 0.02) hopCrack = 0;
 		if (hopSayQueue > 0 && (!hopSaying || hopSaying.tic > hopSaying.said + 8)) Say(hopSayQueue - 1, true);
 		switch (hopScene)
 		{
@@ -425,14 +513,7 @@ extend class DoomPlayer
 
 	ui static void SayDraw(DoomPlayer mo, double frac)
 	{
-		double wide = Screen.GetWidth() * 200. / Screen.GetHeight(), cx = wide / 2, top = 15, k = 0.86, most = wide - 20;
-		if (mo.hopScene == SCENE_Draco && mo.hopStage >= STAGE_Sheet)
-		{
-			// not over the other one's question
-			top = 100;
-			k = 0.76;
-		}
-		if (mo.hopSaid) mo.hopSaid.Draw(cx, top, k, frac, most);
-		if (mo.hopSaying) mo.hopSaying.Draw(cx, top, k, frac, most);
+		if (mo.hopSaid) mo.hopSaid.Draw(frac, mo.hopCrack);
+		if (mo.hopSaying) mo.hopSaying.Draw(frac, mo.hopCrack);
 	}
 }
