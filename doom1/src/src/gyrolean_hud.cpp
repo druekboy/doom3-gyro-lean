@@ -897,6 +897,113 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawArcade)
 	return 0;
 }
 
+// A coin, a real one: thick, with a ribbed edge, an arrow on its head and a star on its tail. n is the way its head looks
+// (x right, y up, z towards you), roll how far it has turned about that. Seen from a little above
+DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawCoin)
+{
+	PARAM_PROLOGUE;
+	PARAM_FLOAT(cx); PARAM_FLOAT(cy); PARAM_FLOAT(cell); PARAM_FLOAT(radius); PARAM_FLOAT(nx); PARAM_FLOAT(ny); PARAM_FLOAT(nz); PARAM_FLOAT(roll); PARAM_FLOAT(time);
+	static const PalEntry gold[] = { PalEntry(255, 46, 22, 10), PalEntry(255, 104, 56, 12), PalEntry(255, 164, 98, 14), PalEntry(255, 218, 150, 26), PalEntry(255, 250, 204, 58), PalEntry(255, 255, 238, 138), PalEntry(255, 255, 255, 232) };
+	static const uint8_t order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+	const double tip = 20 * 3.14159265358979 / 180, thick = 0.15;
+	DVector3 n(nx, ny * cos(tip) - nz * sin(tip), ny * sin(tip) + nz * cos(tip));
+	if (n.Length() < 0.01) return 0;
+	n.MakeUnit();
+	DVector3 u = DVector3(0, 1, 0) ^ n;
+	if (u.Length() < 0.05) u = DVector3(1, 0, 0);
+	u.MakeUnit();
+	const DVector3 v0 = n ^ u, u0 = u;
+	const DVector3 a = u0 * cos(roll) + v0 * sin(roll), b = v0 * cos(roll) - u0 * sin(roll), light = DVector3(-0.48, 0.66, 0.58);
+	// what is stamped on it: 1 = higher than the ground
+	auto stamp = [](double p, double q, bool head) -> double
+	{
+		const double r = sqrt(p * p + q * q);
+		if (r > 0.84) return 1;
+		if (r > 0.76) return 0;
+		if (head)
+		{
+			if (p > -0.52 && p <= 0.06 && fabs(q) < 0.19) return 1;
+			return p > 0.02 && p < 0.60 && fabs(q) < (0.60 - p) * 0.98 ? 1 : 0;
+		}
+		double w = atan2(q, p) / (2 * 3.14159265358979) * 5;
+		w = fabs(w - floor(w + 0.5)) * 2;
+		return r < 0.58 - 0.34 * w ? 1 : 0;
+	};
+	const int R = int(ceil(radius)) + 2, S = R * 2 + 1;
+	static TArray<int> tone;
+	tone.Resize(S * S);
+	for (int y = 0; y < S; y++) for (int x = 0; x < S; x++)
+	{
+		const double X = (x - R) / radius, Y = (R - y) / radius, An = X * n.X + Y * n.Y;
+		int& t = tone[y * S + x];
+		t = -1;
+		double best = -9, l = 0;
+		if (fabs(n.Z) > 0.02)
+		{
+			const double h = n.Z > 0 ? thick : -thick, Z = (h - An) / n.Z;
+			const DVector3 P(X, Y, Z), q = P - n * h;
+			if (q.LengthSquared() <= 1)
+			{
+				const bool head = n.Z > 0;
+				const double p = q | a, s = (q | b) * (head ? 1 : -1), e = 1.15 / radius;
+				const DVector3 face = head ? n : -n;
+				const double here = stamp(p, s, head);
+				// light and shadow at the edges of what stands out
+				const double dx = stamp(p + e, s, head) - stamp(p - e, s, head), dy = stamp(p, s + e, head) - stamp(p, s - e, head);
+				const DVector3 slope = (a * -dx + b * -dy * (head ? 1 : -1)) * 0.75;
+				l = 0.30 + 0.52 * std::max(0., face | light) + (slope | light) * 0.62 + here * 0.10;
+				const double run = fmod((p + s * 0.6) + n.X * 3.1 + n.Y * 2.3 + 40, 2.6);		// a gleam that wanders as it turns
+				if (run < 0.24) l += 0.34;
+				best = Z;
+			}
+		}
+		if (const double A = 1 - n.Z * n.Z; best < -8 && A > 0.0004)
+		{
+			const double B = -An * n.Z, C = X * X + Y * Y - An * An - 1, D = B * B - A * C;
+			if (D >= 0)
+			{
+				const double Z = (-B + sqrt(D)) / A;
+				const DVector3 P(X, Y, Z);
+				const double along = P | n;
+				if (fabs(along) <= thick)
+				{
+					const DVector3 out = P - n * along;
+					const double w = atan2(out | b, out | a) / (2 * 3.14159265358979) * 44;
+					l = 0.16 + 0.62 * std::max(0., out | light) + (int(floor(w)) & 1 ? 0.10 : -0.14);
+					if (fabs(along) > thick * 0.72) l += 0.16;		// its rims
+					best = Z;
+				}
+			}
+		}
+		if (best < -8) continue;
+		t = std::clamp(int(l * 6.4 + order[y & 3][x & 3] / 16. * 0.7), 0, 6);
+	}
+	for (int y = 0; y < S; y++) for (int x = 0; x < S;)
+	{
+		auto look = [&](int X) -> int
+		{
+			const int t = tone[y * S + X];
+			if (t >= 0) return t;
+			for (int d = 0; d < 4; d++)
+			{
+				const int xx = X + (d == 0) - (d == 1), yy = y + (d == 2) - (d == 3);
+				if (xx >= 0 && yy >= 0 && xx < S && yy < S && tone[yy * S + xx] >= 0) return 9;
+			}
+			return -1;
+		};
+		const int c = look(x);
+		int run = x + 1;
+		while (run < S && look(run) == c) run++;
+		if (c >= 0)
+		{
+			const int l = int(cx + (x - R - 0.5) * cell), t = int(cy + (y - R - 0.5) * cell);
+			Piece(l, t, int(cx + (run - R - 0.5) * cell) - l, int(cy + (y - R + 0.5) * cell) - t, c == 9 ? PalEntry(255, 22, 9, 8) : gold[c]);
+		}
+		x = run;
+	}
+	return 0;
+}
+
 // The sign for "as much as you like": two sparks chase each other through it
 DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawEndless)
 {

@@ -314,3 +314,21 @@ def backwards(s):
 bw = backwards(5.2); save('backwards', mix((0, bw), (5.05, .9*kick(T(.5), 200, 40, .14))), .85, 1.2)
 # born again: one deep breath in, and something new in your hands
 t = T(1.9); save('reborn', mix((0, .8*air(.8, 380, 1700, .7)[::1]), (.62, .9*np.tanh(2*np.sin(glide(T(1.2), 130, 36, .1))*np.exp(-T(1.2)/.35))), (.62, .5*np.concatenate([.35*crush(square(2*np.pi*440*2**(s/12)*T(.07), .25), 3, 4) for s in (0, 7, 12, 15, 19, 24)] + [.35*crush(square(2*np.pi*440*4*T(.7), .25), 3, 4)*np.exp(-T(.7)/.2)])), (.62, .35*current(.8, 70)*np.exp(-T(.8)/.25))), .8, 1.2)
+
+# --- THE COINS OF "CONTINUE?": they fall, they bounce, they roll to rest; somebody gives them; you close your hand
+for i, f0 in enumerate((2650, 3050, 3480)): save(f'coinhit{i+1}', ting(f0, .34, .09) + .25*ting(f0*1.37, .34, .04), .6, .8)
+q = T(.16); save('cointake', .6*ting(2300, .16, .03) + .5*filt(noise(q), 'band', [500, 2500])*np.exp(-q/.02), .5)
+t = T(2.4); warm = sum(np.sin(2*np.pi*f*t*(1+.0012*k))*np.exp(-np.maximum(t-.05*k, 0)/(1.1-.12*k))*np.minimum(np.maximum(t-.05*k, 0)/.03, 1)*a for k, (f, a) in enumerate(((523.25, .6), (659.26, .5), (783.99, .45), (1046.5, .35), (1318.5, .25)))); save('gift', warm + .12*filt(noise(t), 'band', [2000, 6000])*np.exp(-t/.5), .5, .6)
+
+# --- TWO JOLTS AND AN ENGINE. A shock that goes through him and dies; a harder one, a gasp, and it dies too; the third one
+# catches: stroke after stroke, closer and closer, until it runs
+def shock(k):
+    q = T(.9); return .9*np.tanh((2+k)*np.sin(glide(q, 150+60*k, 38, .04))*np.exp(-q/(.12+.06*k))) + .5*current(.9, 80+30*k, 2)*np.exp(-q/(.10+.08*k)) + .35*crush(square(glide(q, 300*2**k, 90, .18), .25), 3, 4)*np.exp(-q/(.12+.1*k)) + .4*click(q)
+save('jolt1', mix((0, shock(0)), (.34, .35*np.sin(glide(T(.3), 70, 40, .04))*np.exp(-T(.3)/.07))), .85, 1.2)
+q = T(.9); gasp = filt(noise(q), 'band', [500, 3200])*np.sin(np.pi*np.clip(q/.75, 0, 1)**.7)**1.6; down = T(.8)
+save('jolt2', mix((0, shock(1)), (.31, .8*shock(1)), (.36, .55*gasp), (1.0, .4*crush(square(2*np.pi*np.cumsum(330*2**(-2.2*down/.8))/R, .25), 3, 4)*np.exp(-down/.35))), .95, 1.3)
+def chug(k):          # one stroke of an engine that wants to run
+    q = T(.34); f0 = 46+5*k; thump = np.tanh(2.6*np.sin(glide(q, 190, f0, .03))*np.exp(-q/.085)); putt = filt(saw(2*np.pi*f0*2*q)*(1+.6*square(2*np.pi*(26+4*k)*q)), 'low', 700+260*k)*np.exp(-q/.10); air_ = filt(noise(q), 'band', [300, 2200+500*k])*np.exp(-np.abs(q-.05)/.05)
+    return thump + .75*putt + .45*air_
+st = [x/35 for x in (0, 17, 31, 42, 51, 58, 64, 69)]; t = T(2.75); o = np.clip((t-.6)/1.45, 0, 1)**2; ch = sum(crush(square(2*np.pi*110*2**(s/12)*t*(1+.002*k), .25+.05*k), 4, 4) for k, s in enumerate((0, 7, 12, 15, 19, 24)))/6; end = 72/35
+save('surge', mix(*[(a, (.65+.07*k)*chug(k)) for k, a in enumerate(st)], *[(a, .18*crush(square(2*np.pi*note(220, min(k, 5))*2*T(.12), .25), 3, 4)*np.exp(-T(.12)/.05)) for k, a in enumerate(st)], (0, .75*filt(ch, 'low', 4200)*o*np.where(t < end, 1, np.exp(-(t-end)/.16))), (0, .3*chipnoise(2.75, 800, 9000, 1.6)*o*(t < end)), (end, 1.1*kick(T(.6), 360, 34, .22)), (end, .5*filt(noise(T(.4)), 'high', 1500)*np.exp(-T(.4)/.07))), .95, 1.4)
