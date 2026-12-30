@@ -49,6 +49,7 @@ void main()
 		float rim = radius * (1.0 + 0.09 * lick) + pow(hash(vec2(floor(way * 13.0), beat)), 6.0) * (26.0 + radius * 0.16);
 		// where it stands on the ground it burns: the fire of the bar's horns, from GNFRING, four pictures of 25 by 34
 		float level = length(w.xy) / deep, slope = high / deep, turn_ = atan(w.y, w.x);
+		if (door.x * door.x + door.y * door.y < 0.5)
 		{
 			float many = exp2(floor(log2(max(radius, 30.0) / 34.0) + 0.5)) * 1.2732395, spot = floor(turn_ * many);
 			vec4 got = vec4(0.0);
@@ -84,6 +85,12 @@ void main()
 			}
 		}
 		float in_ = rim - away + (hash(q.xy + q.z * 7.0) - 0.5) * cube * 1.3;
+		if (door.x * door.x + door.y * door.y > 0.5)
+		{
+			// everything on that side of a door. Its edge crackles along the doorstep
+			float along = dot(mid, vec2(-door.y, door.x));
+			in_ = dot(mid, door.xy) - door.z + sin(along * 0.11 + tick * 0.23) * 4.0 + sin(along * 0.31 - tick * 0.41) * 2.0 + (hash(q.xy + q.z * 7.0 + beat) - 0.5) * cube * 1.6;
+		}
 		float band = 5.0 + radius * 0.03;
 		if (in_ < 0.0)
 		{

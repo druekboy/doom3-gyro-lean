@@ -1,7 +1,7 @@
 // Gyro Lean: a tear. Doom's world has a hole in it, nailed to one spot in the air, and behind it is somewhere else: an
-// endless dark hall of arcade machines. tearAt: its middle in the world, tearSize: half its width, half its height, how
+// warehouse full of old arcade machines, seen from where you will wake up (GNTHALL is a picture of it). tearAt: its middle in the world, tearSize: half its width, half its height, how
 // high its middle is above the floor, and the way it looks. open: x how far it has ripped upwards, y sideways, z how
-// close you are.
+// close you are, w how much of its light gets through to you.
 const float PI = 3.14159265;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 hue(float h)
@@ -14,111 +14,22 @@ vec3 hue(float h)
 	if (h < 5.0) return vec3(0.11, 0.59, 1.0);
 	return vec3(0.77, 0.25, 1.0);
 }
-vec4 pic(vec2 p) { return texture(Hall, (floor(p) + 0.5) / vec2(384.0, 160.0)); }
 
-// ---- behind it. o: where you look in, seen from the middle of the hall's floor, v: which way (x right, y in, z up)
-const float SIDE = 54.0, PITCH = 54.0, WIDE = 34.0 * 1.28, HIGH = 76.0 * 1.28, TOP = 126.0;
-
-vec3 machine(float n, float side, float u, float z, float far)
-{
-	float seed = hash(vec2(n, side)), which = floor(seed * 8.0);
-	float beat = floor(time * (1.6 + seed) + seed * 7.0);
-	vec4 t = pic(vec2(which * 34.0 + (side > 0.0 ? WIDE - 0.01 - u : u) / 1.28, (mod(beat, 2.0) * HIGH + HIGH - 0.01 - z) / 1.28));
-	// one of them has a bad contact
-	float bad = seed > 0.86 ? step(0.45, hash(vec2(n, floor(time * 11.0)))) : 1.0;
-	return t.a > 0.8 ? t.rgb * bad * exp(-far / 1500.0) : t.rgb * (0.55 + 0.75 * exp(-far / 260.0)) * exp(-far / 800.0);
-}
-
-vec3 signOf(float n, float side)		// the colour that this one throws on the floor
-{
-	vec4 t = pic(vec2(floor(hash(vec2(n, side)) * 8.0) * 34.0 + 5.0, 9.0));
-	return t.rgb;
-}
-
+// ---- behind it. o: where you look in, seen from the middle of the hall's floor, v: which way (x right, y in, z up).
+// The picture hangs on the walls, the floor and the roof that it was taken of, so that it moves the way a room does
+const float SIDE = 78.0, TOP = 330.0, EYE = 41.0;
 vec3 hall(vec3 o, vec3 v)
 {
 	if (v.y < 0.0) { v.y = -v.y; v.x = -v.x; o.x = -o.x; }		// from behind it looks the same
 	v.y = max(v.y, 0.0001);
-	float first = 6.0, best = 1e9;
-	vec3 c = vec3(0.012, 0.006, 0.03);
-	// the floor and the ceiling
-	float tz = v.z < 0.0 ? -o.z / v.z : (TOP - o.z) / max(v.z, 0.0001), tx = (sign(v.x) * SIDE - o.x) / (abs(v.x) < 0.0001 ? 0.0001 * sign(v.x + 0.00001) : v.x);
-	if (tz < tx)
-	{
-		vec2 p = o.xy + v.xy * tz;
-		float far = p.y, fog = exp(-far / 620.0);
-		best = tz;
-		if (v.z < 0.0)
-		{
-			vec4 rug = pic(vec2(272.0, 0.0) + mod(floor(p * 0.8), 64.0));
-			c = rug.rgb * 0.8 * fog + vec3(0.5, 0.6, 1.0) * smoothstep(300.0, 1700.0, far) * exp(-abs(p.x) / 40.0) * 0.5;
-			float n = floor((far - first) / PITCH), u = abs(fract((far - first) / PITCH) - 0.403) * PITCH;
-			for (int k = 0; k < 2; k++)
-			{
-				float s = k == 0 ? -1.0 : 1.0, d = SIDE - s * p.x;
-				float g = exp(-d / 26.0) * smoothstep(30.0, 8.0, u);
-				c += signOf(n, s) * (rug.rgb * 2.2 + 0.22) * g * fog;
-			}
-		}
-		else
-		{
-			float a = abs(abs(p.x) - 20.0);
-			vec3 tone = p.x < 0.0 ? vec3(1.0, 0.18, 0.66) : vec3(0.1, 0.85, 1.0);
-			float dash = step(0.12, fract(far / 96.0));
-			// tiles, and the signs below shine up at them
-			vec2 tile = abs(fract(p / 27.0) - 0.5);
-			float n = floor((far - first) / PITCH), u = abs(fract((far - first) / PITCH) - 0.403) * PITCH;
-			for (int k = 0; k < 2; k++)
-			{
-				float s = k == 0 ? -1.0 : 1.0;
-				c += signOf(n, s) * (max(tile.x, tile.y) > 0.46 ? 0.05 : 0.30) * exp(-(SIDE - s * p.x) / 24.0) * smoothstep(34.0, 6.0, u) * fog;
-			}
-			c += (a < 1.6 ? mix(tone, vec3(1.0), 0.45) * dash * exp(-far / 1300.0) : tone * 0.20 * exp(-a / 9.0) * fog * dash);
-		}
-	}
-	else
-	{
-		float s = sign(v.x), far = o.y + v.y * tx, z = o.z + v.z * tx;
-		float n = floor((far - first) / PITCH), u = far - first - n * PITCH;
-		best = tx;
-		if (n >= 0.0 && z < HIGH)
-		{
-			if (u < WIDE) c = machine(n, s, u, z, far);
-			else
-			{
-				// between two of them: the side of the next, or the dark, or something in it
-				float more = (PITCH - u) * abs(v.x) / v.y, zz = z + v.z * more / max(abs(v.x), 0.0001);
-				if (more < 30.0) c = signOf(n + 1.0, s) * 0.10 * exp(-more / 12.0) * exp(-far / 500.0);
-				float seed = hash(vec2(n, s + 5.0)), awake = step(1.0 - 0.9 * open.z, seed) * step(0.12, fract(time * 0.23 + seed * 9.0));
-				vec2 e = vec2(abs(u - WIDE - 5.0) - 2.4, z - 40.0 - 14.0 * fract(seed * 7.0));
-				if (awake > 0.5 && abs(e.x) < 1.3 && abs(e.y) < 1.1) c = hue(seed * 37.0) * exp(-far / 900.0);
-			}
-		}
-	}
-	// the last one, at the very end, is only white
-	float te = (1700.0 - o.y) / v.y;
-	if (te < best)
-	{
-		vec2 p = vec2(o.x + v.x * te, o.z + v.z * te);
-		float snow = 0.75 + 0.25 * hash(floor(p / 6.0) + floor(time * 24.0));
-		c = abs(p.x) < 22.0 && p.y < 98.0 ? (p.y > 48.0 && p.y < 84.0 && abs(p.x) < 17.0 || p.y > 88.0 ? vec3(1.0) * snow : vec3(0.30, 0.36, 0.55)) : vec3(0.75, 0.82, 1.0) * exp(-length((p - vec2(0.0, 62.0)) / vec2(130.0, 90.0)) * 0.9) * (0.8 + 0.2 * hash(vec2(floor(time * 12.0), 1.0)));
-		best = te;
-	}
-	// whoever stands in the aisle. Each time you look they are nearer
-	for (int k = 5; k >= 0; k--)
-	{
-		float i = float(k), step_ = floor(open.z * 9.0 + hash(vec2(i, 4.0)) * 0.9), y = 190.0 + i * 130.0 + hash(vec2(i, 9.0)) * 70.0 - step_ * (14.0 + 5.0 * i), t = (y - o.y) / v.y;
-		if (open.z < 0.02 + i * 0.05 || t > best) continue;
-		float x = (hash(vec2(i, 2.0)) - 0.5) * 52.0, big = 1.75 + 0.35 * hash(vec2(i, 7.0));
-		vec2 q = vec2((o.x + v.x * t - x) / big + 14.0, 44.0 - (o.z + v.z * t) / big);
-		if (q.x < 0.0 || q.x >= 28.0 || q.y < 0.0 || q.y >= 44.0) continue;
-		vec2 at = vec2(272.0 + mod(i * 3.0, 4.0) * 28.0, 64.0) + q;
-		vec4 f = pic(at);
-		if (f.a < 0.3) continue;
-		bool rim = pic(at + vec2(1.0, 0.0)).a < 0.3 && q.x < 27.0 || pic(at - vec2(1.0, 0.0)).a < 0.3 && q.x > 1.0 || pic(at - vec2(0.0, 1.0)).a < 0.3 && q.y > 1.0;
-		best = t;
-		c = f.a > 0.8 ? f.rgb * step(0.08, fract(time * 0.31 + hash(vec2(i, 3.0)))) : rim ? vec3(0.10, 0.07, 0.20) : vec3(0.008, 0.0, 0.02);
-	}
+	float t = min((v.z < 0.0 ? -o.z : TOP - o.z) / (abs(v.z) < 0.0001 ? 0.0001 : v.z), (sign(v.x) * SIDE - o.x) / (abs(v.x) < 0.0001 ? 0.0001 * sign(v.x + 0.00001) : v.x));
+	vec3 p = o + v * min(t, 6000.0);
+	p.y = p.y * 0.42 + 50.0;									// narrower than it is, so that you see what stands in there
+	vec2 at = vec2(p.x / p.y / 1.3333, (p.z - EYE) / p.y / 0.625) * 0.5 + 0.5;
+	at = clamp(at, 0.002, 0.998);
+	vec3 c = texture(Hall, vec2(at.x, 1.0 - at.y)).rgb;
+	// screens never quite still
+	c *= 1.25 + 0.12 * (hash(vec2(floor(time * 9.0), floor(at.x * 9.0))) - 0.5);
 	return c;
 }
 
@@ -182,7 +93,7 @@ void main()
 	{
 		vec3 w = ray * min(deep, 9000.0) - to;
 		float up = max(0.0, abs(w.z) - tearSize.y * 0.7), d = length(vec3(w.xy, up));
-		float glow = open.y * (0.85 + 0.15 * hash(vec2(beat, 7.0))) / (1.0 + pow(d / 95.0, 2.0)) * smoothstep(520.0, 160.0, d);
+		float glow = open.w * open.y * (0.85 + 0.15 * hash(vec2(beat, 7.0))) / (1.0 + pow(d / 95.0, 2.0)) * smoothstep(520.0, 160.0, d);
 		if (deep < 8000.0 && glow > 0.003)
 		{
 			// soft, it is Doom's light; only its colour is wrong, and wanders
@@ -215,7 +126,7 @@ void main()
 		o.x += slip;
 		o.y = max(o.y, 0.0);
 		vec3 inside = hall(o, v);
-		inside *= 1.45;
+		inside *= 2.0;
 		if (mod(floor(spot.y * res.y / cell), 2.0) > 0.5) inside *= 0.86;
 		// the edge burns
 		vec3 tone = hue(along / 7.0 + tick * 0.22);

@@ -4,7 +4,7 @@
 
 extend class DoomPlayer
 {
-	const GIFT_AT = 100;			// tics into the second run
+	const GIFT_AT = 176;			// tics into the second run
 	const GIFT_LANDS = 66;			// it has come down, and hangs there
 	const GIFT_NAME = 74;
 	const GIFT_TAKE = 128;			// it drops into your hand
@@ -19,6 +19,20 @@ extend class DoomPlayer
 		if (hopScene != SCENE_Second) return 0;
 		int t = hopSceneTic - GiftBurn(5);
 		return t < 4 ? 2 : t < 16 ? 1 : 0;
+	}
+
+	// --- level one, again
+	void SecondStart()
+	{
+		SceneSet(SCENE_Second);
+		A_StartSound("glean/reborn", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+		A_SetPitch(0);
+	}
+
+	void SecondThink()
+	{
+		LessonThink();
+		GiftThink(hopSceneTic - GIFT_AT);
 	}
 
 	private void GiftThink(int t)
@@ -42,12 +56,27 @@ extend class DoomPlayer
 
 class GleanGift ui
 {
+	private static double mid_(GleanPage p) { return p.wide / 2; }
+
 	static void Draw(DoomPlayer mo, double frac)
 	{
 		double t = mo.hopSceneTic + frac - DoomPlayer.GIFT_AT;
-		if (t < 0 || t > DoomPlayer.GIFT_DONE) return;
+		if (t > DoomPlayer.GIFT_DONE) return;
 		GleanPage p;
 		p.Screen_(mo.hopSceneTic + frac);
+		// one nought of its words has been left behind. It creeps along the edge, until the gold comes for it
+		double creeps = mo.hopSceneTic + frac - 40, eaten = t - DoomPlayer.GIFT_MELT - 9;
+		if (creeps > 0 && eaten < 5)
+		{
+			double way = creeps * 0.62 + 2 * sin(creeps * 11), zx = way < 60 ? 62 - way : 3, zy = way < 60 ? 188 : max(24, 188 - (way - 60)), s = 0.8 * (eaten > 0 ? 1 - eaten / 5 : 1);
+			p.Plain("GNBIT0", zx - 2 * s, zy - 3 * s, s, min(1, creeps / 10), eaten > 0 ? Color(255, 214, 70) : (int(p.time) * 7919 % 31) < 2 ? Color(255, 255, 255) : Color(110, 255, 130));
+			if (eaten > -9)
+			{
+				double g = clamp((eaten + 9) / 9, 0, 1), px = mid_(p) + (zx - mid_(p)) * g, py = 153 + (zy - 153) * g;
+				for (int i = 0; i < 6; i++) p.Box(px + (mid_(p) - zx) * i * 0.03 - 2, py + (153 - zy) * i * 0.03 - 2, 4 - i * 0.5, 4 - i * 0.5, i < 2 ? Color(255, 255, 250, 214) : Color(255, 255, 208, 62));
+			}
+		}
+		if (t < 0) return;
 		double mid = p.wide / 2, fall = clamp((t - 8) / (DoomPlayer.GIFT_LANDS - 8), 0, 1), drop = clamp((t - DoomPlayer.GIFT_TAKE) / (DoomPlayer.GIFT_MELT - DoomPlayer.GIFT_TAKE), 0, 1), gone = t - DoomPlayer.GIFT_MELT;
 		// the same light that threw you the others: warm, and nothing of theirs
 		double lit = min(1, t / 10) * clamp((DoomPlayer.GIFT_MELT + 8 - t) / 14, 0, 1);

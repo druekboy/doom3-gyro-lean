@@ -332,6 +332,29 @@ glean/talkha3 "sounds/glean/talkha3.wav"
 glean/talkha4 "sounds/glean/talkha4.wav"
 $random glean/talk { glean/talk1 glean/talk2 glean/talk3 glean/talk4 }
 $limit glean/talk 3
+glean/halllaugh "sounds/glean/halllaugh.wav"
+glean/hanglaugh "sounds/glean/hanglaugh.wav"
+glean/blast "sounds/glean/blast.wav"
+glean/hallhum "sounds/glean/hallhum.wav"
+glean/press "sounds/glean/press.wav"
+glean/crawl "sounds/glean/crawl.wav"
+glean/glassbreak "sounds/glean/glassbreak.wav"
+glean/topple1 "sounds/glean/topple1.wav"
+glean/topple2 "sounds/glean/topple2.wav"
+glean/topple3 "sounds/glean/topple3.wav"
+glean/foot1 "sounds/glean/foot1.wav"
+glean/foot2 "sounds/glean/foot2.wav"
+glean/foot3 "sounds/glean/foot3.wav"
+glean/foot4 "sounds/glean/foot4.wav"
+glean/sheet "sounds/glean/sheet.wav"
+glean/screensoff "sounds/glean/screensoff.wav"
+glean/monclick "sounds/glean/monclick.wav"
+glean/starlight "sounds/glean/starlight.wav"
+$random glean/topple { glean/topple1 glean/topple2 glean/topple3 }
+$random glean/foot { glean/foot1 glean/foot2 glean/foot3 glean/foot4 }
+$limit glean/crawl 4
+$limit glean/press 4
+$rumble glean/blast
 glean/pop "sounds/glean/pop.wav"
 glean/kept "sounds/glean/kept.wav"
 glean/shatter "sounds/glean/shatter.wav"
@@ -432,7 +455,6 @@ glean/coinin "sounds/glean/coinin.wav"
 glean/credit "sounds/glean/credit.wav"
 glean/revive "sounds/glean/revive.wav"
 $limit glean/door 2
-glean/rip "sounds/glean/rip.wav"
 glean/tearhum "sounds/glean/tearhum.wav"
 glean/tearzap1 "sounds/glean/tearzap1.wav"
 glean/tearzap2 "sounds/glean/tearzap2.wav"
@@ -441,7 +463,6 @@ glean/brown "sounds/glean/brown.wav"
 glean/deadsw "sounds/glean/deadsw.wav"
 glean/tearin "sounds/glean/tearin.wav"
 $random glean/tearzap { glean/tearzap1 glean/tearzap2 glean/tearzap3 }
-$rumble	glean/rip	GLEANBIG
 $rumble	glean/tearin	GLEANBIG
 $random glean/coin { glean/coin1 glean/coin2 glean/coin3 }
 $limit glean/coin1 6
@@ -488,4 +509,3 @@ $volume glean/ultend 0.85
 glean/mount dspstop
 glean/lock dsdorcls
 // a fist drawn back
-glean/draw dssgcock

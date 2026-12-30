@@ -321,7 +321,7 @@ static int Power()
 	static const FName scene("hopScene"), tic("hopSceneTic");
 	if (!mo || !mo->IsKindOf(marine)) return 1;
 	const int at = mo->IntVar(scene);
-	if (at == 6 || at == 7 || at == 9 || at == 8 && mo->IntVar(tic) < 90) return 6;		// what the machine does has all of its colours
+	if (at == 6 || at == 7 || at >= 9 || at == 8 && mo->IntVar(tic) < 90) return 6;		// what the machine does has all of its colours
 	return std::clamp(mo->IntVar(power), 1, 6);
 }
 static int one = -1;		// only this colour, for a moment

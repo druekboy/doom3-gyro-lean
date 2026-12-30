@@ -354,3 +354,59 @@ def ha(k):
     breath = filt(noise(t), 'band', (900, 3500))*np.exp(-t/.018)
     return crush(np.tanh(1.6*(body*np.clip((t-.012)/.012, 0, 1)*np.exp(-t/.07) + .8*breath)), 5, 4)
 for i, k in enumerate((0, 2, 4, 7)): save(f'talkha{i+1}', ha(k), .75, 1.2)
+
+# ---- how a computer laughs. A stuck sound stutters, stumbles, finds a rhythm; then a hall full of machines answers in it
+def reverb(x, s=1.6, wet=.5, lp=3200):
+    n = int(R*s); ir = rng.normal(0, 1, n)*np.exp(-np.arange(n)/(R*s/5.5)); ir = filt(ir, 'low', lp); ir /= np.sqrt((ir**2).sum()); m = len(x)+n; y = np.fft.irfft(np.fft.rfft(x, m)*np.fft.rfft(ir, m), m); return np.pad(x, (0, n))+wet*y
+def hanglaugh():
+    t = T(.036); grain = crush(np.sin(2*np.pi*196*t)*.5+saw(2*np.pi*98*t)*.6+.35*noise(t), 5, 4)*np.clip(np.minimum(t, .036-t)/.002, 0, 1)
+    out = np.zeros(int(R*8.4)); at = 0.
+    def put(x, a, g): i = int(a*R); out[i:i+len(x)] += x[:max(0, len(out)-i)]*g
+    while at < 1.5: put(grain, at, .75); at += .0405                                      # it hangs
+    for k, d in enumerate((.05, .05, .13, .05, .19, .05, .05, .24, .11, .28)): put(grain, at, .75); at += d         # it stumbles
+    beats, g = [], []
+    for bar in range(3):                                                                    # ha ha ha ha ha HAA
+        for k, (d, v) in enumerate(((.17, .8), (.17, .9), (.17, 1.), (.17, .95), (.17, 1.), (.52, 1.3))): beats.append((at, v, k, bar)); at += d*(1-.05*bar)
+    for a, v, k, bar in beats:
+        rate = 1.10-.045*k; n = 3 if k < 5 else 7
+        for j in range(n): put(np.interp(np.arange(0, len(grain)-1, rate), np.arange(len(grain)), grain), a+j*.034, v*(.9-.05*j)*(.85 if bar else .7))
+    end = at; tune = (0, -1, -2, -3, -5, -8)
+    for m in range(46):                                                                     # the hall
+        root = 440*2**(rng.integers(-7, 8)/12)/rng.choice((4, 8, 8, 16)); late = rng.uniform(0, .05); g_ = rng.uniform(.25, 1)/7.; du = rng.choice((.5, .25, .125)); on = rng.choice((0, 1, 1))
+        for a, v, k, bar in beats:
+            if bar < on: continue
+            q = T(.15 if k < 5 else .46); f_ = root*2**(tune[k]/12); put(crush(square(glide(q, f_*1.06, f_*.94, .05), du), 6, 3)*env(q, .004, .06 if k < 5 else .2), a+late, g_*v*(.5+.35*bar))
+    for a, v, k, bar in beats:
+        q = T(.4); put(np.tanh(2*np.sin(glide(q, 92-5*k, 34, .09)))*np.exp(-q/.13), a, (.25+.34*bar)*v)
+    out = out[:int(end*R)-int(.16*R)]; y = reverb(out, 2.4, .55, 2600); y[len(out):] *= np.exp(-np.arange(len(y)-len(out))/(R*.10)); return y[:len(out)+int(.5*R)]          # cut off in the middle
+save('hanglaugh', hanglaugh(), .97, 1.5)
+def blast():
+    t = T(5.); x = 1.3*np.tanh(3*np.sin(glide(t, 130, 23, .16))*np.exp(-t/.75))+.9*filt(noise(t), 'low', 420)*np.exp(-t/.55)+.5*filt(noise(t), 'band', (300, 2400))*np.exp(-t/.09)+.4*chipnoise(5., 6000, 300, .35)[:len(t)]*np.exp(-t/.4)
+    for k in range(60): a = int(R*(.25+rng.exponential(.9))); q = T(.05); f_ = 220*2**(rng.choice(SCALE)/12)*rng.choice((1, 2, 4)); y = crush(square(2*np.pi*f_*q, .25), 4, 3)*np.exp(-q/.02)*rng.uniform(.05, .22); x[a:a+len(y)] += y[:max(0, len(x)-a)]
+    return filt(reverb(x, 2.2, .5, 900), 'low', 2600)
+save('blast', blast(), .98, 1.7)
+t = T(4.); h = sum(np.sin(2*np.pi*60*k*t+rng.uniform(0, 6))*a for k, a in ((1, .5), (2, 1.), (3, .25), (4, .45), (6, .2), (10, .1)))*(1+.10*np.sin(2*np.pi*.5*t))+.16*filt(noise(t), 'low', 500); save('hallhum', h, .5, .6, True)
+def creak(s=1.1):
+    t = T(s); f_ = 210+170*(t/s)**2+30*np.sin(t*23); x = np.zeros_like(t); ph = np.cumsum(f_*(.10+.12*rng.random(len(t))))/R; hit = np.diff(np.floor(ph), prepend=0) > 0; x[hit] = rng.uniform(.4, 1, hit.sum()); return filt(np.convolve(x, np.exp(-np.arange(900)/140)*np.sin(np.arange(900)*2*np.pi*640/R))[:len(t)], 'band', (300, 4200))*np.sin(np.pi*t/s)**.6
+save('press', creak(), .6, 1.2)
+def crawl():
+    t = T(.75); x = .7*np.sin(glide(t, 60, 210, .3)+3*np.sin(2*np.pi*31*t))*np.sin(np.pi*np.minimum(t/.75, 1))**.7+.5*filt(noise(t), 'band', (260, 1300))*np.sin(np.pi*t/.75)**2
+    for k in range(14): a = int(R*(.18+.036*k)); q = T(.03); y = crush(square(2*np.pi*(180*2**(k/7))*q, .5), 4, 3)*np.exp(-q/.012)*.45; x[a:a+len(y)] += y
+    return x
+save('crawl', crawl(), .7, 1.1)
+def shardy(s, n, lo, hi):
+    x = np.zeros(int(R*s)); q = T(.05); x[:len(q)] += noise(q)*np.exp(-q/.012)*1.1
+    for k in range(n): a = int(R*min(s-.1, rng.exponential(s*.2))); y = T(.12); f_ = rng.uniform(lo, hi); y = np.sin(2*np.pi*f_*y)*np.exp(-y/rng.uniform(.008, .04))*rng.uniform(.1, .5); x[a:a+len(y)] += y[:max(0, len(x)-a)]
+    return x
+save('glassbreak', shardy(.9, 46, 1900, 7200), .7, 1.1)
+def crash(k):
+    s = .9; t = T(s); x = kick(t, 150-20*k, 40, .12)*1.1+.9*filt(noise(t), 'band', (120, 1500))*np.exp(-t/.10); q = shardy(s, 18, 900, 5200); x += .35*q[:len(x)]
+    for j in range(5): a = int(R*rng.uniform(.03, .4)); y = T(.09); y = filt(noise(y), 'band', (300, 900))*np.exp(-y/.02)*rng.uniform(.4, .9); x[a:a+len(y)] += y
+    return x
+for k in range(3): save(f'topple{k+1}', crash(k), .85, 1.3)
+def foot(k): t = T(.20); return .9*np.sin(glide(t, 130+12*k, 58, .02))*np.exp(-t/.035)+.55*filt(noise(t), 'band', (700+90*k, 2600))*np.exp(-t/.018)+.18*filt(noise(t), 'band', (2500, 6000))*np.exp(-np.maximum(t-.03, 0)/.03)*(t > .03)
+for k in range(4): save(f'foot{k+1}', reverb(foot(k), .8, .35, 2200), .45, .9)
+t = T(1.3); save('sheet', filt(noise(t), 'band', (500, 3600))*np.sin(np.pi*np.clip(t/1.3, 0, 1))**.8*(1+.5*np.sin(2*np.pi*7*t)), .5, .8)
+t = T(1.1); save('screensoff', .8*np.sin(glide(t, 900, 30, .16))*np.exp(-t/.35)+.6*kick(t, 200, 40, .2)+.3*filt(noise(t), 'high', 3000)*np.exp(-t/.05), .8, 1.1)
+t = T(.16); save('monclick', .9*click(t)+.5*np.sin(glide(t, 2400, 180, .02))*np.exp(-t/.03), .7)
+t = T(2.6); u = t/2.6; save('starlight', reverb(sum(np.sin(2*np.pi*f_*t+k)*a for k, (f_, a) in enumerate(((261.6, .5), (392, .5), (523.3, .4), (659.3, .32), (784, .25), (1046.5, .14))))*np.sin(np.pi*u)**.8*(1+.08*np.sin(2*np.pi*5*t)), 1.8, .5, 5000), .5, .6)

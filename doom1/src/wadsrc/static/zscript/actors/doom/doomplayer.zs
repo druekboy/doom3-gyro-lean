@@ -328,11 +328,11 @@ class DoomPlayer : PlayerPawn
 		SpinThink();
 		hopKicking = 0;
 		LegThink();
-		if (hopScene == SCENE_Swarm || hopScene == SCENE_Continue)
+		if (HallDead())
 		{
-			// nobody gets up here before the machine says so
+			// you load, and stand there again: that is done in here, not by the engine
+			if (player.playerstate != PST_DEAD) return;
 			player.cmd.buttons &= ~BT_USE;
-			if (hopTube > 17 || hopScene == SCENE_Continue) return;
 		}
 		if (!hopArcade && hopTube <= 0 && (hopShine || hopTuneLoud > 0)) ArcadeOff();
 		Super.DeathThink();

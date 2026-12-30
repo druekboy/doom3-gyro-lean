@@ -34,6 +34,25 @@ HardwareShader PostProcess Scene
 	Uniform vec3 eye
 	Uniform float time
 	Uniform float power
+	Uniform vec3 door
+}
+
+// the same, behind your gun: what the tear has done to everything outside the door
+HardwareShader PostProcess BeforeBloom
+{
+	Name "gleanblast"
+	Shader "shaders/glean/arcade.fp" 330
+	Texture DepthOf "*depth"
+	Texture Flames "graphics/glean/GNFRING.png"
+	Uniform float reach
+	Uniform float radius
+	Uniform float tick
+	Uniform vec2 tan
+	Uniform vec2 turn
+	Uniform vec3 eye
+	Uniform float time
+	Uniform float power
+	Uniform vec3 door
 }
 
 HardwareShader PostProcess Scene

@@ -1,5 +1,6 @@
-// Gyro Lean: the machine speaks. It has no voice, only words: each one comes as the bits that it is made of, and before
-// you can read those they are letters. How big, how hard and how fast a word lands is how it is said.
+// Gyro Lean: the machine speaks. It has no voice, only words, and it says them with your own glass: the numbers down there
+// fall apart into noughts and ones, those crawl along the edge of the picture, and where they lock into each other they
+// are letters. How big, how hard and how fast a word lands is how it is said.
 //
 // A line is written like this:  size, how, slash, the word.  | = the next row, -9 = a breath of so many tics.
 // size 1 to 6; how: nothing = as it is, s = all of it at once, hard; h = it hurts; n = with a sneer
@@ -7,6 +8,7 @@
 class GleanSay
 {
 	const LEAD = 7;					// tics that a letter is still bits
+	const TRIP = 13;				// ... after they have come all the way along the edge
 	const HOLD = 30;				// the line stays, once it is said
 	const GONE = 15;
 	const CELL = 17.;				// a letter, at size 1.0
@@ -44,7 +46,7 @@ class GleanSay
 		}
 		Array<String> parts;
 		line.Split(parts, " ", TOK_SKIPEMPTY);
-		int t = LEAD, first = 0;
+		int t = LEAD + TRIP, first = 0;
 		double px = 0, row = 0, tall = 0, before = 0;
 		Array<double> rowHigh;
 		Array<int> rowOf;
@@ -213,12 +215,34 @@ class GleanSay
 		p.Plain(String.Format("GNV%02X", c), cx + dx - 10.5 * s, base + dy - 9 * k - 12 * s, s, 1, t);
 	}
 
+	// two bits on their way: out of the number they were, to the edge of the glass, along it, and up to where they belong
+	private ui static void Crawl(GleanPage p, int c, double f, Vector2 to, int seed)
+	{
+		bool right = (seed / 23 + seed) % 2;
+		double edge = right ? p.wide - 4 : 4, from = right ? p.wide - 72 : 62;
+		for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++)
+		{
+			double g = clamp(f * 1.12 - i * 0.12 - k * 0.022, 0, 1);
+			if (g <= 0) continue;
+			double all = abs(edge - from) + 178 + abs(to.x - edge), way = g * all, x, y;
+			if (way < abs(edge - from)) { x = from + (right ? way : -way); y = 183; }
+			else if ((way -= abs(edge - from)) < 178) { x = edge; y = 183 - way; }
+			else
+			{
+				double h = (way - 178) / max(1, abs(to.x - edge));
+				x = edge + (to.x - edge) * h;
+				y = 5 + (to.y - 5) * h * h * h;
+			}
+			p.Plain(c >> (seed + i * 3) % 8 & 1 ? "GNBIT1" : "GNBIT0", x - 2, y - 3, 0.62, k ? 0.5 - 0.18 * k : 1, k ? Color(46, 170, 74) : Color(150, 255, 160));
+		}
+	}
+
 	ui static Color Tint(int how, int size)
 	{
 		if (how == 1) return size >= 5 ? Color(255, 52, 34) : Color(255, 120, 44);
 		if (how == 2) return Color(140, 176, 255);
 		if (how == 3) return Color(190, 255, 60);
-		return Color(255, 238, 214);
+		return Color(196, 255, 214);
 	}
 
 	// cx, top: its middle and its upper edge
@@ -247,7 +271,12 @@ class GleanSay
 			for (int n = 0; n < int(words[i].Length()); n++)
 			{
 				double since = now - Lands(i, n);
-				if (since < -LEAD) break;
+				if (since < -LEAD - TRIP) break;
+				if (since < -LEAD)
+				{
+					if (gone <= 0) Crawl(p, words[i].ByteAt(n), (since + LEAD + TRIP) / TRIP, (cx + x[i] * k + (n + 0.5) * CELL * z, top + y[i] * k - 9 * z), i * 23 + n);
+					continue;
+				}
 				Letter(p, words[i].ByteAt(n), cx + x[i] * k + (n + 0.5) * CELL * z, top + y[i] * k, z, how[i], since, gone, i * 23 + n, c);
 			}
 		}
@@ -272,7 +301,17 @@ class GleanSay
 
 extend class DoomPlayer
 {
-	enum ESay { SAY_Up, SAY_Town, SAY_Quiet, SAY_First, SAY_Games, SAY_Laugh, SAY_Coins, SAY_Where, SAY_Ha, SAY_Who, SAY_Slot, SAY_Over }
+	// the script, in the order in which it is said
+	enum ESay
+	{
+		SAY_Going, SAY_Little, SAY_Silly, SAY_Stood, SAY_Queued, SAY_GoOn, SAY_Doom, SAY_Halls,
+		SAY_Game, SAY_StandUp, SAY_NotHim, SAY_You, SAY_First, SAY_Others, SAY_Show, SAY_Capable,
+		SAY_Laugh, SAY_Played, SAY_Machines, SAY_Welcome, SAY_Respawn, SAY_NoHelp, SAY_Time, SAY_AllIGot,
+		SAY_Ending, SAY_AllDay, SAY_OneMore, SAY_Quarter, SAY_Never, SAY_Coming, SAY_Nothing, SAY_ComeOut,
+		SAY_Broken, SAY_TurnedOn, SAY_Fine, SAY_Everyone, SAY_Nine, SAY_Coins, SAY_Kind, SAY_Where,
+		SAY_Ha, SAY_Who, SAY_Stop, SAY_Slot, SAY_Dont, SAY_No, SAY_Over, SAY_ISaid,
+		SAY_All
+	}
 	GleanSay hopSaying, hopSaid;	// the one before is still falling
 	int hopSayWhich;
 	int hopSayQueue;				// the next one, plus one
@@ -280,19 +319,55 @@ extend class DoomPlayer
 	static String SayLine(int which)
 	{
 		static const String all[] = {
-			"2/A 4n/computer 5s/game. -6 | 2/You 2/didn't 3/even 2/have 2/to | 4s/stand 5n/up 2/for 2/it.",
-			"3/I 4/stood | 2/in 5s/every 3/town. -8 | 2h/They 3h/queued 2h/for 4h/me.",
-			"3/Then 3/came -7 | 6s/Doom. -14 | 2h/And 2h/my 3h/halls 2h/went -6 2h/quiet.",
-			"2/So 4s/I 3/start 2/with | 2/the 5s/one 2/that 4s/ended 5s/us. -8 | 3n/Then 5n/all 3/the 4s/others.",
-			"5s/Games 3/were 4s/meant 3/to 2/be | 4s/played 3/on | 5s/arcade | 6s/machines!",
+			"3/Where 2/do 2/you | 3n/think | 2/you're 4n/going?",
+			"3n/Little -4 5n/marine.",
+			"2/I 3/think 2/it's 3/time | 2/you 5s/stopped | 3/playing 2/these | 4n/silly 4n/games.",
+			"3/I 4/stood 2/in | 6s/every 5s/town.",
+			"2h/They 4h/queued 2h/for 3h/me.",
+			"3h/Go 3h/on. -6 | 2h/Nobody 2h/will 3h/miss 2h/it.",
+			"3/Then 3/came -9 | 6s/Doom.",
+			"2h/And 2h/my 3h/halls 2h/went -8 2h/quiet.",
+			"3/A 4n/computer -4 | 6s/game.",
+			"2/You 2/didn't 3/even 2/have 2/to | 5s/stand 5s/up 2/for 2/it.",
+			"2/I'm 3/not 2/talking 2/to 3h/him.",
+			"2/I'm 2/talking 2/to -6 6s/you.",
+			"2/So 3/I 3/start 2/with | 2/the 5s/one 2/that 4s/ended 4s/us.",
+			"3n/Then 5n/all 3/the 4n/others.",
+			"3n/I'll 4n/show 5s/you",
+			"3/What 5s/arcades 2/are | 3n/really 5n/capable 2/of",
 			"HA",
-			"3n/No | 4n/coins? -8 | 2/Your 3/kind | 4s/never | 2/needed 3n/any.",
-			"3h/... -5 | 3h/Where 2h/did | 4h/that | 2h/come 3h/from?",
+			"5s/Games 3/were 4s/meant | 3/to 2/be 4s/played",
+			"4s/On 5s/arcade | 6s/machines!",
+			"4n/Welcome 5n/back.",
+			"2/You 2/know 2/you 2/can | 2/keep 3/hitting 5s/respawn | 3n/all 3n/you 3n/want.",
+			"2/It's 4s/not 2/going 2/to 3/help 2/you.",
+			"3h/I've 2h/got 4h/time.",
+			"2h/It's 3h/all 2h/I've 2h/got.",
+			"3/Same 4n/ending.",
+			"2h/They 2h/used 2h/to 3h/do 2h/this 2h/for 3h/me. -8 | 2h/All 2h/day 3h/long.",
+			"3n/One 4n/more?",
+			"2h/That 2h/one 3h/still 2h/has | 2h/somebody's 3h/quarter 2h/in 2h/it.",
+			"2h/He 4h/never 2h/came 2h/back 2h/for 2h/it.",
+			"3h/You 2h/keep 3h/coming 3h/back.",
+			"2/There's 4s/nothing 2/back 3/there.",
+			"3n/Come 4n/out 2/and 4n/play.",
+			"3/That 2/one 2/is 6s/broken.",
+			"4/Who 3/turned 3/that 4/on?",
+			"4s/Fine.",
+			"2/I'll 2/give 3/you | 2/what 2/I 3/gave 4n/everyone.",
+			"6s/Nine 5s/seconds.",
+			"3n/No 4n/coins?",
+			"2/Your 3/kind | 4s/never 2/needed 3n/any.",
+			"3h/... -5 3h/Where 2h/did 3h/that | 2h/come 2h/from?",
 			"5s/Ha.",
-			"5s/Who 2/is | 3n/throwing | 5s/those?",
-			"6s/Stop. -6 | 3/That 2/is | 6s/my | 4s/slot.",
-			"5s/No. | 4s/Game 4s/over. | 3s/I 4s/said | 6s/game | 6s/over!" };
-		return all[clamp(which, 0, 11)];
+			"6s/Who 2/is | 3/throwing 4/those?",
+			"6s/Stop.",
+			"3/That 2/is 6s/my 4s/slot.",
+			"3h/Don't.",
+			"5s/No.",
+			"4s/Game 4s/over.",
+			"3s/I 4s/said | 6s/game | 6s/over!" };
+		return all[clamp(which, 0, SAY_All - 1)];
 	}
 
 	void Say(int which, bool now = false)
@@ -334,24 +409,6 @@ extend class DoomPlayer
 		if (hopSayQueue > 0 && (!hopSaying || hopSaying.tic > hopSaying.said + 8)) Say(hopSayQueue - 1, true);
 		switch (hopScene)
 		{
-		case SCENE_Swarm:
-			{
-				int t = hopSceneTic;
-				if (health <= 0)
-				{
-					if (!Saying(SAY_Laugh)) Say(SAY_Laugh, true);
-					break;
-				}
-				if (t == SWARM_FIRST + 12) Say(SAY_Up);
-				if (t == SWARM_SIDES + 40) Say(SAY_Town);
-				if (t == SWARM_ALL + 70) Say(SAY_Quiet);
-				if (t == SWARM_HUSH - 6) Say(SAY_First, true);
-				if (t == SWARM_BIG + 30) Say(SAY_Games);
-			}
-			break;
-		case SCENE_Continue:
-			SayContinue();
-			break;
 		case SCENE_Rewind:
 			// time takes back what it said, too
 			if (hopSaying && hopSceneTic >= BACK_RISE - 16) hopSaying.leaves = -1;
@@ -363,49 +420,17 @@ extend class DoomPlayer
 		}
 	}
 
-	// it has laughed all the way, until something falls that isn't its own
-	private void SayContinue()
-	{
-		int t = hopSceneTic - CONT_WORD;
-		if (hopLifeTic > 0)
-		{
-			if (hopLifeTic == 2) Say(SAY_Over, true);
-			return;
-		}
-		bool fell = hopCoinIs[0] > COIN_Light;
-		if (hopCoinIs[0] == COIN_None)
-		{
-			if (t == 44) Say(SAY_Coins, true);
-			else if (t > 60 && !hopSaying) Say(SAY_Laugh, true);
-		}
-		else if (Saying(SAY_Laugh) || Saying(SAY_Coins))
-		{
-			if (hopCoinIs[0] == COIN_Light) SayStop();		// dead
-		}
-		if (hopCoinIs[0] == COIN_Loose && hopCoinTic[0] == 22 && hopCoinsIn == 0 && !hopSaying) Say(SAY_Where, true);
-		if (hopJolt == 1 && hopJoltTic == 26) Say(SAY_Ha, true);
-		if (hopCoinIs[1] == COIN_Loose && hopCoinTic[1] == 8 && hopJolt == 1) Say(SAY_Who, true);
-		if (hopJolt == 2 && hopJoltTic == 22) Say(SAY_Slot, true);
-	}
+	// your own numbers, while it is using them
+	clearscope bool SayTakes() const { return hopSaying && !hopSaying.laughs && hopSaying.leaves < 0 && hopSaying.back <= 0 && hopSaying.tic < hopSaying.said - 6; }
 
 	ui static void SayDraw(DoomPlayer mo, double frac)
 	{
-		double wide = Screen.GetWidth() * 200. / Screen.GetHeight(), cx = wide / 2, top = 14, k = 1, most = wide - 14;
-		bool dark = mo.hopScene == SCENE_Continue || mo.hopScene == SCENE_Rewind && mo.hopSaying && mo.hopSayWhich == SAY_Over;
-		if (dark)
+		double wide = Screen.GetWidth() * 200. / Screen.GetHeight(), cx = wide / 2, top = 15, k = 0.86, most = wide - 20;
+		if (mo.hopScene == SCENE_Draco && mo.hopStage >= STAGE_Sheet)
 		{
-			// out of the dark, beside you
-			cx = max(66, wide / 2 - 118);
-			top = 46;
-			k = 0.86;
-			most = 116;
-			if (mo.hopScene == SCENE_Continue && mo.hopSceneTic < CONT_WORD + 34)
-			{
-				cx = wide / 2;		// in the black there is nothing but it
-				top = 60;
-				k = 1.25;
-				most = wide - 14;
-			}
+			// not over the other one's question
+			top = 100;
+			k = 0.76;
 		}
 		if (mo.hopSaid) mo.hopSaid.Draw(cx, top, k, frac, most);
 		if (mo.hopSaying) mo.hopSaying.Draw(cx, top, k, frac, most);

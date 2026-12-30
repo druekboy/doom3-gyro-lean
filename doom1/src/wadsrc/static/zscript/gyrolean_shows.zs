@@ -92,16 +92,6 @@ extend class DoomPlayer
 	void TubeThink()
 	{
 		hopTube++;
-		if (hopScene == SCENE_Swarm)
-		{
-			// he is halfway down when it stops
-			if (hopTube == 17) Level.SetFrozen(true);
-			if (hopTube >= TUBE_LOSE + TUBE_LINE + TUBE_DOT + TUBE_OUT)
-			{
-				ContinueStart();
-				return;
-			}
-		}
 		player.damagecount = player.bonuscount = 0;		// its colours are to go down with it, not under red
 		if (hopTuneLoud > 0)
 		{
@@ -130,7 +120,6 @@ extend class DoomPlayer
 	// for the picture: see tube.fp
 	clearscope double TubeStage(double frac) const
 	{
-		if (hopScene == SCENE_Continue) return -1;
 		double t = hopTube - 1 + frac;
 		if (hopTube <= 0) return -1;
 		if (t < TUBE_LOSE) return t / TUBE_LOSE;

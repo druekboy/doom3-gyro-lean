@@ -545,7 +545,7 @@ class DoomStatusBar : BaseStatusBar
 			BeginStatusBar(true);
 			for (int i = 0; i < HOP_MOST; i++)
 			{
-				double since = me.hopSceneTic + frac - DoomPlayer.GiftBurn(i), seen = clamp((me.hopSceneTic < 100 ? 0 : DoomPlayer.GiftBurn(5) + 260 - me.hopSceneTic - frac) / 40., 0, 1);
+				double since = me.hopSceneTic + frac - DoomPlayer.GiftBurn(i), seen = clamp((me.hopSceneTic < DoomPlayer.GIFT_AT ? 0 : DoomPlayer.GiftBurn(5) + 260 - me.hopSceneTic - frac) / 40., 0, 1);
 				if (since < 0 || seen <= 0) continue;
 				double x = 160 - 3 * HOP_STEP + i * HOP_STEP - (i - 2.5), hot = clamp(1 - since / 16, 0, 1), shake = since < 4 ? 2.5 - since * 0.6 : 0;
 				DrawHopArrow(x, HOP_TOP, i, 0, seen, true, 1 + 0.25 * hot * hot, 1 + 0.25 * hot * hot);
@@ -580,9 +580,20 @@ class DoomStatusBar : BaseStatusBar
 	private double ArcadeShown(double frac)
 	{
 		let mo = DoomPlayer(CPlayer.mo);
-		if (!mo || mo.hopArcadeTic <= 0) return 0;
+		if (!mo) return 0;
+		if (mo.hopArcadeTic <= 0) return mo.Jolted(frac);
 		double t = (Level.maptime + frac - mo.hopArcadeTic) / 18;
-		return clamp(mo.hopArcade ? t : 1 - t, 0, 1);
+		return max(clamp(mo.hopArcade ? t : 1 - t, 0, 1), mo.Jolted(frac));
+	}
+
+	// a number, or what it has been taken apart into: the machine speaks with it
+	private String Taken(String n, int seed = 0)
+	{
+		let mo = DoomPlayer(CPlayer.mo);
+		if (!mo || !mo.SayTakes()) return n;
+		String s = "";
+		for (int i = 0; i < int(n.Length()); i++) s = s..(n.ByteAt(i) == 32 ? " " : (Level.maptime / 3 + i * 5 + seed) * 7919 % 13 < 6 ? "1" : "0");
+		return s;
 	}
 
 	private void ArcadeText(String text, double x, double y, int color, int flags = 0, double size = 1, double seen = 1)
@@ -1104,8 +1115,8 @@ class DoomStatusBar : BaseStatusBar
 			if (current is type) Fill(Color(255, 104, 12, 8), right - 59, y - 1, 57, 7);
 			int amount, most;
 			[amount, most] = GetAmount(type);
-			DrawString(mIndexFont, FormatNumber(amount, 3), (right - 23, y), DI_TEXT_ALIGN_RIGHT);
-			DrawString(mIndexFont, FormatNumber(most, 3), (right - 3, y), DI_TEXT_ALIGN_RIGHT);
+			DrawString(mIndexFont, Taken(FormatNumber(amount, 3), i * 3 + 1), (right - 23, y), DI_TEXT_ALIGN_RIGHT);
+			DrawString(mIndexFont, Taken(FormatNumber(most, 3), i * 3 + 2), (right - 3, y), DI_TEXT_ALIGN_RIGHT);
 		}
 		DrawImage("GLNTABLE", (right - 57, 173), DI_ITEM_OFFSETS);
 
@@ -1132,9 +1143,10 @@ class DoomStatusBar : BaseStatusBar
 
 		// the stone goes over it
 		CarvedStone("GLNCL" .. carveBlood / 2, left);
-		if (mo && mo.Plain() && mo.hopScene <= DoomPlayer.SCENE_Through)			// it sleeps. When something rips open behind you, it is watching
+		double shown_ = ArcadeShown(hopFrac);
+		if (mo && mo.Plain() && shown_ <= 0)			// it sleeps. When something rips open behind you, it is watching
 		{
-			DrawImage((mo.hopScene >= DoomPlayer.SCENE_Torn && Level.maptime % 97 > 4 ? "GLNCP" : "GLNCS") .. grip, (left, 150), DI_ITEM_OFFSETS);
+			DrawImage((mo.hopScene >= DoomPlayer.SCENE_Torn && mo.hopScene != DoomPlayer.SCENE_Rewind && Level.maptime % 97 > 4 ? "GLNCP" : "GLNCS") .. grip, (left, 150), DI_ITEM_OFFSETS);
 		}
 		else if (mo && mo.GiftSleeps() > 0) DrawImage((mo.GiftSleeps() > 1 ? "GLNCS" : "GLNCP") .. grip, (left, 150), DI_ITEM_OFFSETS);		// until it melts
 		else if (mo && mo.hopFed > 0)		// it feeds on your kills
@@ -1147,7 +1159,7 @@ class DoomStatusBar : BaseStatusBar
 		// but the claws never hide the number
 		if (current != null)
 		{
-			String count = FormatNumber(current.Amount, 1);
+			String count = Taken(FormatNumber(current.Amount, 1));
 			if (ArcadeShown(hopFrac) < 0.4) DrawString(mHUDFont, count, (right - 86.5 + 7 * count.Length(), 175), DI_TEXT_ALIGN_RIGHT);
 			if (ArcadeShown(hopFrac) < 0.4) DrawImage("GLNAMMO", (right - 102, 192), DI_ITEM_OFFSETS);
 		}

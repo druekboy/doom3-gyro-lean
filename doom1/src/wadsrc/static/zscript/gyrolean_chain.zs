@@ -116,7 +116,16 @@ class GleanChainHandler : StaticEventHandler
 		let mo = DoomPlayer(players[consoleplayer].mo);
 		if (mo && e.Thing)
 		{
-			if (mo.hopArcade)
+			if (mo.InHall())
+			{
+				if (e.Thing is "Blood" || e.Thing is "BloodSplatter")
+				{
+					GleanArcade.Bits(e.Thing.pos, 3, 4, 4, 3, 16, 4);
+					e.Thing.A_SetRenderStyle(0, STYLE_None);
+				}
+				else if (ArcadeSkin.Double(e.Thing).Length() > 0) mo.ArcadeTurn(e.Thing, false);
+			}
+			else if (mo.hopArcade)
 			{
 				if (glean_leak && !mo.InLeak(e.Thing, 0))
 				{
@@ -193,6 +202,7 @@ class GleanChainHandler : StaticEventHandler
 			PPShader.SetUniform1f("gleanarcade", "reach", glean_leak ? 2. : mo.hopArcade ? (went >= 1 ? 2. : went) : 1 - went);
 			PPShader.SetUniform1f("gleanarcade", "power", GleanArcade.Power());
 			PPShader.SetUniform1f("gleanarcade", "time", (Level.maptime % 35000) / 35.);
+			PPShader.SetUniform3f("gleanarcade", "door", (0, 0, 0));
 		}
 		// before it, after it, and when it is taken away from you
 		double hush = mo ? mo.Hush(1) : 0, hang = mo && mo.hopHangOf > 0 ? clamp(1.7 * mo.hopHang / mo.hopHangOf, 0, 1) : 0, stage = mo ? mo.TubeStage(0) : -1;
@@ -222,6 +232,11 @@ class GleanChainHandler : StaticEventHandler
 		if (!m || !m.bIsMonster || m.player) return;
 		// what killed it: you, your rocket or your barrel
 		let you = DoomPlayer(players[consoleplayer].mo);
+		if (you && you.InHall())
+		{
+			you.HallKill(m);
+			return;
+		}
 		if (you && (you.hopArcade || m.target == you && you.Infused(e.Inflictor))) UltKill(you, m);
 		let mo = DoomPlayer(m.target);
 		if (!mo || !mo.player) return;

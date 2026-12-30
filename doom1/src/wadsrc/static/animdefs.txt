@@ -409,3 +409,13 @@ warp texture b@ckdrop 0.83445
 // Gyro Lean: a lesson's screen: what the ghost sees, and all of it with the housing and the pad
 cameratexture GNCAM 168 98
 canvastexture GNSCR 192 184
+
+// ... and the glass in the warehouse: one picture for all of them, three that still play, the wall that is one, Draco's,
+// and the old computer
+canvastexture GNHALL 128 128
+canvastexture GNPLAY0 96 96
+canvastexture GNPLAY1 96 96
+canvastexture GNPLAY2 96 96
+canvastexture GNBIG 320 360
+canvastexture GNDRACO 128 128
+canvastexture GNDESK 128 96

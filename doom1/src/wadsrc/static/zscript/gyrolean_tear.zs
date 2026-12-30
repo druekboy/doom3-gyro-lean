@@ -17,10 +17,12 @@ extend class DoomPlayer
 		SCENE_Hush,			// and now nothing
 		SCENE_Torn,			// it hangs there, and you walk
 		SCENE_Through,
-		SCENE_Swarm,		// the room is an arcade, and it is full
-		SCENE_Continue,		// "CONTINUE?" (gyrolean_continue.zs)
+		SCENE_Swarm,		// they come out of the machines (gyrolean_hall.zs)
+		SCENE_Draco,		// "CONTINUE?" (gyrolean_draco.zs)
 		SCENE_Second,		// level one again, with everything you can do
-		SCENE_Rewind		// and how you get there (gyrolean_rewind.zs)
+		SCENE_Rewind,		// and how you get there (gyrolean_rewind.zs)
+		SCENE_Hall,			// the warehouse, the first time
+		SCENE_Again			// ... and after every death
 	}
 	int hopScene, hopSceneTic;
 	Line hopSceneLine;
@@ -59,13 +61,13 @@ extend class DoomPlayer
 	// Doom's marine: he walks, he shoots, and he opens doors
 	clearscope bool Plain() const
 	{
-		return hopScene >= SCENE_Plain && hopScene <= SCENE_Swarm || hopScene == SCENE_Rewind;
+		return hopScene != SCENE_None && hopScene != SCENE_Second;
 	}
 
 	// all that happens now is the machine's doing, and it has every colour
 	clearscope bool Theirs() const
 	{
-		return hopScene == SCENE_Swarm || hopScene == SCENE_Continue || hopScene == SCENE_Rewind || hopScene == SCENE_Second && hopSceneTic < 90;
+		return InHall() || hopScene == SCENE_Rewind || hopScene == SCENE_Second && hopSceneTic < 90;
 	}
 
 	// before anybody has seen the buttons
@@ -123,7 +125,6 @@ extend class DoomPlayer
 		if (hopScene == SCENE_None) return;
 		hopSceneTic++;
 		WayMark();
-		if (hopScene == SCENE_Continue) ContinueThink();
 		if (hopScene == SCENE_Second) SecondThink();
 		SayThink();
 		if (health <= 0) return;
@@ -147,26 +148,70 @@ extend class DoomPlayer
 		case SCENE_Hush:
 			hopHeavy = min(1, hopHeavy + 0.05);
 			hopTapeRate = 0;
-			if (hopSceneTic == 44 && hopSceneLine) FlipSwitch(hopSceneLine);		// it doesn't want to be pressed
-			if (hopSceneTic == 66)
+			if (hopSceneTic == 1) hopBeat = hopBeatWait = 0;
+			if (hopSceneTic == 24 && hopSceneLine) FlipSwitch(hopSceneLine);		// it doesn't want to be pressed
+			switch (hopBeat)
 			{
+			case 0: if (hopSceneTic > 60) Beat(SAY_Going); break;
+			case 1: if (Quiet(70)) Beat(SAY_Little); break;
+			case 2:
+				if (!Quiet(70)) break;
+				// what is stuck in there begins to laugh
+				A_StartSound("glean/hanglaugh", CHAN_AUTO, CHANF_UI, 0.66, ATTN_NONE);
+				hopBeat = 3;
+				hopBeatWait = 0;
+				break;
+			case 3:
+				if (++hopBeatWait > 120 && hopBeatWait % 12 == 0) A_QuakeEx(0.4 + hopBeatWait * 0.004, 0.4 + hopBeatWait * 0.004, 0.4, 10, 0, 64, "", 0);
+				if (hopBeatWait < 232) break;
+				// and then, on the other side of the door
 				hopTear = GleanTear.Open(self);
-				SceneSet(hopTear ? SCENE_Torn : SCENE_None);
-				if (!hopTear) SceneClear();
+				if (!hopTear)
+				{
+					SceneClear();
+					break;
+				}
+				BlastStart();
+				SceneSet(SCENE_Torn);
+				hopBeat = hopBeatWait = 0;
+				break;
 			}
 			break;
 		case SCENE_Torn:
 			hopHeavy = 1;
 			if (hopTear) SceneSong();
+			BlastThink();
+			if (hopBeat == 0 && hopSceneTic > 245)
+			{
+				if (hopTear && !CheckSight(hopTear)) Say(SAY_Silly);
+				hopBeat = 1;
+			}
 			break;
 		case SCENE_Through:
 			vel = (0, 0, 0);
 			hopTapeGain = max(0, hopTapeGain - 0.12);
 			hopTapeSpeed = min(2, hopTapeSpeed + 0.03);
-			if (hopSceneTic >= 34) SwarmStart();
+			// it pulls you off your feet
+			if (hopTear) SetOrigin(pos + (hopTear.pos.xy - pos.xy, 0) * 0.12, true);
+			if (hopSceneTic == 24) A_SetBlend(0xffffff, 1, 40);
+			if (hopSceneTic == 30)
+			{
+				// the way so far is kept: some time you will have to go back
+				WayKeep();
+				HallGo();
+			}
 			break;
 		case SCENE_Swarm:
-			SwarmThink();
+			HallSwarmThink();
+			break;
+		case SCENE_Hall:
+			HallThink();
+			break;
+		case SCENE_Again:
+			HallAgainThink();
+			break;
+		case SCENE_Draco:
+			DracoThink();
 			break;
 		case SCENE_Rewind:
 			RewindThink();
@@ -179,7 +224,8 @@ extend class DoomPlayer
 	{
 		if (!hopTapeChips)
 		{
-			if (hopSceneTic < 95) return;
+			// behind the door there is only its whirr
+			if (hopSceneTic < 95 || !CheckSight(hopTear)) return;
 			hopTapeChips = true;
 			hopTapeGain = 0;
 			hopTapeLow = 0.1;
@@ -211,14 +257,87 @@ extend class DoomPlayer
 		if (hopScene == SCENE_Torn && hopTear)
 		{
 			int t = hopSceneTic;
-			if (t < 26) return 0.5 * (1 - t / 26.);
+			if (t < 34) return 0.9 * (1 - t / 34.);
 			double near = clamp(1 - (Distance2D(hopTear) - 30) / 330, 0, 1);
 			int beat = Level.maptime / 3;
 			return (beat * 7919 % 97) < 3 + 12 * near ? 0.10 + 0.35 * near : 0;
 		}
 		if (hopScene == SCENE_Through) return min(1, hopSceneTic / 30.);
-		if (hopScene == SCENE_Swarm && hopTube <= 0) return hopSceneTic < 12 ? 0.6 * (1 - hopSceneTic / 12.) : 0;
+		if (hopScene == SCENE_Hall) return max(0, 0.5 * (1 - hopSceneTic / 40.));
 		return 0;
+	}
+
+	// ---- the blow behind the door. All that is on the other side of it is an arcade, and this little room isn't
+	const BLAST_X = 3008.;
+	const BLAST_DOOR = -4630.;			// E1M1's last door; the level lies north of it
+	clearscope bool BlastOpen() const
+	{
+		let s = Level.PointInSector((BLAST_X, -4640));
+		return pos.y > BLAST_DOOR || s.ceilingplane.ZAtPoint((BLAST_X, -4640)) - s.floorplane.ZAtPoint((BLAST_X, -4640)) > 3;
+	}
+
+	private void BlastStart()
+	{
+		A_StartSound("glean/blast", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
+		A_QuakeEx(9, 9, 9, 46, 0, 64, "", QF_SCALEDOWN);
+		vel.z += 5;
+		vel.xy += (0, -4);
+		A_SetBlend(0xffe0b0, 0.35, 14);
+	}
+
+	private void BlastThink()
+	{
+		int t = hopSceneTic;
+		FSpawnParticleParams p;
+		p.style = STYLE_Normal;
+		if (t < 70 && pos.y < BLAST_DOOR)
+		{
+			// dust from the ceiling
+			p.startalpha = 0.8;
+			for (int i = 0; i < (t < 20 ? 14 : 4); i++)
+			{
+				p.color1 = random[Tear](0, 1) ? 0x6a5a48 : 0x8c7c66;
+				p.pos = (pos.x + frandom[Tear](-120, 120), pos.y + frandom[Tear](-120, 120), ceilingz - 2);
+				p.vel = (frandom[Tear](-0.3, 0.3), frandom[Tear](-0.3, 0.3), frandom[Tear](-2, 0));
+				p.accel = (0, 0, -0.12);
+				p.lifetime = random[Tear](25, 60);
+				p.size = frandom[Tear](1, 3.4);
+				Level.SpawnParticle(p);
+			}
+		}
+		// light under the door, every colour, and less and less
+		p.flags = SPF_FULLBRIGHT;
+		if (t < 150 && pos.y < BLAST_DOOR) for (int i = 0; i < (t < 60 ? 9 : 3); i++)
+		{
+			p.color1 = GleanArcade.Hue(random[Tear](0, 5));
+			p.pos = (BLAST_X + frandom[Tear](-30, 30), BLAST_DOOR - 20, floorz + 1);
+			p.vel = (frandom[Tear](-0.5, 0.5), frandom[Tear](-2.6, -0.6) * (1 - t / 170.), frandom[Tear](0, 0.5));
+			p.accel = (0, 0, 0);
+			p.lifetime = random[Tear](8, 26);
+			p.size = frandom[Tear](1, 3);
+			p.sizestep = -p.size / p.lifetime;
+			p.startalpha = 1;
+			Level.SpawnParticle(p);
+		}
+		// and out there it still rains pixels
+		p.sizestep = 0;
+		for (int i = 0; i < 3; i++)
+		{
+			Vector2 at = pos.xy + AngleToVector(angle + frandom[Tear](-60, 60), frandom[Tear](60, 520));
+			if (at.y < BLAST_DOOR + 12 || !Level.IsPointInLevel((at, pos.z))) continue;
+			let s = Level.PointInSector(at);
+			p.texture = TexMan.CheckForTexture(String.Format("GNB%dA0", random[Tear](0, 5)), TexMan.Type_Any);
+			p.color1 = 0xffffff;
+			p.startalpha = 1;
+			p.pos = (at, s.ceilingplane.ZAtPoint(at) - 3);
+			p.vel = (0, 0, frandom[Tear](-2.4, -1));
+			p.accel = (0, 0, 0);
+			p.lifetime = int((p.pos.z - s.floorplane.ZAtPoint(at)) / -p.vel.z);
+			p.size = frandom[Tear](2, 4.5);
+			Level.SpawnParticle(p);
+		}
+		// it pours out of the hole in waves
+		if (hopTear && t % 44 == 20 && CheckSight(hopTear)) GleanArcade.Show("ArcadeWave", (hopTear.pos.xy, hopTear.floorz + 1), 2.2);
 	}
 }
 
@@ -226,7 +345,7 @@ extend class DoomPlayer
 class GleanTear : Actor
 {
 	double tall, wide, up;			// half its height, half its width, its middle above the floor
-	double openUp, openWide, close;
+	double openUp, openWide, close, seen;		// seen: how much of its light gets to where you are
 	int age;
 	Array<Sector> dark;
 	Array<int> were;
@@ -266,8 +385,11 @@ class GleanTear : Actor
 		t.wide = t.tall * 0.58;
 		t.up = low + t.tall + 6;
 		t.SetOrigin((at, t.up), false);
-		t.A_StartSound("glean/rip", CHAN_VOICE, CHANF_DEFAULT, 1, 0.12);
-		t.A_StartSound("glean/tearhum", CHAN_BODY, CHANF_LOOPING, 0.24, 1.1);
+		t.A_StartSound("glean/tearhum", CHAN_BODY, CHANF_LOOPING, 0.34, 0.6);
+		// somebody has to film what the old computer will show
+		let cam = Spawn("GleanEye", (at - (0, 60), low + 44), NO_REPLACE);
+		cam.angle = 270;
+		TexMan.SetCameraToTexture(cam, "GNCAM", 90);
 		t.Lamps();
 		return t;
 	}
@@ -336,16 +458,16 @@ class GleanTear : Actor
 		LampsThink();
 		if (age == 21)
 		{
-			A_QuakeEx(3, 3, 3, 40, 0, 3000, "", QF_SCALEDOWN);
 			Burst();
 		}
 		if (age < 21) return;
 		if (random[Tear](0, 34) == 0) A_StartSound("glean/tearzap", CHAN_AUTO, CHANF_DEFAULT, frandom[Tear](0.35, 0.8), 1.2, frandom[Tear](0.8, 1.2));
 		Crumbs(random[Tear](0, 2) == 0 ? 2 : 1);
 		if (!mo) return;
+		seen = clamp(seen + (mo.BlastOpen() ? 0.12 : -0.12), 0, 1);
 		double d = Distance2D(mo);
 		close = clamp(1 - (d - 50) / 370, 0, 1);
-		if (mo.hopScene == DoomPlayer.SCENE_Torn && age > 40 && d < 30 && mo.health > 0) Take(mo);
+		if (mo.hopScene == DoomPlayer.SCENE_Torn && age > 40 && d < 54 && mo.health > 0) Take(mo);
 	}
 
 	// you touch it
@@ -388,14 +510,25 @@ class GleanTear : Actor
 	}
 }
 
+class GleanEye : Actor { Default { Radius 1; Height 1; +NOGRAVITY +NOINTERACTION +NOBLOCKMAP +NOTONAUTOMAP } States { Spawn: TNT1 A -1; Stop; } }
+
 class GleanTearHandler : StaticEventHandler
 {
+	// the way through the first level, while the game begins anew
+	Array<double> wayX, wayY, wayZ, wayA;
+	int wayTics;
+
 	override void WorldLoaded(WorldEvent e)
 	{
 		if (e.IsSaveGame) return;
 		let mo = DoomPlayer(players[consoleplayer].mo);
 		if (!mo) return;
 		mo.SceneClear();
+		if (Level.MapName ~== "GLWH")
+		{
+			mo.HallStart();
+			return;
+		}
 		bool ok;
 		Vector2 at;
 		double way;
@@ -404,7 +537,8 @@ class GleanTearHandler : StaticEventHandler
 		let cv = CVar.FindCVar('glean_tutorial');
 		if (cv) cv.SetInt(0);			// only this once
 		if (!ok || which <= 0 || e.IsReopen) return;
-		if (which == 2) mo.SecondStart();
+		if (which == 3 && wayX.Size() > 1) mo.RewindOut(self);
+		else if (which >= 2) mo.SecondStart();
 		else mo.SceneSet(DoomPlayer.SCENE_Plain);
 	}
 
@@ -414,7 +548,7 @@ class GleanTearHandler : StaticEventHandler
 		if (!mo) return;
 		// died on the way: the same way again
 		let cv = CVar.FindCVar('glean_tutorial');
-		if (cv && mo.health <= 0 && mo.hopScene != DoomPlayer.SCENE_None && mo.hopScene != DoomPlayer.SCENE_Continue) cv.SetInt(mo.hopScene == DoomPlayer.SCENE_Second ? 2 : 1);
+		if (cv && mo.health <= 0 && mo.hopScene != DoomPlayer.SCENE_None && !mo.InHall()) cv.SetInt(mo.hopScene == DoomPlayer.SCENE_Second ? 2 : 1);
 		mo.SceneClear();
 	}
 
@@ -425,16 +559,16 @@ class GleanTearHandler : StaticEventHandler
 		if (mo.SceneExit(e.ActivatedLine)) e.ShouldActivate = false;
 	}
 
+	override void RenderUnderlay(RenderEvent e)
+	{
+		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
+		if (mo && mo.hopScene == DoomPlayer.SCENE_Draco) DoomPlayer.DrawHeld(mo, e.FracTic);
+	}
+
 	override void RenderOverlay(RenderEvent e)
 	{
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
-		if (mo && mo.hopScene == DoomPlayer.SCENE_Continue) 
-		{
-			DoomPlayer.ShowNote(8, 1);		// all of its colours
-			GleanContinue.Draw(mo, e.FracTic);
-			DoomPlayer.ShowNote(8, 0);
-		}
-		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) GleanContinue.Clock(mo, e.FracTic);
+		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) DoomPlayer.Clock(mo, e.FracTic);
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Second) GleanGift.Draw(mo, e.FracTic);
 		if (mo && (mo.hopSaying || mo.hopSaid)) DoomPlayer.SayDraw(mo, e.FracTic);
 	}
@@ -445,6 +579,22 @@ class GleanTearHandler : StaticEventHandler
 		double sick = mo ? mo.SceneSick() : 0;
 		GleanTear t = mo ? mo.hopTear : null;
 		if (mo && mo.hopScreen) mo.hopScreen.Paint();
+		if (mo) GleanPanes.Paint(mo);
+		bool blast = mo && !automapactive && (mo.hopScene == DoomPlayer.SCENE_Torn || mo.hopScene == DoomPlayer.SCENE_Through) && mo.BlastOpen();
+		PPShader.SetEnabled("gleanblast", blast);
+		if (blast)
+		{
+			double up = tan(players[consoleplayer].FOV / 2) / 1.3333333;
+			PPShader.SetUniform1f("gleanblast", "radius", 60);
+			PPShader.SetUniform1f("gleanblast", "tick", Level.maptime % 35000);
+			PPShader.SetUniform2f("gleanblast", "tan", (up * Screen.GetWidth() / max(Screen.GetHeight(), 1), up));
+			PPShader.SetUniform2f("gleanblast", "turn", (mo.angle * (3.14159265 / 180), mo.pitch * (3.14159265 / 180)));
+			PPShader.SetUniform3f("gleanblast", "eye", (mo.pos.x - floor(mo.pos.x / 1280) * 1280, mo.pos.y - floor(mo.pos.y / 1280) * 1280, players[consoleplayer].viewz - mo.pos.z));
+			PPShader.SetUniform1f("gleanblast", "reach", 2);
+			PPShader.SetUniform1f("gleanblast", "power", 6);
+			PPShader.SetUniform1f("gleanblast", "time", (Level.maptime % 35000) / 35.);
+			PPShader.SetUniform3f("gleanblast", "door", (0, 1, DoomPlayer.BLAST_DOOR - mo.pos.y));
+		}
 		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;
 		PPShader.SetEnabled("gleanback", back > 0.005 || glare > 0.002);
 		if (back > 0.005 || glare > 0.002)
@@ -462,7 +612,7 @@ class GleanTearHandler : StaticEventHandler
 		bool on = !automapactive && t;
 		PPShader.SetEnabled("gleantear", on);
 		if (!on) return;
-		PPShader.SetUniform4f("gleantear", "open", (t.openUp, t.openWide, t.close, 0));
+		PPShader.SetUniform4f("gleantear", "open", (t.openUp, t.openWide, t.close, t.seen));
 		PPShader.SetUniform1f("gleantear", "tick", Level.maptime % 35000);
 		PPShader.SetUniform1f("gleantear", "time", (Level.maptime % 35000) / 35.);
 		PPShader.SetUniform3f("gleantear", "tearAt", t.pos);

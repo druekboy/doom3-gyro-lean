@@ -259,6 +259,8 @@ CCMD(glean_test_door) { auto& s = players[consoleplayer].mo->Level->sectors[1]; 
 CCMD(glean_test_yaw) { Printf("GL yaw %.2f lean %.1f neck %.1f open %d\n", (players[consoleplayer].mo->Angles.Yaw + DAngle::fromBam(LocalViewAngle)).Normalized360().Degrees(), gl.lean, gl.nY, gl.open); }
 CCMD(glean_test_tear) { players[consoleplayer].mo->IntVar("hopScene") = 3; players[consoleplayer].mo->IntVar("hopSceneTic") = argv.argc() > 1 ? atoi(argv[1]) : 64; }
 CCMD(glean_test_state) { AActor* m = players[consoleplayer].mo; Printf("GLS scene %d tic %d tube %d arc %d hp %d php %d st %d frozen %d vh %.0f time %d\n", m->IntVar("hopScene"), m->IntVar("hopSceneTic"), m->IntVar("hopTube"), m->BoolVar("hopArcade"), m->health, players[consoleplayer].health, players[consoleplayer].playerstate, m->Level->isFrozen(), players[consoleplayer].viewheight, m->Level->maptime); }
+CCMD(glean_test_set) { players[consoleplayer].mo->IntVar(FName(argv[1])) = atoi(argv[2]); }
+CCMD(glean_test_coin) { AActor* mo = players[consoleplayer].mo; if (AActor* c = mo->PointerVar<AActor>("hopCoin")) { mo->SetOrigin(c->X() + 12, c->Y(), 0, false); P_FindFloorCeiling(mo); mo->SetZ(mo->floorz); } }
 CCMD(glean_test_scene) { players[consoleplayer].mo->IntVar("hopScene") = atoi(argv[1]); players[consoleplayer].mo->IntVar("hopSceneTic") = atoi(argv[2]); }
 CCMD(glean_test_at) { AActor* mo = players[consoleplayer].mo; mo->SetOrigin(atof(argv[1]), atof(argv[2]), 0, false); P_FindFloorCeiling(mo); mo->SetZ(mo->floorz); mo->Angles.Yaw = DAngle::fromDeg(atof(argv[3])); mo->Vel.Zero(); }
 CCMD(glean_test_exit) { primaryLevel->ExitLevel(0, false); }
@@ -1012,8 +1014,19 @@ static void FirstLevel(int which, const char* map)
 
 DEFINE_ACTION_FUNCTION(_DoomPlayer, SecondRun)
 {
+	PARAM_PROLOGUE;
+	PARAM_INT(which);
 	NoWipe = 35;
-	FirstLevel(2, primaryLevel->MapName.GetChars());
+	const FString map = primaryLevel->MapName;
+	FirstLevel(which, map.CompareNoCase("GLWH") ? map.GetChars() : "E1M1");
+	return 0;
+}
+
+// through the hole, into the warehouse: no melting, no list of what you have shot
+DEFINE_ACTION_FUNCTION(_DoomPlayer, HallGo)
+{
+	NoWipe = 35;
+	primaryLevel->ChangeLevel("GLWH", 0, CHANGELEVEL_NOINTERMISSION, -1);
 	return 0;
 }
 
@@ -1035,7 +1048,6 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, SongAgain)
 	return 0;
 }
 
-static void HandThink(double dt);
 void GyroLean_Frame()
 {
 	Chug();
@@ -1061,7 +1073,6 @@ void GyroLean_Frame()
 		gl.runStop = gl.can && sqrtf(pad.lx * pad.lx + pad.ly * pad.ly) > 0.25f ? 0 : gl.runStop + (float)dt;
 		if (gl.runStop > 0.15f) gl.run = false;
 	}
-	HandThink(dt);
 	UpdateLean(mo, pad, (float)dt, gl.can);
 	UpdateWheel(mo, pad, gl.can);
 	WatchGun(mo);
@@ -1252,7 +1263,6 @@ static void AddBinds()
 // Dead: any button brings you back, not only "use". Not the first moment, when you are still shooting, and not what
 // isn't meant for the game: Escape, the console, function keys, the wheel, the sticks.
 static bool riseNow = false;
-static bool HandOn();
 static bool RiseButton(int key)
 {
 	AActor* mo = Me();
@@ -1263,70 +1273,9 @@ static bool RiseButton(int key)
 		|| key == KEY_F12 - 1 || key == KEY_F12 || key == KEY_VOLUMEDOWN || key == KEY_VOLUMEUP || key == 0xa0 || key == 0xb7 || key == 0xdb || key == 0xdc
 		|| (key >= KEY_MWHEELUP && key <= KEY_PAD_RTHUMB_UP) || key == KEY_PAD_GUIDE) return false;		// mute, print, the Windows keys
 	const FString& bind = Bindings.GetBinding(key);
-	if (HandOn() && !strnicmp(bind.GetChars(), "+attack", 7)) return false;		// that one is held
 	for (const char* other : { "menu", "toggle", "screenshot", "quick", "save", "load", "pause", "messagemode" })
 		if (!strnicmp(bind.GetChars(), other, strlen(other))) return false;
 	return riseNow = true;
-}
-
-// "CONTINUE?": a hand that reaches for coins. The gyro (a mouse), the mouse, either stick or the movement keys lead it.
-// Where it is: 0 is the middle, 200 the bottom of the screen
-static struct { double x = 0, y = 150; bool on = false; } hand;
-
-static bool HandOn()
-{
-	static const FName marine("DoomPlayer"), scene("hopScene"), life("hopLifeTic");
-	AActor* mo = Me();
-	return mo && mo->IsKindOf(marine) && mo->IntVar(scene) == 7 && mo->IntVar(life) <= 0;
-}
-
-static void HandMove(double x, double y)
-{
-	hand.x = std::clamp(hand.x + x, -128., 128.);
-	hand.y = std::clamp(hand.y + y, 20., 190.);
-}
-
-static void HandThink(double dt)
-{
-	const bool on = HandOn();
-	if (on && !hand.on) { hand.x = 62; hand.y = 150; }
-	hand.on = on;
-	if (!on || paused || menuactive != MENU_Off || ConsoleState != c_up) return;
-	double x = 0, y = 0;
-	FPad pad = {};
-	if (ReadPad(pad))
-	{
-		auto stick = [&](float sx, float sy)
-		{
-			const double m = sqrt(sx * sx + sy * sy), dead = std::clamp<double>(glean_stick_deadzone, 0.08, 0.9);
-			if (m <= dead) return;
-			const double k = pow(std::min(1., (m - dead) / (1 - dead)), 1.5) / m;
-			x += sx * k; y -= sy * k;
-		};
-		stick(pad.lx, pad.ly);
-		stick(pad.rx, pad.ry);
-	}
-	const auto& c = players[consoleplayer].original_cmd;
-	if (x == 0 && y == 0 && (c.forwardmove || c.sidemove)) { x = std::clamp(c.sidemove / 6000., -1., 1.); y = -std::clamp(c.forwardmove / 6000., -1., 1.); }
-	HandMove(std::clamp(x, -1., 1.) * 230 * dt, std::clamp(y, -1., 1.) * 230 * dt);
-}
-
-DEFINE_ACTION_FUNCTION(_DoomPlayer, Hand)
-{
-	PARAM_PROLOGUE;
-	if (numret > 0) ret[0].SetFloat(hand.x);
-	if (numret > 1) ret[1].SetFloat(hand.y);
-	return std::min(numret, 2);
-}
-
-DEFINE_ACTION_FUNCTION(_DoomPlayer, HandPut)
-{
-	PARAM_PROLOGUE;
-	PARAM_FLOAT(x);
-	PARAM_FLOAT(y);
-	hand.x = x;
-	hand.y = y;
-	return 0;
 }
 
 static bool padUsed = false;
@@ -1336,14 +1285,6 @@ DEFINE_ACTION_FUNCTION_NATIVE(_DoomPlayer, PadUsed, PadUsed) { PARAM_PROLOGUE; A
 bool GyroLean_Event(event_t* ev)
 {
 	if (!glean_enabled) return false;
-	if (ev->type == EV_Mouse && HandOn())
-	{
-		// pointing: forty degrees are the width of it
-		double y = ev->y / 2;
-		if (glean_classic && fabs(m_sensitivity_y) > 0.01f) y *= fabs(m_sensitivity_x / m_sensitivity_y);
-		HandMove(ev->x / 2 * glean_mouse_yaw * 4.5, -y * glean_mouse_yaw * 4.5);
-		return true;
-	}
 	if (ev->type == EV_KeyDown)
 	{
 		// who is playing: the pad, or the keys you walk with
@@ -1412,8 +1353,8 @@ CCMD(glean_test_dark) { for (auto& sec : players[consoleplayer].mo->Level->secto
 // test robot: presses crouch and jump a given number of tics from the landing
 static int botCrouch = -99, botJump = 0, botRelease = 0;
 CCMD(glean_test_bot) { botCrouch = atoi(argv[1]); botJump = atoi(argv[2]); botRelease = atoi(argv[3]); }
-static bool botCoin = false;
-CCMD(glean_test_coin) { botCoin = argv.argc() < 2; players[consoleplayer].mo->IntVar("hopCoinBot") = botCoin ? 1 : 2; }
+
+
 static int botParry = 0;		// presses the ult that many tics before something hits
 CCMD(glean_test_parry) { botParry = atoi(argv[1]); }
 static uint32_t Parrier()
@@ -1450,7 +1391,6 @@ uint32_t GyroLean_Buttons()
 {
 #ifndef _WIN32
 	Record();
-	if (botCoin && Me() && Me()->IntVar("hopScene") == 7 && Me()->IntVar("hopCredit") > 0 && gametic % 40 < 3) return BT_USE;
 	if (botParry > 0 && Me()) return Parrier();
 	if (botCrouch != -99 && Me()) return Bot();
 #endif
@@ -1658,8 +1598,7 @@ static void Mood(AActor* mo)
 	}
 	static const FName scene("hopScene"), arcade("hopArcade");
 	const int at = mo ? mo->IntVar(scene) : 0;
-	if (at == 7) sound = 1;			// CONTINUE?
-	const bool tear = at == 6 || at == 9;
+	const bool tear = at == 6 || at == 7 || at == 9 || at == 11;		// a swarm, or time itself
 	sound *= Crowd(mo, tear ? 1.3 : mo && mo->BoolVar(arcade) ? 2. : 0.);
 	if (tear) song *= 0.8;
 	if (GyroLean_Note(7)) song *= 0.25;

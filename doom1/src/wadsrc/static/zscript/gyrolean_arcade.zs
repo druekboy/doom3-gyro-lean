@@ -274,19 +274,22 @@ class ArcadeSkin : Thinker
 	int shown;				// what is set right now
 	double far;				// from where the wave begins
 
+	static clearscope String DoubleOf(class<Actor> a)
+	{
+		static const Class<Actor> who[] = { "ChaingunGuy", "ShotgunGuy", "WolfensteinSS", "Zombieman", "DoomImp", "Spectre", "Demon", "LostSoul", "Cacodemon", "PainElemental",
+			"HellKnight", "BaronOfHell", "Revenant", "Fatso", "Arachnotron", "Archvile", "Cyberdemon", "SpiderMastermind" };
+		static const String as[] = { "GUN", "SHO", "NAZ", "GRU", "IMP", "GHO", "PIG", "SOU", "EYE", "PAI", "HRN", "BAR", "BON", "FAT", "SPI", "FLM", "BIG", "MAS" };
+		for (int i = 0; i < 18; i++) if (a is who[i]) return as[i];
+		if (a is "CommanderKeen" || a is "BossBrain" || a is "BossEye") return "";
+		let d = GetDefaultByType(a);
+		return d.height > 90 ? "BIG" : d.bFloat ? "EYE" : d.height > 60 ? "HRN" : "IMP";
+	}
+
 	static clearscope String Double(Actor a)
 	{
 		if (!a || a.player || a.bDestroyed) return "";
 		if (a.bCorpse && a.bIsMonster) return "FLO";
-		if (a.bIsMonster)
-		{
-			static const Class<Actor> who[] = { "ChaingunGuy", "ShotgunGuy", "WolfensteinSS", "Zombieman", "DoomImp", "Spectre", "Demon", "LostSoul", "Cacodemon", "PainElemental",
-				"HellKnight", "BaronOfHell", "Revenant", "Fatso", "Arachnotron", "Archvile", "Cyberdemon", "SpiderMastermind" };
-			static const String as[] = { "GUN", "SHO", "NAZ", "GRU", "IMP", "GHO", "PIG", "SOU", "EYE", "PAI", "HRN", "BAR", "BON", "FAT", "SPI", "FLM", "BIG", "MAS" };
-			for (int i = 0; i < 18; i++) if (a is who[i]) return as[i];
-			if (a is "CommanderKeen" || a is "BossBrain" || a is "BossEye") return "";
-			return a.default.height > 90 ? "BIG" : a.bFloat ? "EYE" : a.default.height > 60 ? "HRN" : "IMP";
-		}
+		if (a.bIsMonster) return DoubleOf(a.GetClass());
 		if (a.bMissile && a.target && a.target.bIsMonster) return "ORB";
 		if (a is "ExplosiveBarrel" && a.health > 0) return "BOM";
 		let i = Inventory(a);
@@ -662,7 +665,7 @@ extend class DoomPlayer
 			return;
 		}
 		if (hopArcadeLeft > 0) hopArcadeLeft--;
-		bool want = (glean_arcade_world || hopScene == SCENE_Swarm) && health > 0 && (hopUlt > 0 || hopArcadeLeft > 0);
+		bool want = glean_arcade_world && health > 0 && (hopUlt > 0 || hopArcadeLeft > 0);
 		if (want != hopArcade)
 		{
 			hopArcade = want;
@@ -739,7 +742,6 @@ extend class DoomPlayer
 	{
 		static const double far[] = { 70, 140, 200, 270, 390, 520, 900 };
 		if (!hopArcade) return 0;
-		if (hopScene == SCENE_Swarm) return 5000;		// all there is
 		// slowly at first, and then it falls in on you
 		double most = max(1, hopUltOf), n = hopUlt > 0 ? most * (clamp(hopUlt / (most * ULT_ARROW), 0, 1) ** 0.6) : clamp(hopSpent, 1, 6) * min(1, hopArcadeLeft / 12.);
 		n = clamp(n, 0, 6);
@@ -750,7 +752,6 @@ extend class DoomPlayer
 	void LeakThink()
 	{
 		double want = LeakReach();
-		if (hopScene == SCENE_Swarm && hopLeak < want) hopLeak = min(want, hopLeak * 1.35 + 60);
 		hopLeakGo = hopLeakGo * 0.74 + (want - hopLeak) * (want > hopLeak ? 0.11 : 0.07);
 		hopLeak = max(0, hopLeak + hopLeakGo);
 		if (want <= 0 && hopLeak < 12) hopLeak = hopLeakGo = 0;
@@ -789,6 +790,7 @@ extend class DoomPlayer
 
 	clearscope bool InLeak(Actor a, double more) const
 	{
+		if (InHall()) return a != null;			// in there everybody is made of pixels
 		return a && hopLeak > 0 && Distance2D(a) - a.radius * 0.5 < hopLeak + more;
 	}
 
