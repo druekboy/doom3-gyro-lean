@@ -1718,11 +1718,14 @@ PalEntry GyroLean_HueMix(double at);
 bool GyroLean_Arcade();
 double GyroLean_Sparks(PalEntry& c);
 
+bool GyroLean_SolidSprites = false;
+
 uint32_t GyroLean_GunGlow(const AActor* owner)
 {
 	static const FName glow("hopGlow"), marine("DoomPlayer");
 	if (!owner || owner != Me() || !owner->IsKindOf(marine)) return 0;
 	static const FName scene("hopScene"), hole("hopTear"), wide("openWide");
+	GyroLean_SolidSprites = Me() && Me()->IntVar(scene) != 0;
 	if (const_cast<AActor*>(owner)->IntVar(scene) == 4)
 	{
 		AActor* t = const_cast<AActor*>(owner)->PointerVar<AActor>(hole);

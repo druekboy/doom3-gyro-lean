@@ -29,6 +29,7 @@ void GyroLean_Setup();
 double GyroLean_BeamStage();
 struct PalEntry;
 PalEntry GyroLean_HueMix(double at);									// the arrows' colours, one into the next
+extern bool GyroLean_SolidSprites;								// a tear is open: whoever stands before it has to be in the depth buffer
 bool GyroLean_Arcade();											// the world is one right now
 void GyroLean_TickLights(struct FLevelLocals* Level);				// ours, when Doom's are off
 bool GyroLean_HasLights(struct FLevelLocals* Level);

@@ -15,6 +15,7 @@
 **
 */
 
+#include "gyrolean.h"
 #include "p_local.h"
 #include "p_effect.h"
 #include "g_level.h"
@@ -121,6 +122,8 @@ void HWSprite::DrawSprite(HWDrawInfo *di, FRenderState &state, bool translucent)
 
 		state.SetRenderStyle(RenderStyle);
 		state.SetTextureMode(RenderStyle);
+
+		if (GyroLean_SolidSprites && actor && trans > 1.f - FLT_EPSILON && RenderStyle.BlendOp == STYLEOP_Add && (RenderStyle.DestAlpha == STYLEALPHA_InvSrc || RenderStyle.DestAlpha == STYLEALPHA_Zero)) state.SetDepthMask(true);
 
 		if (hw_styleflags == STYLEHW_NoAlphaTest)
 		{
@@ -326,6 +329,7 @@ void HWSprite::DrawSprite(HWDrawInfo *di, FRenderState &state, bool translucent)
 
 	if (translucent)
 	{
+		if (GyroLean_SolidSprites) state.SetDepthMask(false);
 		state.EnableBrightmap(true);
 		state.SetRenderStyle(STYLE_Translucent);
 		state.SetTextureMode(TM_NORMAL);
