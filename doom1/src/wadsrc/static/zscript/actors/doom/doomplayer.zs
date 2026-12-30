@@ -325,13 +325,19 @@ class DoomPlayer : PlayerPawn
 		SpinThink();
 		hopKicking = 0;
 		LegThink();
+		if (hopScene == SCENE_Swarm || hopScene == SCENE_Continue)
+		{
+			// nobody gets up here before the machine says so
+			player.cmd.buttons &= ~BT_USE;
+			if (hopTube > 17 || hopScene == SCENE_Continue) return;
+		}
 		if (!hopArcade && hopTube <= 0 && (hopShine || hopTuneLoud > 0)) ArcadeOff();
 		Super.DeathThink();
 	}
 
 	bool HopOn()
 	{
-		return CVar.FindCVar('glean_slidehop').GetBool() && !(bNoGravity || bFly || waterlevel >= 2 || Alternative || (player.cheats & (CF_NOCLIP2 | CF_FROZEN | CF_TOTALLYFROZEN)));
+		return !Plain() && CVar.FindCVar('glean_slidehop').GetBool() && !(bNoGravity || bFly || waterlevel >= 2 || Alternative || (player.cheats & (CF_NOCLIP2 | CF_FROZEN | CF_TOTALLYFROZEN)));
 	}
 
 	// unlike the original, jump and crouch may be held together

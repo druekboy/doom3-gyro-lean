@@ -960,6 +960,11 @@ void PPCustomShaders::CreateShaders()
 
 /////////////////////////////////////////////////////////////////////////////
 
+// Gyro Lean: uniforms whose names begin with "cam" are filled in here, for this very frame: camPos, camAhead, camSide,
+// camUp (what a step along the depth, to the edge of the picture sideways and upwards is in the world), camPart (where
+// the view is on the screen: size and offset)
+bool GyroLean_Camera(const char* name, float* out);
+
 PPCustomShaderInstance::PPCustomShaderInstance(PostProcessShader *desc, std::unique_ptr<PPPersistentBuffer> *lastInputTexture) : Desc(desc), LastInputTexture(lastInputTexture)
 {
 	// Build an uniform block to be used as input
@@ -1171,6 +1176,7 @@ void PPCustomShaderInstance::SetUniforms(PPRenderState *renderstate)
 				fValues[0] = (float)pair->Value.Values[0];
 				fValues[1] = (float)pair->Value.Values[1];
 				fValues[2] = (float)pair->Value.Values[2];
+				GyroLean_Camera(pair->Key.GetChars(), fValues);
 				memcpy(dst, fValues, sizeof(float) * 3);
 				break;
 			case PostProcessUniformType::Vec4:
@@ -1178,6 +1184,11 @@ void PPCustomShaderInstance::SetUniforms(PPRenderState *renderstate)
 				fValues[1] = (float)pair->Value.Values[1];
 				fValues[2] = (float)pair->Value.Values[2];
 				fValues[3] = (float)pair->Value.Values[3];
+				if (!pair->Key.Compare("camPart"))
+				{
+					const auto size = screen->SceneScale(), off = screen->SceneOffset();
+					fValues[0] = size.X; fValues[1] = size.Y; fValues[2] = off.X; fValues[3] = off.Y;
+				}
 				memcpy(dst, fValues, sizeof(float) * 4);
 				break;
 			default:

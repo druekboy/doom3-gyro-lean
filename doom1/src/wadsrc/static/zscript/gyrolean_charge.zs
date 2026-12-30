@@ -159,6 +159,8 @@ extend class DoomPlayer
 
 	override void PlayerThink()
 	{
+		SceneThink();
+		SceneButtons();
 		ClockFix();
 		StopThink();
 		bool user = !!(player.cmd.buttons & BT_USER1);

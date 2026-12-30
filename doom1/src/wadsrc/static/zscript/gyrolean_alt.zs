@@ -237,6 +237,7 @@ extend class DoomPlayer
 	override int DamageMobj(Actor inflictor, Actor source, int damage, Name mod, int flags, double angle)
 	{
 		if (Warded(inflictor, source, damage, flags)) return 0;
+		if (hopScene == SCENE_Swarm && (damage = SwarmHurt(source, damage)) <= 0) return 0;
 		Actor from = inflictor ? inflictor : source;
 		if (Mounted() && from && from != self && damage > 1 && abs(deltaangle(self.angle, AngleTo(from))) < 65) damage = damage * 2 / 3;
 		return Super.DamageMobj(inflictor, source, damage, mod, flags, angle);

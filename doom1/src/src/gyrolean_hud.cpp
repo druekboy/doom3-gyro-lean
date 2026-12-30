@@ -128,6 +128,47 @@ public:
 	}
 };
 
+// The same eyes asleep: stone lids over them. slit: 0 = shut, 1 = something is looking through
+class FLidsImage : public FImageSource
+{
+	int grip, slit;
+public:
+	FLidsImage(int grip, int slit) : grip(grip), slit(slit)
+	{
+		Width = CARVE_W;
+		Height = CARVE_H;
+		bUseGamePalette = true;
+	}
+
+	PalettedPixels CreatePalettedPixels(int, int) override
+	{
+		PalettedPixels out(Width * Height);
+		std::fill_n(out.Data(), out.Size(), 0);
+		const int lump = fileSystem.CheckNumForFullName("gleancarve.dat");
+		if (lump < 0) return out;
+		auto data = fileSystem.ReadFile(lump);
+		if (data.size() < size_t(CARVE_W * CARVE_H * 4 * GRIPS * 2)) return out;
+		const uint8_t* shape = data.bytes() + grip * CARVE_W * CARVE_H * 4;
+		auto eye = [&](int x, int y) { return x >= 0 && y >= 0 && x < Width && y < Height ? shape[(y * CARVE_W + x) * 4 + 2] : 0; };
+		static const uint8_t lid[] = { 153, 155, 156, 158, 9 };			// lit from above, like the rest
+		for (int x = 0; x < Width; x++)
+		{
+			int top = Height, low = -1;
+			for (int y = 0; y < Height; y++) if (eye(x, y) > 12) { top = std::min(top, y); low = std::max(low, y); }
+			if (low < 0) continue;
+			const int seam = low - (low - top) / 4;
+			for (int y = top - 1; y <= low + 1; y++)
+			{
+				if (y < 0 || y >= Height || shape[(y * CARVE_W + x) * 4 + 3] < 128) continue;
+				uint8_t c = y > seam ? 156 : lid[std::clamp((y - top + 1) * 4 / std::max(1, seam - top + 1), 0, 4)];
+				if (y == seam) c = slit && low > top ? (eye(x, y) > 40 ? 216 : 176) : 11;
+				out[x * Height + y] = c;
+			}
+		}
+		return out;
+	}
+};
+
 // The lettering of the status bar without the stone behind it.
 class FLetterImage : public FImageSource
 {
@@ -186,6 +227,11 @@ void GyroLean_AddTextures()
 		FString name;
 		name.Format("GLNCE%d", grip);
 		add(new FEyesImage(grip), name.GetChars());
+		for (int slit = 0; slit < 2; slit++)
+		{
+			name.Format("GLNC%c%d", slit ? 'P' : 'S', grip);
+			add(new FLidsImage(grip, slit), name.GetChars());
+		}
 	}
 	add(new FLetterImage(false), "GLNAMMO");
 	add(new FLetterImage(true), "GLNTABLE");

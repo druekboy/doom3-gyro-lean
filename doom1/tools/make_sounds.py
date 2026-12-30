@@ -77,7 +77,7 @@ t = T(.52); u = t / .52
 ph = 2*np.pi*np.cumsum(70 * 2**(u*3.6))/R; trem = .55 + .45*square(2*np.pi*np.cumsum(14 + 40*u**2)/R)
 save('charge', (.6*crush(square(ph, .25)*trem, 4, 4) + .35*saw(ph*.5)*trem + .5*chipnoise(.52, 900, 9000, .4)*u**2) * (.35+.65*u), .8, 1.2)
 def seamless(make, s):          # the end runs into the beginning
-    n = int(R*s); m = int(R*.06); x = make(T(s+.06)); y = x[:n].copy(); k = np.linspace(0, 1, m); y[:m] = x[:m]*k**.5 + x[n:n+m]*(1-k)**.5; return y
+    n = int(R*s); m = int(R*.06); x = make(T(s+.061)); y = x[:n].copy(); k = np.linspace(0, 1, m); y[:m] = x[:m]*k**.5 + x[n:n+m]*(1-k)**.5; return y
 def roar(t):
     saws = sum(saw(2*np.pi*f0*t) for f0 in (55, 55*1.5, 110, 111, 220)) / 3
     return np.tanh(1.8*filt(saws, 'low', 2400)) + .55*chipnoise(len(t)/R, 7000, 7000, 1)[:len(t)] + .3*square(2*np.pi*880*t, .25)*(.5+.5*np.sin(2*np.pi*20*t))
@@ -242,3 +242,56 @@ t = T(.5); save('leakout', .9*np.sign(np.sin(glide(t, 900, 60, .11)))*np.exp(-t/
 t = T(.5); save('switch', mix((0, .8*kick(T(.12), 420, 120, .02)), (0, .9*click(T(.1))), (.035, .6*click(T(.1))), (.05, .5*hum(.45)*np.exp(-T(.45)/.12))), .8)
 t = T(1.5); e = np.sin(np.pi*np.clip(t/1.5, 0, 1)**.55)**1.3; save('swell', e*(filt(sum(saw(2*np.pi*f*d*t) for f in (110, 220, 277.2, 329.6, 440, 554.4) for d in (.997, 1.004)), 'low', 2600)*.12 + .25*np.sin(2*np.pi*880*t)*e + .35*hum(1.5)), .7)
 t = T(.16); save('glitch', crush(filt(noise(t), 'band', [600, 9000])*(chipnoise(.16, 60, 40, .1) > 0)[:len(t)] + .5*square(2*np.pi*97*t, .3), 5, 3)*np.exp(-t/.09), .5)
+
+# --- THE TEAR
+# reality rips: threads that give way one after the other, faster and faster, then all of it at once, with a very deep
+# breath under it and current on its edges
+def threads(s, f0, f1, k=1.6):
+    n = int(R*s); x = np.zeros(n + 4000); at = 0.
+    while at < s:
+        u = at/s; L = int(R*rng.uniform(.0012, .006)); q = np.arange(L)/R
+        i = int(at*R); x[i:i+L] += rng.uniform(-1, 1, L)*np.exp(-q/(.0009+.0018*rng.random()))*rng.uniform(.3, 1)*(.35+.65*u)
+        at += rng.exponential(1/(f0*(f1/f0)**(u**k)))
+    return x[:n]
+def current(s, base=58.27, wild=1.):
+    t = T(s); w = np.cumsum(filt(noise(t), 'low', 9)); w = w/np.abs(w).max(); ph = 2*np.pi*np.cumsum(base*(1+.02*wild*w))/R
+    gate = (np.repeat(rng.random(int(s*46)+2), R//46)[:len(t)] > .52).astype(float); gate = filt(gate, 'low', 300)
+    x = np.tanh(3*saw(ph) + 2*saw(ph*2.01)); return filt(x, 'high', 700)*gate*.6 + filt(x, 'low', 420)*.5
+t = T(3.4)
+a = filt(threads(.62, 60, 900), 'band', [700, 9000]); b = filt(threads(1.05, 2600, 5200, .5), 'band', [350, 7500])
+fall = np.exp(-np.maximum(T(1.05)-.25, 0)/.28)
+deep = np.tanh(2.6*np.sin(glide(t, 120, 27, .16))*np.exp(-t/.8))
+groan = filt(np.tanh(2.5*saw(2*np.pi*np.cumsum(41*(1+.7*np.exp(-((t-.25)/.28)**2)))/R)*(1+.5*np.sin(2*np.pi*27*t))), 'band', [60, 900])*np.minimum(t/.05, 1)*np.exp(-np.maximum(t-.5, 0)/.5)
+glass = sum(np.where(t > d, np.sin(2*np.pi*f0*(t-d))*np.exp(-np.maximum(t-d, 0)/.12), 0)*.10 for d, f0 in zip(rng.uniform(.1, 1.1, 16), rng.uniform(1900, 6800, 16)))
+arc = current(3.4)*np.minimum(t/.1, 1)*np.exp(-np.maximum(t-.5, 0)/.75)
+save('rip', mix((0, .9*a*np.linspace(.4, 1, len(a))), (.60, 1.5*b*fall), (.60, 1.35*deep), (.60, .75*groan), (.64, glass*1.2), (.60, .42*arc), (.60, .55*crush(chipnoise(1.4, 9000, 240, .35), 3, 3)*np.exp(-T(1.4)/.3))), .97, 1.5)
+# it stays open: a throat, a transformer, and air going the wrong way
+def throat(t):
+    n = len(t)/R; b1 = 41.2; x = .5*np.sin(2*np.pi*b1*t) + .35*np.sin(2*np.pi*b1*1.5*t+np.sin(2*np.pi*.25*t)*2) + .22*filt(saw(2*np.pi*b1*2*t), 'low', 300)*(.6+.4*np.sin(2*np.pi*.5*t))
+    air_ = filt(noise(t), 'band', [180, 900])*(.5+.35*np.sin(2*np.pi*.25*t+1)); c = current(n)*.22*(.5+.5*np.sin(2*np.pi*.75*t)); return x + .6*air_ + c
+save('tearhum', seamless(throat, 4.), .7, 1.1, True)
+for i in range(3):
+    s = .28+.1*i; q = T(s); save(f'tearzap{i+1}', (crush(current(s, 90+40*i, 3), 3, 4) + .8*filt(threads(s, 300, 1800), 'high', 1500) + .4*crush(square(glide(q, 1900+500*i, 200, .06), .25), 4, 3)*np.exp(-q/.05))*np.exp(-q/(s*.35)), .6, 1.4)
+# the light goes: relays, and the hum of the lamps running down
+t = T(1.8); g = 100*np.exp(-t/2.2); lamp = filt(np.tanh(4*np.sin(2*np.pi*np.cumsum(g)/R)), 'band', [90, 2200])*(np.exp(-t/.5)); hits = [(d, .9*kick(T(.12), 900, 90, .02)+.8*click(T(.12))) for d in (0, .11, .17, .38, .71)]
+save('brown', mix((0, .5*lamp), *hits), .8, 1.3)
+# a switch with nothing behind it
+q = T(.22); save('deadsw', .8*filt(noise(q), 'band', [900, 3200])*np.exp(-q/.006) + .7*np.sin(glide(q, 210, 95, .02))*np.exp(-q/.03) + .25*np.where(q > .06, np.sin(2*np.pi*140*q)*np.exp(-np.maximum(q-.06, 0)/.03), 0), .6, 1.2)
+# you go through
+t = T(1.9); u = np.clip(t/1.1, 0, 1); suck = filt(noise(t), 'band', [300, 5000])*u**3*(t < 1.1) + .8*crush(square(2*np.pi*np.cumsum(90*2**(5*u**2))/R, .25), 3, 4)*u**2*(t < 1.1)
+save('tearin', mix((0, .7*suck), (1.1, 1.3*kick(T(.8), 420, 30, .25)), (1.1, .8*filt(noise(T(.7)), 'high', 1200)*np.exp(-T(.7)/.12))), .95, 1.4)
+
+# --- THE SWARM AND "CONTINUE?"
+# one of them comes through: a small hole opens
+t = T(.42); save('door', .55*crush(square(2*np.pi*np.cumsum(130*2**(2.6*np.minimum(t/.2, 1)))/R, .25), 3, 4)*np.exp(-np.maximum(t-.16, 0)/.07) + .5*chipnoise(.42, 700, 7000, .12)*np.minimum(t/.1, 1)*np.exp(-np.maximum(t-.14, 0)/.07) + .7*kick(t, 260, 50, .07), .7, 1.3)
+# the count: a clock that hates you
+q = T(.5); save('count', .8*np.sin(glide(q, 180, 58, .03))*np.exp(-q/.10) + .45*crush(square(2*np.pi*466*q, .25), 4, 4)*np.exp(-q/.045) + .3*click(q) + .18*np.sin(2*np.pi*932*q)*np.exp(-q/.16), .8, 1.3)
+save('countno', mix((0, .7*crush(square(2*np.pi*98*T(.22), .4), 4, 4)*np.exp(-T(.22)/.2)), (.26, .8*crush(square(2*np.pi*73*T(.5), .4), 4, 4)*np.exp(-T(.5)/.25)), (0, .5*kick(T(.3), 200, 50, .1))), .8, 1.3)
+# a coin: it falls, hits the edge of the slot, rolls down inside, and something in there catches it
+def ting(f, s=.5, d=.13): q = T(s); return sum(np.sin(2*np.pi*f*h*q)*a*np.exp(-q/(d/h**.6)) for h, a in ((1, .7), (2.42, .5), (3.9, .35), (5.6, .2))) + .3*click(q)
+roll = [(.34+.035*i+.004*i*i*.3, .16*ting(rng.uniform(2300, 2900), .1, .03)) for i in range(9)]
+save('coinin', mix((0, .9*ting(3150)), (.19, .45*ting(2850, .3, .08)), *roll, (.76, 1.0*kick(T(.2), 700, 90, .035)), (.76, .8*filt(noise(T(.08)), 'band', [800, 4000])*np.exp(-T(.08)/.01)), (.83, .5*kick(T(.12), 400, 120, .03))), .85, 1.2)
+save('credit', mix((0, .5*tone(987.8, .09, .25, .2)), (.09, .5*tone(1318.5, .09, .25, .2)), (.18, .6*tone(1975.5, .6, .25, .2)), (.18, .3*tone(1318.5, .6, .125, .2)), (.18, .35*bell(1975.5, .8))), .8, 1.1)
+# life comes back into him, from the chin up
+t = T(1.5); u = np.clip(t/1.05, 0, 1); steps_ = np.floor(u*21)/21; g = 98*2**(3.2*steps_)
+save('revive', (.5*crush(square(2*np.pi*np.cumsum(g)/R, .25), 3, 4) + .35*crush(square(2*np.pi*np.cumsum(g*1.4983)/R, .5), 3, 4) + .35*chipnoise(1.5, 500, 9000, 1.)*u**2)*(.25+.75*u)*np.where(t < 1.05, 1, np.exp(-(t-1.05)/.12)) + mix((1.05, 1.1*kick(T(.44), 380, 42, .15)), (0, np.zeros(len(t))))[:len(t)], .85, 1.3)

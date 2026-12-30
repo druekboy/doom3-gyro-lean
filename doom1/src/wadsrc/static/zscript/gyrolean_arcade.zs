@@ -655,7 +655,7 @@ extend class DoomPlayer
 			return;
 		}
 		if (hopArcadeLeft > 0) hopArcadeLeft--;
-		bool want = glean_arcade_world && health > 0 && (hopUlt > 0 || hopArcadeLeft > 0);
+		bool want = (glean_arcade_world || hopScene == SCENE_Swarm) && health > 0 && (hopUlt > 0 || hopArcadeLeft > 0);
 		if (want != hopArcade)
 		{
 			hopArcade = want;
@@ -732,6 +732,7 @@ extend class DoomPlayer
 	{
 		static const double far[] = { 70, 140, 200, 270, 390, 520, 900 };
 		if (!hopArcade) return 0;
+		if (hopScene == SCENE_Swarm) return 5000;		// all there is
 		// slowly at first, and then it falls in on you
 		double most = max(1, hopUltOf), n = hopUlt > 0 ? most * (clamp(hopUlt / (most * ULT_ARROW), 0, 1) ** 0.6) : clamp(hopSpent, 1, 6) * min(1, hopArcadeLeft / 12.);
 		n = clamp(n, 0, 6);
@@ -742,6 +743,7 @@ extend class DoomPlayer
 	void LeakThink()
 	{
 		double want = LeakReach();
+		if (hopScene == SCENE_Swarm && hopLeak < want) hopLeak = min(want, hopLeak * 1.35 + 60);
 		hopLeakGo = hopLeakGo * 0.74 + (want - hopLeak) * (want > hopLeak ? 0.11 : 0.07);
 		hopLeak = max(0, hopLeak + hopLeakGo);
 		if (want <= 0 && hopLeak < 12) hopLeak = hopLeakGo = 0;

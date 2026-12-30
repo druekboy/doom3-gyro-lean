@@ -524,6 +524,8 @@ OptionMenu "ZoomSound" protected
 OptionMenu "ZoomGame" protected
 {
 	Title "Saving and extras"
+	Command "Play the torn first level (being built, Doom only)", "glean_first_level", 0, 1
+	StaticText " "
 	Option "$MISCMNU_ENABLEAUTOSAVES",		disableautosave,		Autosave
 	Option "$MISCMNU_RESTARTONDEATH",		cl_restartondeath,		OnOff
 	Option "$MISCMNU_SAVELOADCONFIRMATION",	saveloadconfirmation,	OnOff

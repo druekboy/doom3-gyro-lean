@@ -24,6 +24,8 @@ class GleanMoreHandler : EventHandler
 
 	override void WorldLoaded(WorldEvent e)
 	{
+		let who = DoomPlayer(players[consoleplayer].mo);
+		if (who && who.hopScene != DoomPlayer.SCENE_None) return;		// the first level as everybody remembers it
 		if (e.IsSaveGame || e.IsReopen || !On() || gamestate != GS_LEVEL) return;
 
 		Array<Actor> hosts;

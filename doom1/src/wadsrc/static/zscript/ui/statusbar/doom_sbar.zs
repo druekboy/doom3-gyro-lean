@@ -1074,7 +1074,11 @@ class DoomStatusBar : BaseStatusBar
 
 		// the stone goes over it
 		CarvedStone("GLNCL" .. carveBlood / 2, left);
-		if (mo && mo.hopFed > 0)		// it feeds on your kills
+		if (mo && mo.Plain())			// it sleeps. When something rips open behind you, it is watching
+		{
+			DrawImage((mo.hopScene >= DoomPlayer.SCENE_Torn && Level.maptime % 97 > 4 ? "GLNCP" : "GLNCS") .. grip, (left, 150), DI_ITEM_OFFSETS);
+		}
+		else if (mo && mo.hopFed > 0)		// it feeds on your kills
 		{
 			double flare = 1 - (Level.maptime - mo.hopFed) / 16.;
 			if (flare > 0 && flare <= 1 && ArcadeShown(hopFrac) <= 0) DrawImage("GLNCE" .. grip, (left, 150), DI_ITEM_OFFSETS, min(1, flare * 1.5));

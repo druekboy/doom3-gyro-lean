@@ -51,3 +51,29 @@ HardwareShader PostProcess Screen
 	Uniform float stage
 	Uniform float time
 }
+
+HardwareShader PostProcess BeforeBloom
+{
+	Name "gleantear"
+	Shader "shaders/glean/tear.fp" 330
+	Texture DepthOf "*depth"
+	Texture Hall "graphics/glean/GNTHALL.png"
+	Uniform vec3 camPos
+	Uniform vec3 camAhead
+	Uniform vec3 camSide
+	Uniform vec3 camUp
+	Uniform vec4 camPart
+	Uniform vec3 tearAt
+	Uniform vec4 tearSize
+	Uniform vec4 open
+	Uniform float tick
+	Uniform float time
+}
+
+HardwareShader PostProcess Screen
+{
+	Name "gleansick"
+	Shader "shaders/glean/sick.fp" 330
+	Uniform float sick
+	Uniform float tick
+}

@@ -9,6 +9,8 @@
 */
 #include <math.h>
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -34,6 +36,7 @@
 #include "menu.h"
 #include "c_console.h"
 #include "p_local.h"
+#include "p_setup.h"
 #include "p_trace.h"
 #include "p_lnspec.h"
 #include "p_maputl.h"
@@ -235,6 +238,8 @@ CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 }
 CCMD(glean_test_door) { auto& s = players[consoleplayer].mo->Level->sectors[1]; Printf("GL door %.0f me %.0f vel %.1f high %.0f z %.0f fit %.0f\n", s.ceilingplane.ZatPoint(s.centerspot), players[consoleplayer].mo->X(), players[consoleplayer].mo->Vel.X, players[consoleplayer].mo->Height, players[consoleplayer].mo->Z(), GyroLean_Fit(players[consoleplayer].mo, players[consoleplayer].mo->Pos().XY())); }
 CCMD(glean_test_yaw) { Printf("GL yaw %.2f lean %.1f neck %.1f open %d\n", (players[consoleplayer].mo->Angles.Yaw + DAngle::fromBam(LocalViewAngle)).Normalized360().Degrees(), gl.lean, gl.nY, gl.open); }
+CCMD(glean_test_tear) { players[consoleplayer].mo->IntVar("hopScene") = 3; players[consoleplayer].mo->IntVar("hopSceneTic") = argv.argc() > 1 ? atoi(argv[1]) : 64; }
+CCMD(glean_test_at) { AActor* mo = players[consoleplayer].mo; mo->SetOrigin(atof(argv[1]), atof(argv[2]), 0, false); P_FindFloorCeiling(mo); mo->SetZ(mo->floorz); mo->Angles.Yaw = DAngle::fromDeg(atof(argv[3])); mo->Vel.Zero(); }
 CCMD(glean_test_exit) { primaryLevel->ExitLevel(0, false); }
 CCMD(glean_test_secret) { P_GiveSecret(primaryLevel, players[consoleplayer].mo, true, true, -1); }
 CCMD(glean_test_l3) { event_t ev = {}; ev.type = EV_KeyDown; ev.data1 = KEY_PAD_LTHUMB; GyroLean_Event(&ev); }
@@ -523,6 +528,13 @@ static void WatchGun(AActor* mo)
 	AActor* gun = mo ? players[consoleplayer].ReadyWeapon : nullptr;
 	if (gun && !gun->IsKindOf(fist)) lastGun = gun->GetClass()->TypeName;
 }
+// the first level as nobody knows it
+static void FirstLevel(int which, const char* map);
+CCMD(glean_first_level)
+{
+	FirstLevel(1, "E1M1");
+}
+
 CCMD(glean_fists)
 {
 	if (!Playing()) return;
@@ -927,8 +939,84 @@ void GyroLean_Setup()
 	}
 }
 
+// The machine has too much on its plate: the picture that is on the screen stays there, and the last bit of music with it.
+// It hangs for real, only never for long. The picture of the moment in which it is asked for is the one that stays.
+void S_GleanTape(double rate, double low, double gain, double pan, double wow);
+void S_GleanStick(double at, double ms);
+static struct { double rate = 1, low = 1, gain = 1, pan = 0, wow = 0; } tape;
+static void Tape() { S_GleanTape(tape.rate, tape.low, tape.gain, tape.pan, tape.wow); }
+
+static const int chugs[][2] = { { 300, 120 }, { 520, 80 }, { 700, 330 }, { 1120, 60 }, { 1270, 520 }, { 1880, 110 }, { 2060, 260 }, { 2420, 850 }, { 3380, 150 }, { 3620, 420 } };		// when, and for how long, milliseconds
+static double chugBegan = -1;
+static int chugNext = 0;
+
+// it begins now
+DEFINE_ACTION_FUNCTION(_DoomPlayer, ChugStart)
+{
+	chugBegan = I_msTimeF();
+	chugNext = 0;
+	for (auto& c : chugs) S_GleanStick(chugBegan + c[0], c[1]);		// what you hear is made a moment ahead
+	return 0;
+}
+
+// which one is next, or -1; and milliseconds until then
+DEFINE_ACTION_FUNCTION(_DoomPlayer, ChugStage)
+{
+	PARAM_PROLOGUE;
+	if (numret > 0) ret[0].SetInt(chugBegan < 0 ? -1 : chugNext);
+	if (numret > 1) ret[1].SetInt(chugBegan < 0 ? 0 : int(chugBegan + chugs[chugNext][0] - I_msTimeF()));
+	return std::min(numret, 2);
+}
+
+static void Chug()
+{
+	if (chugBegan < 0) return;
+	const double at = I_msTimeF() - chugBegan;
+	if (gamestate != GS_LEVEL || paused || menuactive != MENU_Off || at > 9000) { chugBegan = -1; S_GleanStick(0, 0); return; }
+	if (at < chugs[chugNext][0]) return;
+	std::this_thread::sleep_for(std::chrono::milliseconds(int(std::clamp(chugs[chugNext][0] + chugs[chugNext][1] - at, 1., 1000.))));
+	I_ResetFrameTime();		// nothing is caught up on
+	if (++chugNext >= int(countof(chugs))) chugBegan = -1;
+}
+
+// the same level again, from the beginning, and this time the machine lets you do things. No melting: there is a dot, and it opens
+extern int NoWipe;
+static void FirstLevel(int which, const char* map)
+{
+	if (netgame) return;
+	if (!P_CheckMapData(map)) { Printf("That one is a level of Doom, not of Doom II\n"); return; }
+	if (auto cv = FindCVar("glean_tutorial", nullptr)) { UCVarValue v; v.Int = which; cv->ForceSet(v, CVAR_Int); }
+	G_DeferedInitNew(map);
+}
+
+DEFINE_ACTION_FUNCTION(_DoomPlayer, SecondRun)
+{
+	NoWipe = 35;
+	FirstLevel(2, primaryLevel->MapName.GetChars());
+	return 0;
+}
+
+// a switch does what it does without doing anything
+DEFINE_ACTION_FUNCTION(_DoomPlayer, FlipSwitch)
+{
+	PARAM_PROLOGUE;
+	PARAM_POINTER_NOT_NULL(line, line_t);
+	if (line->sidedef[0]) P_ChangeSwitchTexture(line->sidedef[0], 0, line->special, nullptr);
+	return 0;
+}
+
+// the level's song from its first note
+DEFINE_ACTION_FUNCTION(_DoomPlayer, SongAgain)
+{
+	PARAM_PROLOGUE;
+	const FString name = mus_playing.name;
+	if (name.IsNotEmpty()) S_ChangeMusic(name.GetChars(), mus_playing.baseorder, mus_playing.loop, true);
+	return 0;
+}
+
 void GyroLean_Frame()
 {
+	Chug();
 	GyroLean_Setup();
 	const double now = I_msTimeF();
 	double dt = (now - gl.lastTime) / 1000;
@@ -985,10 +1073,36 @@ void GyroLean_View(FRenderViewpoint& vp)
 	vp.Angles.Pitch = DAngle::fromDeg(std::clamp(vp.Angles.Pitch.Normalized180().Degrees() - gl.nP + gl.look, -89., 89.));
 }
 
+// the camera of this frame, for the picture filters
+static struct { DVector3 pos, ahead, side, up; } cam;
+
+bool GyroLean_Camera(const char* name, float* out)
+{
+	const DVector3* v = !strcmp(name, "camPos") ? &cam.pos : !strcmp(name, "camAhead") ? &cam.ahead : !strcmp(name, "camSide") ? &cam.side : !strcmp(name, "camUp") ? &cam.up : nullptr;
+	if (!v) return false;
+	out[0] = float(v->X); out[1] = float(v->Y); out[2] = float(v->Z);
+	return true;
+}
+
+static void KeepCamera(const FRenderViewpoint& vp, const FViewWindow& vw)
+{
+	// Doom's pixels are taller than wide: the picture is made in a world that is stretched upwards
+	const double tall = vp.ViewLevel ? vp.ViewLevel->pixelstretch : 1.2;
+	const double yaw = vp.Angles.Yaw.Radians(), pitch = atan(tan(-vp.Angles.Pitch.Normalized180().Radians()) * tall), roll = vp.Angles.Roll.Radians();
+	const DVector3 ahead(cos(pitch) * cos(yaw), cos(pitch) * sin(yaw), sin(pitch)), right(sin(yaw), -cos(yaw), 0), above(-sin(pitch) * cos(yaw), -sin(pitch) * sin(yaw), cos(pitch));
+	DVector3 side = right * cos(roll) - above * sin(roll), up = above * cos(roll) + right * sin(roll);
+	side *= vw.FocalTangent;
+	up *= vw.FocalTangent * viewheight / std::max(1, viewwidth);
+	cam.pos = vp.Pos;
+	cam.ahead = ahead; cam.side = side; cam.up = up;
+	cam.ahead.Z /= tall; cam.side.Z /= tall; cam.up.Z /= tall;
+}
+
 void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw)
 {
 	gl.focal = viewwidth * 0.5 / vw.FocalTangent;
 	if (!MyView(vp)) return;
+	KeepCamera(vp, vw);
 	static const FName marine("DoomPlayer"), shine("hopShine");
 	if (Me()->IsKindOf(marine)) if (AActor* l = Me()->PointerVar<AActor>(shine)) for (auto light : l->AttachedLights) light->Pos = vp.Pos + DVector3(vp.Angles.Yaw.Cos() * 34, vp.Angles.Yaw.Sin() * 34, -16);
 	gl.aimX = gl.aimY = 0;
@@ -1437,6 +1551,27 @@ void GyroLean_Music()
 	AActor* mo = gamestate == GS_LEVEL ? Me() : nullptr;
 	if (mo && !mo->IsKindOf(marine)) mo = nullptr;
 	Mood(mo);
+	static const FName taped("hopTaped");
+	static bool wasTaped = false;
+	if (mo && mo->BoolVar(taped))
+	{
+		// somebody else has the music
+		static const FName rate("hopTapeRate"), low("hopTapeLow"), gain("hopTapeGain"), pan("hopTapePan"), wow("hopTapeWow"), chips("hopTapeChips"), tempo("hopTapeSpeed"), up("hopTapeUp");
+		wasTaped = true;
+		const bool notes = mus_playing.handle && ZMusic_IsMIDI(mus_playing.handle), theirs = mo->BoolVar(chips);
+		tape = { mo->FloatVar(rate), mo->FloatVar(low), mo->FloatVar(gain), mo->FloatVar(pan), mo->FloatVar(wow) };
+		if (theirs && !notes) tape.rate *= mo->FloatVar(tempo);			// a recording: slower is deeper
+		Tape();
+		ZMusic_SetArcade(theirs ? 1 : 0, theirs ? mo->FloatVar(up) : 0);
+		if (const double want = theirs ? mo->FloatVar(tempo) : 1; speed != want) ZMusic_SetSpeed(speed = want);
+		return;
+	}
+	if (wasTaped)
+	{
+		wasTaped = false;
+		tape = {};
+		Tape();
+	}
 	static const FName tube("hopTube");
 	if (const int t = mo ? mo->IntVar(tube) : 0)
 	{
@@ -1476,6 +1611,16 @@ uint32_t GyroLean_GunGlow(const AActor* owner)
 {
 	static const FName glow("hopGlow"), marine("DoomPlayer");
 	if (!owner || owner != Me() || !owner->IsKindOf(marine)) return 0;
+	static const FName scene("hopScene"), hole("hopTear"), wide("openWide");
+	if (const_cast<AActor*>(owner)->IntVar(scene) == 4)
+	{
+		AActor* t = const_cast<AActor*>(owner)->PointerVar<AActor>(hole);
+		const double lit = t ? std::clamp(1 - owner->Distance2D(t) / 420, 0., 1.) * std::min(1., t->FloatVar(wide)) : 0;
+		if (lit <= 0.02) return 0;
+		const PalEntry c = GyroLean_HueMix(fmod(owner->Level->maptime * 0.05, 6.));
+		const double k = lit * lit * 0.34;
+		return uint32_t(PalEntry(255, uint8_t(c.r * k), uint8_t(c.g * k), uint8_t(c.b * k)));
+	}
 	bool spent;
 	const int now = owner->Level->maptime, flicker = (now * 7 % 5 + now * 3 % 7) * 3;
 	int g = std::max(const_cast<AActor*>(owner)->IntVar(glow), int(GyroLean_GunHeat(spent) * (105 + flicker)));
