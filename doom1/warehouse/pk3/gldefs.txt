@@ -1,0 +1,4 @@
+brightmap texture "models/wh/scrover.png" { map "models/wh/scrwhite.png" }
+brightmap texture "models/wh/scrnine.png" { map "models/wh/scrwhite.png" }
+brightmap texture "models/wh/scrwhite.png" { map "models/wh/scrwhite.png" }
+brightmap texture "models/wh/scrcont.png" { map "models/wh/scrwhite.png" }

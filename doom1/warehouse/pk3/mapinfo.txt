@@ -1,0 +1,5 @@
+map MAP01 "The warehouse" { levelnum = 1
+ sky1 = "SKY1"
+ fade = "00 00 00"
+ lightmode = 3 }
+gameinfo { AddEventHandlers = "WhHandler" }

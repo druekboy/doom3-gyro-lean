@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Doom Zoom: the warehouse. Cabinets (all of them our own games), their paint, their dust, and the hall they stand in."""
+import sys, os, struct, importlib.util, math
+import numpy as np
+from PIL import Image, ImageDraw
+OUT = 'pk3'; rng = np.random.default_rng(1980)
+sp = importlib.util.spec_from_file_location('f', '/home/claude/doom3-gyro-lean/doom1/tools/make_arcade_font.py'); f = importlib.util.module_from_spec(sp); a_ = sys.argv; sys.argv = ['', '/tmp/_letters']; sp.loader.exec_module(f); sys.argv = a_
+G = {c: np.array([ch == '#' for ch in b]).reshape(6, 5) for c, b in f.G.items()}
+def text(a, s, x, y, col, k=1, shade=None):
+    for ch in s:
+        if ch in G:
+            for j in range(6):
+                for i in range(5):
+                    if G[ch][j, i]:
+                        if shade: a[y+j*k+k:y+j*k+2*k, x+i*k+k:x+i*k+2*k] = shade
+        x += 6*k
+    x -= 6*k*len(s)
+    for ch in s:
+        if ch in G:
+            for j in range(6):
+                for i in range(5):
+                    if G[ch][j, i]: a[y+j*k:y+j*k+k, x+i*k:x+i*k+k] = col
+        x += 6*k
+mix = lambda a, b, t: np.array(a, float)*(1-t)+np.array(b, float)*t
+def noise(h, w, s):
+    n = rng.random((h//s+2, w//s+2)); y, x = np.mgrid[0:h, 0:w]/s; i, j = y.astype(int), x.astype(int); u, v = y-i, x-j; u = u*u*(3-2*u); v = v*v*(3-2*v)
+    return (n[i, j]*(1-v)+n[i, j+1]*v)*(1-u)+(n[i+1, j]*(1-v)+n[i+1, j+1]*v)*u
+def quant(a, n=15): return np.clip(np.round(a/255*n)/n*255, 0, 255)
+S = 256
+R = dict(side=(0, 0, 100, 232), low=(104, 0, 60, 78), panel=(104, 82, 60, 26), bezel=(104, 112, 60, 68), speak=(104, 184, 60, 14), mar=(104, 202, 60, 26), top=(168, 0, 60, 84), back=(168, 88, 60, 140), ball=(232, 0, 12, 12), stick=(232, 16, 8, 8), under=(232, 28, 20, 20))
+def art(kind, c1, c2, c3, name, clean=False, dragon=None):
+    a = np.zeros((S, S, 3)); y, x = np.mgrid[0:S, 0:S].astype(float)
+    X, Y, W, H = R['side']; s = np.zeros((H, W, 3)); yy, xx = np.mgrid[0:H, 0:W].astype(float); s[:] = c1
+    if kind == 0:                                           # stripes that sweep up
+        d = xx*1.1+(yy-40)*0.9+18*np.sin(yy/38)
+        for k, c in enumerate((c2, c3, mix(c2, (0, 0, 0), .4))): s[(d > 60+k*22) & (d < 74+k*22)] = c
+        r = np.hypot(xx-62, yy-74); s[r < 26] = c3; s[r < 20] = c2; s[(r < 20) & (((yy-54)//5) % 2 == 1) & (yy > 74)] = c1
+    elif kind == 1:                                         # a planet with a ring, stars
+        for _ in range(70): i, j = rng.integers(0, H), rng.integers(0, W); s[i, j] = (230, 230, 210)
+        r = np.hypot(xx-52, yy-108); t = (xx-52)*.8-(yy-108)*.6; s[r < 34] = c2; s[(r < 34) & (t > 8)] = mix(c2, (0, 0, 0), .45); s[(r < 34) & (np.abs(t+14) < 3)] = c3
+        e = np.hypot((xx-52)*.8+(yy-108)*.6, ((yy-108)*.8-(xx-52)*.6)*3.4); s[(e < 52) & (e > 41) & ~((r < 34) & ((yy-108)*.8-(xx-52)*.6 < 0))] = c3
+        s[yy > 176+6*np.sin(xx/7)] = mix(c2, (0, 0, 0), .5)
+    elif kind == 2:                                         # lightning over a skyline
+        s[yy > 150] = mix(c1, (0, 0, 0), .4)
+        for i in range(0, W, 12): h = rng.integers(20, 62); s[H-50-h:H-20, i:i+10] = mix(c1, (0, 0, 0), .75); [s.__setitem__((slice(H-50-h+4+k*6, H-50-h+6+k*6), slice(i+2, i+4)), c3) for k in range(h//8) if rng.random() < .6]
+        px = 58.
+        for i in range(10, 160):
+            px += (-1.6 if (i//22) % 2 else 1.5); w = 7*(1-i/175); s[i, int(px-w-2):int(px+w+2)] = c3; s[i, int(px-w):int(px+w)] = c2
+    elif kind == 3:                                         # a many eyed thing
+        r = np.hypot((xx-50)*1.0, (yy-96)*.8); th = np.arctan2(yy-96, xx-50); s[r < 36+5*np.sin(th*9)] = c3; s[r < 32+5*np.sin(th*9)] = c2
+        for ex, ey, er in ((38, 84, 9), (62, 82, 11), (50, 104, 7), (34, 106, 5), (68, 106, 5)):
+            q = np.hypot(xx-ex, yy-ey); s[q < er] = (236, 232, 214); s[q < er*.45] = (20, 10, 14)
+        for k in range(5): xb = 30+k*10+6*np.sin(yy/11+k); s[(yy > 124) & (yy < 206-abs(k-2)*14) & (np.abs(xx-xb) < 4-(yy-124)/30)] = c2
+    elif kind == 4:                                         # checkers and a road
+        t = np.clip((yy-70)/160, 0, 1); s[(np.abs(xx-50) < 8+44*t) & (yy > 70)] = (56, 54, 60); s[(np.abs(xx-50) < 1+4*t) & (yy > 70) & ((yy*(1.4-t)).astype(int)//9 % 2 == 0)] = c3
+        s[(yy < 70) & (yy > 22) & ((((xx//8)+(yy//8)) % 2) == 0)] = c2; q = np.hypot(xx-50, yy-70); s[(q < 24) & (yy < 70)] = c3
+    if dragon is not None:
+        s[:] = c1; g = np.clip((yy/H), 0, 1)[..., None]; s = s*(1-g*.55)
+        for _ in range(110): i, j = rng.integers(0, H), rng.integers(0, W); s[i, j] = (255, 246, 214) if rng.random() < .3 else (150, 130, 210)
+        dw = 136; dh = int(dragon.shape[0]*dw/dragon.shape[1]); D = np.array(Image.fromarray(dragon).resize((dw, dh), 0)).astype(float)[:, dw-(W-6):]; al = D[..., 3:] / 255; oy = 60; dw = W-6
+        halo = np.exp(-(((xx-52)/46)**2+((yy-122)/62)**2))[..., None]; s += halo*np.array((70, 40, 110)); s[oy:oy+dh, 3:3+dw] = s[oy:oy+dh, 3:3+dw]*(1-al)+D[..., :3]*al
+    s[:, :3] = mix(c2, (0, 0, 0), .3); s[:, -3:] = mix(c2, (0, 0, 0), .3); a[Y:Y+H, X:X+W] = s
+    X, Y, W, H = R['low']; a[Y:Y+H, X:X+W] = mix(c1, (0, 0, 0), .35)
+    a[Y+16:Y+70, X+10:X+50] = (64, 62, 66); a[Y+17:Y+69, X+11:X+49] = (104, 100, 98); a[Y+18:Y+20, X+12:X+48] = (150, 146, 140); a[Y+43, X+11:X+49] = (50, 48, 50)
+    for sx in (18, 34): a[Y+23:Y+37, X+sx:X+sx+9] = (34, 32, 36); a[Y+25:Y+33, X+sx+1:X+sx+8] = (150, 30, 18) if not clean else (255, 190, 60); a[Y+26:Y+32, X+sx+4] = (12, 8, 8)
+    a[Y+50:Y+63, X+16:X+44] = (70, 67, 68); a[Y+51:Y+53, X+17:X+43] = (28, 26, 30); a[Y+54, X+28:X+32] = (170, 166, 150)
+    X, Y, W, H = R['panel']; a[Y:Y+H, X:X+W] = mix(c1, (0, 0, 0), .55); a[Y+1:Y+3, X:X+W] = c2; a[Y+H-3:Y+H-1, X:X+W] = c3
+    for i, c in enumerate(((210, 40, 30), (230, 190, 40), (50, 130, 220), (60, 180, 70))): bx, by = X+32+(i % 2)*12, Y+7+(i//2)*8; a[by:by+5, bx:bx+7] = mix(c, (0, 0, 0), .5); a[by-1:by+3, bx+1:bx+6] = c; a[by-1, bx+2:bx+4] = mix(c, (255, 255, 255), .6)
+    X, Y, W, H = R['bezel']; a[Y:Y+H, X:X+W] = (22, 20, 24); a[Y+2:Y+H-2, X+2:X+W-2] = (34, 32, 38); a[Y+6:Y+H-8, X+5:X+W-5] = (8, 7, 10); a[Y+H-6:Y+H-3, X+8:X+W-8] = mix(c2, (0, 0, 0), .5)
+    X, Y, W, H = R['speak']; a[Y:Y+H, X:X+W] = mix(c1, (0, 0, 0), .5)
+    for i in range(6): a[Y+3:Y+11, X+10+i*7:X+13+i*7] = (10, 8, 12)
+    X, Y, W, H = R['mar']; a[Y:Y+H, X:X+W] = (20, 16, 20); q = np.linspace(0, 1, H-4)[:, None, None]; a[Y+2:Y+H-2, X+2:X+W-2] = mix(c2, c1, .2)*(1-q*.6); a[Y+3:Y+5, X+3:X+W-3] = mix(c3, (255, 255, 255), .3); wds = name.split('|')
+    for i, wd in enumerate(wds): text(a, wd, X+W//2-3*len(wd), Y+(6 if len(wds) > 1 else 10)+i*9, mix(c3, (255, 255, 255), .35), 1, (10, 6, 10))
+    X, Y, W, H = R['top']; a[Y:Y+H, X:X+W] = mix(c1, (0, 0, 0), .4)
+    X, Y, W, H = R['back']; a[Y:Y+H, X:X+W] = (62, 48, 36); a[Y:Y+H, X:X+W] *= (.8+.3*((np.mgrid[0:H, 0:W][1]//7) % 2))[..., None]
+    X, Y, W, H = R['ball']; a[Y:Y+H, X:X+W] = (196, 28, 24) if not clean else (255, 208, 70); a[Y+2:Y+4, X+3:X+6] = (255, 190, 180)
+    X, Y, W, H = R['stick']; a[Y:Y+H, X:X+W] = (120, 118, 122); X, Y, W, H = R['under']; a[Y:Y+H, X:X+W] = (16, 14, 18)
+    # what forty years do to it
+    if not clean:
+        gray = a.mean(2, keepdims=True); a = gray+(a-gray)*.62; a *= .78; n1, n2 = noise(S, S, 22), noise(S, S, 5)
+        a *= (.80+.34*n1)[..., None]; rust = (n1*.6+n2*.4) > .70; a[rust] = mix(0, 0, 0)+a[rust]*.55+np.array((58, 36, 20))*.45
+        for _ in range(46): i, j, l = rng.integers(0, S-12), rng.integers(0, S-24), rng.integers(4, 22); dy = rng.integers(-1, 2); [a.__setitem__((min(S-1, max(0, i+k*dy//2)), j+k), a[min(S-1, max(0, i+k*dy//2)), j+k]*1.5+18) for k in range(l)]
+        X, Y, W, H = R['side']; k = np.clip((yy[:H, :W]-H+34)/34, 0, 1)*(n2[Y:Y+H, X:X+W]+.35); m = k > .62; q = a[Y:Y+H, X:X+W]; q[m] = q[m]*.25+np.array((92, 74, 54))*.75*(.7+.6*n2[Y:Y+H, X:X+W][m])[:, None]        # chipboard swells and peels
+        for _ in range(9): j = rng.integers(2, W-3); l = rng.integers(30, 130); q[:l, j:j+rng.integers(1, 3)] *= np.linspace(.62, 1, l)[:, None, None]
+        dust = np.array((150, 140, 126.)); 
+        for nm, am in (('top', .95), ('panel', .50), ('side', .20), ('bezel', .22), ('mar', .30), ('low', .25), ('speak', .4)):
+            X, Y, W, H = R[nm]; m = np.clip(am*(.45+.9*noise(H, W, 6)), 0, .96)
+            if nm in ('side', 'low', 'mar', 'bezel'): m *= np.clip(1.25-np.mgrid[0:H, 0:W][0]/H*1.1, .15, 1)
+            a[Y:Y+H, X:X+W] = a[Y:Y+H, X:X+W]*(1-m[..., None])+dust*(.8+.35*n2[Y:Y+H, X:X+W, None])*m[..., None]*.9
+    a = quant(a, 28); return a.astype(np.uint8)
+# ---- the body: a profile seen from the side, x = depth (front is 0), y = height, all in Doom's units
+PROFILE = [((5, 0), None), ((2, 37), 'low'), ((-9, 42), 'under'), ((-8, 46), 'panel0'), ((7, 52), 'panel'), ((15, 84), 'bezel'), ((3, 90), 'speak'), ((-1, 103), 'mar'), ((8, 108), 'top0'), ((44, 104), 'top'), ((47, 0), 'back')]
+class Mesh:
+    def __init__(s): s.v, s.t, s.f = [], [], {}
+    def quad(s, pts, uv, mat):
+        i = len(s.v); s.v += pts; s.t += uv; s.f.setdefault(mat, []).append(list(range(i+1, i+len(pts)+1)))
+    def save(s, p, warp, skin):
+        with open(p, 'w') as o:
+            for q in s.v: x, y, z = warp(*q); o.write(f'v {x:.4f} {y:.4f} {-z:.4f}\n')
+            for q in s.t: o.write(f'vt {q[0]:.5f} {q[1]:.5f}\n')
+            for m, fs in s.f.items():
+                o.write(f'usemtl {skin[m]}\n')
+                for q in fs: o.write('f '+' '.join(f'{i}/{i}' for i in reversed(q))+'\n')
+def uv(r, u, v): X, Y, W, H = R[r]; return ((X+.5+u*(W-1))/S, 1-(Y+.5+v*(H-1))/S)
+def cabinet(w=30, hs=1., ds=1., stick=True, lean=0.):
+    m = Mesh(); P = [((x*ds), y*hs) for (x, y), _ in PROFILE]; n = len(P); hw = w/2; D0, D1, HT = min(p[0] for p in P), max(p[0] for p in P), max(p[1] for p in P)
+    side = lambda x, y: uv('side', (x-D0)/(D1-D0), 1-y/HT)
+    # the sides in slices, so that they can bend
+    cuts = [(0, 1, 10, 9), (1, 2, None, None)]
+    def back(y): return P[10][0]+(P[9][0]-P[10][0])*min(1, y/P[9][1])
+    front = P[:9]
+    for z in (-hw, hw):
+        for i in range(8):
+            (x0, y0), (x1, y1) = front[i], front[i+1]
+            if abs(y1-y0) < .01: continue
+            a, b = (x0, y0), (x1, y1); q = [a, b, (back(y1), y1), (back(y0), y0)]
+            pts = [(p[0], p[1], z) for p in q]; ts = [side(*p) for p in q]
+            if z > 0: pts.reverse(); ts.reverse()
+            m.quad(pts, ts, 'skin')
+        q = [P[8], P[9], (back(P[9][1]), P[9][1])]
+    for i in range(1, n):
+        (x0, y0), (x1, y1) = P[i-1], P[i]; r = PROFILE[i][1]; r = {'panel0': 'under', 'top0': 'top'}.get(r, r)
+        m.quad([(x0, y0, hw), (x1, y1, hw), (x1, y1, -hw), (x0, y0, -hw)], [uv(r, 0, 1), uv(r, 0, 0), uv(r, 1, 0), uv(r, 1, 1)], 'skin')
+    # the glass, a finger behind the bezel
+    (x0, y0), (x1, y1) = P[4], P[5]; g = lambda t, z: (x0+(x1-x0)*t-.35, y0+(y1-y0)*t+.1, z)
+    m.quad([g(.13, hw*.82), g(.92, hw*.82), g(.92, -hw*.82), g(.13, -hw*.82)], [(0, 0), (0, 1), (1, 1), (1, 0)], 'glass')
+    if stick:
+        (x0, y0), (x1, y1) = P[3], P[4]; cx, cy, cz = (x0+x1)/2-1, (y0+y1)/2, hw*.42; tx, tz = lean*2.2, lean*1.4
+        for k in range(4):
+            a0, a1 = k*math.pi/2, (k+1)*math.pi/2; q = lambda a, h, r: (cx+math.cos(a)*r+tx*h/8, cy+h, cz+math.sin(a)*r+tz*h/8)
+            m.quad([q(a1, 0, .6), q(a1, 6.5, .6), q(a0, 6.5, .6), q(a0, 0, .6)], [uv('stick', 0, 1), uv('stick', 0, 0), uv('stick', 1, 0), uv('stick', 1, 1)], 'skin')
+        for j in range(4):
+            for k in range(8):
+                a0, a1, b0, b1 = k*math.pi/4, (k+1)*math.pi/4, -math.pi/2+j*math.pi/4, -math.pi/2+(j+1)*math.pi/4; q = lambda a, b: (cx+tx+math.cos(a)*math.cos(b)*2.1, cy+8+math.sin(b)*2.1, cz+tz+math.sin(a)*math.cos(b)*2.1)
+                m.quad([q(a1, b0), q(a1, b1), q(a0, b1), q(a0, b0)], [uv('ball', (k+1)/8, 1-j/4), uv('ball', (k+1)/8, 1-(j+1)/4), uv('ball', k/8, 1-(j+1)/4), uv('ball', k/8, 1-j/4)], 'skin')
+    return m
+def warp(tall, lean, loom, twist, side):            # taller, forward, wider at the top, turned, over to the side
+    def w(x, y, z):
+        h = y/104; x, z = (x-20)*(1+loom*h), z*(1+loom*h); a = twist*h; x, z = x*math.cos(a)-z*math.sin(a), x*math.sin(a)+z*math.cos(a)
+        return (x-lean*h*h*30, y*tall-abs(side)*h*2, z+side*h*h*26)
+    return w
+skins = [(0, (150, 34, 28), (236, 170, 40), (240, 226, 180), 'TOMB|TAXI'), (1, (24, 30, 74), (206, 96, 40), (232, 214, 150), 'MOON|JANITOR'), (2, (52, 28, 78), (240, 220, 90), (110, 200, 220), 'VOLT|ALLEY'), (3, (28, 70, 52), (190, 60, 120), (230, 190, 80), 'GRUB|HOTEL'), (4, (176, 112, 30), (220, 214, 196), (190, 44, 30), 'LAST|EXIT'), (1, (92, 24, 44), (60, 150, 160), (240, 200, 110), 'SALT|COMET'), (0, (34, 84, 110), (222, 222, 200), (220, 90, 40), 'STAR|MULE'), (3, (70, 62, 54), (90, 150, 70), (220, 210, 120), 'MR|TEETH')]
+shapes = [(1.0, .10, .10, .00, .05), (1.22, .35, .16, .06, -.12), (.92, -.12, .22, -.05, .22), (1.34, .50, .10, -.10, .10), (1.08, .15, .30, .08, -.26), (1.45, .22, .05, .04, .16), (.86, .05, .26, .10, -.06), (1.16, -.20, .12, -.08, .30)]
+for i, (sk, sh) in enumerate(zip(skins, shapes)):
+    Image.fromarray(art(*sk)).save(f'{OUT}/models/wh/skin{i}.png')
+    m = cabinet(w=30+(i*5) % 9, stick=i != 5, lean=rng.uniform(-1, 1))
+    for st in ('over', 'dark', 'nine'): m.save(f'{OUT}/models/wh/cab{i}{st}.obj', warp(*sh), dict(skin=f'models/wh/skin{i}.png', glass=f'models/wh/scr{st}.png'))
+dr = np.array(Image.open('/home/claude/uz/UZDoom/wadsrc/static/graphics/glean/GNDRA0.png').convert('RGBA')); al = dr[..., 3]; dr[..., 3] = np.where(al > 0, 255, 0)
+Image.fromarray(dr).save('/tmp/mk/dr.png')
+Image.fromarray(art(0, (58, 26, 116), (255, 196, 54), (255, 236, 160), 'DRACO', True, np.array(Image.open('dragon.png').convert('RGBA')) if os.path.exists('dragon.png') else dr)).save(f'{OUT}/models/wh/skind.png')
+m = cabinet(w=34, stick=True)
+for st in ('white', 'cont'): m.save(f'{OUT}/models/wh/draco{st}.obj', warp(1.12, .06, .06, 0, 0), dict(skin='models/wh/skind.png', glass=f'models/wh/scr{st}.png'))
+# ---- the glass, 64 x 64
+def screen(name, fn):
+    a = np.zeros((64, 64, 3)); fn(a); y, x = np.mgrid[0:64, 0:64]; r = np.hypot((x-31.5)/44, (y-31.5)/44); a *= np.clip(1.15-r*.5, 0, 1)[..., None]; a[1::2] *= .72
+    Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(f'{OUT}/models/wh/scr{name}.png'); return a
+def over(a): a[:] = (26, 3, 5); [text(a, w, 31-6*len(w), 16+i*17, (255, 60, 44), 2, (96, 8, 8)) for i, w in enumerate(('GAME', 'OVER'))]
+def dark(a): a[:] = (9, 10, 13); y, x = np.mgrid[0:64, 0:64]; a[(x+y > 34) & (x+y < 48)] += 7; n = noise(64, 64, 5); a += (n[..., None]*9)
+def nine(a): a[:] = (26, 3, 5); text(a, '9', 17, 12, (255, 60, 44), 6, (96, 8, 8))
+def white(a): a[:] = (238, 244, 255)
+def cont(a): a[:] = (232, 240, 255); [text(a, w, 32-3*len(w), 18+i*9, (40, 24, 90)) for i, w in enumerate(('CONTINUE?',))]; text(a, 'INSERT COIN', 0, 44, (110, 90, 170)) if 0 else None
+for n, q in dict(over=over, dark=dark, nine=nine, white=white, cont=cont).items(): screen(n, q)
+# ---- floor, wall, roof: ours, in Doom's scale
+def tex(name, fn, n=128, w=None):
+    y, x = np.mgrid[0:n, 0:w or n]; Image.fromarray(quant(np.clip(fn(y, x), 0, 255), 40).astype(np.uint8)).save(f'{OUT}/textures/{name}.png')
+def wrapnoise(n, s):
+    q = rng.random((n//s, n//s)); y, x = np.mgrid[0:n, 0:n]/s; i, j = y.astype(int), x.astype(int); u, v = y-i, x-j; u = u*u*(3-2*u); v = v*v*(3-2*v); k = n//s
+    return (q[i % k, j % k]*(1-v)+q[i % k, (j+1) % k]*v)*(1-u)+(q[(i+1) % k, j % k]*(1-v)+q[(i+1) % k, (j+1) % k]*v)*u
+def floor(y, x):                 # concrete slabs, broken, with years on them
+    N = 256; n = wrapnoise(N, 64)*.45+wrapnoise(N, 16)*.3+wrapnoise(N, 4)*.25; a = np.array((98, 92, 86.))*(.62+.6*n)[..., None]
+    for k in range(9):
+        px, py, d = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(0, 6.28)
+        for t in range(rng.integers(30, 110)):
+            d += rng.normal(0, .35); px += math.cos(d); py += math.sin(d); i, j = int(py) % N, int(px) % N; a[i, j] = (30, 27, 26); a[(i+1) % N, j] *= 1.12
+            if rng.random() < .04: d += rng.choice((-1, 1))*1.1
+    a[(x % 128 < 2) | (y % 128 < 2)] = (34, 31, 30); a[(x % 128 == 2) | (y % 128 == 2)] *= 1.2
+    st = wrapnoise(N, 32) > .74; a[st] *= .72; return a
+def wall(y, x):
+    r = y//8; j = (x+(r % 2)*8) % 16; n = wrapnoise(128, 4); a = np.array((88, 66, 54.))*(.6+.6*n)[..., None]; a *= (.8+.35*((((x+(r % 2)*8)//16)*7+r*13) % 5)/5)[..., None]; a[(y % 8 == 0) | (j == 0)] = (38, 34, 32); return a*.9
+def roof(y, x): a = np.array((60, 58, 60.))*(.6+.5*wrapnoise(128, 16))[..., None]; a[x % 32 < 3] *= .5; a[(x % 32 == 3)] *= 1.5; return a
+tex('WHFLOOR', floor, 256); tex('WHWALL', wall); tex('WHROOF', roof)
+# dust heaps, a web, the light and a speck
+def sprite(name, a, off): p = f'{OUT}/sprites/{name}.png'; Image.fromarray(a.astype(np.uint8)).save(p); b = open(p, 'rb').read(); import zlib; c = b'grAb'+struct.pack('>ii', *off); open(p, 'wb').write(b[:33]+struct.pack('>I', 8)+c+struct.pack('>I', zlib.crc32(c))+b[33:])
+for i in range(3):
+    h, w = 96, 96; y, x = np.mgrid[0:h, 0:w]; r = np.hypot(x-48, y-48)/46; n = noise(h, w, 9)*.6+noise(h, w, 3)*.4; m = np.clip((1-r)*1.5*n*1.7-.18, 0, .85); a = np.zeros((h, w, 4)); a[..., :3] = np.array((146, 138, 126))*(.75+.4*n)[..., None]; a[..., 3] = np.floor(m*6)/6*255; sprite(f'WDUS{"ABC"[i]}0', a, (48, 48))
+h, w = 64, 64; a = np.zeros((h, w, 4)); y, x = np.mgrid[0:h, 0:w]; r = np.hypot(x, y); th = np.arctan2(y, x)
+for k in range(6): a[np.abs(th-k*math.pi/10) < .9/np.maximum(r, 1)] = (190, 188, 184, 120)
+for k in range(1, 6): sag = k*11-5*np.abs(np.sin(th*5)); a[(np.abs(r-sag) < .6)] = (190, 188, 184, 95)
+a[r > 62] = 0; sprite('WWEBA0', a, (0, 0))
+a = np.zeros((4, 4, 4)); a[1:3, 1:3] = (255, 250, 230, 255); sprite('WSPKA0', a, (2, 2))
+a = np.zeros((1, 1, 4)); [sprite(f'{s}{c}0', a, (0, 0)) for s, cs in (('WCAB', 'ABCDEFGH'), ('WCBD', 'ABCDEFGH'), ('WCB9', 'ABCDEFGH'), ('WDRC', 'AB'), ('WCON', 'A')) for c in cs]
+# the cone of light: a texture that fades, on a mesh
+y, x = np.mgrid[0:64, 0:64]; a = np.zeros((64, 64, 3)); k = (1-y/64)**1.0*(.35+.65*(y/64))*2.0; a[:] = np.array((255, 226, 168))*(k*.085)[..., None]; Image.fromarray(a.astype(np.uint8)).save(f'{OUT}/models/wh/cone.png')
+with open(f'{OUT}/models/wh/cone.obj', 'w') as o:
+    N = 28; i = 1; SH = np.linspace(1.08, .12, 16)
+    for sh in SH:
+        for k in range(N):
+            a0, a1 = k*2*math.pi/N, (k+1)*2*math.pi/N
+            for a, r, h, v in ((a0, 78*sh, 0, 0), (a0, 5*sh, 330, 1), (a1, 5*sh, 330, 1), (a1, 78*sh, 0, 0)): o.write(f'v {math.cos(a)*r:.3f} {h} {math.sin(a)*r:.3f}\nvt {(k+(a == a1))/N:.4f} {v}\n')
+    o.write('usemtl models/wh/cone.png\n')
+    for q in range(N*len(SH)): o.write(f'f {q*4+1}/{q*4+1} {q*4+2}/{q*4+2} {q*4+3}/{q*4+3} {q*4+4}/{q*4+4}\n')
+# ---- MODELDEF, lights, map
+md = ''
+for spr, st in (('WCAB', 'over'), ('WCBD', 'dark'), ('WCB9', 'nine')):
+    for i in range(8): md += f'Model "WhCab" {{\n Path "models/wh"\n Scale 1 1 1\n AngleOffset 180\n Model 0 "cab{i}{st}.obj"\n FrameIndex {spr} {"ABCDEFGH"[i]} 0 0\n}}\n'
+for i, st in enumerate(('white', 'cont')): md += f'Model "WhDraco" {{\n Path "models/wh"\n Scale 1 1 1\n AngleOffset 180\n Model 0 "draco{st}.obj"\n FrameIndex WDRC {"AB"[i]} 0 0\n}}\n'
+md += 'Model "WhCone" {\n Path "models/wh"\n Scale 1 1 1\n Model 0 "cone.obj"\n FrameIndex WCON A 0 0\n}\n'
+open(f'{OUT}/modeldef.txt', 'w').write(md)
+open(f'{OUT}/gldefs.txt', 'w').write(''.join(f'brightmap texture "models/wh/scr{n}.png" {{ map "models/wh/scrwhite.png" }}\n' for n in ('over', 'nine', 'white', 'cont')))
+box = lambda x0, y0, x1, y1: [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]
+v = box(-300, -900, 3300, 1100); t = 'namespace = "zdoom";\n'+''.join(f'vertex {{ x = {a}.0; y = {b}.0; }}\n' for a, b in v)
+t += ''.join(f'linedef {{ v1 = {i}; v2 = {(i+1) % 4}; sidefront = {i}; blocking = true; }}\nsidedef {{ sector = 0; texturemiddle = "WHWALL"; }}\n' for i in range(4))+'sector { heightfloor = 0; heightceiling = 360; texturefloor = "WHFLOOR"; textureceiling = "WHROOF"; lightlevel = 120; }\nthing { x = 60.0; y = 0.0; angle = 0; type = 1; skill1 = true; skill2 = true; skill3 = true; skill4 = true; skill5 = true; single = true; }\n'
+def lump(n, d): return n, d
+L = [('MAP01', b''), ('TEXTMAP', t.encode()), ('ENDMAP', b'')]; data = b''; dire = b''; off = 12
+for n, d in L: dire += struct.pack('<ii8s', off+len(data), len(d), n.encode()); data += d
+open(f'{OUT}/maps/MAP01.wad', 'wb').write(b'PWAD'+struct.pack('<ii', len(L), 12+len(data))+data+dire)

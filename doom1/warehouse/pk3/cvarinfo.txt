@@ -1,0 +1,2 @@
+server int wh_look = 0;
+server int wh_draco = 0;
