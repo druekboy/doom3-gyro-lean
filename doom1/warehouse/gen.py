@@ -102,6 +102,16 @@ class Mesh:
                 o.write(f'usemtl {skin[m]}\n')
                 for q in fs: o.write('f '+' '.join(f'{i}/{i}' for i in reversed(q))+'\n')
 def uv(r, u, v): X, Y, W, H = R[r]; return ((X+.5+u*(W-1))/S, 1-(Y+.5+v*(H-1))/S)
+BARREL = .2
+def crt(m, g, out, high, wide, n=8):
+    # an old tube: the glass swells towards you, and what is on it is bent with it. g(t, s): a spot on the flat, both 0 to 1.
+    # The outermost sixth of the picture is only seen in the corners, and it has to be black
+    def at(i, j):
+        t, s_ = i/n*2-1, j/n*2-1; p = g(i/n, j/n); b = .15+high*(1-t*t)*(1-s_*s_)+high*.35*(2-t*t-s_*s_)/2
+        return tuple(a+o*b for a, o in zip(p, out)), (.5+.5*s_*(1+BARREL*t*t)/(1+BARREL), .5-.5*t*(1+BARREL*s_*s_)/(1+BARREL))
+    for i in range(n):
+        for j in range(n):
+            q = [at(i, j), at(i+1, j), at(i+1, j+1), at(i, j+1)]; m.quad([a for a, _ in q], [b for _, b in q], 'glass')
 def cabinet(w=30, hs=1., ds=1., stick=True, lean=0.):
     m = Mesh(); P = [((x*ds), y*hs) for (x, y), _ in PROFILE]; n = len(P); hw = w/2; D0, D1, HT = min(p[0] for p in P), max(p[0] for p in P), max(p[1] for p in P)
     side = lambda x, y: uv('side', (x-D0)/(D1-D0), 1-y/HT)
@@ -123,7 +133,7 @@ def cabinet(w=30, hs=1., ds=1., stick=True, lean=0.):
         m.quad([(x0, y0, hw), (x1, y1, hw), (x1, y1, -hw), (x0, y0, -hw)], [uv(r, 0, 1), uv(r, 0, 0), uv(r, 1, 0), uv(r, 1, 1)], 'skin')
     # the glass, a finger behind the bezel
     (x0, y0), (x1, y1) = P[4], P[5]; g = lambda t, z: (x0+(x1-x0)*t-.35, y0+(y1-y0)*t+.1, z)
-    m.quad([g(.13, hw*.82), g(.92, hw*.82), g(.92, -hw*.82), g(.13, -hw*.82)], [(0, 1), (0, 0), (1, 0), (1, 1)], 'glass')
+    ln_ = math.hypot(x1-x0, y1-y0); crt(m, lambda t, s_: g(.11+.83*t, hw*.86*(1-2*s_)), (-(y1-y0)/ln_, (x1-x0)/ln_, 0), 1.7, 1)
     if stick:
         (x0, y0), (x1, y1) = P[3], P[4]; cx, cy, cz = (x0+x1)/2-1, (y0+y1)/2, hw*.42; tx, tz = lean*2.2, lean*1.4
         for k in range(4):
@@ -155,7 +165,9 @@ def tiled(c, r_):
     m = Mesh(); u = lambda a, b: ((c+a)/8, (r_+b)/3)
     P = [(26, 0, 18), (-24, 0, 18), (-24, 112, 18), (26, 112, 18), (26, 0, -18), (-24, 0, -18), (-24, 112, -18), (26, 112, -18)]
     for q, t in (((3, 2, 1, 0), (0, 0, .4, 1)), ((6, 7, 4, 5), (0, 0, .4, 1)), ((7, 6, 2, 3), (0, .9, .4, 1)), ((2, 6, 5, 1), (.5, 0, 1, 1))): m.quad([P[k] for k in q], [(t[0], t[1]), (t[2], t[1]), (t[2], t[3]), (t[0], t[3])], 's')
-    m.quad([(-24.4, 9, 16.4), (-24.4, 106, 16.4), (-24.4, 106, -16.4), (-24.4, 9, -16.4)], [u(0, 1), u(0, 0), u(1, 0), u(1, 1)], 'glass')
+    for a in range(6):
+        for b in range(4):
+            q = [(a+x, b+y) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]; m.quad([(-24.3-2.2*(1-(p/3-1)**2)*(1-(z/2-1)**2), 9+97*p/6, 16.4*(1-z/2)) for p, z in q], [u(z/4, 1-p/6) for p, z in q], 'glass')
     return m
 for c in range(8):
     for r_ in range(3): tiled(c, r_).save(f'{OUT}/models/wh/big{r_*8+c}.obj', lambda x, y, z: (x, y, z), dict(s='models/wh/bigbody.png', glass='GNBIG'))
@@ -183,7 +195,7 @@ def boxm(m, x0, y0, z0, x1, y1, z1, mat, u=(0, 0, 1, 1)):
 d = Mesh(); W1, W2 = (0, 0, .5, .5), (.5, 0, 1, .5)
 boxm(d, -16, 26, -34, 16, 29, 34, 'w'); [boxm(d, a, 0, b, a+3, 26, b+3, 'w') for a in (-15, 12) for b in (-33, 30)]; boxm(d, 2, 10, -33, 15, 26, -14, 'w')
 boxm(d, -8, 29, -13, 12, 34, 13, 'c'); boxm(d, -7, 34, -11, 11, 52, 11, 'c'); boxm(d, -15.5, 29, -11, -9.5, 30.6, 11, 'k'); boxm(d, -13, 29, 14, -9, 30.5, 17, 'c')
-d.quad([(-7.3, 36, 9), (-7.3, 50, 9), (-7.3, 50, -9), (-7.3, 36, -9)][::-1], [(1, 0), (1, 1), (0, 1), (0, 0)][::1], 'glass')
+crt(d, lambda t, s_: (-7.2, 35.5+15*t, 9.6*(1-2*s_)), (-1, 0, 0), 1.0, 1)
 c_ = lambda x, z: (x-34, z); boxm(d, -46, 15, -9, -29, 17, 9, 'w'); boxm(d, -47, 17, -9, -45, 40, 9, 'w'); [boxm(d, a, 0, b, a+2, 15, b+2, 'w') for a in (-46, -31) for b in (-9, 7)]
 d.save(f'{OUT}/models/wh/desk.obj', lambda x, y, z: (x, y, z), dict(w='models/wh/wood.png', c='models/wh/beige.png', k='models/wh/keys.png', glass='GNDESK'))
 yy, xx = np.mgrid[0:64, 0:64]; w_ = np.array((104, 70, 42.))*(.66+.5*noise(64, 64, 9)+.14*np.sin(yy/2.2+noise(64, 64, 14)*9))[..., None]; Image.fromarray(quant(np.clip(w_, 0, 255), 24).astype(np.uint8)).save(f'{OUT}/models/wh/wood.png')

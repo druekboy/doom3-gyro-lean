@@ -417,26 +417,58 @@ extend class DoomPlayer
 	}
 }
 
-// ---- what is on the glass: every machine shows one of a few pictures, painted here
+// ---- what is on the glass: every machine shows one of a few pictures, painted here. They are as coarse as the walls of
+// Doom are: a dot is as big as a dot of a wall. And they are for a bent tube, see crt() in gen.py: what is seen of them
+// ends EDGE dots from the rim, further out there is only the black in its corners
 class GleanPanes ui
 {
+	const SIDE = 48;
+	const EDGE = 4;
 	private static TextureID Tex(String called) { return TexMan.CheckForTexture(called, TexMan.Type_Any); }
 
-	static void Word(Canvas c, String text, double cx, double base, double s, Color tint, double shake = 0)
+	// the machines' own letters, five dots by six
+	static void Word(Canvas c, String text, double cx, double top, double s, Color tint, double shake = 0)
 	{
-		double x = cx - text.Length() * 8.5 * s;
-		for (int i = 0; i < int(text.Length()); i++, x += 17 * s)
+		Font f = Font.GetFont("arcadefont");
+		if (!f) return;
+		double x = cx - text.Length() * 3 * s;
+		for (int i = 0; i < int(text.Length()); i++) c.DrawText(f, Font.CR_UNTRANSLATED, x + i * 6 * s + random[PaneUi](-int(shake), int(shake)), top + random[PaneUi](-int(shake), int(shake)), text.Mid(i, 1), DTA_ScaleX, s, DTA_ScaleY, s, DTA_Color, tint | 0xff000000);
+	}
+
+	// three by five, for a long word: C E I N O T U ? S R
+	static void Small(Canvas c, String text, double cx, int top, Color tint)
+	{
+		static const int looks[] = { 0x7927, 0x79A7, 0x7497, 0x6B6D, 0x7B6F, 0x7492, 0x5B6F, 0x6282, 0x388E, 0x6BAD };
+		String letters = "CEINOTU?SR";
+		int x = int(cx - text.Length() * 2);
+		for (int i = 0; i < int(text.Length()); i++, x += 4)
 		{
-			int b = text.ByteAt(i);
-			if (b == 32) continue;
-			c.DrawTexture(Tex(String.Format("GNV%02X", b)), false, x - 2 * s + frandom[PaneUi](-shake, shake), base - 21 * s + frandom[PaneUi](-shake, shake), DTA_TopLeft, true, DTA_DestWidthF, 21 * s, DTA_DestHeightF, 24 * s, DTA_Color, tint | 0xff000000);
+			int at = letters.IndexOf(text.Mid(i, 1));
+			if (at < 0) continue;
+			for (int k = 0; k < 15; k++) if (looks[at] >> (14 - k) & 1) c.Clear(x + k % 3, top + k / 3, x + k % 3 + 1, top + k / 3 + 1, tint | 0xff000000);
 		}
 	}
 
-	private static void Tube(Canvas c, int w, int h)
+	// its lines, a brighter one that rolls through, a window that shines in it, and the black around it
+	private static void Tube(Canvas c, int w, int h, int rim, bool on = true)
 	{
-		for (int y = 0; y < h; y += 2) c.Dim(0, 0.30, 0, y, w, 1);
-		c.Dim(0xffffff, 0.06, 0, (Level.maptime * 2) % (h + 30) - 20, w, 14);
+		if (on)
+		{
+			for (int y = 0; y < h; y += 2) c.Dim(0, 0.24, 0, y, w, 1);
+			c.Dim(0xffffff, 0.06, 0, (Level.maptime / 2) % (h + 12) - 8, w, 6);
+		}
+		for (int i = 0; i < 4; i++) c.Dim(0xc8d8ff, 0.10, rim + 4 + i, rim + 3 + i / 2, w / 4 - i * 2, 1);
+		c.Clear(0, 0, w, rim, 0xff000000);
+		c.Clear(0, h - rim, w, h, 0xff000000);
+		c.Clear(0, 0, rim, h, 0xff000000);
+		c.Clear(w - rim, 0, w, h, 0xff000000);
+		// round corners
+		static const int cut[] = { 3, 2, 1 };
+		for (int i = 0; i < 3; i++) for (int k = 0; k < 4; k++)
+		{
+			int x = k % 2 ? w - rim - cut[i] : rim, y = k / 2 ? h - rim - 1 - i : rim + i;
+			c.Clear(x, y, x + cut[i], y + 1, 0xff000000);
+		}
 	}
 
 	static void Paint(DoomPlayer mo)
@@ -456,105 +488,137 @@ class GleanPanes ui
 		let c = TexMan.GetCanvas("GNHALL");
 		if (!c) return;
 		int t = Level.maptime - mo.hopPaneTic;
-		c.Clear(0, 0, 128, 128, 0xff0a0406);
+		c.Clear(0, 0, SIDE, SIDE, 0xff140609);
 		Color red = Color(255, 58, 34);
 		switch (mo.hopPane)
 		{
 		case DoomPlayer.PANE_Over:
 			if (mo.HallBlink())
 			{
-				Word(c, "GAME", 64, 60, 1.55, red);
-				Word(c, "OVER", 64, 104, 1.55, red);
+				Word(c, "GAME", 24, 14, 1, red);
+				Word(c, "OVER", 24, 25, 1, red);
 			}
 			break;
 		case DoomPlayer.PANE_Tremble:
 			{
-				double k = min(1, t / 70.);
-				Word(c, "GAME", 64, 60, 1.55, red, 1 + 3 * k);
-				Word(c, "OVER", 64, 104, 1.55, red, 1 + 3 * k);
+				int k = t > 50 ? 1 : t % 3 == 0 ? 1 : 0;
+				Word(c, "GAME", 24, 14, 1, red, k);
+				Word(c, "OVER", 24, 25, 1, red, k);
 				// hands, from inside: the glass gives way like skin
-				for (int i = 0; i < 3; i++)
+				for (int i = 0; i < 2; i++)
 				{
-					int life = (t + i * 23) % 70, turn = (t + i * 23) / 70;
-					double x = 18 + 74 * GleanPage.Dice(turn, i + 3), y = 26 + 56 * GleanPage.Dice(turn, i + 8), push = sin(180 * life / 70.), s = (1.9 + 1.1 * push);
-					for (int n = 3; n >= 0; n--) c.DrawTexture(Tex("GNHANDA"), false, x - 11 * (s + n * 0.16), y - 10 * (s + n * 0.16), DTA_TopLeft, true, DTA_DestWidthF, 24 * (s + n * 0.16), DTA_DestHeightF, 24 * (s + n * 0.16),
-						DTA_FillColor, n == 0 ? 0xff6a4a : n == 1 ? 0xc02818 : n == 2 ? 0x701008 : 0x380604, DTA_Alpha, push);
+					int life = (t + i * 33) % 70, turn = (t + i * 33) / 70;
+					double x = 14 + 20 * GleanPage.Dice(turn, i + 3), y = 14 + 18 * GleanPage.Dice(turn, i + 8), push = sin(180 * life / 70.), s = 0.75 + 0.35 * push;
+					for (int n = 2; n >= 0; n--) c.DrawTexture(Tex("GNHANDA"), false, x - 11 * (s + n * 0.14), y - 10 * (s + n * 0.14), DTA_TopLeft, true, DTA_DestWidthF, 24 * (s + n * 0.14), DTA_DestHeightF, 24 * (s + n * 0.14),
+						DTA_FillColor, n == 0 ? 0xff6a4a : n == 1 ? 0xa02014 : 0x4a0806, DTA_Alpha, push);
 				}
 			}
 			break;
 		case DoomPlayer.PANE_Try:
-			Word(c, "TRY", 64, 52, 1.5, Color(255, 214, 90));
-			Word(c, String.Format("%d", mo.hopPaneN), 64, 112, 2.6, Color(255, 246, 210));
+			Word(c, "TRY", 24, 8, 1, Color(255, 214, 90));
+			Word(c, String.Format("%d", mo.hopPaneN), 24, 18, mo.hopPaneN > 9 ? 2 : 3, Color(255, 246, 210));
 			break;
 		case DoomPlayer.PANE_Count:
-			{
-				double s = t < 6 ? 5.2 + 3 * (1 - t / 6.) ** 2 : 5.2;
-				Word(c, String.Format("%d", mo.hopPaneN), 66, 116, s, t < 3 ? Color(255, 255, 255) : red);
-			}
+			Word(c, String.Format("%d", mo.hopPaneN), 24, t < 3 ? 4 : 8, t < 3 ? 5 : 4, t < 3 ? Color(255, 255, 255) : red);
 			break;
 		case DoomPlayer.PANE_Face:
 			{
 				Color h = GleanArcade.Hue(Level.maptime / 4), g = GleanArcade.Hue(Level.maptime / 4 + 2);
-				c.Clear(0, 0, 128, 128, h);
-				for (int i = 0; i < 8; i++) c.Dim(g, 1, ((i * 32 + t * 3) % 160) - 32, 0, 14, 128);
+				c.Clear(0, 0, SIDE, SIDE, h);
+				for (int i = 0; i < 5; i++) c.Dim(g, 1, (i * 12 + t) % 60 - 12, 0, 6, SIDE);
 				let f = Tex(t < 24 ? "STFOUCH0" : "STFGOD0");
-				if (f.IsValid()) c.DrawTexture(f, false, 10, 4, DTA_TopLeft, true, DTA_DestWidthF, 108., DTA_DestHeightF, 122.);
+				if (f.IsValid()) c.DrawTexture(f, false, 12, 9, DTA_TopLeft, true);
 			}
 			break;
 		case DoomPlayer.PANE_Shout:
 			{
 				int n = (t * 5 + t / 3 * 7) % 9;
-				if (n < 3) c.Clear(0, 0, 128, 128, 0xffff3a22);
-				Word(c, "GAME", 64 + random[PaneUi](-6, 6), 60, 1.6, n < 3 ? 0x100404 : 0xff3a22, 2);
-				Word(c, "OVER", 64 + random[PaneUi](-6, 6), 104, 1.6, n < 3 ? 0x100404 : 0xffffff, 2);
+				if (n < 3) c.Clear(0, 0, SIDE, SIDE, 0xffff3a22);
+				Word(c, "GAME", 24 + random[PaneUi](-3, 3), 14, 1, n < 3 ? 0x401010 : 0xff3a22, 1);
+				Word(c, "OVER", 24 + random[PaneUi](-3, 3), 25, 1, n < 3 ? 0x401010 : 0xffffff, 1);
 			}
 			break;
 		}
 		if (mo.hopSaying && mo.hopSaying.laughs && mo.hopPane != DoomPlayer.PANE_Tremble && mo.hopPane != DoomPlayer.PANE_Off && Level.maptime / 5 % 2)
 		{
-			c.Clear(0, 0, 128, 128, 0xff0a0406);
-			Word(c, "HA", 64, 90, 3, Color(255, 150, 40));
+			c.Clear(0, 0, SIDE, SIDE, 0xff140609);
+			Word(c, "HA", 24, 15, 2.5, Color(255, 150, 40));
 		}
-		Tube(c, 128, 128);
+		Tube(c, SIDE, SIDE, EDGE, mo.hopPane != DoomPlayer.PANE_Off);
 	}
 
-	// they play to nobody: critters come down, somebody at the bottom shoots
+	// somebody small, seven dots by six
+	private static void Mite(Canvas c, int which, int x, int y, Color tint)
+	{
+		static const String rows[] = { "#.....#", "##...##", ".#####.", ".#.#.#.", ".#####.", "..#.#..",   "#.....#", "##.#.##", "#######", ".#.#.#.", "..###..", "...#..." };
+		for (int j = 0; j < 6; j++)
+		{
+			String r = rows[which * 6 + j];
+			for (int i = 0; i < 7; i++) if (r.ByteAt(i) == 35) c.Clear(x + i, y + j, x + i + 1, y + j + 1, tint | 0xff000000);
+		}
+	}
+
+	// three games that play to nobody
 	private static void Plays(bool on)
 	{
-		static const String who[] = { "GCEYE", "GCSPI", "GCPIG" };
-		static const int back[] = { 0x180830, 0x06203a, 0x2c0a14 };
 		for (int n = 0; n < 3; n++)
 		{
 			let c = TexMan.GetCanvas(String.Format("GNPLAY%d", n));
 			if (!c) continue;
+			int t = Level.maptime + n * 311;
+			c.Clear(0, 0, SIDE, SIDE, 0xff060508);
 			if (!on)
 			{
-				c.Clear(0, 0, 96, 96, 0xff060508);
+				Tube(c, SIDE, SIDE, EDGE, false);
 				continue;
 			}
-			int t = Level.maptime + n * 311;
-			c.Clear(0, 0, 96, 96, back[n] | 0xff000000);
-			for (int i = 0; i < 26; i++) c.Clear(int(96 * GleanPage.Dice(i, 1)), (int(96 * GleanPage.Dice(i, 2)) + t * (1 + i % 3) / 2) % 96, int(96 * GleanPage.Dice(i, 1)) + 1, (int(96 * GleanPage.Dice(i, 2)) + t * (1 + i % 3) / 2) % 96 + 1, i % 3 ? 0xff8090c0 : 0xffffffff);
-			int step = t / 12 % 24, dx = step < 12 ? step * 2 : 48 - step * 2, dead = t / 40 % 13;
-			for (int r = 0; r < 3; r++) for (int k = 0; k < 4; k++)
+			if (n == 0)
 			{
-				if (r * 4 + k < dead) continue;
-				let tex = Tex(who[(n + r) % 3]..(t / 12 % 2 ? "A" : "B"));
-				if (tex.IsValid()) c.DrawTexture(tex, false, dx - 2 + k * 18, 18 + r * 17 + dead / 2, DTA_TopLeft, true, DTA_DestWidthF, 17., DTA_DestHeightF, 16.);
+				// they come down in rows, and somebody below shoots
+				c.Clear(0, 0, SIDE, SIDE, 0xff140a2c);
+				for (int i = 0; i < 12; i++) c.Clear(int(48 * GleanPage.Dice(i, 1)), (int(48 * GleanPage.Dice(i, 2)) + t / (3 + i % 3)) % 48, int(48 * GleanPage.Dice(i, 1)) + 1, (int(48 * GleanPage.Dice(i, 2)) + t / (3 + i % 3)) % 48 + 1, 0xff8090c0);
+				int step = t / 14 % 12, dx = step < 6 ? step : 12 - step, dead = t / 40 % 10;
+				for (int i = dead; i < 9; i++) Mite(c, (i / 3 + t / 14) % 2, 6 + dx + i % 3 * 11, 7 + i / 3 * 8, i / 3 == 0 ? 0xff5080 : i / 3 == 1 ? 0xffb030 : 0x50e0a0);
+				int sx = 24 + int(13 * sin(t * 3.1)), shot = 36 - t * 2 % 30;
+				c.Clear(sx - 3, 40, sx + 4, 42, 0xffe8e8f0);
+				c.Clear(sx, 38, sx + 1, 40, 0xffe8e8f0);
+				c.Clear(sx, shot, sx + 1, shot + 3, 0xffffff60);
 			}
-			double sx = 48 + 34 * sin(t * 3.1);
-			Color h = GleanArcade.Hue(n * 2 + 1);
-			c.Clear(int(sx) - 6, 86, int(sx) + 6, 90, h | 0xff000000);
-			c.Clear(int(sx) - 1, 82, int(sx) + 2, 90, 0xffffffff);
-			int shot = 80 - t * 5 % 70;
-			c.Clear(int(sx), shot, int(sx) + 1, shot + 6, 0xffffff80);
-			c.DrawText(SmallFont, Font.CR_WHITE, 3, 2, String.Format("%05d", t * 10), DTA_ScaleX, 0.8, DTA_ScaleY, 0.8);
-			if (t / 24 % 2) Word(c, "1UP", 78, 13, 0.55, h);
-			Tube(c, 96, 96);
+			else if (n == 1)
+			{
+				// a road at night
+				c.Clear(0, 0, SIDE, 20, 0xff1a1040);
+				c.Clear(30, 7, 37, 14, 0xffffd070);
+				for (int y = 20; y < SIDE; y++)
+				{
+					double z = 28. / (y - 18), mid = 24 + sin(t * 1.3) * 60 / (y - 14), wide = (y - 17) * 0.72;
+					bool band = int(z * 9 + t * 0.35) % 2 == 0;
+					c.Clear(0, y, SIDE, y + 1, band ? 0xff0c4a30 : 0xff083a26);
+					c.Clear(int(mid - wide - 1), y, int(mid + wide + 2), y + 1, band ? 0xffe03030 : 0xffe8e8e8);
+					c.Clear(int(mid - wide), y, int(mid + wide + 1), y + 1, 0xff34343c);
+					if (band) c.Clear(int(mid), y, int(mid) + 1, y + 1, 0xffe8d060);
+				}
+				int cx = 24 + int(7 * sin(t * 2.3));
+				c.Clear(cx - 5, 37, cx + 5, 42, 0xffd83028);
+				c.Clear(cx - 3, 35, cx + 3, 38, 0xff70c0f0);
+				c.Clear(cx - 6, 40, cx - 3, 43, 0xff101010);
+				c.Clear(cx + 3, 40, cx + 6, 43, 0xff101010);
+			}
+			else
+			{
+				// a wall, a ball, and a paddle that has nothing else to do
+				c.Clear(0, 0, SIDE, SIDE, 0xff061a28);
+				static const int brick[] = { 0xe04848, 0xf0a030, 0xe8e050, 0x40c878 };
+				for (int i = 0; i < 24; i++) if (GleanPage.Dice(i, t / 300) > 0.25) c.Clear(5 + i % 6 * 6 + 1, 9 + i / 6 * 3, 5 + i % 6 * 6 + 6, 9 + i / 6 * 3 + 2, brick[i / 6] | 0xff000000);
+				int bx = 6 + abs(t * 5 / 8 % 68 - 34), by = 22 + abs(t * 7 / 8 % 34 - 17);
+				c.Clear(bx, by, bx + 2, by + 2, 0xffffffff);
+				c.Clear(clamp(bx - 4, 4, 34), 40, clamp(bx - 4, 4, 34) + 10, 42, 0xff60b0ff);
+			}
+			Tube(c, SIDE, SIDE, EDGE);
 		}
 	}
 
-	// one picture, on twenty of them
+	// one picture, on two dozen of them
 	private static void Big(DoomPlayer mo)
 	{
 		let c = TexMan.GetCanvas("GNBIG");
@@ -591,19 +655,19 @@ class GleanPanes ui
 	{
 		let c = TexMan.GetCanvas("GNDESK");
 		if (!c) return;
-		c.Clear(0, 0, 128, 96, 0xff060608);
-		if (mo.hopDesk == 0 && !leaves) return;		// off
-		let room = Tex("GNCAM");
-		if (room.IsValid())
+		c.Clear(0, 0, 96, 72, 0xff060608);
+		if (mo.hopDesk == 0 && !leaves)
 		{
-			c.DrawTexture(room, false, 0, 0, DTA_TopLeft, true, DTA_DestWidthF, 128., DTA_DestHeightF, 96.);
-			c.DrawTexture(room, false, 0, 0, DTA_TopLeft, true, DTA_DestWidthF, 128., DTA_DestHeightF, 96., DTA_Alpha, 0.5, DTA_LegacyRenderStyle, STYLE_Add);
+			Tube(c, 96, 72, 6, false);		// off
+			return;
 		}
+		let room = Tex("GNCAM");
+		if (room.IsValid()) for (int i = 0; i < 2; i++) c.DrawTexture(room, false, 6, 6, DTA_TopLeft, true, DTA_DestWidthF, 84., DTA_DestHeightF, 60., DTA_Alpha, i ? 0.5 : 1., DTA_LegacyRenderStyle, i ? STYLE_Add : STYLE_Normal);
 		if (mo.hopDesk == 0) return;
 		int t = Level.maptime - mo.hopDeskTic;
 		static const String view[] = { "1", "2A8", "3A7", "4A6", "5", "4A6", "3A7", "2A8" };
 		bool walks = mo.vel.xy.Length() > 0.6, flip = false;
-		double x = 64, foot = 84, tall = 50;
+		double x = 64, foot = 84, tall = 50;		// on a picture of 128 by 96
 		int side = 4;
 		if (mo.hopDesk == 1)
 		{
@@ -638,47 +702,53 @@ class GleanPanes ui
 		if (man.IsValid())
 		{
 			Vector2 s = TexMan.GetScaledSize(man);
-			double k = tall / 56;
-			c.DrawTexture(man, false, x - s.x * k / 2, foot - s.y * k, DTA_TopLeft, true, DTA_DestWidthF, s.x * k, DTA_DestHeightF, s.y * k, DTA_FlipX, flip);
+			double k = tall / 56 * 0.66;
+			c.DrawTexture(man, false, 6 + x * 0.66 - s.x * k / 2, 6 + foot * 0.63 - s.y * k, DTA_TopLeft, true, DTA_DestWidthF, s.x * k, DTA_DestHeightF, s.y * k, DTA_FlipX, flip);
 		}
-		Tube(c, 128, 96);
+		Tube(c, 96, 72, 6);
 	}
 
-	// white, and one question
+	// dark like all of them. But it asks
 	private static void Draco(DoomPlayer mo)
 	{
 		let c = TexMan.GetCanvas("GNDRACO");
 		if (!c) return;
 		int t = mo.hopStageTic, st = mo.hopScene == DoomPlayer.SCENE_Rewind ? 99 : mo.hopScene == DoomPlayer.SCENE_Draco ? mo.hopStage : 0;
-		bool white = st > DoomPlayer.STAGE_Sheet || st == DoomPlayer.STAGE_Sheet && (t > 74 && t < 80 || t > 92 && t < 97 || t > 110);
-		c.Clear(0, 0, 128, 128, white ? 0xfff0f2ff : 0xff14121a);
-		if (!white) return;
-		for (int i = 0; i < 40; i++)
+		bool on = st > DoomPlayer.STAGE_Sheet || st == DoomPlayer.STAGE_Sheet && (t > 74 && t < 80 || t > 92 && t < 97 || t > 110);
+		c.Clear(0, 0, SIDE, SIDE, on ? 0xff0a0a18 : 0xff060508);
+		if (!on)
 		{
-			int x = random[PaneUi](0, 120), y = random[PaneUi](0, 127);
-			c.Clear(x, y, x + random[PaneUi](2, 12), y + 1, 0xffd8dcf0);
+			Tube(c, SIDE, SIDE, EDGE, false);
+			return;
 		}
-		Color ink = Color(40, 26, 84);
-		if (st == DoomPlayer.STAGE_Sheet && t < 116) return;
-		int shown = st == DoomPlayer.STAGE_Sheet ? (t - 116) / 3 : 99;
-		String ask = "CONTINUE?";
-		Word(c, ask.Left(min(shown, 9)), 64 - (9 - min(shown, 9)) * 8.5 * 0.8, 58, 0.8, ink);
-		if (st == DoomPlayer.STAGE_Ask && t / 18 % 2 || st >= DoomPlayer.STAGE_One && st < DoomPlayer.STAGE_In && t / 14 % 2)
+		if (st == DoomPlayer.STAGE_Sheet && t < 116)
 		{
-			Word(c, "INSERT", 64, 90, 0.85, Color(214, 52, 32));
-			Word(c, "COIN", 64, 116, 0.85, Color(214, 52, 32));
+			// it wakes up
+			for (int i = 0; i < 30; i++)
+			{
+				int x = random[PaneUi](4, 40), y = random[PaneUi](4, 43), g = random[PaneUi](60, 220);
+				c.Clear(x, y, x + random[PaneUi](1, 6), y + 1, Color(255, g, g, g));
+			}
+			Tube(c, SIDE, SIDE, EDGE);
+			return;
 		}
-		if (st == DoomPlayer.STAGE_Count) Word(c, String.Format("%d", max(mo.hopCount, 0)), 65, 119, 2.4, Color(214, 52, 32));
-		if (st >= DoomPlayer.STAGE_In)
+		if (st >= DoomPlayer.STAGE_In && t > DoomPlayer.SURGE_AT) for (int r = 0; r < 7; r++)
 		{
 			// its answer
-			Color h = GleanArcade.Hue(Level.maptime / 3);
-			if (t > DoomPlayer.SURGE_AT) for (int r = 0; r < 5; r++)
-			{
-				Color g = GleanArcade.Hue(Level.maptime / 3 + r);
-				c.Clear(24 + r * 8, 60 + r * 6, 104 - r * 8, 120 - r * 6, g);
-			}
+			Color g = GleanArcade.Hue(Level.maptime / 3 + r);
+			c.Clear(3 + r * 3, 3 + r * 3, 45 - r * 3, 45 - r * 3, Color(255, g.r, g.g, g.b));
 		}
-		for (int y = 0; y < 128; y += 2) c.Dim(0x8088b0, 0.16, 0, y, 128, 1);
+		Color gold = Color(255, 214, 110);
+		int shown = st == DoomPlayer.STAGE_Sheet ? (t - 116) / 3 : 9;
+		bool coin = st == DoomPlayer.STAGE_Ask && t / 18 % 2 || st >= DoomPlayer.STAGE_One && st < DoomPlayer.STAGE_In && t / 14 % 2, number = st == DoomPlayer.STAGE_Count;
+		String ask = "CONTINUE?";
+		Small(c, ask.Left(min(shown, 9)), 24.5 - (9 - min(shown, 9)) * 2, number || st >= DoomPlayer.STAGE_Ask && st < DoomPlayer.STAGE_In ? 12 : 21, gold);
+		if (coin)
+		{
+			Small(c, "INSERT", 24.5, 25, Color(255, 246, 214));
+			Small(c, "COIN", 24.5, 32, Color(255, 246, 214));
+		}
+		if (number) Word(c, String.Format("%d", max(mo.hopCount, 0)), 24.5, 19, 3, Color(255, 246, 214));
+		Tube(c, SIDE, SIDE, EDGE);
 	}
 }
