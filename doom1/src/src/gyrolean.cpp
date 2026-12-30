@@ -1595,9 +1595,9 @@ static double Crowd(AActor* mo, double most)
 	{
 		if (c->ChanFlags & (CHANF_FORGETTABLE | CHANF_LOOP | CHANF_UI | CHANF_EVICTED)) continue;
 		// what is left of it where you stand; Doom's sounds are gone at 1200 units
-		double near = c->Volume;
-		if (c->Source != nullptr && c->Source != mo && c->DistanceScale > 0) near *= std::clamp(1.1 - (((AActor*)c->Source)->Pos() - mo->Pos()).Length() * c->DistanceScale / 1100, 0., 1.);
-		power += near * near;
+		double close_ = c->Volume;
+		if (c->Source != nullptr && c->Source != mo && c->DistanceScale > 0) close_ *= std::clamp(1.1 - (((AActor*)c->Source)->Pos() - mo->Pos()).Length() * c->DistanceScale / 1100, 0., 1.);
+		power += close_ * close_;
 	}
 	const double want = most <= 0 ? 1 : 1 / sqrt(std::max(1., power / most));
 	gain += (want - gain) * (1 - exp(-dt / (want < gain ? 0.04 : 0.6)));		// down at once, up slowly
