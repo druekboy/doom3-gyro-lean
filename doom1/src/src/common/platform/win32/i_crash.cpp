@@ -2248,7 +2248,9 @@ static void KeepReport ()
 	WCHAR name[MAX_PATH + 32];
 	DWORD n = GetModuleFileNameW (NULL, name, MAX_PATH);
 	while (n > 0 && name[n - 1] != L'\\') --n;
-	wcscpy (name + n, L"CrashReport.zip");
+	SYSTEMTIME at;
+	GetLocalTime (&at);
+	wsprintfW (name + n, L"Crash report %04d-%02d-%02d %02d%02d.zip", at.wYear, at.wMonth, at.wDay, at.wHour, at.wMinute);
 	HANDLE to = CreateFileW (name, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (to != INVALID_HANDLE_VALUE)
 	{

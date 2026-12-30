@@ -50,6 +50,7 @@ extend class DoomPlayer
 	private void Stage(int which)
 	{
 		hopStage = which;
+		Console.PrintfEx(PRINT_LOG, "  step %d, tic %d, coins %d", which, Level.maptime, hopPurse);
 		hopStageTic = hopStageBeat = hopBeatWait = 0;
 	}
 
@@ -506,7 +507,7 @@ extend class DoomPlayer
 		if (t == 0)
 		{
 			A_StartSound("glean/surge", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
-			A_StartSound("glean/power3", CHAN_6, CHANF_DEFAULT, 0.8, ATTN_NONE);
+			A_StartSound("glean/power3", CHAN_6, CHANF_DEFAULT, 1, ATTN_NONE);
 		}
 		if (t < 6) return;
 		if (hopStageBeat == 0) Line_(SAY_No);

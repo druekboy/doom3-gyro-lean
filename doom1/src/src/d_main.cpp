@@ -4249,7 +4249,8 @@ static int D_DoomMain_Internal (void)
 	{
 		execLogfile(logfile.GetChars());
 	}
-	else if (batchout != NULL && *batchout != 0)
+	else if (batchout == NULL || *batchout == 0) GyroLean_Log();
+	if (batchout != NULL && *batchout != 0)
 	{
 		batchrun = true;
 		nosound = true;
@@ -4457,6 +4458,7 @@ int GameMain()
 		I_ShowFatalError(error.what());
 		ret = -1;
 	}
+	GyroLean_LogEnd(ret);
 	// Unless something really bad happened, the game should only exit through this single point in the code.
 	// No more 'exit', please.
 	D_Cleanup();

@@ -1292,6 +1292,33 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, Memory)
 
 extern FString (*PreferredSave)();
 extern FString BackupSaveName;
+// Everything that the console says goes into a file next to the game as well, line by line, so that it is all there however
+// the game ends. The last few times are kept; one that has no "Closed." at its end didn't end by itself
+extern FILE* Logfile;
+static FString LogName(const char* called) { return progdir + called; }
+void GyroLean_Log()
+{
+	if (Logfile) return;
+	const FString name = LogName("Doom Zoom log.txt"), old = LogName("Doom Zoom log (older).txt");
+	if (FILE* f = fopen(name.GetChars(), "rb"))
+	{
+		fseek(f, 0, SEEK_END);
+		const long size = ftell(f);
+		fclose(f);
+		if (size > 600000)
+		{
+			remove(old.GetChars());
+			rename(name.GetChars(), old.GetChars());
+		}
+	}
+	Logfile = fopen(name.GetChars(), "a");
+	if (Logfile) Printf(PRINT_LOG, "\n\n================ %s\n", myasctime());
+}
+void GyroLean_LogEnd(int how)
+{
+	if (Logfile) Printf(PRINT_LOG, "Closed. (%d)\n", how);
+}
+
 bool GyroLean_DeadInHall()
 {
 	static const FName marine("DoomPlayer"), scene("hopScene");

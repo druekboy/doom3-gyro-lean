@@ -213,8 +213,10 @@ extend class DoomPlayer
 			if (t > 40 && t % 3 == 0) RewindFolk(t > 48);
 			if (t == BACK_RISE - 16) A_StartSound("glean/backwards", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
 			if (t == BACK_RISE) RewindFolk(true);
+			if (t % 10 == 0) Console.PrintfEx(PRINT_LOG, "  rewind %d", t);
 			return;
 		}
+		if (t % 20 == 0) Console.PrintfEx(PRINT_LOG, "  rewind %d of %d, at %d %d", t, hopWayX.Size(), int(pos.x), int(pos.y));
 		double was = BackDone(-1), now = BackDone(0), step = (now - was) * hopWayX.Size();
 		int last = hopWayX.Size() - 1;
 		double at = (1 - now) * last;

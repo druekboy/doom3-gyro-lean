@@ -44,6 +44,7 @@ extend class DoomPlayer
 	void SceneSet(int scene)
 	{
 		hopScene = scene;
+		Console.PrintfEx(PRINT_LOG, "Scene %d, %s, at %d %d, tic %d, try %d", scene, Level.MapName, int(pos.x), int(pos.y), Level.maptime, hopTries);
 		hopSceneTic = 0;
 	}
 
