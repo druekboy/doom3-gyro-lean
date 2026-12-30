@@ -442,6 +442,7 @@ extend class DoomPlayer
 	{
 		hopWind = 1;
 		hopWindOf = n;
+		hopWindTic = Level.maptime + 1;
 		hopWindGun = w;
 		hopLocked = 0;
 		hopWindAir = w is "Fist" && pos.z > floorz + 8 && !bOnMobj && waterlevel < 2;
@@ -459,15 +460,79 @@ extend class DoomPlayer
 	bool Warded(Actor inflictor, Actor source, int damage, int flags)
 	{
 		if (hopWind <= 0 || health <= 0 || damage >= TELEFRAG_DAMAGE || flags & DMG_FORCED) return false;
-		if (damage > 0 && Level.maptime - hopWardTic > 2)
+		if (damage <= 0 || Level.maptime - hopWardTic <= 2 && hopWind > 1) return true;
+		hopWardTic = Level.maptime;
+		Actor from = inflictor && inflictor != source ? inflictor : source;
+		double way = from ? AngleTo(from) : self.angle;
+		if (source && source != self && hopParryTic < hopWindTic && hopWind <= ParryWindow(hopWindOf)) Parry(inflictor, source, way);
+		else
 		{
-			hopWardTic = Level.maptime;
-			Actor from = inflictor && inflictor != source ? inflictor : source;
-			double way = from ? AngleTo(from) : self.angle;
 			GleanArcade.Bits(pos + (AngleToVector(way, radius + 14), height * 0.7), 5, 4, 4, 3, 16, 4);
 			A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NORM, 1.25);
 		}
 		return true;
+	}
+
+	// ... and what hits you right at the start of it is parried. How long that is, in tics: by difficulty and by arrows. One
+	// arrow needs nerves, six forgive a lot
+	int hopWindTic, hopParryTic, hopParryOf, hopParryFrom, hopStop;
+	static int ParryWindow(int arrows)
+	{
+		static const int tics[] = {
+			8, 12, 16, 20, 24, 28,
+			7, 10, 13, 16, 19, 22,
+			6, 8, 10, 12, 15, 18,
+			4, 6, 8, 10, 12, 15,
+			4, 6, 8, 10, 12, 15 };
+		return tics[clamp(G_SkillPropertyInt(SKILLP_ACSReturn), 0, 4) * 6 + clamp(arrows, 1, 6) - 1];
+	}
+
+	void Parry(Actor shot, Actor who, double way)
+	{
+		int n = clamp(hopWindOf, 1, 6);
+		hopParryTic = Level.maptime;
+		hopParryOf = n;
+		hopParryFrom = int(way);
+		// the harder it was, the more it is worth. Few arrows: one more, for this very ult
+		if (n <= 3)
+		{
+			hopChain = min(max(hopChain, n) + 1, HOP_MOST);
+			hopHeld = max(hopHeld, hopChain);
+			hopGrewTic = Level.maptime;
+		}
+		// steel on steel: everything stops for a moment
+		hopStop = 5;
+		Level.SetFrozen(true);
+		Vector3 at = pos + (AngleToVector(way, radius + 20), height * 0.72);
+		GleanArcade.Show("ArcadeStar", at, 1.5);
+		GleanArcade.Bits(at, 26 - 2 * n, 13, 8, 4, 24, 6);
+		GleanArcade.Flare(at, n, 260, 9);
+		A_QuakeEx(2.4, 2.4, 2.4, 9, 0, 64, "", QF_SCALEDOWN);
+		hopDipping -= 16;
+		player.BonusCount = max(player.BonusCount, 10);
+		A_StartSound("glean/clash", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 1.12 - 0.04 * n);
+		if (n <= 3) A_StartSound("glean/clashup", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, 0.9 + 0.1 * n);
+		// and back it goes
+		if (shot && shot != who && shot.bMissile)
+		{
+			let back = SpawnMissile(who, shot.GetClass());
+			if (back)
+			{
+				back.vel *= 1.6;
+				back.target = self;
+			}
+		}
+		else if (Distance2D(who) < who.radius + 110)
+		{
+			who.Thrust(clamp(1400. / max(who.mass, 100), 1, 14), way);
+			State pain = who.FindState("Pain");
+			if (pain && who.health > 0 && !who.bBoss) who.SetState(pain);
+		}
+	}
+
+	void StopThink()
+	{
+		if (hopStop > 0 && --hopStop == 0) Level.SetFrozen(false);
 	}
 
 	void WindThink()
@@ -510,7 +575,10 @@ extend class DoomPlayer
 		if (++hopWind > WindOver(n))
 		{
 			hopWind = 0;
-			SpendNow(w, n);
+			bool parried = hopParryTic >= hopWindTic;
+			SpendNow(w, parried && n <= 3 ? n + 1 : n);
+			// with many arrows it only burns a little longer
+			if (parried && n > 3) hopUltAge = -5 * (8 - n);
 		}
 	}
 
@@ -593,7 +661,9 @@ extend class DoomPlayer
 			hopTurning.Clear();
 			if (want)
 			{
-				hopScore = hopTopCombo = 0;
+				hopScore = hopParryTic >= hopWindTic && hopWindTic > 0 && Level.maptime - hopParryTic < 60 ? 500 * (7 - clamp(hopParryOf, 1, 6)) : 0;
+				hopTopCombo = 0;
+				if (hopScore > 0) hopScoreTic = Level.maptime;
 				hopTallyTic = 0;
 				A_StartSound("glean/warpin", CHAN_AUTO, CHANF_DEFAULT, 0.6);
 				let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);

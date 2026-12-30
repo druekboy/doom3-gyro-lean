@@ -1209,6 +1209,20 @@ CCMD(glean_test_dark) { for (auto& sec : players[consoleplayer].mo->Level->secto
 // test robot: presses crouch and jump a given number of tics from the landing
 static int botCrouch = -99, botJump = 0, botRelease = 0;
 CCMD(glean_test_bot) { botCrouch = atoi(argv[1]); botJump = atoi(argv[2]); botRelease = atoi(argv[3]); }
+static int botParry = 0;		// presses the ult that many tics before something hits
+CCMD(glean_test_parry) { botParry = atoi(argv[1]); }
+static uint32_t Parrier()
+{
+	AActor* mo = Me();
+	auto it = mo->Level->GetThinkerIterator<AActor>();
+	while (AActor* a = it.Next())
+	{
+		if (!(a->flags & MF_MISSILE) || a->target == mo) continue;
+		const double fast = a->Vel.XY().Length(), left = (a->Distance2D(mo) - mo->radius - a->radius) / std::max(fast, 1.);
+		if (left <= botParry) { botParry = 0; return BT_USER1; }
+	}
+	return 0;
+}
 static uint32_t Bot()
 {
 	AActor* mo = Me();
@@ -1230,6 +1244,7 @@ static uint32_t Bot()
 uint32_t GyroLean_Buttons()
 {
 #ifndef _WIN32
+	if (botParry > 0 && Me()) return Parrier();
 	if (botCrouch != -99 && Me()) return Bot();
 #endif
 	const bool rise = riseNow;

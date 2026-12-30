@@ -221,6 +221,9 @@ class DoomPlayer : PlayerPawn
 		if (hopNeonTic > now) hopNeonTic = 0;
 		if (hopFallTic > now) hopFallTic = 0;
 		if (hopDropTic > now) hopDropTic = 0;
+		if (hopParryTic > now) hopParryTic = 0;
+		if (hopWindTic > now + 1) hopWindTic = 0;
+		if (hopWardTic > now) hopWardTic = 0;
 		if (hopFed > now) hopFed = 0;
 		if (hopDodged > now) hopDodged = 0;
 		if (hopQuickTic > now) hopQuickTic = 0;

@@ -160,6 +160,7 @@ extend class DoomPlayer
 	override void PlayerThink()
 	{
 		ClockFix();
+		StopThink();
 		bool user = !!(player.cmd.buttons & BT_USER1);
 		if (user && !hopUser)
 		{

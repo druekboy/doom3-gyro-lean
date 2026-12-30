@@ -791,6 +791,7 @@ class DoomStatusBar : BaseStatusBar
 		GleanPage p;
 		double kx = 1, ky = 1;
 		[p.ox, p.oy, kx, ky] = StatusbarToRealCoords(0, 0, 1, 1);
+		p.ox += 160 * (kx - ky);		// square pixels, and the middle stays the middle
 		p.k = ky;
 		p.time = now;
 		p.wide = 320;
@@ -817,6 +818,36 @@ class DoomStatusBar : BaseStatusBar
 		}
 	}
 
+	private void DrawParry(DoomPlayer mo, double t)
+	{
+		GleanPage p;
+		double kx = 1, ky = 1;
+		[p.ox, p.oy, kx, ky] = StatusbarToRealCoords(0, 0, 1, 1);
+		p.ox += 160 * (kx - ky);		// square pixels, and the middle stays the middle
+		p.k = ky;
+		p.time = Level.maptime;
+		p.wide = 320;
+		double cx = 160 - clamp(Actor.deltaangle(mo.angle, mo.hopParryFrom), -50, 50) * 2.2, cy = 88;
+		if (t < 3) Screen.Dim(0xffffff, 0.5 * (1 - t / 3), 0, 0, Screen.GetWidth(), Screen.GetHeight());
+		if (t < 12)
+		{
+			// two blades of light, crossed
+			double grow = min(t / 2.5, 1), gone = clamp((t - 5) / 7, 0, 1);
+			for (int b = 0; b < 2; b++) for (int i = -22; i <= 22; i++)
+			{
+				double f = abs(i) / 22., wide = (1 - f) * 7 * (1 - gone);
+				if (f > grow || wide < 0.6) continue;
+				double x = cx + i * 4.4, y = cy + (b ? 1 : -1) * i * 2.5;
+				Color c = f < 0.35 ? Color(255, 255, 255, 255) : GleanArcade.Hue(int(f * 6 + t * 0.7 + b * 3));
+				p.Box(int(x - 2.2), int(y - wide / 2), 4.6, max(1, int(wide)), c);
+			}
+			DoomPlayer.DrawRays(p.ox + cx * p.k, p.oy + cy * p.k, p.k, 20 + 60 * grow, Level.maptime, 0.8 * (1 - gone));
+		}
+		double pop = t < 4 ? 2.6 - 0.35 * t : 1.2, seen = t > 20 ? (26 - t) / 6 : 1, drop = t > 20 ? (t - 20) ** 2 * 0.4 : 0;
+		p.Big("PARRY!", 160 - GleanPage.BigWidth("PARRY!", pop) / 2, 24 + drop - 10 * (pop - 1.2), pop, 99, t < 8 ? 2 : 0.6);
+		if (t > 5) p.Small(mo.hopParryOf <= 3 ? "+1 ARROW" : "EXTRA TIME", 160, 55 + drop, int(t / 2) % 2 ? Font.CR_WHITE : Font.CR_CYAN, 1.2, seen, 1);
+	}
+
 	private void DrawArcadeCalls(double frac)
 	{
 		let mo = DoomPlayer(CPlayer.mo);
@@ -831,7 +862,10 @@ class DoomStatusBar : BaseStatusBar
 			DrawArcadeSaid(frac, -rx * 320 / unit);
 		}
 		DrawJackpot(mo, now);
-		if (mo.hopSpentTic > 0 && t >= 0 && t < 24)
+		// steel on steel: a cross of light where it hit, and the word for it
+		double hit = now - mo.hopParryTic;
+		if (mo.hopParryTic > 0 && hit >= 0 && hit < 26) DrawParry(mo, hit);
+		else if (mo.hopSpentTic > 0 && t >= 0 && t < 24)
 		{
 			// slams in from close, stands, falls away
 			double big = 1 + 0.07 * clamp(mo.hopSpent, 1, 6), size = t < 3 ? big * (1.9 - t * 0.3) : big, y = 26 + (t > 17 ? (t - 17) ** 2 * 0.5 : 0) + (t >= 3 && t < 6 ? (Level.maptime & 1) * 2 : 0);

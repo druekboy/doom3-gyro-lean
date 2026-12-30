@@ -379,6 +379,8 @@ glean/unplug "sounds/glean/unplug.wav"
 glean/tube "sounds/glean/tube.wav"
 glean/breath1 "sounds/glean/breath1.wav"
 glean/breath2 "sounds/glean/breath2.wav"
+glean/clash "sounds/glean/clash.wav"
+glean/clashup "sounds/glean/clashup.wav"
 glean/switch "sounds/glean/switch.wav"
 glean/tink1 "sounds/glean/tink1.wav"
 glean/tink2 "sounds/glean/tink2.wav"
@@ -395,6 +397,7 @@ $limit glean/zap 4
 $rumbledef	GLEANLOCK	3	.5	.7	.2	.2
 $rumbledef	GLEANULT	9	1	.8	.6	.6
 $rumbledef	GLEANBIG	18	1	1	1	1
+$rumble	glean/clash	GLEANULT
 $rumble	glean/lock1	GLEANLOCK
 $rumble	glean/lock2	GLEANLOCK
 $rumble	glean/lock3	GLEANLOCK
