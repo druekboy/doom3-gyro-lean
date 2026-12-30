@@ -418,3 +418,21 @@ t = T(1.3); save('sheet', filt(noise(t), 'band', (500, 3600))*np.sin(np.pi*np.cl
 t = T(1.1); save('screensoff', .8*np.sin(glide(t, 900, 30, .16))*np.exp(-t/.35)+.6*kick(t, 200, 40, .2)+.3*filt(noise(t), 'high', 3000)*np.exp(-t/.05), .8, 1.1)
 t = T(.16); save('monclick', .9*click(t)+.5*np.sin(glide(t, 2400, 180, .02))*np.exp(-t/.03), .7)
 t = T(2.6); u = t/2.6; save('starlight', reverb(sum(np.sin(2*np.pi*f_*t+k)*a for k, (f_, a) in enumerate(((261.6, .5), (392, .5), (523.3, .4), (659.3, .32), (784, .25), (1046.5, .14))))*np.sin(np.pi*u)**.8*(1+.08*np.sin(2*np.pi*5*t)), 1.8, .5, 5000), .5, .6)
+
+# --- A MACHINE THAT COMES BACK TO LIFE. A relay, a motor that spins up from nothing, something that charges with a whine, and
+# then it hits. With every coin more of it, and it holds less and less still
+def spinup(s, f0, f1, d, rough):          # the motor: its own blades, its bearing, the mains
+    q = T(s); g = f1+(f0-f1)*np.exp(-q/d); ph = 2*np.pi*np.cumsum(g*(1+rough*.03*np.sin(2*np.pi*7.3*q)*np.sin(2*np.pi*1.9*q)))/R
+    return filt(.5*saw(ph)+.35*square(ph*2, .3)+.25*np.sin(ph*7.02)*(.6+.4*np.sin(ph))+.35*np.sin(ph*.5), 'low', 700+g.max()*9)*np.minimum(q/.12, 1)*(.35+.65*g/g.max())
+def whine(s, f0, f1): q = T(s); u = q/s; ph = 2*np.pi*np.cumsum(f0*(f1/f0)**(u**.7))/R; return (.6*np.sin(ph)+.25*np.sin(ph*1.503)+.15*square(ph*.5))*u**1.2*np.minimum(1, (s-q)/.012)
+def relay(): q = T(.4); return mix((0, .9*filt(noise(q), 'band', [500, 2400])*np.exp(-q/.012)), (.02, .7*np.sin(glide(q, 170, 70, .02))*np.exp(-q/.05)), (.05, .3*filt(noise(q), 'band', [1800, 5200])*np.exp(-q/.008)))
+fade = lambda x, s: x*np.minimum(1, (len(x)/R-T(len(x)/R)[:len(x)])/s)
+save('power1', mix((0, .9*relay()), (.12, fade(.55*spinup(3.2, 5, 62, .7, .4), 1.2)), (.35, .26*whine(1.13, 260, 2600)), (52/35, .95*shock(0)), (64/35, .55*shock(0))), .92, 1.4)
+save('power2', mix((0, 1.*relay()), (.05, fade(.6*spinup(4.3, 62, 128, .6, 1.), 1.)), (.1, .32*whine(1.04, 420, 5200)), (40/35, .9*shock(1)), (52/35, .8*shock(1)), (62/35, 1.*shock(1)), (1.9, .3*fade(current(2.2, 140, 3), .8))), .95, 1.5)
+q = T(7.6); u = q/7.6; g = 90*2**(3.1*u**1.5); ph = 2*np.pi*np.cumsum(g*(1+.05*u*np.sin(2*np.pi*(5+9*u)*q)))/R
+run_ = filt(.5*saw(ph)+.3*square(ph*2, .3)+.3*np.sin(ph*5.01), 'low', 5200)*(.18+.82*u**1.3); ch = sum(crush(square(2*np.pi*110*2**((s+5*u**2)/12)*q*(1+.002*k), .25+.05*k), 4, 4) for k, s in enumerate((0, 7, 12, 16, 19, 24)))/6
+save('power3', mix((0, .7*run_), (0, .5*filt(ch, 'low', 4200)*u**2.2), (2., .42*whine(5.6, 300, 6800)), (0, .35*chipnoise(7.6, 700, 9000, 6.)*u**2.6)), .9, 1.5)
+def humming(f0, rough):
+    def make(q): ph = 2*np.pi*f0*q; w = 1+rough*(.35*np.sin(2*np.pi*1.5*q)*np.sin(2*np.pi*4*q)); return filt((.5*saw(ph)+.35*square(ph*2, .3)+.25*np.sin(ph*7)+.35*np.sin(ph*.5))*w, 'low', 700+f0*9)+rough*.10*filt(noise(q), 'high', 3000)*(np.sin(2*np.pi*13*q) > .7)
+    return make
+save('hum1', seamless(humming(62, .3), 2.), .5, .9, True); save('hum2', seamless(humming(128, 1.), 2.), .55, 1.1, True)

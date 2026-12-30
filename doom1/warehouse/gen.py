@@ -292,6 +292,7 @@ for a, b in zip(O_, O_[1:]+O_[:1]): ln(a, b, False)
 for x0, y0, x1, y1 in BL:
     for a, b in (((x0, y0), (x0, y1)), ((x0, y1), (x1, y1)), ((x1, y1), (x1, y0)), ((x1, y0), (x0, y0))): ln(a, b, True, ' blocking = true;')
 ln((2146, 1200), (2146, 1246), True, ' blockmonsters = true; blockprojectiles = true; blocksight = true;')          # nobody follows you in here
+ln((2254, 790), (3390, 790), True, ' id = 77;')          # ... nor into the lanes, once it knows you (HallShut)
 t = 'namespace = "zdoom";\n'+''.join(f'vertex {{ x = {a:.1f}; y = {b:.1f}; }}\n' for a, b in V)+'\n'.join(Ld)+'\n'+''.join(f'sidedef {{ {q} }}\n' for q in Sd)
 t += 'sector { heightfloor = 0; heightceiling = 380; texturefloor = "WHFLOOR"; textureceiling = "WHROOF"; lightlevel = 104; }\nthing { x = -1240.0; y = 0.0; angle = 0; type = 1; skill1 = true; skill2 = true; skill3 = true; skill4 = true; skill5 = true; single = true; }\n'
 L = [('GLWH', b''), ('TEXTMAP', t.encode()), ('ENDMAP', b'')]; data = b''; dire = b''; off = 12

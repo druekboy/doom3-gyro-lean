@@ -76,7 +76,7 @@ extend class DoomPlayer
 	{
 		if (!Plain()) return;
 		if (hopScene == SCENE_Draco) CoinButtons();
-		else if (!hopCoinHeld && !(player.ReadyWeapon is "GleanCoinHand") && FindInventory("GleanCoinHand")) TakeInventory("GleanCoinHand", 1);
+		else if (hopPurse == 0 && !(player.ReadyWeapon is "GleanCoinHand") && FindInventory("GleanCoinHand")) TakeInventory("GleanCoinHand", 1);
 		player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH | BT_ALTATTACK | BT_USER1 | BT_USER2);
 		if (hopScene == SCENE_Through || hopScene == SCENE_Rewind)
 		{

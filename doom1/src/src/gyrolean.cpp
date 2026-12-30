@@ -260,7 +260,7 @@ CCMD(glean_test_yaw) { Printf("GL yaw %.2f lean %.1f neck %.1f open %d\n", (play
 CCMD(glean_test_tear) { players[consoleplayer].mo->IntVar("hopScene") = 3; players[consoleplayer].mo->IntVar("hopSceneTic") = argv.argc() > 1 ? atoi(argv[1]) : 64; }
 CCMD(glean_test_state) { AActor* m = players[consoleplayer].mo; Printf("GLS %.0f %.0f scene %d tic %d tube %d arc %d hp %d php %d st %d frozen %d vh %.0f time %d\n", m->X(), m->Y(), m->IntVar("hopScene"), m->IntVar("hopSceneTic"), m->IntVar("hopTube"), m->BoolVar("hopArcade"), m->health, players[consoleplayer].health, players[consoleplayer].playerstate, m->Level->isFrozen(), players[consoleplayer].viewheight, m->Level->maptime); }
 CCMD(glean_test_set) { players[consoleplayer].mo->IntVar(FName(argv[1])) = atoi(argv[2]); }
-CCMD(glean_test_coin) { AActor* mo = players[consoleplayer].mo; if (AActor* c = mo->PointerVar<AActor>("hopCoin")) { mo->SetOrigin(c->X() + 12, c->Y(), 0, false); P_FindFloorCeiling(mo); mo->SetZ(mo->floorz); } }
+CCMD(glean_test_coin) { AActor* mo = players[consoleplayer].mo; if (AActor* c = mo->PointerVar<AActor>("hopCoin"); c && c->IntVar("how") < 3) { mo->SetOrigin(c->X() + 12, c->Y(), 0, false); P_FindFloorCeiling(mo); mo->SetZ(mo->floorz); } }
 CCMD(glean_test_scene) { players[consoleplayer].mo->IntVar("hopScene") = atoi(argv[1]); players[consoleplayer].mo->IntVar("hopSceneTic") = atoi(argv[2]); }
 CCMD(glean_test_at) { AActor* mo = players[consoleplayer].mo; mo->SetOrigin(atof(argv[1]), atof(argv[2]), 0, false); P_FindFloorCeiling(mo); mo->SetZ(mo->floorz); mo->Angles.Yaw = DAngle::fromDeg(atof(argv[3])); mo->Vel.Zero(); }
 CCMD(glean_test_exit) { primaryLevel->ExitLevel(0, false); }

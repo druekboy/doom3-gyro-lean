@@ -67,10 +67,11 @@ extend class DoomPlayer
 	clearscope double BackLight(double frac) const
 	{
 		double t = hopSceneTic + frac;
+		if (hopScene == SCENE_Draco) return hopFlash * hopFlash;
 		if (hopScene == SCENE_Rewind)
 		{
 			if (hopBackOut) return t < BACK_RISE + 14 ? 1 - (t - BACK_RISE) / 14 : t > BACK_RISE + BACK_OUT - 8 ? min(1, (t - BACK_RISE - BACK_OUT + 8) / 10) : 0;
-			return t < 14 ? 1 - t / 14 : t > BACK_RISE + BACK_LONG - 14 ? min(1, (t - BACK_RISE - BACK_LONG + 14) / 13) : 0;
+			return t < 26 ? (1 - max(0, t - 4) / 22) ** 1.4 : t > BACK_RISE + BACK_LONG - 14 ? min(1, (t - BACK_RISE - BACK_LONG + 14) / 13) : 0;
 		}
 		if (hopScene == SCENE_Second) return t < 46 ? (1 - max(0, t - 4) / 42) ** 1.6 : 0;
 		return 0;
@@ -99,6 +100,8 @@ extend class DoomPlayer
 	private void RewindStart()
 	{
 		hopLeak = 60;
+		hopFlash = 0;
+		A_StopSound(CHAN_6);
 		RewindBegin(false);
 		RewindHold();
 		hopDoomed = false;

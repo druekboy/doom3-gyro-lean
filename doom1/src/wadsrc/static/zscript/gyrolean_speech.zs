@@ -378,7 +378,7 @@ extend class DoomPlayer
 		SAY_Game, SAY_StandUp, SAY_NotHim, SAY_You, SAY_First, SAY_Others, SAY_Show, SAY_Capable,
 		SAY_Laugh, SAY_Played, SAY_Machines, SAY_Welcome, SAY_Respawn, SAY_NoHelp, SAY_Time, SAY_AllIGot,
 		SAY_Ending, SAY_AllDay, SAY_OneMore, SAY_Quarter, SAY_Never, SAY_Coming, SAY_Nothing, SAY_ComeOut,
-		SAY_Broken, SAY_TurnedOn, SAY_Fine, SAY_Everyone, SAY_Nine, SAY_Coins, SAY_Kind, SAY_Where,
+		SAY_Broken, SAY_TurnedOn, SAY_Coins, SAY_Collector, SAY_Where,
 		SAY_Ha, SAY_Who, SAY_Stop, SAY_Slot, SAY_Dont, SAY_No, SAY_Over, SAY_ISaid,
 		SAY_All
 	}
@@ -394,7 +394,7 @@ extend class DoomPlayer
 			"2/I 3/think 2/it's 3/time | 2/you 5sw6/STOPPED | 3/playing 2/these | 4nw3/silly 4nw4/games.",
 			"3/I 4/stood 2/in | 6sw5/EVERY -3 5sw3/TOWN.",
 			"2h/They 4ht3/queued 2h/for 3ht3/me.",
-			"3ht3/Go 3ht3/on. -6 | 2h/Nobody 2h/will 3h/miss 2h/it.",
+			"5sw5/BAH, -4 2h/nobody | 2h/will 3h/miss 2h/it 3ht3/anyway...",
 			"3/Then 3/came -11 | 6sw9/DOOM.",
 			"2h/And 2h/my 3h/halls 2h/went -8 2ht4/quiet.",
 			"3/A 4n/computer -4 | 6sw6/GAME.",
@@ -421,13 +421,10 @@ extend class DoomPlayer
 			"3h/You 2h/keep 3ht3/coming 3ht3/back.",
 			"2/There's 4sw5/NOTHING 2/back 3/there.",
 			"3n/Come 4nw3/out -3 2/and 4nw5/play.",
-			"3/That 2/one 2/is 6sw8/BROKEN.",
+			"2/Don't 3/bother 3n/snooping 2/around. -8 | 2/There 2/is 5sw4/NOTHING 2/for 2/you 2/here. -12 | 3ht4/I'm 3ht4/sure.",
 			"4/Who 3/turned 3/that 4w3/on?",
-			"4sw3/Fine.",
-			"2/I'll 2/give 3/you | 2/what 2/I 3/gave -3 4nw4/everyone.",
-			"6sw6/NINE -3 5sw5/SECONDS.",
-			"3n/No -3 4nw5/coins?",
-			"2/Your 3/kind | 4sw5/NEVER 2/needed 3nw4/any.",
+			"2/You 2/don't 3/have 3/any 4nw3/coins, | 3nt3/do 4nw4/you?",
+			"5sw6/HEY, -3 3/that's 3/a | 3nw3/Collector's 5sw5/ITEM!",
 			"3ht5/... -5 3h/Where 2h/did 3h/that | 2h/come 2ht3/from?",
 			"5sw4/Ha.",
 			"6sw8/WHO 2/is | 3w3/throwing 4sw5/those?",
@@ -494,6 +491,12 @@ extend class DoomPlayer
 		else if (InHall() && hopScene != SCENE_Draco && random[Say](0, 260) == 0) Crack(frandom[Say](0.06, 0.2));
 		hopCrack *= 0.78;
 		if (hopCrack < 0.02) hopCrack = 0;
+		// it was so upset about its glass, and then it remembers
+		if (hopBah && Saying(SAY_Collector) && hopSaying.tic > hopSaying.said + 26)
+		{
+			hopBah = false;
+			Say(SAY_GoOn, true);
+		}
 		if (hopSayQueue > 0 && (!hopSaying || hopSaying.tic > hopSaying.said + 8)) Say(hopSayQueue - 1, true);
 		switch (hopScene)
 		{

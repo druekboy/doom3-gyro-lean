@@ -438,7 +438,7 @@ class GleanHall : Thinker
 					g.SetOrigin(at, false);
 				}
 				static const int glow[] = { 0xffb040, 0x50c8ff, 0xff58b0 };
-				g.tint = c.glass == WhCab.GLASS_Play ? Color(glow[c.frame % 3]) : Color(255, 255, 40, 26);
+				g.tint = mo.hopPane == DoomPlayer.PANE_Ask ? Color(255, 255, 200, 90) : c.glass == WhCab.GLASS_Play ? Color(glow[c.frame % 3]) : Color(255, 255, 40, 26);
 				g.want = on ? (c.glass == WhCab.GLASS_Play ? 74 : 82) : 0;
 			}
 		}
@@ -473,7 +473,7 @@ extend class DoomPlayer
 {
 	const HALL_START_X = -1240.;		// where you come out of the hole
 	const HALL_WAKE = 96;
-	enum EPane { PANE_Off, PANE_Over, PANE_Count, PANE_Tremble, PANE_Face, PANE_Shout }
+	enum EPane { PANE_Off, PANE_Over, PANE_Tremble, PANE_Ask, PANE_Shout }
 	GleanHall hopHall;
 	int hopPane, hopPaneTic, hopPaneN;	// what is on all the glass, since when
 	bool hopPlaying;					// the cheerful ones are on
@@ -482,7 +482,7 @@ extend class DoomPlayer
 	int hopDesk, hopDeskTic;			// the monitor: 0 off, 1 the marine, 2 he looks at you, 3 he backs away
 	int hopFight, hopFightNext;			// tics into the swarm, 0 = not yet
 	int hopFightEnd;					// the last screen has gone out
-	bool hopShotOne;
+	bool hopShotOne, hopBah;
 	double hopSteps;
 	Vector3 hopStepAt;
 
@@ -500,7 +500,7 @@ extend class DoomPlayer
 	clearscope bool HallGlow() const
 	{
 		if (hopPlaying) return true;
-		return hopPane == PANE_Over ? HallBlink() : hopPane == PANE_Shout ? random[HallUi](0, 2) > 0 : hopPane != PANE_Off;
+		return hopPane == PANE_Over ? HallBlink() : hopPane == PANE_Ask ? (Level.maptime / 3 * 7919 % 97) > 20 : hopPane == PANE_Shout ? random[HallUi](0, 2) > 0 : hopPane != PANE_Off;
 	}
 
 	void HallShot()
@@ -508,8 +508,9 @@ extend class DoomPlayer
 		if (hopShotOne || hopScene != SCENE_Hall || hopTries > 1 || hopBeat > 2) return;
 		hopShotOne = true;
 		if (hopSaying && !hopSaying.Over()) return;
-		Say(SAY_GoOn);
-		hopBeatWait = 80;
+		Say(SAY_Collector);
+		hopBah = true;
+		hopBeatWait = -90;
 	}
 
 	void HallStart()
@@ -881,6 +882,7 @@ extend class DoomPlayer
 			c.tipBy = 0;
 		}
 		hopHall.boss.want = 0;
+		HallShut(true);
 		hopHall.All(WhCab.GLASS_Hall);
 		if (hopHall.big.Size() == 0) hopHall.Wall();
 		hopHall.Bright(136);
@@ -955,6 +957,18 @@ extend class DoomPlayer
 			if (Quiet(120)) hopFightNext = 1;
 			if (hopFightNext == 1) HallFight();
 			break;
+		}
+	}
+
+	// the mouths of the lanes: whoever comes out of the glass stays in the hall
+	void HallShut(bool on)
+	{
+		let it = Level.CreateLineIDIterator(77);
+		int i, all = Line.ML_BLOCKMONSTERS | Line.ML_BLOCKPROJECTILE | Line.ML_BLOCKSIGHT;
+		while ((i = it.Next()) >= 0)
+		{
+			if (on) Level.Lines[i].flags |= all;
+			else Level.Lines[i].flags &= ~all;
 		}
 	}
 

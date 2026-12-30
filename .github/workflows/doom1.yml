@@ -72,6 +72,12 @@ jobs:
         cp "$(find uz/build/snd -name sndfile.dll | head -1)" out/ || cp "$(find uz/build/snd -name libsndfile-1.dll | head -1)" out/
         if [ -d gyrolean/doom1/files ]; then cp -r gyrolean/doom1/files/. out/; fi
         ls -la out out/soundfonts
+    - uses: actions/upload-artifact@v4        # to read a crash report with
+      with:
+        name: symbols
+        path: uz/build/*.pdb
+        if-no-files-found: warn
+        retention-days: 60
     - name: Publish to the "build-doom1" branch
       run: |
         cd out
