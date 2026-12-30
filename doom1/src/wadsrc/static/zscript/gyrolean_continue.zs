@@ -456,6 +456,7 @@ extend class DoomPlayer
 	void SecondThink()
 	{
 		int t = hopSceneTic;
+		LessonThink();
 		if (t == 24)
 		{
 			// it is in you now: once around, and back in

@@ -1159,7 +1159,7 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 	PARAM_FLOAT(turn);		// degrees, clockwise. 0 points to the right
 	if (seen <= 0) return 0;
 	static const FStepArrow shapes[] = {
-		{ { 34.5, -1.6 }, { 31.7, -1.6 }, { 31.7, -4.4 }, { 28.9, -4.4 }, { 28.9, -7.2 }, { 26.1, -7.2 }, { 26.1, -10 }, { 23.3, -10 }, { 23.3, -12.8 }, { 20.5, -12.8 }, { 20.5, -15.6 }, { 17.7, -15.6 }, { 17.7, -18.4 }, { 8.2, -18.4 }, { 8.2, -16.6 }, { 4.2, -16.6 }, { 4.2, -11.4 }, { 6.6, -11.4 }, { 6.6, -9.4 }, { 9.4, -9.4 }, { 9.4, -7 }, { -8.8, -7 }, { -8.8, -4.2 }, { -11.6, -4.2 } },		// Drue's own, drawn in Paint
+		{ { 34.6, -1.6 }, { 18.4, -17.8 }, { 16.8, -18.4 }, { 8.4, -18.4 }, { 4.6, -14.6 }, { 4.6, -12.4 }, { 10, -7 }, { -9.2, -7 }, { -11.6, -4.6 } },		// chunky: Drue's
 		{ { 34.6, -1.2 }, { 27, -6.5 }, { 20.5, -12.6 }, { 13, -16.6 }, { 1.5, -17.6 }, { 8, -13.4 }, { 11, -8.2 }, { -5, -7.4 }, { -12.4, -10.6 }, { -8.4, -3.4 } },					// horns
 		{ { 34.6, -2.6 }, { 20.4, -16.8 }, { 18.6, -17.6 }, { 13.4, -17.6 }, { 11.2, -15.4 }, { 11.2, -8.2 }, { -9.6, -8.2 }, { -11.2, -6.6 }, { -11.2, -3.2 }, { -7.6, -3.2 } },		// steel
 		{ { 34.6, -0.8 }, { 3, -17.6 }, { 9.4, -7.6 }, { -11.6, -9.4 }, { -5.4, 0 } } };																					// dart
@@ -1178,10 +1178,8 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 		const double sx = X + 0.5 - mid, sy = Y + 0.5, x = sx * ca + sy * sa + mid, y = -sx * sa + sy * ca;
 		const int u = int(floor((x - step.L) * step.FINE)), v = int(floor((y - step.T) * step.FINE));
 		if (u < 0 || v < 0 || u >= step.W * step.FINE || v >= step.H * step.FINE) return 0;
-		double d = step.deep[v][u];
-		const double g = order[Y & 3][X & 3] / 16.;
-		// the rim is thinner on the back of the wings: the glass reaches out into them
-		if (!kind && d > 0) d *= 1 + std::clamp((fabs(y) - 6.5) / 3, 0., 1.) * (step.nx[v][u] < 0.3 ? 0.75 : 0.35);
+		const bool clean = !kind;
+		const double d = step.deep[v][u], g = order[Y & 3][X & 3] / 16. * (clean ? 0.35 : 1);
 		const bool gas = on > 0 && Y >= gone;
 		if (d <= -1.15)
 		{
@@ -1193,20 +1191,21 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 		if (d <= 0) return PalEntry(245, 8, 4, 14);
 		// the light comes from the upper left, whichever way it points
 		const double ox = step.nx[v][u] * ca - step.ny[v][u] * sa, oy = step.nx[v][u] * sa + step.ny[v][u] * ca, face = -(ox * 0.5 + oy * 0.85);
-		if (d < 3.1)
+		const double rim = clean ? 2.6 : 3.1;
+		if (d < rim)
 		{
 			const double l = floor(std::clamp(0.46 + face * (d < 1.6 ? 0.50 : 0.22), 0., 1.) * 6 + g) / 6;
 			auto tone = [&](double c) { return uint8_t(std::clamp(c * (0.30 + 1.75 * l), 0., 255.)); };
 			PalEntry c(255, tone(86), tone(90), tone(106));
 			// bolts in the wings and in the two ends of the tail
-			static const double bolts[][2] = { { 13, 16.6 }, { 13, -16.6 }, { -7, 5.3 }, { -7, -5.3 }, { 32.4, 0 } };
-			if (!kind) for (auto& b : bolts) if (const double r = hypot(x - b[0], y - b[1]); r < 1.5) return add(PalEntry(255, r < 0.7 ? 232 : 60, r < 0.7 ? 234 : 58, r < 0.7 ? 242 : 74), color, 0.2 * glow);
-			return add(c, color, (d > 2.1 ? 0.62 : 0.30) * glow * (gas ? 1 : 0.3));
+			static const double bolts[][2] = { { 15.6, 14.9 }, { 15.6, -14.9 }, { -9.2, 5.6 }, { -9.2, -5.6 }, { 32.2, 0 } };
+			if (kind == 2) for (auto& b : bolts) if (const double r = hypot(x - b[0], y - b[1]); r < 1.5) return add(PalEntry(255, r < 0.7 ? 232 : 60, r < 0.7 ? 234 : 58, r < 0.7 ? 242 : 74), color, 0.2 * glow);
+			return add(c, color, (d > rim - 1 ? 0.62 : 0.30) * glow * (gas ? 1 : 0.3));
 		}
-		if (d < 4.1) return gas ? add(PalEntry(255, 18, 14, 28), color, 0.5 * glow) : PalEntry(255, 18, 14, 28);
+		if (d < rim + 1) return gas ? add(PalEntry(255, 18, 14, 28), color, 0.5 * glow) : PalEntry(255, 18, 14, 28);
 		// glass
-		const double in = d - 4.1;
-		const bool gleam = in > 0.7 && in < 1.9 && face > 0.45 && fmod(x + y * 0.4 + 60, 11) > 1.6;
+		const double in = d - rim - 1;
+		const bool gleam = in > 0.7 && in < 1.7 && face > 0.45 && (clean || fmod(x + y * 0.4 + 60, 11) > 1.6);
 		PalEntry off(255, uint8_t(color.r * 0.2 + 30), uint8_t(color.g * 0.2 + 28), uint8_t(color.b * 0.2 + 42));
 		if (in < 0.8) off = Mix(off, black, 0.4);
 		// the wire inside, zigzag
@@ -1222,7 +1221,7 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, DrawBlade)
 		const double pulse = p < 0.26 ? sin(p / 0.26 * M_PI) : 0;
 		// the bolt: from its tail to its tip, never twice the same, and the wilder the more it strikes out
 		const uint32_t knot = uint32_t(std::max(0., x + 12) / 5);
-		const double f = (x + 12) / 5 - knot, kick = 1.6 + 5.5 * wild + 2 * flash;
+		const double f = (x + 12) / 5 - knot, kick = clean ? 1.2 + 4 * wild + flash : 1.6 + 5.5 * wild + 2 * flash;
 		const double path = ((Chance(tic / 2, knot, who + 90) - 0.5) * (1 - f) + (Chance(tic / 2, knot + 1, who + 90) - 0.5) * f) * kick * (x > 26 ? std::max(0., (32 - x) / 6) : 1);
 		const double bolt = std::max(0., 1 - fabs(y - path) / (1.5 + 0.9 * pulse + 0.6 * wild));
 		const double heat = 0.24 + 0.22 * along + 0.10 * std::min(in, 4.) / 4 + 0.30 * pulse + 0.62 * bolt + flash * 0.55 + 0.05 * sin(time * 0.4 + y * 0.7 + hue);

@@ -1329,6 +1329,10 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, HandPut)
 	return 0;
 }
 
+static bool padUsed = false;
+static int PadUsed() { return padUsed; }
+DEFINE_ACTION_FUNCTION_NATIVE(_DoomPlayer, PadUsed, PadUsed) { PARAM_PROLOGUE; ACTION_RETURN_BOOL(padUsed); }
+
 bool GyroLean_Event(event_t* ev)
 {
 	if (!glean_enabled) return false;
@@ -1339,6 +1343,12 @@ bool GyroLean_Event(event_t* ev)
 		if (glean_classic && fabs(m_sensitivity_y) > 0.01f) y *= fabs(m_sensitivity_x / m_sensitivity_y);
 		HandMove(ev->x / 2 * glean_mouse_yaw * 4.5, -y * glean_mouse_yaw * 4.5);
 		return true;
+	}
+	if (ev->type == EV_KeyDown)
+	{
+		// who is playing: the pad, or the keys you walk with
+		if (ev->data1 >= KEY_FIRSTJOYBUTTON) padUsed = true;
+		else if (ev->data1 == 0x11 || ev->data1 == 0x1e || ev->data1 == 0x1f || ev->data1 == 0x20 || ev->data1 == 0x39) padUsed = false;
 	}
 	if (ev->type == EV_KeyDown && RiseButton(ev->data1)) return true;
 	if (ev->type == EV_KeyUp && ev->data1)
@@ -1462,6 +1472,7 @@ void GyroLean_Move(int& forward, int& side, int speed)
 	if (!Playing() || !ReadPad(pad)) return;
 	const float mag = sqrtf(pad.lx * pad.lx + pad.ly * pad.ly), dead = std::clamp<float>(glean_stick_deadzone, 0.f, 0.9f);
 	if (mag <= dead) return;
+	padUsed = true;
 	const float m = powf(std::clamp((mag - dead) / (1 - dead), 0.f, 1.f), std::clamp<float>(glean_stick_curve, 0.5f, 4.f));
 	// Doom's own running speeds: 50 forward, 40 sideways (walking 25 and 24)
 	forward += (int)lroundf(pad.ly / mag * m * (speed ? 0x32 : 0x19));

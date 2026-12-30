@@ -49,6 +49,7 @@ extend class DoomPlayer
 		SceneSet(SCENE_None);
 		hopHeavy = 0;
 		hopTear = null;
+		LessonClear();
 		hopSceneLine = null;
 		WayClear();
 		TapeClear();
@@ -439,6 +440,7 @@ class GleanTearHandler : StaticEventHandler
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
 		double sick = mo ? mo.SceneSick() : 0;
 		GleanTear t = mo ? mo.hopTear : null;
+		if (mo && mo.hopScreen) mo.hopScreen.Paint();
 		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;
 		PPShader.SetEnabled("gleanback", back > 0.005 || glare > 0.002);
 		if (back > 0.005 || glare > 0.002)
