@@ -542,6 +542,7 @@ class GleanHall : Thinker
 		GateAt(shut ? 0 : 1, false);
 		plug.roll = 0;
 		GateLine(shut);
+		HeapAt(shut);
 		for (int i = 0; i < scratches.Size(); i++)
 		{
 			scratches[i].bInvisible = shut;
@@ -563,18 +564,20 @@ class GleanHall : Thinker
 		{
 			int t = heave - Heaves[i];
 			if (t < 0) break;
-			how += (1 - (1 - clamp(t / 26., 0, 1)) ** 3) / 3;
+			if (i == 2) how = 1 - (1 - clamp(t / 26., 0, 1)) ** 3;		// (what stands before it goes first)
 			if (t == 0)
 			{
 				plug.A_StartSound("glean/drag", CHAN_AUTO, CHANF_DEFAULT, 1, 0.12, 1.06 - 0.08 * i);
 				plug.A_StartSound("glean/boxfoot", CHAN_AUTO, CHANF_DEFAULT, 1, 0.15, 0.7);
 				A_Shove(i);
+				HeapThrow(i);
 			}
 		}
 		GateAt(how, true);
 		double t = heave - Heaves[heave >= Heaves[2] ? 2 : heave >= Heaves[1] ? 1 : 0];
 		plug.roll = t < 0 ? 1.6 * sin(heave * 41) * clamp(heave / 30., 0, 1) : 7 * exp(-t * 0.09) * cos(t * 22);
 		for (int i = 0; i < gate.Size(); i++) gate[i].roll = plug.roll * (i ? -0.5 : 0.5);
+		HeapShakes(t < 0 ? 1.4 * clamp(heave / 30., 0, 1) : 5 * exp(-t * 0.09));
 		for (int i = 0; i < scratches.Size(); i++)
 		{
 			scratches[i].bInvisible = how < 0.3 + 0.25 * i;
@@ -609,7 +612,7 @@ class GleanHall : Thinker
 				Level.SpawnParticle(p);
 			}
 		}
-		if (heave == Heaves[1] + 26) GateLine(false);
+		if (heave == Heaves[2] + 16) GateLine(false);
 		if (heave < HEAVED) return;
 		heaveDone = age;
 		plug.roll = 0;
@@ -1526,7 +1529,6 @@ extend class DoomPlayer
 		hopVisits.Clear();
 		hopVisited.Clear();
 		hopTurnTic = 0;
-		if (hopEyes > 0) player.FOV = player.DesiredFOV;
 		Array<Actor> gone;
 		let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
 		Actor a;

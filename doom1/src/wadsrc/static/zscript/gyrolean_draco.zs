@@ -110,10 +110,12 @@ extend class DoomPlayer
 	}
 
 	// Two of three are in. He has shouted, and that didn't help: now he throws whatever he has left, out of every glass there is
-	// around you. It is a lot, and there is nothing behind it
+	// in the long way behind you, and out of the hall behind that. It is a lot, and there is nothing behind it
 	const SPILL_AT = 196;
 	const POUR_MOST = 16;			// so many at once
 	int hopPourNext;
+	// all of them come down the long way, so that is where you look
+	private bool PoursFrom(WhCab c) const { return c && !c.broken && c.pitch == 0 && c.pos.z < 1 && c.pos.y > 300 && c.pos.x > GleanHall.MOUTH_X + 20 && c.pos.x < 2400; }
 	private void Pour()
 	{
 		int t = hopStage == STAGE_In ? 999 : hopStageTic - SPILL_AT;
@@ -121,7 +123,8 @@ extend class DoomPlayer
 		{
 			Laugh("glean/panic", 62);
 			A_QuakeEx(4, 4, 4, 30, 0, 64, "", QF_SCALEDOWN);
-			for (int i = 0; i < hopHall.front.Size(); i++) if (!hopHall.front[i].broken && hopHall.front[i].Distance2D(self) < 900)
+			if (hopGap) hopGap.flags &= ~Line.ML_BLOCKMONSTERS;
+			for (int i = 0; i < hopHall.front.Size(); i++) if (PoursFrom(hopHall.front[i]))
 			{
 				hopHall.front[i].Show(WhCab.GLASS_Hall);
 				hopHall.front[i].pressed = 30 + random[Hall](0, 40);
@@ -134,10 +137,9 @@ extend class DoomPlayer
 		for (int i = 0; i < hopHall.front.Size(); i++)
 		{
 			let c = hopHall.front[i];
-			double d = Distance2D(c);
-			if (c.broken || d < 90 || d > 620 || c.pos.y < 280 || c.pos.x > 2200 || c.pressed > 0 && t > 80) continue;
+			if (!PoursFrom(c) || Distance2D(c) < 160 || c.pressed > 0 && t > 80) continue;
 			ok.Push(c);
-			if (abs(deltaangle(angle, AngleTo(c))) < 50) ok.Push(c);		// sooner where you can see it
+			if (c.pos.x < 2100) ok.Push(c);		// sooner where you can see it
 		}
 		if (ok.Size() == 0) return;
 		let c = ok[random[Hall](0, ok.Size() - 1)];
@@ -440,7 +442,7 @@ extend class DoomPlayer
 			hopHall.gate[i].tipTo = -84;
 			hopHall.gate[i].tipBy = -2;
 		}
-		// whoever stood closest is already in
+		// and whoever is left comes, too
 		let it = ThinkerIterator.Create("GleanSwarmed", STAT_INVENTORY);
 		Inventory m;
 		int n = 0;
@@ -448,19 +450,7 @@ extend class DoomPlayer
 		{
 			let a = m.owner;
 			a.target = self;
-			if (n < 6 && a.radius < 32)
-			{
-				Vector3 was = a.pos;
-				a.SetOrigin((GleanHall.MOUTH_X - 60 - 62 * (n / 2), GleanHall.GAP_Y + (n % 2 ? 34 : -34), a.floorz), false);
-				if (!a.TestMobjLocation()) a.SetOrigin(was, false);
-				else
-				{
-					a.vel.xy = AngleToVector(a.AngleTo(self), 7);
-					a.vel.z = 7;
-					n++;
-				}
-			}
-			if (a.SeeSound && n < 4) a.A_StartSound(a.SeeSound, CHAN_VOICE);
+			if (a.SeeSound && n++ < 4) a.A_StartSound(a.SeeSound, CHAN_VOICE);
 		}
 	}
 
@@ -594,34 +584,38 @@ extend class DoomPlayer
 	int hopPulseTic;
 	double hopPulseHard;
 
-	// ---- And while she comes out of the glass he has nobody left but himself. You hear him before you see him: he comes down the aisle,
-	// against every beat of it, and he has nearly got you when time stops
-	const CYBER_X = 1960.;
+	// ---- And while she comes out of the glass he has nobody left but himself. You hear him before you see him: he comes round the corner, out of
+	// the hall, and all the way down the aisle, against every beat of it. He has nearly got you when time stops
+	const CYBER_X = 2320.;
+	const CYBER_Y = 230.;
+	const CYBER_WAITS = 1880.;		// no further than that until she is out
 	private void CyberComes()
 	{
-		if (hopStage != STAGE_In || !hopOut) return;
+		if (hopStage != STAGE_In || hopStageBeat < 2) return;
 		if (!hopBig)
 		{
-			if (hopStageTic != hopOut + 2) return;
-			let m = Spawn("Cyberdemon", (CYBER_X, GleanHall.GAP_Y + 8, 0), NO_REPLACE);
+			if (hopOut && hopStageTic > hopOut + 2) return;
+			let m = Spawn("Cyberdemon", (CYBER_X, CYBER_Y, 0), NO_REPLACE);
 			if (!m) return;
 			m.ClearCounters();
 			m.bNoInfighting = m.bInvulnerable = m.bNoPain = true;
 			m.target = self;
-			m.angle = 180;
+			m.angle = 110;
 			if (m.SeeState) m.SetState(m.SeeState);
 			hopBig = m;
 			m.A_StartSound("glean/roar", CHAN_AUTO, CHANF_DEFAULT, 1, 0.2, 0.75);
 			return;
 		}
 		// (he doesn't look for a way. He comes)
-		int t = hopStageTic - hopOut;
 		double push = Level.maptime - hopPulseTic < 9 ? 7 * (1 - (Level.maptime - hopPulseTic) / 9.) : 0;
-		Vector2 to = (max(DRACO_NEAR, hopBig.pos.x - 6.4 + push), hopBig.pos.y);
-		hopBig.SetOrigin((to, 0), true);
+		Vector2 at = hopBig.pos.xy, corner = (GleanHall.GAP_X + 90, GleanHall.GAP_Y + 4), to = at.x > corner.x + 6 ? corner : (hopOut ? DRACO_NEAR : CYBER_WAITS, GleanHall.GAP_Y + 6), off = to - at;
+		double left = off.Length() + (at.x > corner.x + 6 ? corner.x - DRACO_NEAR : 0);
+		// (in time for it, wherever he is)
+		double fast = hopOut ? clamp(left / max(12, 88 - (hopStageTic - hopOut)) + (push > 0 ? 1.5 : 0), 3, 11) : 5.6;
+		if (off.Length() > fast) hopBig.SetOrigin((at + off.Unit() * fast + (at.x < corner.x ? push : 0, 0), 0), true);
 		hopBig.vel = (0, 0, 0);
-		hopBig.A_SetAngle(hopBig.AngleTo(self), SPF_INTERPOLATE);
-		if (t % 15 == 0)
+		hopBig.A_SetAngle(hopBig.angle + clamp(deltaangle(hopBig.angle, VectorAngle(off.x, off.y)), -8, 8), SPF_INTERPOLATE);
+		if (hopStageTic % 15 == 0)
 		{
 			hopBig.A_StartSound("cyber/hoof", CHAN_BODY, CHANF_DEFAULT, 1, 0.25);
 			A_QuakeEx(3, 3, 3, 9, 0, 64, "", QF_SCALEDOWN);
