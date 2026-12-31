@@ -980,6 +980,8 @@ class GleanTearHandler : StaticEventHandler
 		if (mo) mo.SlabPaint();
 		// (the second time it is all still there: time has run back for you, not for what came out of the hole)
 		bool old = mo && mo.hopScene == DoomPlayer.SCENE_Second && Level.MapName ~== "E1M1" && mo.pos.x > 2600 && mo.pos.y < -3300;
+		double home = old ? mo.PaintHome() : 9999;
+		if (home <= 0) old = false;			// all of it has gone back
 		bool blast = mo && !automapactive && (mo.hopScene == DoomPlayer.SCENE_Torn || mo.hopScene == DoomPlayer.SCENE_Through && mo.hopHole == 0 || old);
 		PPShader.SetEnabled("gleanblast", blast);
 		if (blast)
@@ -998,7 +1000,8 @@ class GleanTearHandler : StaticEventHandler
 			PPShader.SetUniform2f("gleanblast", "lift", (old ? 0 : mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? 1 : mo.hopDoorUp, s.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4640))));
 			Vector2 stood = old ? (blastAt.x != 0 ? blastAt : (2968., -4760.)) : mo.hopBlastAt;
 			PPShader.SetUniform3f("gleanblast", "body", (stood.x - DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE - stood.y, mo.hopScene == DoomPlayer.SCENE_Torn ? mo.hopSceneTic : 999));
-			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE, old ? DoomPlayer.SPLASH : max(0.01, mo.Splashed())));
+			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE, old ? max(0.01, DoomPlayer.SPLASH * clamp((home - 380) / 160, 0, 1)) : max(0.01, mo.Splashed())));
+			PPShader.SetUniform1f("gleanblast", "home", home);
 			// the door behind it: what is on it goes up with it. And the barrels
 			s = Level.PointInSector((DoomPlayer.BLAST_X, -4024));
 			PPShader.SetUniform1f("gleanblast", "raise", s.ceilingplane.ZAtPoint((DoomPlayer.BLAST_X, -4024)) - s.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4024)));

@@ -198,6 +198,43 @@ extend class DoomPlayer
 	}
 	bool hopHoleSung, hopHoleDreamt;
 
+	// how far from it there is still paint: it goes the way it came
+	const HOME_FROM = 34;
+	const HOME_TAKES = 78.;
+	const HOME_FAR = 560.;
+	clearscope double PaintHome() const
+	{
+		return hopHole != 3 ? 9999 : HOME_FAR * (1 - clamp((hopHoleTic - HOME_FROM) / HOME_TAKES, 0, 1) ** 1.5);
+	}
+	private void PaintLets()
+	{
+		// what has just come off the walls, on its way
+		double far = PaintHome();
+		Vector3 from = (hopTear.pos.xy, floorz + 30);
+		static const Color hues[] = { 0x4a1f9e, 0x5a2bc4, 0x7b3df0, 0x3a167e, 0x5a2bc4, 0xa070ff };
+		FSpawnParticleParams p;
+		p.style = STYLE_Normal;
+		p.flags = SPF_FULLBRIGHT;
+		p.startalpha = 1;
+		for (int i = 0; i < 26; i++)
+		{
+			FLineTraceData hit;
+			double way = frandom[Tear](0, 360), up = frandom[Tear](-32, 30);
+			if (!hopTear.LineTrace(way, far + 80, up, TRF_THRUACTORS | TRF_ABSPOSITION, from.z, from.x, from.y, hit)) continue;
+			if (hit.Distance < far - 50) continue;
+			Vector3 off = hopTear.pos - hit.HitLocation;
+			p.lifetime = clamp(int(off.Length() / 17), 6, 22);
+			p.pos = hit.HitLocation + off * 0.02;
+			// (it hangs on for a moment, and then nothing holds it)
+			p.vel = off / p.lifetime * 0.35;
+			p.accel = off / p.lifetime * 1.3 / p.lifetime;
+			p.size = frandom[Tear](1.6, 5.5);
+			p.sizestep = -p.size * 0.6 / p.lifetime;
+			p.color1 = random[Tear](0, 9) ? hues[random[Tear](0, 5)] : GleanArcade.Hue(random[Tear](0, 6));
+			Level.SpawnParticle(p);
+		}
+	}
+
 	// it is over: what came out of it goes back in, and the last bit of it clicks
 	private void HoleShuts()
 	{
@@ -208,6 +245,8 @@ extend class DoomPlayer
 			hopTear.shuts = 1;
 			A_StartSound("glean/tearshut", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
 		}
+		if (t == HOME_FROM) A_StartSound("glean/paintback", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
+		if (t > HOME_FROM && t < HOME_FROM + HOME_TAKES) PaintLets();
 		if (t > 30 && t < 118 && t % 3 == 0)
 		{
 			// from all sides

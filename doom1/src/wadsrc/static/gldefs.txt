@@ -59,6 +59,7 @@ HardwareShader PostProcess BeforeBloom
 	Texture Candles "CBRAA0"
 	Texture Keg "BAR1A0"
 	Uniform float raise
+	Uniform float home
 	Uniform vec3 keg1
 	Uniform vec3 keg2
 	Uniform vec3 keg3

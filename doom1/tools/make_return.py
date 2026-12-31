@@ -56,3 +56,11 @@ s = 1.5; t = T(s); x = 1.5*np.sin(glide(t, 128, 34, .055))*np.exp(-t/.20)+.6*np.
 lay(x, .02, choir(1.1, (146.8, 220, 293.7, 440))*np.exp(-T(1.1)/.20), .55); lay(x, .03, bell(880, .9), .16); lay(x, .06, bell(1318.5, .8), .10); save('pulse', room(x, 1.9, .42, 2600), .97, 1.5)
 # on her back: the wind of all that time, and her body that beats in it
 s = 4.; t = T(3*s); w_ = filt(noise(t), 'band', (160, 900))*(.6+.4*np.sin(2*np.pi*t/s*6))+.5*filt(noise(t), 'band', (900, 3800))*(.55+.45*np.sin(2*np.pi*t/s*6+.8))+.35*np.sin(2*np.pi*55*t)*(.5+.5*np.sin(2*np.pi*t/s*6)); n = int(s*R); f_ = int(.4*R); y = w_[n:2*n].copy(); y[-f_:] = y[-f_:]*np.linspace(1, 0, f_)+w_[n-f_:n]*np.linspace(0, 1, f_); save('ride', y, .75, .9, True)
+# the paint goes home: splashes, backwards, more and more of them and higher and higher, until the hole has it all
+s = 2.3; x = np.zeros(int(R*(s+.6)))
+for i in range(120):
+    q = (i/120)**.62; d = rng.uniform(.07, .20)*(1.15-.6*q); u = T(d); f = 260*2**(2.3*q)*rng.uniform(.7, 1.4)
+    y = (np.sin(2*np.pi*np.cumsum(f*(1+.9*(u/d)**2))/R)*.7+.6*filt(noise(u), 'band', (min(f*1.5, 5000), min(f*5, 9000))))*(u/d)**2.4*np.minimum((d-u)/.004, 1)
+    lay(x, q*s-.08*(q > .1), y, rng.uniform(.18, .5)*(.5+.7*q))
+t = T(s); lay(x, 0, filt(noise(t), 'band', (240, 1700))*(t/s)**2.6*np.minimum((s-t)/.02, 1), .55); lay(x, s, .7*np.sin(glide(T(.3), 520, 1500, .05))*np.exp(-T(.3)/.05), .6)
+save('paintback', room(x, .9, .22, 6000), .9, 1.3)

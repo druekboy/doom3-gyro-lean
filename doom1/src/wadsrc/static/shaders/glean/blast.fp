@@ -314,7 +314,17 @@ void main()
 			if (own > 0.935 && own < 0.985 || !flewTo(p)) { FragColor = plain; return; }
 			bool thing = !low && (length(abs(p.xy - vec2(0.0, 120.0)) - vec2(80.0, 0.0)) < 13.5 || length(abs(p.xy - vec2(0.0, 472.0)) - vec2(96.0, 0.0)) < 11.0 && p.y < 487.0 || length(abs(p.xy - vec2(0.0, 296.0)) - vec2(288.0, 0.0)) < 12.0
 				|| length(p.xy - keg1.xy) < 11.5 || length(p.xy - keg2.xy) < 11.5 || length(p.xy - keg3.xy) < 11.5);
+			// when the hole shuts it takes all of it back, the furthest first: it is drawn out into fingers, and they let go
+			float left = 9999.0;
+			if (home < 900.0)
+			{
+				vec3 v = p - HOLE;
+				float yaw = atan(v.x, -v.y), up = atan(v.z, length(v.xy)), one = floor(yaw * 58.0), two = low ? 0.0 : floor(up * 34.0);
+				left = home * (1.0 + 0.10 * sin(yaw * 5.0 + 1.0)) + 74.0 * pow(hash(vec2(one, two + 7.0)), 2.0) + 20.0 * hash(vec2(floor(yaw * 170.0), two)) - length(v);
+				if (left < 0.0) { FragColor = plain; return; }
+			}
 			float near_ = flung(p, low, top, thing, tint);
+			if (left < 60.0) near_ = min(near_, near_ - 5.0 + left * 0.10);			// (thinner towards the end of it)
 			if (near_ <= 0.0)
 			{
 				FragColor = vec4(plain.rgb * (1.0 + vec3(0.55, 0.30, 0.95) * 0.7 * exp(near_ / 6.0)), plain.a);
@@ -326,6 +336,7 @@ void main()
 				FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(p.x * 0.13 + p.y * 0.17 + p.z * 0.11 + tick * 0.03)), 0.26) + 0.06, plain.a);
 				return;
 			}
+			if (left < 7.0) { FragColor = vec4(mix(hue(floor(length(p - HOLE) * 0.05 - tick * 0.5)), vec3(1.0), left < 3.0 ? 0.55 : 0.0), plain.a); return; }
 			if (!low) coat = 1.0;
 		}
 		float away = length(vec3(mid, max(0.0, abs((q.z + 0.5) * cube - 28.0) - 34.0) * 0.8));
