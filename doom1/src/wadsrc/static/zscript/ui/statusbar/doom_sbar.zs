@@ -68,6 +68,8 @@ class DoomStatusBar : BaseStatusBar
 			DrawHopArrows(TicFrac);
 			DrawSlide();
 			DrawArcadeCalls(TicFrac);
+			let me_ = DoomPlayer(CPlayer.mo);
+			if (me_ && me_.hopScene == DoomPlayer.SCENE_Second) { BeginStatusBar(true); LadyFlight(me_); }
 		}
 	}
 
@@ -90,6 +92,7 @@ class DoomStatusBar : BaseStatusBar
 		int chain = mo ? min(max(mo.hopHeld, mo.hopChain), HOP_MOST) : 0;		// the empty ones count
 		hopShown = chain;
 		if (mo) SwayTick(mo);
+		if (mo && Lady(mo)) LadyTick(mo, chain);
 		hornFire = clamp(hornFire + (chain == HOP_MOST && mo.hopFadeOf <= 0 ? 1 : -1), 0, 10);
 	}
 
@@ -746,13 +749,15 @@ class DoomStatusBar : BaseStatusBar
 		ArcadeGlass(right - 59, 170, 57, 30, table * 0.7);
 
 		// its horns burn in all colours, higher with every arrow that went into this
+		bool lady = Lady(mo);
 		int size = clamp((mo ? mo.hopPower + 1 : 6) / 2, 1, 3) - 1;
 		if (fed < 12) size = 2;
-		for (int i = 0; i < 2; i++) ArcadePic(ArcadeArt(String.Format("GLNF%d%d", size, (Level.maptime / 3 + i * 2) % 4)), left + 4 + 54 * i, 132 + grip * 4 / 5, 4, cover);
+		if (lady) LadyArcade(mo, left, right, cover);
+		else for (int i = 0; i < 2; i++) ArcadePic(ArcadeArt(String.Format("GLNF%d%d", size, (Level.maptime / 3 + i * 2) % 4)), left + 4 + 54 * i, 132 + grip * 4 / 5, 4, cover);
 
 		// it blinks, its eyes flash at every kill, and jaws and claws close as you get weaker
-		ArcadePic(ArcadeArt(String.Format("GLND%s%d", fed < 9 ? "C" : Level.maptime % 97 < 4 ? "B" : "A", grip)), left, 150, 4, cover);
-		ArcadePic(ArcadeArt(String.Format("GLND%s%d", Level.maptime % 61 < 5 ? "Y" : "X", grip)), right - 128, 150, 4, cover);
+		if (!lady) ArcadePic(ArcadeArt(String.Format("GLND%s%d", fed < 9 ? "C" : Level.maptime % 97 < 4 ? "B" : "A", grip)), left, 150, 4, cover);
+		if (!lady) ArcadePic(ArcadeArt(String.Format("GLND%s%d", Level.maptime % 61 < 5 ? "Y" : "X", grip)), right - 128, 150, 4, cover);
 		if (mo && mo.hopUlt > 0 && CPlayer.ReadyWeapon == mo.hopUltGun) ArcadeEndless(right - 106.5, 175.5, cover);
 		else if (current) ArcadeNumber(current.Amount, right - 86.5 + 7 * String.Format("%d", current.Amount).Length(), 178, cover);
 
@@ -763,7 +768,7 @@ class DoomStatusBar : BaseStatusBar
 			bool card = CPlayer.mo.CheckKeys(order[i], false, true), skull = CPlayer.mo.CheckKeys(order[i] + 3, false, true);
 			ArcadeKey(left + 4, 171 + 10 * i, i, card, skull);
 		}
-		if (cover >= 1)
+		if (cover >= 1 && !lady)
 		{
 			// what it breathes out is of the same stuff
 			for (int i = 0; i < (fed < 14 ? 12 : 4); i++)
@@ -1123,7 +1128,8 @@ class DoomStatusBar : BaseStatusBar
 
 		let mo = DoomPlayer(CPlayer.mo);
 		int grip = (carveBlood / 2 * 5 + 8) / 15;
-		if (hornFire > 0 && ArcadeAt(28, ArcadeShown(hopFrac)) < 0.5)
+		bool lady = Lady(mo);
+		if (!lady && hornFire > 0 && ArcadeAt(28, ArcadeShown(hopFrac)) < 0.5)
 		{
 			// the flame of Doom's short red torches behind each horn, without the stake
 			static const String flame[] = { "SMRTA0", "SMRTB0", "SMRTC0", "SMRTD0" };
@@ -1143,19 +1149,21 @@ class DoomStatusBar : BaseStatusBar
 		}
 
 		// the stone goes over it
-		CarvedStone("GLNCL" .. carveBlood / 2, left);
+		if (lady) LadyBar(mo, left, right, ArcadeShown(hopFrac));
+		else CarvedStone("GLNCL" .. carveBlood / 2, left);
 		double shown_ = ArcadeShown(hopFrac);
-		if (mo && mo.Plain() && shown_ <= 0)			// it sleeps. When something rips open behind you, it is watching
+		if (lady) {}
+		else if (mo && mo.Plain() && shown_ <= 0)			// it sleeps. When something rips open behind you, it is watching
 		{
 			DrawImage((mo.hopScene >= DoomPlayer.SCENE_Torn && mo.hopScene != DoomPlayer.SCENE_Rewind && Level.maptime % 97 > 4 ? "GLNCP" : "GLNCS") .. grip, (left, 150), DI_ITEM_OFFSETS);
 		}
-		else if (mo && mo.GiftSleeps() > 0) DrawImage((mo.GiftSleeps() > 1 ? "GLNCS" : "GLNCP") .. grip, (left, 150), DI_ITEM_OFFSETS);		// until it melts
+		else if (mo && mo.hopScene == DoomPlayer.SCENE_Second) DrawImage("GLNCS" .. grip, (left, 150), DI_ITEM_OFFSETS);
 		else if (mo && mo.hopFed > 0)		// it feeds on your kills
 		{
 			double flare = 1 - (Level.maptime - mo.hopFed) / 16.;
 			if (flare > 0 && flare <= 1 && ArcadeShown(hopFrac) <= 0) DrawImage("GLNCE" .. grip, (left, 150), DI_ITEM_OFFSETS, min(1, flare * 1.5));
 		}
-		CarvedStone("GLNCR" .. carveBlood / 2, right - 128);
+		if (!lady) CarvedStone("GLNCR" .. carveBlood / 2, right - 128);
 
 		// but the claws never hide the number
 		if (current != null)

@@ -114,7 +114,7 @@ extend class DoomPlayer
 			DoorLock();
 			SceneEmpty();
 		}
-		else if (hopScene >= SCENE_Hush && player.usedown == false) A_StartSound("glean/deadsw", CHAN_AUTO, CHANF_DEFAULT, 0.8);
+		else if (hopScene == SCENE_Torn || hopScene == SCENE_Hush && hopSceneTic > 24) FlipSwitch(l);		// it clicks, there and back, as often as you like. That is all it does
 		return true;
 	}
 

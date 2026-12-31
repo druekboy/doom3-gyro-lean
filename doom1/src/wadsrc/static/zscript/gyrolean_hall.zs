@@ -91,7 +91,9 @@ class WhCord : WhProp { States { Spawn: WCRD ABCDEFG -1; Stop; } }
 class WhSocket : WhProp { States { Spawn: WSOC A -1; Stop; } }
 class WhDoor : WhProp { States { Spawn: WDOR A -1; Stop; } }
 class WhGlint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WGLI A -1; Stop; } }
-class WhSpirit : WhProp { Default { RenderStyle "Translucent"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPR ABCD -1; Stop; } }
+class WhSpirit : WhProp { Default { RenderStyle "Translucent"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPR ABCDEFGHI -1; Stop; } }
+class WhSign : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE Scale 1.7; } States { Spawn: WSGN ABCD -1; Stop; } }
+class WhSignGlow : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 3.4; Alpha 0; } States { Spawn: WSGL A -1; Stop; } }
 class WhDust : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WDUS ABC -1; Stop; } }
 class WhWeb : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE } States { Spawn: WWEB A -1; Stop; } }
 
@@ -263,6 +265,10 @@ class GleanHall : Thinker
 	WhPaint paint;
 	WhThrough through;
 	WhSpirit spirit;
+	WhSign sign;					// what the place is called
+	WhSignGlow signGlow;
+	int signTic;
+	bool signOn;
 	WhGlow pane, tip;
 	int age;
 
@@ -375,6 +381,9 @@ class GleanHall : Thinker
 		for (int i = 0; i < 3; i++) h.Prop("WhScratch", (2236 + i * 26, 1180 + i * 40, 0.4), 80 + i * 17);
 		// the wall that is one picture
 		h.Wall();
+		h.sign = WhSign(h.Prop("WhSign", (2236, 0, 296), 180));
+		h.signGlow = WhSignGlow(h.Prop("WhSignGlow", (2234, 0, 296), 180));
+		h.signOn = true;
 		h.desk = WhDesk(h.Prop("WhDesk", (DESK_X, 0, 0), 180));
 		h.draco = WhDraco(h.Prop("WhDraco", (DRACO_X, DRACO_Y, 0), 318));
 		Actor.Spawn("WhBlock", (DRACO_X, DRACO_Y, 0), NO_REPLACE);
@@ -460,10 +469,28 @@ class GleanHall : Thinker
 					g.now = 0;
 					g.SetOrigin(at, false);
 				}
-				static const int glow[] = { 0xffb040, 0x50c8ff, 0xff58b0 };
-				g.tint = mo.hopPane == DoomPlayer.PANE_Ask ? Color(255, 255, 200, 90) : c.glass == WhCab.GLASS_Play ? Color(glow[c.frame % 3]) : Color(255, 255, 40, 26);
+				static const int glow[] = { 0xffd060, 0x60c0ff, 0xff60e0, 0xb0e060, 0xff8050, 0x50d8ff, 0xffb050, 0xff7090 };
+				g.tint = mo.hopPane == DoomPlayer.PANE_Ask ? Color(255, 255, 200, 90) : c.glass == WhCab.GLASS_Play ? Color(glow[c.frame % 8]) : Color(255, 255, 40, 26);
 				g.want = on ? (c.glass == WhCab.GLASS_Play ? 74 : 82) : 0;
 			}
+		}
+		// DRACEA. It is lit as long as everybody is happy
+		if (sign)
+		{
+			bool on = mo.hopPlaying || mo.hopScene == DoomPlayer.SCENE_Rewind;
+			if (on != signOn)
+			{
+				signOn = on;
+				signTic = 0;
+				sign.A_StartSound(on ? "glean/tubeon" : "glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3, on ? 0.6 : 0.5);
+			}
+			signTic++;
+			int dies = random[HallFx](0, 9), was = sign.frame;
+			if (on) sign.frame = signTic < 40 ? (dies < 4 ? 3 : 1) : signTic % 260 > 240 && dies < 5 ? 2 : 1;
+			else sign.frame = signTic < 46 ? (dies < 6 - signTic / 10 ? (dies & 1 ? 2 : 3) : 0) : signTic % 497 > 490 && dies < 4 ? 3 : 0;		// something in it still tries
+			if (!on && signTic >= 46 && was == 0 && sign.frame == 3) sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 0.6, 0.6, 0.7);
+			sign.bBright = sign.frame != 0;
+			signGlow.alpha = sign.frame == 1 ? 0.85 + 0.06 * sin(signTic * 31) : sign.frame == 2 ? 0.7 : sign.frame == 3 ? 0.25 : 0;
 		}
 		// the one lamp over the desk, and its old monitor
 		lamp.tint = mo.hopDesk ? Color(255, 214, 224, 206) : Color(255, 190, 150, 100);
@@ -482,7 +509,7 @@ class GleanHall : Thinker
 			glint[i].scale = (size, size);
 		}
 		if (tip) tip.want = 46 * min(1.2, shine + 0.3);
-		if (pane) pane.want = mo.hopScene != DoomPlayer.SCENE_Draco || mo.hopDark ? 0 : mo.hopStage == DoomPlayer.STAGE_See ? 90 * mo.hopWake : 96;
+		if (pane) pane.want = mo.hopScene != DoomPlayer.SCENE_Draco ? 0 : mo.hopStage == DoomPlayer.STAGE_See ? 90 * mo.hopWake : 96;
 		if (shine > 0.3 && mo.Distance2D(draco) < 600)
 		{
 			FSpawnParticleParams p;

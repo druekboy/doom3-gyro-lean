@@ -98,9 +98,11 @@ class Mesh:
         with open(p, 'w') as o:
             for q in s.v: x, y, z = warp(*q); o.write(f'v {x:.4f} {y:.4f} {-z:.4f}\n')
             for q in s.t: o.write(f'vt {q[0]:.5f} {q[1]:.5f}\n')
+            nn = getattr(s, 'n', None)
+            if nn: [o.write(f'vn {q[0]:.4f} {q[1]:.4f} {-q[2]:.4f}\n') for q in nn]
             for m, fs in s.f.items():
                 o.write(f'usemtl {skin[m]}\n')
-                for q in fs: o.write('f '+' '.join(f'{i}/{i}' for i in reversed(q))+'\n')
+                for q in fs: o.write('f '+' '.join(f'{i}/{i}/{i}' if nn else f'{i}/{i}' for i in reversed(q))+'\n')
 def uv(r, u, v): X, Y, W, H = R[r]; return ((X+.5+u*(W-1))/S, 1-(Y+.5+v*(H-1))/S)
 BARREL = .2
 def crt(m, g, out, high, wide, n=8):
@@ -112,37 +114,54 @@ def crt(m, g, out, high, wide, n=8):
     for i in range(n):
         for j in range(n):
             q = [at(i, j), at(i+1, j), at(i+1, j+1), at(i, j+1)]; m.quad([a for a, _ in q], [b for _, b in q], 'glass')
+import importlib.util as iu_; sp_ = iu_.spec_from_file_location('cabart', HERE+'/cabart.py'); CA = iu_.module_from_spec(sp_); sp_.loader.exec_module(CA)
+TOYS = '/tmp/toys' if os.path.isdir('/tmp/toys') else HERE+'/toys'
+def cv(r, u, v): X, Y, W, H = CA.R[r]; return ((X+.5+u*(W-1))/CA.S, 1-(Y+.5+v*(H-1))/CA.S)
+def lv(r, u, v): X, Y, W, H = CA.LIT[r]; return ((X+.5+u*(W-1))/CA.LW, 1-(Y+.5+v*(H-1))/CA.LH)
+RIM_ = .95                                                  # how thick its sides are; the front sits back between them
+FACE = [((6.8, 0), None), ((3.9, 36.6), 'low'), ((-8.4, 42), 'under'), ((-9, 42), 'under'), ((-8, 46.4), 'under'), ((7.4, 52.4), 'panel'), ((8.9, 52.8), 'under'), ((16.7, 83.6), 'bezel'), ((5.0, 89.6), 'speak'), ((1.0, 102.6), 'mar'), ((8, 106.8), 'top'), ((44, 103), 'top'), ((46, 0), 'back')]
 def cabinet(w=30, hs=1., ds=1., stick=True, lean=0.):
-    m = Mesh(); P = [((x*ds), y*hs) for (x, y), _ in PROFILE]; n = len(P); hw = w/2; D0, D1, HT = min(p[0] for p in P), max(p[0] for p in P), max(p[1] for p in P)
-    side = lambda x, y: uv('side', (x-D0)/(D1-D0), 1-y/HT)
-    # the sides in slices, so that they can bend
-    cuts = [(0, 1, 10, 9), (1, 2, None, None)]
-    def back(y): return P[10][0]+(P[9][0]-P[10][0])*min(1, y/P[9][1])
-    front = P[:9]
-    for z in (-hw, hw):
+    m = Mesh(); P = [p for p, _ in PROFILE]; n = len(P); hw = w/2; hi = hw-RIM_; D0, D1, HT = min(p[0] for p in P), max(p[0] for p in P), max(p[1] for p in P)
+    side = lambda x, y: cv('side', (x-D0)/(D1-D0), 1-y/HT); back = lambda y: P[10][0]+(P[9][0]-P[10][0])*min(1, y/P[9][1]); front = P[:9]
+    # two boards, cut out
+    for z, zi in ((-hw, -hi), (hw, hi)):
         for i in range(8):
             (x0, y0), (x1, y1) = front[i], front[i+1]
             if abs(y1-y0) < .01: continue
-            a, b = (x0, y0), (x1, y1); q = [a, b, (back(y1), y1), (back(y0), y0)]
-            pts = [(p[0], p[1], z) for p in q]; ts = [side(*p) for p in q]
+            q = [(x0, y0), (x1, y1), (back(y1), y1), (back(y0), y0)]; pts = [(p[0], p[1], z) for p in q]; ts = [side(*p) for p in q]
             if z > 0: pts.reverse(); ts.reverse()
             m.quad(pts, ts, 'skin')
-        q = [P[8], P[9], (back(P[9][1]), P[9][1])]
-    for i in range(1, n):
-        (x0, y0), (x1, y1) = P[i-1], P[i]; r = PROFILE[i][1]; r = {'panel0': 'under', 'top0': 'top'}.get(r, r)
-        m.quad([(x0, y0, hw), (x1, y1, hw), (x1, y1, -hw), (x0, y0, -hw)], [uv(r, 0, 1), uv(r, 0, 0), uv(r, 1, 0), uv(r, 1, 1)], 'skin')
+            # what you see of their inside, and the strip of colour that is hammered into the cut
+            r = [(x0, y0), (x1, y1), (x1+6, y1), (x0+6, y0)]; pts = [(p[0], p[1], zi) for p in r]; ts = [cv('inner', a, b) for a, b in ((0, 1), (0, 0), (1, 0), (1, 1))]
+            if z < 0: pts.reverse(); ts.reverse()
+            m.quad(pts, ts, 'skin')
+        for i in range(1, 10):
+            (x0, y0), (x1, y1) = P[i-1], P[i]; a, b = max(z, zi), min(z, zi); m.quad([(x0, y0, a), (x1, y1, a), (x1, y1, b), (x0, y0, b)], [cv('edge', 0, 1), cv('edge', 0, 0), cv('edge', 1, 0), cv('edge', 1, 1)], 'skin')
+    for i in range(1, len(FACE)):
+        (x0, y0), (x1, y1) = FACE[i-1][0], FACE[i][0]; r = FACE[i][1]; k = lv if r == 'mar' else cv; hz = hw if r == 'back' else hi
+        m.quad([(x0, y0, hz), (x1, y1, hz), (x1, y1, -hz), (x0, y0, -hz)], [k(r, 0, 1), k(r, 0, 0), k(r, 1, 0), k(r, 1, 1)], 'lit' if r == 'mar' else 'skin')
+    # the bulbs behind the slots
+    (x0, y0), (x1, y1) = FACE[0][0], FACE[1][0]
+    for z0, z1, r in ((2*hi*(.5-.329), 2*hi*(.5-.429), 'slot'), (2*hi*(.5-.571), 2*hi*(.5-.671), 'slot2')):
+        q = lambda t, z: (x0+(x1-x0)*t-.12, y0+(y1-y0)*t, z); m.quad([q(.655, z0), q(.815, z0), q(.815, z1), q(.655, z1)], [lv(r, 0, 1), lv(r, 0, 0), lv(r, 1, 0), lv(r, 1, 1)], 'lit')
     # the glass, a finger behind the bezel
-    (x0, y0), (x1, y1) = P[4], P[5]; g = lambda t, z: (x0+(x1-x0)*t-.35, y0+(y1-y0)*t+.1, z)
-    ln_ = math.hypot(x1-x0, y1-y0); crt(m, lambda t, s_: g(.11+.83*t, hw*.86*(1-2*s_)), (-(y1-y0)/ln_, (x1-x0)/ln_, 0), 1.7, 1)
+    (x0, y0), (x1, y1) = FACE[6][0], FACE[7][0]; g = lambda t, z: (x0+(x1-x0)*t-.25, y0+(y1-y0)*t+.05, z); ln_ = math.hypot(x1-x0, y1-y0); crt(m, lambda t, s_: g(.10+.86*t, hi*.87*(1-2*s_)), (-(y1-y0)/ln_, (x1-x0)/ln_, 0), 1.5, .8)
     if stick:
-        (x0, y0), (x1, y1) = P[3], P[4]; cx, cy, cz = (x0+x1)/2-1, (y0+y1)/2, hw*.42; tx, tz = lean*2.2, lean*1.4
-        for k in range(4):
-            a0, a1 = k*math.pi/2, (k+1)*math.pi/2; q = lambda a, h, r: (cx+math.cos(a)*r+tx*h/8, cy+h, cz+math.sin(a)*r+tz*h/8)
-            m.quad([q(a1, 0, .6), q(a1, 6.5, .6), q(a0, 6.5, .6), q(a0, 0, .6)], [uv('stick', 0, 1), uv('stick', 0, 0), uv('stick', 1, 0), uv('stick', 1, 1)], 'skin')
-        for j in range(4):
-            for k in range(8):
-                a0, a1, b0, b1 = k*math.pi/4, (k+1)*math.pi/4, -math.pi/2+j*math.pi/4, -math.pi/2+(j+1)*math.pi/4; q = lambda a, b: (cx+tx+math.cos(a)*math.cos(b)*2.1, cy+8+math.sin(b)*2.1, cz+tz+math.sin(a)*math.cos(b)*2.1)
-                m.quad([q(a1, b0), q(a1, b1), q(a0, b1), q(a0, b0)], [uv('ball', (k+1)/8, 1-j/4), uv('ball', (k+1)/8, 1-(j+1)/4), uv('ball', k/8, 1-(j+1)/4), uv('ball', k/8, 1-j/4)], 'skin')
+        (x0, y0), (x1, y1) = FACE[4][0], FACE[5][0]; at = lambda t: (x0+(x1-x0)*t, y0+(y1-y0)*t); up = V_ = (-(y1-y0), (x1-x0)); l_ = math.hypot(*up); up = (up[0]/l_, up[1]/l_); al = ((x1-x0)/l_, (y1-y0)/l_)
+        def ring(t, z, r, h, k, n=6): cx, cy = at(t); return [(cx+al[0]*math.cos(a)*r+up[0]*h, cy+al[1]*math.cos(a)*r+up[1]*h, z+math.sin(a)*r) for a in [i*2*math.pi/n+k for i in range(n)]]
+        for p, (zs, bs, ball) in enumerate(((.74, (.42, .25, .08), 'ball'), (-.12, (-.44, -.61, -.78), 'ball2'))):
+            cx, cy = at(.45); cz = hw*zs; tx, tz = lean*(1.6 if p == 0 else -.9), lean*1.2
+            for k in range(3):
+                a0, a1 = k*2*math.pi/3, (k+1)*2*math.pi/3; q = lambda a, h, r: (cx+math.cos(a)*r+tx*h/6, cy+h, cz+math.sin(a)*r+tz*h/6); m.quad([q(a1, 0, .42), q(a1, 5, .42), q(a0, 5, .42), q(a0, 0, .42)], [cv('stick', 0, 1), cv('stick', 0, 0), cv('stick', 1, 0), cv('stick', 1, 1)], 'skin')
+            for j in range(4):
+                for k in range(7):
+                    a0, a1, b0, b1 = k*2*math.pi/7, (k+1)*2*math.pi/7, -math.pi/2+j*math.pi/4, -math.pi/2+(j+1)*math.pi/4; q = lambda a, b: (cx+tx+math.cos(a)*math.cos(b)*1.55, cy+6+math.sin(b)*1.55, cz+tz+math.sin(a)*math.cos(b)*1.55)
+                    m.quad([q(a1, b0), q(a1, b1), q(a0, b1), q(a0, b0)], [cv(ball, (k+1)/7, 1-j/4), cv(ball, (k+1)/7, 1-(j+1)/4), cv(ball, k/7, 1-(j+1)/4), cv(ball, k/7, 1-j/4)], 'skin')
+            for i, zb in enumerate(bs+((.30, ) if p == 0 else (-.56, ))):
+                small_ = i == 3; r = .75 if small_ else 1.25; t = .86 if small_ else (.40, .55, .52)[i]; b = 'b3' if small_ else f'b{i}'; lo, hi_ = ring(t, hw*zb, r*1.12, 0, .3), ring(t, hw*zb, r, .55 if small_ else .8, .3); n6 = len(lo)
+                for k in range(n6): k2 = (k+1) % n6; m.quad([lo[k2], hi_[k2], hi_[k], lo[k]][::1], [cv(b, .5, .97), cv(b, .5, .9), cv(b, .45, .9), cv(b, .45, .97)], 'skin'); 
+                u = [cv(b, .5+.46*math.sin(a+.3), .5-.46*math.cos(a+.3)) for a in [i_*2*math.pi/n6 for i_ in range(n6)]]
+                for f_ in ((0, 1, 2, 3), (0, 3, 4, 5)): m.quad([hi_[k] for k in f_][::-1], [u[k] for k in f_][::-1], 'skin')
     return m
 def warp(tall, lean, loom, twist, side):            # taller, forward, wider at the top, turned, over to the side
     def w(x, y, z):
@@ -155,15 +174,18 @@ def small(tall, lean, loom, twist, side):
     return lambda x, y, z: (lambda q: (q[0]*.80, q[1]*up, q[2]*.84))(f(x, y, z))
 skins = [(0, (150, 34, 28), (236, 170, 40), (240, 226, 180), 'TOMB|TAXI'), (1, (24, 30, 74), (206, 96, 40), (232, 214, 150), 'MOON|JANITOR'), (2, (52, 28, 78), (240, 220, 90), (110, 200, 220), 'VOLT|ALLEY'), (3, (28, 70, 52), (190, 60, 120), (230, 190, 80), 'GRUB|HOTEL'), (4, (176, 112, 30), (220, 214, 196), (190, 44, 30), 'LAST|EXIT'), (1, (92, 24, 44), (60, 150, 160), (240, 200, 110), 'SALT|COMET'), (0, (34, 84, 110), (222, 222, 200), (220, 90, 40), 'STAR|MULE'), (3, (70, 62, 54), (90, 150, 70), (220, 210, 120), 'MR|TEETH')]
 shapes = [(1.0, .10, .10, .00, .05), (1.22, .35, .16, .06, -.12), (.92, -.12, .22, -.05, .22), (1.34, .50, .10, -.10, .10), (1.08, .15, .30, .08, -.26), (1.45, .22, .05, .04, .16), (.86, .05, .26, .10, -.06), (1.16, -.20, .12, -.08, .30)]
+def lights(L, i):           # a sign that is on, one whose tube is dying, one that has been dead for years: they look the same, only not in the dark (see gldefs)
+    Image.fromarray(L).save(f'{OUT}/models/wh/lit{i}a.png', optimize=True); Image.fromarray(L).save(f'{OUT}/models/wh/lit{i}b.png', optimize=True); q = L.astype(float); q = q.mean(2, keepdims=True)*.25+q*.42; q = q*.8+np.array((40, 36, 32))*.35; Image.fromarray(np.clip(q, 0, 255).astype('uint8')).save(f'{OUT}/models/wh/lit{i}c.png', optimize=True)
+Image.new('RGB', (8, 8), (255, 255, 255)).save(f'{OUT}/models/wh/glowa.png'); Image.new('RGB', (8, 8), (104, 104, 104)).save(f'{OUT}/models/wh/glowb.png')
 for i, (sk, sh) in enumerate(zip(skins, shapes)):
-    Image.fromarray(art(*sk)).save(f'{OUT}/models/wh/skin{i}.png')
+    art(*sk); toy = Image.open(f'{TOYS}/toy{i}.png').convert('RGBA'); own = np.random.default_rng(100+i); Image.fromarray(CA.coarse(CA.skin(CA.GAMES[i], toy, own))).save(f'{OUT}/models/wh/skin{i}.png', optimize=True); L_ = CA.coarse(CA.lit(CA.GAMES[i], toy, own)); lights(L_, i)
     m = cabinet(w=30+(i*5) % 9, stick=i != 5, lean=rng.uniform(-1, 1))
-    for st, gl in (('hall', 'GNHALL'), ('play', f'GNPLAY{i % 3}'), ('game', 'GNGAME'), ('dark', 'models/wh/scrdark.png')): m.save(f'{OUT}/models/wh/cab{i}{st}.obj', small(*sh), dict(skin=f'models/wh/skin{i}.png', glass=gl))
+    for st, gl in (('hall', 'GNHALL'), ('play', f'GNPLAY{i}'), ('game', 'GNGAME'), ('dark', 'models/wh/scrdark.png')): m.save(f'{OUT}/models/wh/cab{i}{st}.obj', small(*sh), dict(skin=f'models/wh/skin{i}.png', glass=gl, lit=f'models/wh/lit{i}{dict(hall="b", dark="c").get(st, "a")}.png'))
 dr = np.array(Image.open('/home/claude/uz/UZDoom/wadsrc/static/graphics/glean/GNDRA0.png').convert('RGBA')); al = dr[..., 3]; dr[..., 3] = np.where(al > 0, 255, 0)
 Image.fromarray(dr).save('/tmp/mk/dr.png')
-Image.fromarray(art(0, (58, 26, 116), (255, 196, 54), (255, 236, 160), 'DRACO', True, dr)).save(f'{OUT}/models/wh/skind.png')
+art(0, (58, 26, 116), (255, 196, 54), (255, 236, 160), 'DRACO', True, dr); toy = Image.open(f'{TOYS}/draco.png').convert('RGBA'); own = np.random.default_rng(99); Image.fromarray(CA.coarse(CA.skin(CA.DRACO, toy, own, .5))).save(f'{OUT}/models/wh/skind.png', optimize=True); lights(CA.coarse(CA.lit(CA.DRACO, toy, own)), 'd')
 m = cabinet(w=34, stick=True)
-m.save(f'{OUT}/models/wh/draco.obj', small(1.15, .06, .06, 0, 0), dict(skin='models/wh/skind.png', glass='GNDRACO'))
+m.save(f'{OUT}/models/wh/draco.obj', small(1.15, .06, .06, 0, 0), dict(skin='models/wh/skind.png', glass='GNDRACO', lit='models/wh/litda.png'))
 # its painted dragon again, only light, on a strip around the three sides you can walk around: up one side, across the back, down
 # the other. GNSIDE is 250 wide: 100 for a side, 50 for the back
 STRIP = 100/250
@@ -253,12 +275,13 @@ def sheet():
         row = []
         for i in range(N):
             a = i*2*math.pi/N; h = j/K; bx = 27*np.sign(math.cos(a))*abs(math.cos(a))**.45; bz = 21*np.sign(math.sin(a))*abs(math.sin(a))**.45; slip = 1 if math.cos(a-.6) > -.2 else .42
-            fold = 1+.10*h*math.sin(a*7+h*2)+.05*h*math.sin(a*13); top = 124; y = top-h**.8*(top-3)*slip-3*math.sin(a*2); k_ = (.25+.75*min(1, h*3.2)) if j else 0.0
+            fold = 1+.10*h*math.sin(a*7+h*2)+.05*h*math.sin(a*13); top = 124; y = top-h**.8*(top-3)*slip-3*math.sin(a*2); k_ = (.42+.62*min(1, h*4)) if j else 0.0
             row.append((20+bx*fold*k_*1.04, y, bz*fold*k_*1.04))
         g.append(row)
+    G_ = np.array(g); du = np.roll(G_, -1, 1)-np.roll(G_, 1, 1); dv = np.gradient(G_, axis=0); nr = np.cross(du, dv); nr /= np.linalg.norm(nr, axis=2)[..., None]+1e-9; c0 = G_-np.array((20, 40, 0)); nr *= np.sign((nr*c0).sum(2))[..., None]; nr[0] = (0, 1, 0); m.n = []
     for j in range(K):
         for i in range(N):
-            i2 = (i+1) % N; uvs = lambda jj, ii: (ii/N*3, 1-jj/K); q = [g[j][i], g[j+1][i], g[j+1][i2], g[j][i2]]; t = [uvs(j, i), uvs(j+1, i), uvs(j+1, i+1), uvs(j, i+1)]; m.quad(q, t, 's'); m.quad(q[::-1], t[::-1], 's')
+            i2 = (i+1) % N; uvs = lambda jj, ii: (ii/N*3, 1-jj/K); q = [g[j][i], g[j+1][i], g[j+1][i2], g[j][i2]]; k = [nr[j, i], nr[j+1, i], nr[j+1, i2], nr[j, i2]]; t = [uvs(j, i), uvs(j+1, i), uvs(j+1, i+1), uvs(j, i+1)]; m.quad(q, t, 's'); m.quad(q[::-1], t[::-1], 's'); m.n += k+k[::-1]
     return m
 sheet().save(f'{OUT}/models/wh/sheet.obj', lambda x, y, z: ((x-20)*.84, y*.635, z*.88), dict(s='models/wh/sheet.png'))
 yy, xx = np.mgrid[0:128, 0:128]; n_ = noise(128, 128, 18)*.6+noise(128, 128, 5)*.4; a = np.array((150, 144, 134.))*(.62+.5*n_)[..., None]; a[(xx % 32 < 1)] *= .8; Image.fromarray(quant(np.clip(a, 0, 255), 26).astype(np.uint8)).save(f'{OUT}/models/wh/sheet.png')

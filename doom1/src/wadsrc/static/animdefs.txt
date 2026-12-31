@@ -417,8 +417,13 @@ canvastexture GNGAME 48 48
 canvastexture GNPLAY0 48 48
 canvastexture GNPLAY1 48 48
 canvastexture GNPLAY2 48 48
+canvastexture GNPLAY3 48 48
+canvastexture GNPLAY4 48 48
+canvastexture GNPLAY5 48 48
+canvastexture GNPLAY6 48 48
+canvastexture GNPLAY7 48 48
 canvastexture GNBIG 320 360
-canvastexture GNDRACO 96 96
-canvastexture GNSIDE 250 232
+canvastexture GNDRACO 192 192
+canvastexture GNSIDE 500 464
 canvastexture GNDOOR 64 72
 canvastexture GNDESK 96 72

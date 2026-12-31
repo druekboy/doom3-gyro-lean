@@ -18,12 +18,64 @@ class GleanGame
 	double bend, bendTo, went, speed;
 	double carX[3], carY[3];
 
-	static GleanGame Make(int kind)
+	static GleanGame Make(int title)
 	{
 		let g = new("GleanGame");
-		g.kind = kind;
+		g.title = title % 8;
+		g.kind = Kind_(title);
 		g.Begin();
 		return g;
+	}
+
+	// what it plays like. Eight signs, three kinds of game: 0 = shoot them, 1 = a road, 2 = a wall
+	static int Kind_(int title)
+	{
+		static const int kinds[] = { 1, 2, 0, 0, 1, 2, 1, 2 };
+		return kinds[title % 8];
+	}
+	int title;						// which of the eight it is
+	bool demo;						// it plays with itself: no sound, and it can't lose
+
+	static GleanGame Show(int title)
+	{
+		let g = Make(title);
+		g.demo = true;
+		g.phase = GAME_On;
+		return g;
+	}
+	private static void Ring_(DoomPlayer mo, Sound what, int slot, int flags, double loud, double fades, double high = 0)
+	{
+		if (mo) mo.A_StartSound(what, slot, flags, loud, fades, high);
+	}
+	// nobody is there, and it plays
+	void Alone()
+	{
+		tic++;
+		phase = GAME_On;
+		double want = x;
+		if (kind == 0)
+		{
+			want = 24 + 13 * sin(tic * 2.3 + title * 70);
+			if (bombY > 22 && abs(bombX - x) < 6) want = x + (bombX > x ? -9 : 9);
+			Critters(null, clamp((want - x) * 0.4, -1, 1), tic % 19 == 0);
+		}
+		else if (kind == 1)
+		{
+			double worst = 0.3;
+			want = 24;
+			for (int i = 0; i < 3; i++) if (carY[i] > worst)
+			{
+				worst = carY[i];
+				double at = 24 + carX[i] * 17;
+				want = at > 24 ? at - 12 : at + 12;
+			}
+			Road(null, clamp((want - x) * 0.25, -1, 1));
+		}
+		else
+		{
+			want = bx + 3.5 * sin(tic * 3.7);
+			Bricks(null, clamp((want - x) * 0.6, -1, 1));
+		}
 	}
 
 	private double Roll(double a, double b) { return frandom[HallFx](a, b); }
@@ -54,18 +106,20 @@ class GleanGame
 
 	private void Lose(DoomPlayer mo)
 	{
+		if (demo) { Begin(); phase = GAME_On; return; }
 		phase = GAME_Over;
 		tic = 0;
-		mo.A_StartSound("glean/gover", CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NONE);
+		Ring_(mo, "glean/gover", CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NONE);
 	}
 
 	private void Point(DoomPlayer mo, int n, int enough)
 	{
 		score += n;
+		if (demo) return;
 		if (good || score < enough) return;
 		good = true;
 		goodTic = 20;
-		mo.A_StartSound("glean/starlight", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NONE);
+		Ring_(mo, "glean/starlight", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NONE);
 	}
 
 	// steer: -1 to 1
@@ -76,7 +130,7 @@ class GleanGame
 		if (isOff) return;
 		if (phase == GAME_Ready)
 		{
-			if (tic == 1) mo.A_StartSound("glean/gstart", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NONE);
+			if (tic == 1) Ring_(mo, "glean/gstart", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NONE);
 			if (tic > 34) { phase = GAME_On; tic = 0; }
 			return;
 		}
@@ -98,7 +152,7 @@ class GleanGame
 			shot = true;
 			bx = x;
 			by = 38;
-			mo.A_StartSound("glean/gshot", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE);
+			Ring_(mo, "glean/gshot", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE);
 		}
 		int left = 0;
 		for (int i = 0; i < 12; i++) if (alive >> i & 1) left++;
@@ -121,7 +175,7 @@ class GleanGame
 					alive &= ~(1 << i);
 					shot = false;
 					left--;
-					mo.A_StartSound("glean/gboom", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NONE, 0.9 + 0.05 * (12 - left));
+					Ring_(mo, "glean/gboom", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NONE, 0.9 + 0.05 * (12 - left));
 					Point(mo, 10 * (3 - i / 4), 180);
 				}
 			}
@@ -159,11 +213,11 @@ class GleanGame
 		bend += (bendTo - bend) * 0.02;
 		x += steer * 0.95 - bend * speed * 0.42;
 		x = clamp(x, LOW, FAR);
-		if (tic % 7 == 0) mo.A_StartSound("glean/gshot", CHAN_AUTO, CHANF_DEFAULT, 0.07, ATTN_NONE, 0.22 + 0.16 * speed);
+		if (tic % 7 == 0) Ring_(mo, "glean/gshot", CHAN_AUTO, CHANF_DEFAULT, 0.07, ATTN_NONE, 0.22 + 0.16 * speed);
 		if (abs(x - 24) > 17)
 		{
 			speed = max(0.35, speed - 0.03);
-			if (tic % 5 == 0) mo.A_StartSound("glean/gboom", CHAN_AUTO, CHANF_DEFAULT, 0.10, ATTN_NONE, 0.5);
+			if (tic % 5 == 0) Ring_(mo, "glean/gboom", CHAN_AUTO, CHANF_DEFAULT, 0.10, ATTN_NONE, 0.5);
 		}
 		for (int i = 0; i < 3; i++)
 		{
@@ -174,7 +228,7 @@ class GleanGame
 				carY[i] = -Roll(0.05, 0.5);
 				carX[i] = clamp((x - 24) / 17 + Roll(-0.7, 0.7), -0.75, 0.75);
 				Point(mo, 10, 100);
-				mo.A_StartSound("glean/gbump", CHAN_AUTO, CHANF_DEFAULT, 0.25, ATTN_NONE, 1.4);
+				Ring_(mo, "glean/gbump", CHAN_AUTO, CHANF_DEFAULT, 0.25, ATTN_NONE, 1.4);
 			}
 		}
 	}
@@ -188,20 +242,20 @@ class GleanGame
 		{
 			bx = clamp(bx, LOW + 1, FAR - 1);
 			vx = -vx;
-			mo.A_StartSound("glean/gbump", CHAN_AUTO, CHANF_DEFAULT, 0.25, ATTN_NONE, 0.8);
+			Ring_(mo, "glean/gbump", CHAN_AUTO, CHANF_DEFAULT, 0.25, ATTN_NONE, 0.8);
 		}
 		if (by < TOP)
 		{
 			by = TOP;
 			vy = abs(vy);
-			mo.A_StartSound("glean/gbump", CHAN_AUTO, CHANF_DEFAULT, 0.25, ATTN_NONE, 0.8);
+			Ring_(mo, "glean/gbump", CHAN_AUTO, CHANF_DEFAULT, 0.25, ATTN_NONE, 0.8);
 		}
 		int c = int(floor((bx - 6) / 6)), w = int(floor((by - 12) / 3));
 		if (c >= 0 && c < 6 && w >= 0 && w < 4 && alive >> (w * 6 + c) & 1)
 		{
 			alive &= ~(1 << (w * 6 + c));
 			vy = -vy;
-			mo.A_StartSound("glean/gboom", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE, 1.5 - w * 0.12);
+			Ring_(mo, "glean/gboom", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE, 1.5 - w * 0.12);
 			Point(mo, 10, 140);
 			if (alive == 0) alive = (1 << 24) - 1;
 		}
@@ -210,7 +264,7 @@ class GleanGame
 			double hard = min(1.15, (vx, vy).Length() * 1.02), off = clamp((bx - x) / 6.4, -1, 1);
 			vx = hard * sin(off * 58);
 			vy = -hard * cos(off * 58);
-			mo.A_StartSound("glean/gbump", CHAN_AUTO, CHANF_DEFAULT, 0.3, ATTN_NONE, 1.1);
+			Ring_(mo, "glean/gbump", CHAN_AUTO, CHANF_DEFAULT, 0.3, ATTN_NONE, 1.1);
 		}
 		if (by > DEEP + 2) Lose(mo);
 	}
@@ -232,6 +286,183 @@ class GleanGameShow ui
 		} while (n > 0);
 	}
 
+	// little pictures: a letter for each colour, a bar for each new line
+	private static void Pic(Canvas c, String rows, double left, double top, double k = 1)
+	{
+		static const int paint[] = { 0x101014, 0xffffff, 0xe03028, 0xffd028, 0x40c850, 0x3078f0, 0x8a5a34, 0xb0b0b8, 0xf08020, 0xff70a0, 0x606068, 0x60e8ff, 0x9040e0, 0xf0c898, 0x1c6028, 0x701818 };
+		String keys = "kwrygbnsoptczfdm";
+		int x = 0, y = 0;
+		for (int i = 0; i < int(rows.Length()); i++)
+		{
+			String one = rows.Mid(i, 1);
+			if (one == "|") { x = 0; y++; continue; }
+			int at = keys.IndexOf(one);
+			if (at >= 0)
+			{
+				int a = int(left + x * k), b = int(top + y * k);
+				c.Clear(a, b, max(a + 1, int(left + (x + 1) * k)), max(b + 1, int(top + (y + 1) * k)), paint[at] | 0xff000000);
+			}
+			x++;
+		}
+	}
+
+	// VOLT ALLEY and GRUB HOTEL: they come down in rows
+	private static void Shoot(Canvas c, GleanGame g, int t)
+	{
+		bool grub = g.title == 3;
+		if (grub)
+		{
+			// the front of a hotel, at night. Somebody has left the lights on
+			c.Clear(0, 0, 48, 48, 0xff4a121c);
+			for (int y = 12; y < 40; y += 7) for (int x = 5; x < 43; x += 8) Bit(c, x, y, 5, 5, GleanPage.Dice(x * 7 + y, t / 90) > 0.55 ? 0x7a5a1c : 0x260a10);
+			Bit(c, 0, 42, 48, 6, 0x2a0a10);
+		}
+		else
+		{
+			// roofs, wires, and every now and then a flash behind them
+			bool flash = t % 113 < 3;
+			c.Clear(0, 0, 48, 48, flash ? 0xff8a5ac0 : 0xff1c0a38);
+			for (int i = 0; i < 9; i++)
+			{
+				int tall = 8 + int(14 * GleanPage.Dice(i, 5));
+				Bit(c, i * 6 - 2, 44 - tall, 5, tall, 0x100620);
+				if (GleanPage.Dice(i, 8) > 0.4) Bit(c, i * 6, 47 - tall, 1, 1, 0xffe13a);
+			}
+			for (int i = 0; i < 3; i++) for (int x = 0; x < 48; x++) Bit(c, x, 18 + i * 7 + g.rowY + 1.2 * sin(x * 7.5), 1, 1, 0x583080);
+		}
+		for (int i = 0; i < 12; i++) if (g.alive >> i & 1)
+		{
+			double x = int(9 + i % 4 * 10 + g.rowX) - 3, y = int(15 + i / 4 * 7 + g.rowY) - 3;
+			if (grub) Pic(c, (i + t / 12) % 2 ? "..gwgw.|.ggkgk.|gdggdgg|dgggggd|.y.y.y." : "..gwgw.|..gkgk.|.gggggg|gdgdgdg|y.y.y..", x, y);
+			else Pic(c, (i + t / 9) % 2 ? "z.....z|zz.k.zz|.zzzzz.|..rzr..|...y..." : ".......|...k...|.zzzzz.|zzrzrzz|z..y..z", x, y);
+		}
+		if (grub) Pic(c, "..rrr..|..yyy..|..fff..|.rrrrr.|.r.k.r.", g.x - 3, 38);
+		else Pic(c, "...y...|..yyy..|...y...|..nnn..|.nnnnn.", g.x - 3, 38);
+		if (g.shot)
+		{
+			if (grub) Pic(c, "s|s|y", g.bx, g.by);		// room keys
+			else for (int i = 0; i < 5; i++) Bit(c, g.bx + ((t + i) % 2 ? 1 : 0), g.by - i, 1, 1, i < 2 ? 0xffffff : 0xffe13a);
+		}
+		if (g.bombY >= 0) Bit(c, g.bombX, g.bombY, grub ? 2 : 1, 2, grub ? 0xa0f040 : t % 2 ? 0x60e8ff : 0xffffff);
+	}
+
+	// TOMB TAXI, LAST EXIT and STAR MULE: a road, and what is on it
+	private static void Drive(Canvas c, GleanGame g, int t)
+	{
+		int n = g.title;
+		if (n == 0)
+		{
+			c.Clear(0, 0, 48, 20, 0xff101828);
+			Pic(c, "..yyy..|.yyyyy.|yyyyyyy|yyyyyyy|yyyyyyy|.yyyyy.|..yyy..", 30 - g.bend * 6, 11);
+			for (int i = 0; i < 7; i++) { double x = (i * 9 - g.bend * 10 + 90) % 54 - 4; Bit(c, x, 16 - i % 3, 1, 4 + i % 3, 0x05080e); Bit(c, x - 1, 17 - i % 3, 3, 1, 0x05080e); }		// crosses on the hill
+		}
+		else if (n == 4)
+		{
+			static const int sky[] = { 0x4a1458, 0x7a1c60, 0xb03058, 0xe05040, 0xf08030 };
+			for (int i = 0; i < 5; i++) Bit(c, 0, 10 + i * 2, 48, 2, sky[i]);
+			for (int y = 0; y < 8; y++) if (y % 3 != 2 || y < 3) { double w = sqrt(max(0., 49. - (y - 7) * (y - 7))); Bit(c, 24 - g.bend * 6 - w, 12 + y, w * 2, 1, y < 3 ? 0xffe880 : 0xffb040); }
+		}
+		else
+		{
+			c.Clear(0, 0, 48, 20, 0xff181040);
+			for (int i = 0; i < 16; i++) if ((t / 8 + i) % 9) Bit(c, 48 * GleanPage.Dice(i, 1), 10 + 7 * GleanPage.Dice(i, 2), 1, 1, i % 3 ? 0xa8a0e0 : 0xffffff);
+			for (int i = 0; i < 5; i++) { double x = (i * 13 - g.bend * 10 + 90) % 62 - 8, w = 7 + i % 3 * 2, h = 3 + i % 2 * 2; Bit(c, x, 20 - h, w, h, 0x7a3418); Bit(c, x, 20 - h, w, 1, 0xb05828); }		// table mountains
+		}
+		for (int y = 20; y < 48; y++)
+		{
+			double far = (y - 19) / 28., z = 1 / far, mid = 24 + g.bend * 13 * (1 - far) ** 2, wide = 1 + 18 * far;
+			bool band = int(z * 5 + g.went * 0.5) % 2 == 0;
+			Bit(c, 0, y, 48, 1, n == 0 ? band ? 0x18301c : 0x122616 : n == 4 ? band ? 0x401848 : 0x33123c : band ? 0xc07030 : 0xa85c26);
+			if (n != 6) Bit(c, mid - wide - 1, y, wide * 2 + 3, 1, n == 0 ? band ? 0x707078 : 0x505058 : band ? 0xf05828 : 0xe8e8e8);
+			Bit(c, mid - wide, y, wide * 2 + 1, 1, n == 0 ? 0x2c3034 : n == 4 ? 0x34303c : band ? 0xd89858 : 0xd09050);
+			if (band && n != 6) Bit(c, mid, y, 1, 1, n == 0 ? 0x90a090 : 0xf0e060);
+		}
+		// what stands beside it, and goes by
+		for (int i = 0; i < 6; i++)
+		{
+			double f = (i / 6. + g.went * 0.012) % 1., far = f * f;
+			if (far < 0.03) continue;
+			int side = i % 2 ? 1 : -1;
+			double y = 19 + 28 * far, x = 24 + g.bend * 13 * (1 - far) ** 2 + side * (3 + 25 * far), k = 0.25 + 1.5 * far;
+			if (n == 0) Pic(c, ".sss.|sssss|stkts|sskss|sssss", x - 2.5 * k, y - 5 * k, k);
+			else if (n == 4) Pic(c, i % 3 ? "..s..|..s..|..s..|..s.." : "gggggg|gwwwwg|gggggg|..s...|..s...", x - 3 * k, y - 5 * k, k);
+			else Pic(c, "..g..|g.g.g|ggggg|..g..|..g..", x - 2.5 * k, y - 5 * k, k);
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			double far = g.carY[i];
+			if (far < 0.04 || far > 1.1) continue;
+			double y = 19 + 28 * far * 0.86, mid = 24 + g.bend * 13 * (1 - far) ** 2 + g.carX[i] * 17 * far, k = 0.25 + 1.2 * far;
+			if (n == 0) Pic(c, t / 9 % 2 ? "..www..|.wwwww.|.wkwkw.|.wwwww.|wwwwwww|w.w.w.w" : "..www..|.wwwww.|.wkwkw.|.wwkww.|wwwwwww|.w.w.w.", mid - 3.5 * k, y - 5 * k + sin(t * 9 + i * 90), k);
+			else if (n == 4) Pic(c, i == 0 ? "bbbbbbb|bbbbbbb|bbbbbbb|brbbbrb|kkbbbkk" : i == 1 ? ".sssss.|sccccss|yyyyyyy|yryyyry|kkyyykk" : ".ccccc.|zzzzzzz|zrzzzrz|kkzzzkk", mid - 3.5 * k, y - 4 * k, k);
+			else Pic(c, i == 1 ? "..tttt.|.tssstt|tsstttt|ttttttt" : "...g...|.g.g.g.|.ggggg.|...g...|...g...|...g...", mid - 3.5 * k, y - 4 * k, k);
+		}
+		if (n == 0) Pic(c, "....yyyy....|...ssssss...|..sskssks...|..ssssssss..|yykyykyykyyk|yyyyyyyyyyyy|yryyyyyyyyry|kkk......kkk", g.x - 6, 35);
+		else if (n == 4) Pic(c, "...cccccc...|..cccccccc..|rrrrrrrrrrrr|rorrrrrrrror|rrrrrrrrrrrr|kkk......kkk", g.x - 6, 37);
+		else Pic(c, t / 4 % 2 ? "n......n|nn....nn|.nnnnnn.|.nnyynn.|.nnnnnn.|nnnnnnnn|nnnnnnnn|.nn..nn.|.k....k." : "n......n|nn....nn|.nnnnnn.|.nnyynn.|.nnnnnn.|nnnnnnnn|nnnnnnnn|.nn..nn.|..k..k..", g.x - 4, 33);
+	}
+
+	// MOON JANITOR, SALT COMET and MR. TEETH: a wall, and something that wants through
+	private static void Wall(Canvas c, GleanGame g, int t)
+	{
+		int n = g.title;
+		if (n == 7)
+		{
+			// a throat
+			for (int y = 0; y < 48; y++) for (int i = 0; i < 1; i++) Bit(c, 0, y, 48, 1, (y / 4 + t / 16) % 2 ? 0x5a1428 : 0x4a1022);
+			Bit(c, 21, 26, 6, 9 + sin(t * 4) * 1.5, 0x8a2040);
+		}
+		else
+		{
+			c.Clear(0, 0, 48, 48, n == 1 ? 0xff0c1434 : 0xff041420);
+			for (int i = 0; i < 18; i++) Bit(c, 48 * GleanPage.Dice(i, 1), (int(48 * GleanPage.Dice(i, 2)) + (n == 5 ? t / (2 + i % 3) : 0)) % 48, 1, 1, i % 4 ? 0x5868a0 : 0xe8f0ff);
+			if (n == 1) for (int y = 0; y < 17; y++)
+			{
+				// it gets cleaner
+				double w = 20 * sqrt(max(0., 1 - ((y - 5) / 12.) ** 2));
+				Bit(c, 24 - w, 10 + y, w * 2, 1, y < 6 ? 0xe8e4d4 : y < 12 ? 0xd4d0c0 : 0xb0ac9c);
+			}
+		}
+		for (int i = 0; i < 24; i++) if (g.alive >> i & 1)
+		{
+			int x = 6 + i % 6 * 6, y = 12 + i / 6 * 3;
+			if (n == 1)
+			{
+				Bit(c, x, y, 5, 2, i % 3 ? 0x4c4438 : 0x605040);		// dirt
+				Bit(c, x + 1 + i % 3, y, 1, 1, 0x7a8a40);
+			}
+			else if (n == 5)
+			{
+				Bit(c, x, y, 5, 2, i / 6 % 2 ? 0x9ce0f8 : 0xe8f8ff);
+				Bit(c, x + (i + t / 11) % 5, y, 1, 1, 0xffffff);
+				Bit(c, x, y + 1, 5, 1, 0x4a9cc8);
+			}
+			else
+			{
+				static const int sweet[] = { 0xff5078, 0xffd040, 0x60d868, 0x58b0ff };
+				Bit(c, x, y, 5, 2, sweet[(i + i / 6) % 4]);
+				Bit(c, x + 1, y, 1, 1, 0xffffff);
+			}
+		}
+		if (n == 1)
+		{
+			Pic(c, ".cc.|cw.c|c..c|.cc.", g.bx - 2, g.by - 2);
+			Pic(c, "nnnnnrrnnnn|.wwwwwwwww.|w.w.w.w.w.w", g.x - 5, 40);
+		}
+		else if (n == 5)
+		{
+			for (int i = 5; i > 0; i--) Bit(c, g.bx - g.vx * i * 2.2, g.by - g.vy * i * 2.2, 1 + (i < 3), 1 + (i < 3), i < 3 ? 0x60e8ff : 0x2060d0);
+			Pic(c, "ww|ww", g.bx - 1, g.by - 1);
+			Pic(c, "....www....|.ccccccccc.|cbbbbbbbbbc", g.x - 5, 40);
+		}
+		else
+		{
+			Pic(c, "gr|rr", g.bx - 1, g.by - 1);			// an apple
+			bool bites = g.by > 32 && g.vy > 0;
+			Pic(c, bites ? "ppppppppppp|pwwwwwwwwwp|...........|pwwwwwwwwwp|ppppppppppp" : "ppppppppppp|pwwwwwwwwwp|pwwwwwwwwwp|ppppppppppp", g.x - 5, bites ? 38 : 39);
+		}
+	}
+
 	static void Draw(Canvas c, GleanGame g, int best)
 	{
 		int t = Level.maptime;
@@ -242,55 +473,13 @@ class GleanGameShow ui
 			GleanPanes.Glass(c, 48, 48, 4, false);
 			return;
 		}
-		if (g.kind == 0)
-		{
-			c.Clear(0, 0, 48, 48, 0xff140a2c);
-			for (int i = 0; i < 12; i++) Bit(c, 48 * GleanPage.Dice(i, 1), (int(48 * GleanPage.Dice(i, 2)) + t / (3 + i % 3)) % 48, 1, 1, 0x8090c0);
-			for (int i = 0; i < 12; i++) if (g.alive >> i & 1) GleanPanes.Critter(c, (i / 4 + t / 14) % 2, int(9 + i % 4 * 10 + g.rowX) - 3, int(15 + i / 4 * 7 + g.rowY) - 3, i / 4 == 0 ? 0xff5080 : i / 4 == 1 ? 0xffb030 : 0x50e0a0);
-			Bit(c, g.x - 3, 40, 7, 2, 0xe8e8f0);
-			Bit(c, g.x, 38, 1, 2, 0xe8e8f0);
-			if (g.shot) Bit(c, g.bx, g.by, 1, 3, 0xffff60);
-			if (g.bombY >= 0) Bit(c, g.bombX, g.bombY, 1, 2, t % 2 ? 0xff4040 : 0xffffff);
-		}
-		else if (g.kind == 1)
-		{
-			c.Clear(0, 0, 48, 20, 0xff1a1040);
-			Bit(c, 30 - g.bend * 6, 11, 6, 6, 0xffd070);
-			for (int y = 20; y < 48; y++)
-			{
-				double far = (y - 19) / 28., z = 1 / far, mid = 24 + g.bend * 13 * (1 - far) ** 2, wide = 1 + 18 * far;
-				bool band = int(z * 5 + g.went * 0.5) % 2 == 0;
-				Bit(c, 0, y, 48, 1, band ? 0x0c4a30 : 0x083a26);
-				Bit(c, mid - wide - 1, y, wide * 2 + 3, 1, band ? 0xe03030 : 0xe8e8e8);
-				Bit(c, mid - wide, y, wide * 2 + 1, 1, 0x34343c);
-				if (band) Bit(c, mid, y, 1, 1, 0xe8d060);
-			}
-			for (int n = 0; n < 3; n++)
-			{
-				double far = g.carY[n];
-				if (far < 0.04 || far > 1.1) continue;
-				double y = 19 + 28 * far * 0.86, mid = 24 + g.bend * 13 * (1 - far) ** 2 + g.carX[n] * 17 * far, k = 1 + 4.6 * far;
-				Color paint = n == 0 ? 0x30a0f0 : n == 1 ? 0xf0c030 : 0xb060f0;
-				Bit(c, mid - k, y - k, k * 2 + 1, k + 1, paint);
-				Bit(c, mid - k, y, max(1, k * 0.5), 1, 0x101010);
-				Bit(c, mid + k - max(1, k * 0.5) + 1, y, max(1, k * 0.5), 1, 0x101010);
-			}
-			Bit(c, g.x - 5, 37, 10, 5, 0xd83028);
-			Bit(c, g.x - 3, 35, 6, 3, 0x70c0f0);
-			Bit(c, g.x - 6, 40, 3, 3, 0x101010);
-			Bit(c, g.x + 3, 40, 3, 3, 0x101010);
-		}
-		else
-		{
-			c.Clear(0, 0, 48, 48, 0xff061a28);
-			static const int brick[] = { 0xe04848, 0xf0a030, 0xe8e050, 0x40c878 };
-			for (int i = 0; i < 24; i++) if (g.alive >> i & 1) Bit(c, 6 + i % 6 * 6, 12 + i / 6 * 3, 5, 2, brick[i / 6]);
-			Bit(c, g.bx - 1, g.by - 1, 2, 2, 0xffffff);
-			Bit(c, g.x - 5, 40, 11, 2, 0x60b0ff);
-		}
+		if (g.kind == 0) Shoot(c, g, t);
+		else if (g.kind == 1) Drive(c, g, t);
+		else Wall(c, g, t);
 		c.Clear(0, 0, 48, 10, 0xff000000);
 		Number(c, g.score, 24, 4, 0xffffff);
 		if (best > 0) Number(c, best, 44, 4, 0xffb030);
+		if (g.demo && t / 24 % 3 == 0) GleanPanes.Small(c, "PLAY", 34, 4, 0xffb030);
 		if (g.phase == GleanGame.GAME_Ready && g.tic / 6 % 2 == 0) GleanPanes.Small(c, "READY", 24.5, 25, 0xffffff);
 		if (g.phase == GleanGame.GAME_Over)
 		{
@@ -302,7 +491,9 @@ class GleanGameShow ui
 		{
 			// for a blink. It isn't his
 			c.Clear(0, 0, 48, 48, 0xff0a0a18);
-			GleanPanes.Small(c, "CONTINUE?", 24.5, 21, 0xffd66e);
+			GleanPanes.Small(c, "INSERT", 24.5, 14, 0xffd66e);
+			GleanPanes.Small(c, "1", 24.5, 21, 0xfff6d6);
+			GleanPanes.Small(c, "COIN", 24.5, 28, 0xffd66e);
 		}
 		GleanPanes.Glass(c, 48, 48, 4);
 	}
@@ -315,7 +506,7 @@ extend class DoomPlayer
 	WhCab hopCab;					// the one you play at
 	GleanGame hopGame;
 	GleanEye hopLean;
-	int hopLeanTic, hopGamed, hopBest[3];	// since when; how long, in all
+	int hopLeanTic, hopGamed, hopHigh[8];	// since when; how long, in all
 	bool hopLeaning, hopUseWas, hopFireWas;
 	int hopNotice, hopNoticeTic;	// somebody has seen it
 
@@ -372,7 +563,7 @@ extend class DoomPlayer
 	private void GameStart(WhCab c)
 	{
 		hopCab = c;
-		hopGame = GleanGame.Make(c.frame % 3);
+		hopGame = GleanGame.Make(c.frame % 8);
 		c.Show(WhCab.GLASS_Game);
 		hopLeaning = true;
 		hopLeanTic = 0;
@@ -401,8 +592,8 @@ extend class DoomPlayer
 		if (!hopLeaning) return;
 		hopLeaning = false;
 		hopLeanTic = PLAY_IN;
-		int k = hopGame.kind;
-		hopBest[k] = max(hopBest[k], hopGame.score);
+		int k = hopGame.title;
+		hopHigh[k] = max(hopHigh[k], hopGame.score);
 	}
 
 	// no matter what: you stand there again
@@ -418,8 +609,14 @@ extend class DoomPlayer
 		hopLeaning = false;
 	}
 
+	GleanGame hopShows[8];
 	private void GameThink()
 	{
+		if (hopPlaying || hopScene == SCENE_Rewind) for (int i = 0; i < 8; i++)
+		{
+			if (!hopShows[i]) hopShows[i] = GleanGame.Show(i);
+			hopShows[i].Alone();
+		}
 		Notice();
 		if (!hopCab) return;
 		if (hopScene != SCENE_Hall || health <= 0 || !hopLean)

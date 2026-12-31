@@ -20,18 +20,17 @@ extend class DoomPlayer
 	double hopFlash;				// the light that takes you back, 0 to 1
 	double hopWake;					// how much of a picture its glass has, before it stays on
 	int hopCatch;					// tic at which it did
-	int hopHero, hopHeroAt, hopHeroNext;	// how many steps the one in the picture has done; when he got there; when he may do the next
-	double hopHeroMove;				// ... and how far you have gone since his last
-	int hopDark;					// tic at which the picture goes
+	int hopTick;					// tic at which it may try again
+	double hopRock;					// how far the box leans, in degrees
+	int hopRocked;
 	int hopLash;					// its cord, like a tail
 	int hopOut;						// tic at which she left the glass
-	const HERO_STEPS = 8;
 
 	void DracoClear()
 	{
 		hopStage = hopStageTic = hopStageBeat = hopPut = 0;
-		hopFlash = hopWake = hopHeroMove = 0;
-		hopCatch = hopHero = hopHeroAt = hopHeroNext = hopDark = hopLash = hopOut = 0;
+		hopFlash = hopWake = hopRock = 0;
+		hopCatch = hopTick = hopRocked = hopLash = hopOut = 0;
 		if (hopPurse > 0)
 		{
 			hopPurse = 0;
@@ -128,7 +127,7 @@ extend class DoomPlayer
 	}
 
 	// the slot, out in the world
-	private Vector3 SlotAt() { return ((GleanHall.DRACO_X, GleanHall.DRACO_Y) + AngleToVector(hopHall.draco.angle, 21), 18); }
+	private Vector3 SlotAt(double off = 0) { double a = hopHall.draco.angle; return ((GleanHall.DRACO_X, GleanHall.DRACO_Y) + AngleToVector(a, 12.2 + off) + AngleToVector(a - 90, 3.3), 15.7); }
 
 	private void CoinFall(double x, double y)
 	{
@@ -144,10 +143,13 @@ extend class DoomPlayer
 
 	// You walk over them, and they are what you hold: a weapon like any other, with as many shots. You throw it (and fetch it), or you
 	// stand before the slot and press. true = it is in
-	const PUT_WAIT = 12;			// the coin is at the slot, and waits for the other one to have said its piece
+	const PUT_WAIT = 16;			// the coin is at the slot, and waits for the other one to have said its piece
 	Weapon hopGunWas;
 	int hopToss;					// when it was flicked into the air
 	bool hopPutAsk, hopCoinWas;
+	// thrown at it, it finds its way by itself
+	clearscope bool AimsSlot() const { return hopHall && hopHall.draco && Distance2D(hopHall.draco) < 330 && abs(deltaangle(angle, AngleTo(hopHall.draco))) < max(7, atan2(26, Distance2D(hopHall.draco))); }
+	private bool Wants() const { return hopStage == STAGE_Insert && hopCoins.Size() == 0 || hopStage == STAGE_One && hopStageTic > 40 || hopStage == STAGE_Two && hopStageTic > 40; }
 	clearscope bool AtSlot() const { return hopHall && hopHall.draco && Distance2D(hopHall.draco) < 92 && abs(deltaangle(angle, AngleTo(hopHall.draco))) < 50; }
 	private bool CoinDeal(int slow, bool may)
 	{
@@ -171,38 +173,67 @@ extend class DoomPlayer
 			SetInventory("GleanCoinShot", hopPurse);
 			if (hopPut == 0) player.PendingWeapon = Weapon(FindInventory("GleanCoinHand"));
 		}
-		if (hopPutAsk && hopPurse > 0 && hopPut == 0 && AtSlot())
+		if (hopPutAsk && hopPurse > 0 && hopPut == 0)
 		{
 			hopPut = 1;				// (what you hold stays down until it is in: this you want to see)
 			hopPurse--;
 			hopCoinTic = Level.maptime;
 			SetInventory("GleanCoinShot", hopPurse);
 			if (player.ReadyWeapon is "GleanCoinHand") player.SetPsprite(PSP_WEAPON, player.ReadyWeapon.FindState("Put"));
-			hopCoin = WhCoin(Spawn("WhCoin", pos + (AngleToVector(angle, 15), 27), NO_REPLACE));
+			hopCoin = WhCoin(Spawn("WhCoin", (pos.xy + AngleToVector(angle, 17), player.viewz - 7), NO_REPLACE));
 			hopCoin.how = 3;
+			hopCoin.angle = angle;
+			hopCoin.roll = 90;
 			hopCoinFrom = hopCoin.pos;
-			A_StartSound("glean/coinflick", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NONE, 0.8);
+			A_StartSound("glean/coinflick", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NONE, 0.8);
 		}
 		hopPutAsk = false;
 		if (hopPut == 0) return false;
 		// at arm's length, so that you see where it goes
-		if (Distance2D(hopHall.draco) < 66) vel.xy += AngleToVector(hopHall.draco.AngleTo(self), 0.45);
-		// edge on, slowly
-		double k = clamp(hopPut / double(slow), 0, 1), e = k * k * (3 - 2 * k);
-		if (slow > 40) e = min(1, e * 1.08) * 0.86 + 0.14 * clamp((hopPut - slow + 8) / 8., 0, 1);		// it stops right in front of it
-		Vector3 to = SlotAt();
+		if (Distance2D(hopHall.draco) < 58) vel.xy += AngleToVector(hopHall.draco.AngleTo(self), 0.45);
+		// It leaves your hand, floats over, and turns its edge to the slot. There it hangs (and with the last one, for as long as he
+		// can bear it). Then it touches the metal, half of it is in, and gone; and you hear where it goes
+		int hang = slow > 40 ? slow - 40 : 0, t = hopPut <= PUT_WAIT ? hopPut : max(PUT_WAIT, hopPut - hang);
+		Vector3 near_ = SlotAt(9), touch = SlotAt(2.5), half = SlotAt(0.4), inside = SlotAt(-4);
 		if (hopCoin)
 		{
-			hopCoin.SetOrigin(hopCoinFrom + (to - hopCoinFrom) * e, true);
-			hopCoin.angle = hopHall.draco.angle;
+			Vector3 to;
+			double turned = 1, size = 0.42;
+			if (t <= PUT_WAIT)
+			{
+				double k = t / double(PUT_WAIT), e = k * k * (3 - 2 * k);
+				to = hopCoinFrom + (near_ - hopCoinFrom) * e;
+				to.z += sin(180 * e) * 7 + (k >= 1 ? 0.5 * sin(hopPut * 9) : 0);
+				turned = clamp(e * 1.25 - 0.25, 0, 1);
+				size = 0.8 - 0.38 * e;
+				if (hopPut > PUT_WAIT) to += (AngleToVector(hopHall.draco.angle + 90, sin(hopPut * 97) * 0.35), sin(hopPut * 131) * 0.35);		// it trembles
+			}
+			else if (t <= PUT_WAIT + 5) to = near_ + (touch - near_) * ((t - PUT_WAIT) / 5.) ** 2;
+			else if (t <= PUT_WAIT + 11) to = touch + (half - touch) * ((t - PUT_WAIT - 5) / 6.);
+			else if (t <= PUT_WAIT + 17) to = half;
+			else to = half + (inside - half) * clamp((t - PUT_WAIT - 17) / 3., 0, 1);
+			hopCoin.SetOrigin(to, true);
+			// it spins, and the last of its turns ends edge on
+			hopCoin.angle = hopHall.draco.angle + (1 - turned) * 540;
 			hopCoin.roll = 90;
-			hopCoin.pitch = 0;
-			hopCoin.angle += 90 + (slow > 40 && k > 0.4 && k < 0.95 ? sin(hopPut * 60) * 3 : 0);
+			hopCoin.pitch = t > PUT_WAIT + 5 ? 0 : hopPut * 6 * (1 - turned);
+			hopCoin.scale = (size, size);
+			if (hopPut % 2 == 0 && t < PUT_WAIT + 5) GleanArcade.Bits(to, 1, 0.4, 0.6, 2, 9, 1);
 		}
-		if (hopPut == PUT_WAIT && !may) return false;
-		if (hopPut++ < slow) return false;
-		if (hopCoin) hopCoin.Destroy();
-		hopCoin = null;
+		if (hopPut == PUT_WAIT && !may) { hopCoin.AddZ(0.5 * sin(Level.maptime * 9)); return false; }
+		if (t == PUT_WAIT + 5 && hopPut > PUT_WAIT) hopHall.draco.A_StartSound("glean/slotclick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.4);
+		if (t == PUT_WAIT + 17) hopHall.draco.A_StartSound("glean/slotpush", CHAN_AUTO, CHANF_DEFAULT, 1, 0.4);
+		if (t == PUT_WAIT + 21)
+		{
+			hopHall.draco.A_StartSound("glean/slotroll", CHAN_AUTO, CHANF_DEFAULT, 1, 0.4);
+			if (hopCoin) hopCoin.Destroy();
+			hopCoin = null;
+		}
+		hopPut++;
+		if (t < PUT_WAIT + 21 + 36) return false;
+		// it has landed. The little window knows
+		GleanArcade.Bits(SlotAt(1.5), 9, 1.2, 1.6, 6, 16, 2);
+		GleanArcade.Flare(SlotAt(6), 1, 60, 6);
 		hopPut = 0;
 		CoinGone();
 		CoinNext();
@@ -257,7 +288,8 @@ extend class DoomPlayer
 		}
 		bool fire = !!(player.cmd.buttons & BT_ATTACK), use = !!(player.cmd.buttons & BT_USE), flick = !!(player.cmd.buttons & BT_ALTATTACK), was = hopCoinWas;
 		hopCoinWas = fire || use || flick;
-		if (AtSlot())
+		if (hopPut > 0) player.cmd.buttons &= ~(BT_ATTACK | BT_USE);
+		else if (AtSlot() || fire && AimsSlot() && Wants())
 		{
 			if ((fire || use) && !was) hopPutAsk = true;
 			player.cmd.buttons &= ~(BT_ATTACK | BT_USE);
@@ -402,9 +434,10 @@ extend class DoomPlayer
 		double c = Charge(), wild = c * c;
 		let d = hopHall.draco;
 		CordThink();
+		RockThink();
 		double j = c > 0 ? 0.25 + 2.6 * wild + 2 * Jolted(0) : 0;
 		d.SetOrigin((GleanHall.DRACO_X + frandom[HallFx](-j, j), GleanHall.DRACO_Y + frandom[HallFx](-j, j), 0), true);
-		d.roll = frandom[HallFx](-j, j) * 1.2;
+		d.roll = hopRock + frandom[HallFx](-j, j) * 1.2;
 		if (hopHall.paint)
 		{
 			hopHall.paint.SetOrigin(d.pos, true);
@@ -425,6 +458,33 @@ extend class DoomPlayer
 			Lash();
 		}
 		if (Level.maptime % 4 == 0 && c > 0.4) GleanArcade.Flare(d.pos + (AngleToVector(d.angle, 34), 40), Level.maptime / (hopStage == STAGE_In ? 4 : 14), 110 + 230 * c * c, 7);
+	}
+
+	// Somebody moves in there. With the first coin the box wiggles, quick and small; with the second it goes from one foot to the
+	// other, and you hear each of them come down; with the third there is no telling any more
+	private void RockThink()
+	{
+		int t = hopStageTic - 30;
+		double was = hopRock, want = 0;
+		if (hopStage == STAGE_One && t >= 0) want = (t < 46 ? 3.4 * (1 - t / 46.) : 0) * sin(t * 47) + (t > 46 && t % 150 > 116 ? 1.5 * sin(t * 50) : 0);
+		else if (hopStage == STAGE_Two && t >= 0)
+		{
+			double much = t < 110 ? 7.5 - 0.035 * t : 3.4 + 0.8 * sin(t * 1.7);
+			want = much * sin(t * 13.5);
+		}
+		else if (hopStage == STAGE_In && hopStageTic > SURGE_AT && !hopOut) want = 5.5 * sin((hopStageTic - SURGE_AT) * 24) * (0.5 + 0.5 * Jolted(0));
+		hopRock += (want - hopRock) * 0.7;
+		// a foot comes down
+		if (was * hopRock < 0 || was > 0.4 && hopRock <= 0.4 && hopStage == STAGE_One)
+		{
+			double hard = clamp(abs(was - hopRock) / 3.2, 0.1, 1);
+			if (Level.maptime < hopRocked + 5) return;
+			hopRocked = Level.maptime;
+			hopHall.draco.A_StartSound("glean/boxfoot", CHAN_AUTO, CHANF_DEFAULT, 0.35 + 0.65 * hard, 0.5, frandom[HallFx](0.92, 1.08) * (hopStage == STAGE_One ? 1.35 : 1));
+			if (hopStage != STAGE_One) A_QuakeEx(1 + 2 * hard, 1 + 2 * hard, 1 + 3 * hard, 6, 0, 600, "", QF_SCALEDOWN);
+			Vector2 side = AngleToVector(hopHall.draco.angle + (was > 0 ? 90 : -90), 15);
+			for (int i = 0; i < int(2 + 6 * hard); i++) GleanArcade.Bits(hopHall.draco.pos + (side + (frandom[HallFx](-9, 9), frandom[HallFx](-9, 9)), 1), 0, 1.4, 1, 6, 12, 1);
+		}
 	}
 
 	private void DracoThink()
@@ -501,7 +561,7 @@ extend class DoomPlayer
 			}
 			if (hopStageBeat == 0 && t == 172) Line_(SAY_Stop);
 			else if (hopStageBeat == 1 && (hopPurse > 0 && AtSlot() || hopPut > 0) && Quiet(12)) Line_(SAY_Slot);
-			if (hopPut == PUT_WAIT + 14) Say(SAY_Dont, true);
+			if (hopPut == PUT_WAIT + 10) Say(SAY_Dont, true);
 			if (CoinDeal(105, hopStageBeat == 2 && Quiet(26)))
 			{
 				// everything stops
@@ -537,63 +597,24 @@ extend class DoomPlayer
 		{
 			double close = clamp((262 - d) / 110, 0, 1);
 			hopWake *= random[HallFx](0, 2) ? 0.86 : 0.4;
-			if (close > 0 && t >= hopHeroNext)
+			if (close > 0 && t >= hopTick)
 			{
 				hopWake = 0.3 + 0.6 * close;
-				hopHeroNext = t + random[HallFx](5, 12) + int(26 * (1 - close) * frandom[HallFx](0.5, 1.4));
+				hopTick = t + random[HallFx](5, 12) + int(26 * (1 - close) * frandom[HallFx](0.5, 1.4));
 				hopHall.draco.A_StartSound("glean/tubetick", CHAN_BODY, CHANF_DEFAULT, 0.35 + 0.5 * close, 0.6, frandom[HallFx](0.88, 1.1));
 			}
 		}
 		if (hopHall.through) hopHall.through.alpha = hopWake * 0.6;
 	}
 
-	// Two dragons who fight, and somebody who walks in at the bottom, whenever you walk
+	// Two dragons, and somebody between them. Nobody asks for anything yet; then letters, one by one
 	private void PictureThink(int t)
 	{
-		if (t == 40) A_StartSound("glean/glassbreak", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE, 1.4);
-		if (hopMet)
-		{
-			// (you have been here before: he has nothing to add)
-			if (t == 90) PictureOut(t);
-			if (hopDark) PictureAsk(t - hopDark);
-			if (hopDark && t >= hopDark + 100) Stage(STAGE_Help);
-			return;
-		}
-		if (hopHeroAt == 0)
-		{
-			if (t > 34 && t % 23 == 0) hopHall.draco.A_StartSound("glean/clash", CHAN_AUTO, CHANF_DEFAULT, 0.45, 0.6, frandom[HallFx](0.85, 1.15));
-			if (t < 64)
-			{
-				hopHeroNext = 64;
-				hopHeroMove = 0;
-				return;
-			}
-			hopHeroMove = min(30, hopHeroMove + vel.xy.Length());
-			if (t < hopHeroNext || hopHeroMove < 15 && t < hopHeroNext + 26) return;
-			hopHeroMove = max(0, hopHeroMove - 15);
-			hopHeroNext = t + 7;
-			hopHero++;
-			hopHall.draco.A_StartSound("glean/herostep", CHAN_AUTO, CHANF_DEFAULT, 0.6, 0.5, hopHero % 2 ? 1 : 0.9);
-			if (hopHero >= HERO_STEPS) hopHeroAt = t;
-			return;
-		}
-		int a = t - hopHeroAt;
-		if (a == 10) A_StartSound("glean/starlight", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE, 0.75);
-		if (a == 122) hopHall.draco.A_StartSound("glean/swordlow", CHAN_AUTO, CHANF_DEFAULT, 0.8, 0.5);
-		if (a == 196) PictureOut(t);
-		if (hopDark) PictureAsk(t - hopDark);
-		if (hopDark && t >= hopDark + 124) Stage(STAGE_Ask);
+		if (t >= WORDS_AT && t < WORDS_AT + 36 && (t - WORDS_AT) % 3 == 0) A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NONE, 0.9 + 0.012 * (t - WORDS_AT));
+		// (you have been here before: he has nothing to add)
+		if (t >= WORDS_AT + (hopMet ? 70 : 110)) Stage(hopMet ? STAGE_Help : STAGE_Ask);
 	}
-	private void PictureOut(int t)
-	{
-		hopDark = t;
-		A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NONE, 0.5);
-	}
-	const ASK_AT = 36;
-	private void PictureAsk(int since)
-	{
-		if (since >= ASK_AT && since < ASK_AT + 27 && since % 3 == 0) A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NONE, 0.9 + 0.01 * (since - ASK_AT));
-	}
+	const WORDS_AT = 84;
 
 	private void Lash()
 	{
@@ -624,11 +645,11 @@ extend class DoomPlayer
 		// out of the glass, up in front of the machine; and with open wings to you
 		double k = clamp(since / 60., 0, 1), e = k * k * (3 - 2 * k), come = clamp((30 - left) / 30., 0, 1);
 		Vector2 way = AngleToVector(h.draco.AngleTo(self), 1);
-		double size = 0.1 + 0.24 * e + 0.24 * come * come;
+		double size = (0.1 + 0.24 * e + 0.24 * come * come) * 1.52;
 		s.SetOrigin(h.draco.pos + (way * (15 + 5 * e + 8 * come), 36 + 11 * e - 6 * come + 1.5 * sin(since * 9)), true);
 		s.scale = (size, size);
 		s.alpha = min(1, 0.4 + since * 0.05);
-		s.frame = left < 20 ? 3 : left < 28 ? 2 : left < 36 ? 1 : since / 9 % 4 == 3 ? 1 : 0;
+		s.frame = left < 16 ? 8 : left < 24 ? 7 : left < 32 ? 6 : since / 5 % 6;
 		if (left == 36) A_StartSound("glean/wings", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
 		for (int i = 0; i < 3; i++)
 		{
@@ -690,12 +711,9 @@ extend class DoomPlayer
 		}
 	}
 
-	// What you hold, between two fingers. It is the hand that Doom has on the chainsaw, seen from the other side, without the
-	// saw: only the dots that are hand, line by line (first line, then from - to)
-	const PINCH_TOP = 18;
+	// What you hold, between two fingers (sculpt/hand.py)
 	ui static void DrawHeld(DoomPlayer mo, double frac)
 	{
-		static const int Pinch[] = { 42,48, 38,50, 37,53, 35,58, 34,61, 33,63, 32,65, 31,69, 31,70, 30,53, 29,53, 28,53, 27,53, 27,54, 25,54, 24,54, 23,54, 21,54, 20,73, 18,73, 17,73, 13,72, 12,72, 11,71, 10,70, 9,62, 6,57, 5,52, 4,47, 4,43, 3,41, 3,39, 3,36, 2,34, 1,34, 0,34, 0,34 };
 		let psp = mo.player ? mo.player.FindPSprite(PSP_WEAPON) : null;
 		if (!psp || !(mo.player.ReadyWeapon is "GleanCoinHand")) return;
 		GleanPage p;
@@ -718,29 +736,24 @@ extend class DoomPlayer
 			if (w >= 1) return;
 		}
 		double lit = clamp(0.5 + 0.4 * mo.StarLight(), 0, 1);
-		if (w <= 1 && mo.hopPurse > 0 && !gun.InStateSequence(psp.CurState, gun.FindState("Put")))
-		{
-			// flicked up, it turns over and over and comes back into the same two fingers
-			double t = mo.hopToss ? Level.maptime - mo.hopToss + frac : 99, h = t < 28 ? 4 * (t / 28) * (1 - t / 28) : 0, turn = t < 28 ? t / 28 * 360 * 5 : 0;
-			DrawCoin(p.ox + (x - 7) * p.k, p.oy + (y - 8 * k - 104 * h) * p.k, p.k * 0.5, 31, 0.3 * sin(p.time * 3) * cos(turn), sin(turn) + 0.1, max(0.03, abs(cos(turn))), 0, p.time, true);
-			if (t < 5) y -= 5 * sin(36 * t);
-		}
-		let fist = TexMan.CheckForTexture("SAWGA0", TexMan.Type_Any);
-		if (!fist.IsValid()) return;
-		Vector2 s = TexMan.GetScaledSize(fist);
-		double left = p.ox + (x - (s.x - 72) * k) * p.k, top = p.oy + (y - 32 * k) * p.k, cell = k * p.k;
+		let hand = TexMan.CheckForTexture("graphics/glean/GNHOLD.png", TexMan.Type_Any);
+		if (!hand.IsValid()) return;
+		double cx = x - 7, cy = y - 10, big = k / 1.3;
 		int shade = int(255 * lit);
-		for (int i = 0; i < Pinch.Size() + 4; i += 2)
+		double t = mo.hopToss ? Level.maptime - mo.hopToss + frac : 99, h = t < 28 ? 4 * (t / 28) * (1 - t / 28) : 0, turn = t < 28 ? t / 28 * 360 * 5 : 0;
+		if (t < 5) y -= 5 * sin(36 * t);
+		double left = p.ox + (cx - 25 * big) * p.k, top = p.oy + (y - 10 - 21.5 * big) * p.k, wide = 104 * big * p.k, tall = 95 * big * p.k;
+		bool held = w <= 1 && mo.hopPurse > 0 && !gun.InStateSequence(psp.CurState, gun.FindState("Put"));
+		for (int pass = 0; pass < 2; pass++)
 		{
-			// two lines have the end of a finger as well
-			int row = i < Pinch.Size() ? i / 2 : 9 + (i - Pinch.Size()) / 2, from = i < Pinch.Size() ? Pinch[i] : 57, to = i < Pinch.Size() ? Pinch[i + 1] : 71;
-			int l = int(left + (s.x - to) * cell), r = int(left + (s.x - from) * cell), t = int(top + (row + PINCH_TOP) * cell), b = int(top + (row + PINCH_TOP + 1) * cell);
-			if (row == Pinch.Size() / 2 - 1) b = Screen.GetHeight();
-			if (t >= Screen.GetHeight()) continue;
-			Screen.SetClipRect(l, t, r - l, b - t);
-			Screen.DrawTexture(fist, false, left, top, DTA_TopLeft, true, DTA_DestWidthF, s.x * cell, DTA_DestHeightF, s.y * cell, DTA_FlipX, true, DTA_Color, Color(255, shade, shade, shade));
+			// a finger behind it, the thumb in front
+			if (pass && !held) break;
+			if (pass) Screen.SetClipRect(0, int(top + tall * 0.235), Screen.GetWidth(), Screen.GetHeight());
+			Screen.DrawTexture(hand, false, left, top, DTA_TopLeft, true, DTA_DestWidthF, wide, DTA_DestHeightF, tall, DTA_Color, Color(255, shade, shade, shade));
+			if (pass) { Screen.ClearClipRect(); break; }
+			// flicked up, it turns over and over and comes back into the same two fingers
+			if (held) DrawCoin(p.ox + cx * p.k, p.oy + (cy - 104 * h) * p.k, p.k * 0.5, 31, 0.3 * sin(p.time * 3) * cos(turn), sin(turn) + 0.1, max(0.03, abs(cos(turn))), 0, p.time, true);
 		}
-		Screen.ClearClipRect();
 	}
 	int hopSwing;
 }
@@ -854,10 +867,10 @@ class GleanPanes ui
 		if (mo.hopGame)
 		{
 			let g = TexMan.GetCanvas("GNGAME");
-			if (g) GleanGameShow.Draw(g, mo.hopGame, mo.hopBest[mo.hopGame.kind]);
+			if (g) GleanGameShow.Draw(g, mo.hopGame, mo.hopHigh[mo.hopGame.title]);
 		}
 		Hall(mo);
-		Plays(mo.hopPlaying || mo.hopScene == DoomPlayer.SCENE_Rewind);
+		Plays(mo, mo.hopPlaying || mo.hopScene == DoomPlayer.SCENE_Rewind);
 		if (mo.hopHall && mo.hopHall.big.Size() > 0) Big(mo);
 		Draco(mo);
 	}
@@ -896,7 +909,13 @@ class GleanPanes ui
 		case DoomPlayer.PANE_Ask:
 			// they are not his, for a moment
 			c.Clear(0, 0, SIDE, SIDE, 0xff0a0a18);
-			if (t > 3 && random[PaneUi](0, 11) > 0) Small(c, "CONTINUE?", 24.5 + random[PaneUi](-1, 1), 21, Color(255, 214, 110));
+			if (t > 3 && random[PaneUi](0, 11) > 0) 
+			{
+				int x = random[PaneUi](-1, 1);
+				Small(c, "INSERT", 24.5 + x, 14, Color(255, 214, 110));
+				Small(c, "1", 24.5 + x, 21, Color(255, 246, 214));
+				Small(c, "COIN", 24.5 + x, 28, Color(255, 214, 110));
+			}
 			for (int i = 0; i < 3; i++) if (random[PaneUi](0, 2) == 0)
 			{
 				int y = random[PaneUi](4, 40);
@@ -937,63 +956,19 @@ class GleanPanes ui
 		}
 	}
 
-	// three games that play to nobody
-	private static void Plays(bool on)
+	// eight games that play to nobody
+	private static void Plays(DoomPlayer mo, bool on)
 	{
-		for (int n = 0; n < 3; n++)
+		for (int n = 0; n < 8; n++)
 		{
 			let c = TexMan.GetCanvas(String.Format("GNPLAY%d", n));
 			if (!c) continue;
-			int t = Level.maptime + n * 311;
-			c.Clear(0, 0, SIDE, SIDE, 0xff060508);
-			if (!on)
-			{
-				Tube(c, SIDE, SIDE, EDGE, false);
-				continue;
-			}
-			if (n == 0)
-			{
-				// they come down in rows, and somebody below shoots
-				c.Clear(0, 0, SIDE, SIDE, 0xff140a2c);
-				for (int i = 0; i < 12; i++) c.Clear(int(48 * GleanPage.Dice(i, 1)), (int(48 * GleanPage.Dice(i, 2)) + t / (3 + i % 3)) % 48, int(48 * GleanPage.Dice(i, 1)) + 1, (int(48 * GleanPage.Dice(i, 2)) + t / (3 + i % 3)) % 48 + 1, 0xff8090c0);
-				int step = t / 14 % 12, dx = step < 6 ? step : 12 - step, dead = t / 40 % 10;
-				for (int i = dead; i < 9; i++) Mite(c, (i / 3 + t / 14) % 2, 6 + dx + i % 3 * 11, 7 + i / 3 * 8, i / 3 == 0 ? 0xff5080 : i / 3 == 1 ? 0xffb030 : 0x50e0a0);
-				int sx = 24 + int(13 * sin(t * 3.1)), shot = 36 - t * 2 % 30;
-				c.Clear(sx - 3, 40, sx + 4, 42, 0xffe8e8f0);
-				c.Clear(sx, 38, sx + 1, 40, 0xffe8e8f0);
-				c.Clear(sx, shot, sx + 1, shot + 3, 0xffffff60);
-			}
-			else if (n == 1)
-			{
-				// a road at night
-				c.Clear(0, 0, SIDE, 20, 0xff1a1040);
-				c.Clear(30, 7, 37, 14, 0xffffd070);
-				for (int y = 20; y < SIDE; y++)
-				{
-					double z = 28. / (y - 18), mid = 24 + sin(t * 1.3) * 60 / (y - 14), wide = (y - 17) * 0.72;
-					bool band = int(z * 9 + t * 0.35) % 2 == 0;
-					c.Clear(0, y, SIDE, y + 1, band ? 0xff0c4a30 : 0xff083a26);
-					c.Clear(int(mid - wide - 1), y, int(mid + wide + 2), y + 1, band ? 0xffe03030 : 0xffe8e8e8);
-					c.Clear(int(mid - wide), y, int(mid + wide + 1), y + 1, 0xff34343c);
-					if (band) c.Clear(int(mid), y, int(mid) + 1, y + 1, 0xffe8d060);
-				}
-				int cx = 24 + int(7 * sin(t * 2.3));
-				c.Clear(cx - 5, 37, cx + 5, 42, 0xffd83028);
-				c.Clear(cx - 3, 35, cx + 3, 38, 0xff70c0f0);
-				c.Clear(cx - 6, 40, cx - 3, 43, 0xff101010);
-				c.Clear(cx + 3, 40, cx + 6, 43, 0xff101010);
-			}
+			if (on && mo.hopShows[n]) GleanGameShow.Draw(c, mo.hopShows[n], 0);
 			else
 			{
-				// a wall, a ball, and a paddle that has nothing else to do
-				c.Clear(0, 0, SIDE, SIDE, 0xff061a28);
-				static const int brick[] = { 0xe04848, 0xf0a030, 0xe8e050, 0x40c878 };
-				for (int i = 0; i < 24; i++) if (GleanPage.Dice(i, t / 300) > 0.25) c.Clear(5 + i % 6 * 6 + 1, 9 + i / 6 * 3, 5 + i % 6 * 6 + 6, 9 + i / 6 * 3 + 2, brick[i / 6] | 0xff000000);
-				int bx = 6 + abs(t * 5 / 8 % 68 - 34), by = 22 + abs(t * 7 / 8 % 34 - 17);
-				c.Clear(bx, by, bx + 2, by + 2, 0xffffffff);
-				c.Clear(clamp(bx - 4, 4, 34), 40, clamp(bx - 4, 4, 34) + 10, 42, 0xff60b0ff);
+				c.Clear(0, 0, SIDE, SIDE, 0xff060508);
+				Tube(c, SIDE, SIDE, EDGE, false);
 			}
-			Tube(c, SIDE, SIDE, EDGE);
 		}
 	}
 
@@ -1058,240 +1033,36 @@ class GleanPanes ui
 	}
 
 	// dark like all of them. But it asks
-	// ---- Draco's glass is finer than the others: 96 dots, of which 80 are seen
-	const FINE = 96;
-	const RIM = 8;
-	private static void Pic_(Canvas c, String what, double dx = 0, double dy = 0, double alpha = 1, Color tint = 0xffffff, double zoom = 1, bool fill = false)
-	{
-		double w = 80 * zoom, x = RIM + 40 + dx - w / 2, y = RIM + 40 + dy - w / 2;
-		if (fill) c.DrawTexture(Tex(what), false, x, y, DTA_TopLeft, true, DTA_DestWidthF, w, DTA_DestHeightF, w, DTA_Alpha, alpha, DTA_FillColor, tint);
-		else c.DrawTexture(Tex(what), false, x, y, DTA_TopLeft, true, DTA_DestWidthF, w, DTA_DestHeightF, w, DTA_Alpha, alpha, DTA_Color, Color(255, tint.r, tint.g, tint.b));
-	}
-	// words on it are as coarse as on the others
-	private static void Text2(Canvas c, String text, double cx, int top, Color tint)
-	{
-		static const int looks[] = { 0x7927, 0x79A7, 0x7497, 0x6B6D, 0x7B6F, 0x7492, 0x5B6F, 0x6282, 0x388E, 0x6BAD, 0x2BED, 0x5BED, 0x4927, 0x6BA4, 0x5A92, 0x0002, 0x6B6E, 0x72CF, 0x73E7, 0x2C97 };
-		String letters = "CEINOTU?SRAHLPY.D321";
-		int x = int(cx - text.Length() * 2) * 2;
-		for (int i = 0; i < int(text.Length()); i++, x += 8)
-		{
-			int at = letters.IndexOf(text.Mid(i, 1));
-			if (at < 0) continue;
-			for (int k = 0; k < 15; k++) if (looks[at] >> (14 - k) & 1) c.Clear(x + k % 3 * 2, (top + k / 3) * 2, x + k % 3 * 2 + 2, (top + k / 3) * 2 + 2, tint | 0xff000000);
-		}
-	}
-
-	// fire from one to the other: little squares, hot in the middle
-	private static void Fire(Canvas c, double x0, double y0, double x1, double y1, Color cold, double grown)
-	{
-		for (int i = 0; i < 34 * grown; i++)
-		{
-			double k = frandom[PaneUi](0, grown), wide = 1 + 6 * k;
-			int x = int(RIM + x0 + (x1 - x0) * k + frandom[PaneUi](-2, 2)), y = int(RIM + y0 + (y1 - y0) * k + frandom[PaneUi](-wide, wide)), n = random[PaneUi](1, 3);
-			c.Clear(x, y, x + n, y + n, (k < 0.4 ? Color(255, 255, 250, 220) : random[PaneUi](0, 2) ? cold : Color(255, 255, 214, 90)) | 0xff000000);
-		}
-	}
-
-	// the window, the fight, and what comes of it. t: tics since the cloth went
-	private static void Picture(Canvas c, DoomPlayer mo, bool see, int t)
-	{
-		int a = mo.hopHeroAt ? t - mo.hopHeroAt : -1;
-		bool frozen = see || t < 40;
-		int bp = 0, vp = 0;
-		double bx = 0, vx = 0, shake = 0;
-		Pic_(c, "GNWSKY");
-		if (a >= 8) bp = vp = a >= 36 ? 4 : 3;
-		else if (!frozen)
-		{
-			// blow by blow
-			static const int B[] = { 1, 0, 2, 2, 0, 1, 1, 0 }; static const int V[] = { 2, 0, 1, 1, 0, 2, 0, 1 };
-			int step = (t - 40) / 11, n = step % 8, since = (t - 40) % 11;
-			bp = B[n];
-			vp = V[n];
-			double push = since < 4 ? since / 4. : 1 - (since - 4) / 14.;
-			bx = bp == 1 ? 5 * push : bp == 2 ? -3 * push : 0;
-			vx = vp == 1 ? -5 * push : vp == 2 ? 3 * push : 0;
-			if (since == 4) shake = 1;
-		}
-		Pic_(c, "GNWB" .. bp, bx + frandom[PaneUi](-shake, shake), 0);
-		Pic_(c, "GNWV" .. vp, vx + frandom[PaneUi](-shake, shake), 0);
-		if (!frozen && a < 8)
-		{
-			int since = (t - 40) % 11, n = (t - 40) / 11 % 8;
-			if (n == 0 || n == 5) Fire(c, 42 + bx, 28, 60, 22, Color(255, 120, 230, 40), since / 10.);
-			if (n == 2 || n == 7) Fire(c, 38 + vx, 28, 20, 20, Color(255, 255, 120, 40), since / 10.);
-		}
-		if (a >= 8) Pic_(c, "GNWBEAM", 0, 0, clamp((a - 8) / 26., 0, 1));
-		if (frozen)
-		{
-			Pic_(c, "GNWLEAD");
-			// and it breaks
-			if (!see && t > 34) for (int i = 0; i < 40; i++) c.Clear(random[PaneUi](8, 80), random[PaneUi](8, 80), random[PaneUi](8, 88), random[PaneUi](8, 88), Color(random[PaneUi](0, 26), 255, 250, 230));
-			return;
-		}
-		if (mo.hopHero == 0) return;
-		// he comes in at the bottom, a head first
-		double y = 80 - 34 * mo.hopHero / double(DoomPlayer.HERO_STEPS);
-		int h = mo.hopHero % 4;
-		if (a >= 0) h = a < 6 ? 0 : a < 54 ? 0 : a < 80 ? 4 : a < 106 ? 5 : a < 118 ? 0 : a < 124 ? 6 : 7;
-		c.DrawTexture(Tex("GNWH" .. h), false, RIM + 27, RIM + y, DTA_TopLeft, true, DTA_DestWidthF, 26, DTA_DestHeightF, 34, DTA_Color, a >= 8 ? 0xffffffff : 0xffb8b4d0);
-	}
-
-	private static void Draco(DoomPlayer mo)
-	{
-		let c = TexMan.GetCanvas("GNDRACO");
-		if (!c) return;
-		int t = mo.hopStageTic, st = mo.hopScene == DoomPlayer.SCENE_Rewind ? 99 : mo.hopScene == DoomPlayer.SCENE_Draco ? mo.hopStage : 0;
-		bool see = st == DoomPlayer.STAGE_See;
-		c.Clear(0, 0, FINE, FINE, st > DoomPlayer.STAGE_Sheet || mo.hopDark ? 0xff0a0a18 : 0xff060508);
-		if (st == 0 || see && mo.hopWake < 0.04 || st == DoomPlayer.STAGE_In && t < DoomPlayer.SURGE_AT)
-		{
-			// dead; or it has swallowed it, and nothing
-			c.Clear(0, 0, FINE, FINE, 0xff060508);
-			Tube(c, FINE, FINE, RIM, false);
-			return;
-		}
-		if (see || st == DoomPlayer.STAGE_Sheet && mo.hopDark == 0)
-		{
-			if (see && !mo.hopCatch)
-			{
-				// it can't hold it: a slice of something, askew
-				int cut = random[PaneUi](20, 70);
-				Pic_(c, "GNWSKY", random[PaneUi](-6, 6));
-				Pic_(c, "GNWB0", random[PaneUi](-6, 6), 0, 0.7);
-				Pic_(c, "GNWV0", random[PaneUi](-6, 6), 0, 0.7);
-				c.Clear(0, cut, FINE, cut + random[PaneUi](6, 40), 0xff060508);
-				for (int i = 0; i < 60; i++)
-				{
-					int x = random[PaneUi](8, 80), y = random[PaneUi](8, 86), g = random[PaneUi](60, 220);
-					c.Clear(x, y, x + random[PaneUi](2, 12), y + 2, Color(255, g, g, g));
-				}
-			}
-			else Picture(c, mo, see, t);
-			if (see && mo.hopWake < 1) c.Dim(0, 1 - mo.hopWake, 0, 0, FINE, FINE);
-			else if (see && mo.hopWake > 1) c.Dim(0xffffff, 0.5, 0, 0, FINE, FINE);
-			Tube(c, FINE, FINE, RIM);
-			return;
-		}
-		Color gold = Color(255, 214, 110), white = Color(255, 246, 214);
-		if (st >= DoomPlayer.STAGE_In)
-		{
-			int life = st == 99 ? 99 : t - DoomPlayer.SURGE_AT;
-			if (life > 30) for (int r = 0; r < 7; r++)
-			{
-				Color g = GleanArcade.Hue(Level.maptime / (life > 90 ? 1 : 3) + r);
-				c.Clear(6 + r * 6, 6 + r * 6, 90 - r * 6, 90 - r * 6, Color(255, g.r, g.g, g.b));
-			}
-			if (st != 99 && !mo.hopOut)
-			{
-				// she wants out: closer to the glass with every blow, and more light than dragon
-				double k = clamp(life / 200., 0, 1), j = 1 + 3 * k;
-				String who = "GNWV" .. (life / 7 % 2 ? 1 : 0);
-				double x = -14 - 14 * k + frandom[PaneUi](-j, j), y = 6 + 18 * k + frandom[PaneUi](-j, j);
-				if (life > 30) Pic_(c, who, x, y, 1, 0x140408, 1.32 + 0.7 * k, true);
-				Pic_(c, who, x, y, 1, 0xffffff, 1.25 + 0.7 * k);
-				Pic_(c, who, x, y, max(k * k, mo.Jolted(0) * 0.6), 0xffe49a, 1.25 + 0.7 * k, true);
-			}
-			if (st != 99)
-			{
-				c.Dim(0, 0.75, 8, 36, 80, 22);
-				Text2(c, "HOLD ON.", 24.5 + (life > 60 ? random[PaneUi](-1, 1) : 0), 21 + (life > 60 ? random[PaneUi](-1, 1) : 0), white);
-			}
-		}
-		else if (st == DoomPlayer.STAGE_Sheet || st == DoomPlayer.STAGE_Ask)
-		{
-			int shown = st == DoomPlayer.STAGE_Sheet ? clamp((t - mo.hopDark - DoomPlayer.ASK_AT) / 3, 0, 9) : 9;
-			String ask = "CONTINUE?";
-			Text2(c, ask.Left(shown), 24.5 - (9 - shown) * 2, 21, gold);
-		}
-		else if (st == DoomPlayer.STAGE_Help)
-		{
-			// letter by letter, so that you can't miss that it means you
-			int shown = (t - DoomPlayer.HELP_AT) / 6 + 1;
-			String one = "I CAN", two = "HELP YOU.";
-			if (t < DoomPlayer.HELP_AT)
-			{
-				if (t / 8 % 2) c.Clear(28, 32, 34, 42, 0xffffd66e);
-			}
-			else
-			{
-				Text2(c, one.Left(min(shown, 5)), 24.5 - (5 - min(shown, 5)) * 2, 16, gold);
-				if (shown > 5) Text2(c, two.Left(min(shown - 5, 9)), 24.5 - (9 - min(shown - 5, 9)) * 2, 25, gold);
-			}
-		}
-		else
-		{
-			// how many it still needs
-			int n = st == DoomPlayer.STAGE_Insert ? 3 : st == DoomPlayer.STAGE_One ? 2 : 1;
-			bool fresh = t < 12;
-			double jolt = mo.Jolted(0);
-			if (st == DoomPlayer.STAGE_One && t > 40)
-			{
-				// she breathes; every blow, and for a moment all of her is there
-				double l = 0.26 + 0.05 * sin(t * 4) + 0.74 * jolt;
-				int g = int(255 * l);
-				Pic_(c, jolt > 0.5 ? "GNWV3" : "GNWV4", 0, sin(t * 4), 1, Color(255, g, g, g));
-			}
-			if (st == DoomPlayer.STAGE_Two && t > 30)
-			{
-				// awake: she looks for a way out. (Now and then she isn't in there at all, but out on the sides of the machine)
-				double s = SideAt(t);
-				bool away = t > 130 && s < 262;
-				int g = int(255 * clamp(0.5 + 0.5 * jolt, 0, 1));
-				if (!away)
-				{
-					double x = t > 130 ? (262 - s) * 0.7 + 34 : -8 + 8 * sin(t * 3);
-					Pic_(c, "GNWV" .. (t / 9 % 3 == 0 ? 3 : t / 9 % 3 == 1 ? 0 : 1), x, 2 * sin(t * 11), 1, Color(255, g, g, g));
-				}
-			}
-			if (fresh || t % 24 < 16)
-			{
-				Text2(c, "INSERT", 24.5, 8, gold);
-				Word(c, String.Format("%d", n), 49, fresh ? 28 : 34, fresh ? 6 : 4, fresh ? Color(255, 255, 255) : white);
-				Text2(c, n == 1 ? "COIN" : "COINS", 24.5, 35, gold);
-			}
-			double wild = mo.Charge();
-			for (int i = 0; i < int(wild * 9); i++)
-			{
-				int y = random[PaneUi](8, 84);
-				c.Clear(random[PaneUi](4, 60), y, random[PaneUi](36, 92), y + 2, GleanArcade.Hue(Level.maptime / 2 + i) | 0xff000000);
-			}
-			if (wild > 0) Flank(mo, t, st, jolt);
-		}
-		if (st == DoomPlayer.STAGE_In) Flank(mo, t, st, mo.Jolted(0));
-		Tube(c, FINE, FINE, RIM);
-	}
-
 	// ---- The dragon painted on its sides. With the first coin it catches light, from the tail to the head; then it goes for a walk
 	// (the strip is a side, the back, and the other side: see paint() in gen.py)
-	private static double SideAt(int t) { double go = (max(0, t - 130) * 2.4) % 420; return go - 136; }
+	private static double SideAt(int t) { double go = (max(0, t - 130) * 4.8) % 840; return go - 270; }
 	private static void Flank(DoomPlayer mo, int t, int st, double jolt)
 	{
 		let c = TexMan.GetCanvas("GNSIDE");
 		if (!c) return;
-		c.Clear(0, 0, 250, 232, 0xff000000);
+		c.Clear(0, 0, 500, 464, 0xff000000);
 		if (mo.hopOut) return;
 		if (st == DoomPlayer.STAGE_One || st == DoomPlayer.STAGE_Two && t < 130)
 		{
 			double k = st == DoomPlayer.STAGE_One ? clamp((t - 8) / 44., 0, 1) : 1;
-			int upto = int(-39 + 136 * k), g = int(255 * clamp(0.5 + 0.12 * sin(t * 5) + 0.5 * jolt, 0, 1));
+			int upto = int(200 * k), g = int(255 * clamp(0.5 + 0.12 * sin(t * 5) + 0.5 * jolt, 0, 1));
 			if (upto <= 0) return;
 			for (int i = 0; i < 2; i++)
 			{
-				if (i) c.SetClipRect(250 - upto, 0, upto, 232);
-				else c.SetClipRect(0, 0, upto, 232);
-				c.DrawTexture(Tex("GNSD0"), false, i ? 153 : -39, 60, DTA_TopLeft, true, DTA_DestWidthF, 136, DTA_DestHeightF, 122, DTA_FlipX, i == 1, DTA_Color, Color(255, g, g, g));
-				if (k < 1) for (int y = 66; y < 178; y += 2) if (random[PaneUi](0, 2)) c.Clear(i ? 250 - upto : upto - 3, y, i ? 253 - upto : upto, y + 2, Color(255, 255, 230, 150));
+				if (i) c.SetClipRect(500 - upto, 0, upto, 464);
+				else c.SetClipRect(0, 0, upto, 464);
+				c.DrawTexture(Tex("GNSDREST"), false, i ? 300 : 0, 0, DTA_TopLeft, true, DTA_DestWidthF, 200, DTA_DestHeightF, 464, DTA_FlipX, i == 1, DTA_Color, Color(255, g, g, g));
+				if (k < 1) for (int y = 60; y < 300; y += 3) if (random[PaneUi](0, 2)) c.Clear(i ? 500 - upto : upto - 4, y, i ? 504 - upto : upto, y + 3, Color(255, 255, 230, 150));
 			}
 			c.ClearClipRect();
 			return;
 		}
-		double x = st == DoomPlayer.STAGE_In ? (t * 7.) % 420 - 136 : SideAt(t);
+		double x = st == DoomPlayer.STAGE_In ? (t * 14.) % 840 - 270 : SideAt(t);
 		int g = int(255 * clamp(0.75 + 0.5 * jolt, 0, 1));
-		for (int i = 3; i >= 0; i--)
+		for (int i = 2; i >= 0; i--)
 		{
-			int l = g / (1 + i * 2);
-			c.DrawTexture(Tex("GNSD" .. ((t - i * 3) / 5 % 4)), false, x - i * 9, 60 + 12 * sin((t - i * 3) * 4), DTA_TopLeft, true, DTA_DestWidthF, 136, DTA_DestHeightF, 122, DTA_Color, Color(255, l, l, l));
+			int l = g / (1 + i * 3), at = t - i * 3;
+			c.DrawTexture(Tex("GNSD" .. (at / (st == DoomPlayer.STAGE_In ? 2 : 4) % 8)), false, x - i * 22, 60 + 20 * sin(at * 4), DTA_TopLeft, true, DTA_DestWidthF, 264, DTA_DestHeightF, 264, DTA_LegacyRenderStyle, STYLE_Add, DTA_Color, Color(255, l, l, l));
 		}
 	}
 }

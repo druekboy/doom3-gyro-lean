@@ -107,3 +107,77 @@ HardwareShader PostProcess Scene
 	Uniform float light
 	Uniform float tick
 }
+
+// Gyro Lean: the signs of the machines, with a tube behind them; and those whose tube is dying
+brightmap texture "models/wh/lit0a.png"
+{
+	map "models/wh/glowa.png"
+}
+brightmap texture "models/wh/lit0b.png"
+{
+	map "models/wh/glowb.png"
+}
+brightmap texture "models/wh/lit1a.png"
+{
+	map "models/wh/glowa.png"
+}
+brightmap texture "models/wh/lit1b.png"
+{
+	map "models/wh/glowb.png"
+}
+brightmap texture "models/wh/lit2a.png"
+{
+	map "models/wh/glowa.png"
+}
+brightmap texture "models/wh/lit2b.png"
+{
+	map "models/wh/glowb.png"
+}
+brightmap texture "models/wh/lit3a.png"
+{
+	map "models/wh/glowa.png"
+}
+brightmap texture "models/wh/lit3b.png"
+{
+	map "models/wh/glowb.png"
+}
+brightmap texture "models/wh/lit4a.png"
+{
+	map "models/wh/glowa.png"
+}
+brightmap texture "models/wh/lit4b.png"
+{
+	map "models/wh/glowb.png"
+}
+brightmap texture "models/wh/lit5a.png"
+{
+	map "models/wh/glowa.png"
+}
+brightmap texture "models/wh/lit5b.png"
+{
+	map "models/wh/glowb.png"
+}
+brightmap texture "models/wh/lit6a.png"
+{
+	map "models/wh/glowa.png"
+}
+brightmap texture "models/wh/lit6b.png"
+{
+	map "models/wh/glowb.png"
+}
+brightmap texture "models/wh/lit7a.png"
+{
+	map "models/wh/glowa.png"
+}
+brightmap texture "models/wh/lit7b.png"
+{
+	map "models/wh/glowb.png"
+}
+brightmap texture "models/wh/litda.png"
+{
+	map "models/wh/glowa.png"
+}
+brightmap texture "models/wh/litdb.png"
+{
+	map "models/wh/glowb.png"
+}

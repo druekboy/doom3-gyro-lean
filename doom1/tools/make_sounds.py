@@ -509,3 +509,41 @@ def fight():
     for a in (.4, .62, 1.5, 1.75, 1.9, 2.7, 2.95, 3.1, 3.25, 3.4): put(.22*filt(noise(T(.08)), 'high', 3000)*np.exp(-T(.08)/.015), a)
     return reverb(x, .9, .25, 3400)[:int(R*s)]
 save('doorfight', fight(), .95, 1.4)
+# a box as tall as you, from one foot to the other: wood, on concrete, and everything loose in it
+q = T(.7); save('boxfoot', reverb(mix((0, 1.1*kick(T(.4), 120, 40, .07)+.55*filt(noise(T(.4)), 'low', 900)*np.exp(-T(.4)/.03)), (0, .5*ring(q, ((96, 1), (171, .7), (263, .5), (412, .3)), .07)), (.012, .30*ring(T(.3), ((820, .7), (1370, .5), (2150, .3)), .03)), (.05, .16*ring(T(.3), ((3100, .7), (4300, .5)), .05)), (.09, .10*ring(T(.3), ((2700, .7), (5100, .4)), .06))), .5, .18, 3000)[:int(.7*R)], .9, 1.3)
+# ---- she is of stone, and she moves
+def scrape(s, f0, f1, grains, seed=5):
+    r = np.random.default_rng(seed); t = T(s); n = int(R*s); x = np.zeros(n)
+    for a in np.sort(r.uniform(0, s-.05, int(grains*s))): d = r.uniform(.008, .035); q = T(d); f_ = np.interp(a, (0, s), (f0, f1))*r.uniform(.6, 1.7); y = (np.sin(2*np.pi*f_*q)+.7*np.sin(2*np.pi*f_*2.31*q))*np.exp(-q/(d*.28))*r.uniform(.2, 1); i = int(a*R); x[i:i+len(y)] += y[:max(0, n-i)]
+    return (.55*x+.65*filt(noise(t), 'band', (180, 1500))*(.55+.45*np.sin(2*np.pi*np.cumsum(np.interp(t, (0, s), (9, 15)))/R)))*np.sin(np.pi*np.clip(t/s, 0, 1))**.7
+save('slither', reverb(scrape(.75, 240, 420, 90), .5, .14, 2600)[:int(.85*R)], .55, 1.1)
+save('slitherback', reverb(mix((0, scrape(.6, 380, 170, 90, 7)), (.33, .8*kick(T(.25), 110, 42, .06))), .5, .14, 2400)[:int(.8*R)], .55, 1.1)
+def rocks(s, many, seed=9, low=1.):
+    r = np.random.default_rng(seed); n = int(R*s); x = np.zeros(n)
+    for a in np.sort(r.beta(1.2, 2.2, many)*(s-.25)):
+        d = r.uniform(.05, .22); q = T(d); f_ = r.uniform(70, 620)*low; y = (sum(np.sin(2*np.pi*f_*m_*q+m_)*np.exp(-q/(d*.22/m_)) for m_ in (1, 1.83, 2.9))+.8*filt(noise(q), 'band', (300, 2800))*np.exp(-q/(d*.12)))*r.uniform(.15, 1)**1.5; i = int(a*R); x[i:i+len(y)] += y[:max(0, n-i)]
+    return x
+save('stonecrack', reverb(mix((0, 1.*kick(T(.35), 150, 45, .07)), (0, rocks(.45, 12, 3)), (0, .9*filt(noise(T(.12)), 'high', 1500)*np.exp(-T(.12)/.012))), .6, .2, 3600)[:int(.7*R)], .8, 1.4)
+save('stonefall', reverb(mix((0, 1.1*kick(T(.6), 120, 32, .14)), (0, rocks(1.7, 74, 4)), (.1, .35*filt(noise(T(1.3)), 'band', (200, 1400))*np.exp(-T(1.3)/.4))), 1., .26, 3200)[:int(2.1*R)], .9, 1.4)
+def purr(s, f0, f1, rate, throat, seed=2):
+    t = T(s); f_ = np.interp(t, (0, s*.3, s), (f0, f1, f0*.8)); ph = 2*np.pi*np.cumsum(f_*(1+.02*np.sin(2*np.pi*rate*t)))/R; x = saw(ph)*(.55+.45*np.sign(np.sin(2*np.pi*rate*t))*.6); return (.8*filt(x, 'band', (throat*.45, throat*1.5))+.5*filt(x, 'low', 260)+.3*filt(noise(t), 'band', (throat, throat*3)))*np.minimum(t/.08, 1)*np.minimum((s-t)/.35, 1)
+save('ladywakes', reverb(mix((0, .55*scrape(.5, 200, 330, 70, 11)), (.12, .9*purr(1.1, 58, 82, 23, 520))), 1.1, .3, 2600)[:int(1.6*R)], .7, 1.2)
+save('ladyrises', reverb(mix((0, .8*scrape(.6, 260, 620, 130, 12)), (.05, 1.1*purr(1.0, 74, 128, 31, 760)), (.05, .5*kick(T(.5), 90, 40, .12))), 1.2, .3, 3400)[:int(1.6*R)], .8, 1.4)
+def freed():
+    s = 2.1; bell = sum(.16*np.sin(2*np.pi*523.25*2**(k/12)*T(.9))*np.exp(-T(.9)/.3) for k in (0, 7, 12)); x = mix((0, 1.3*kick(T(.7), 210, 34, .16)), (0, rocks(1.1, 60, 6, 1.4)), (0, .9*filt(noise(T(.4)), 'high', 900)*np.exp(-T(.4)/.06)), (.04, 1.2*purr(1.3, 104, 208, 38, 1050)))
+    for i, k in enumerate((0, 4, 7, 12, 16, 19, 24, 28, 31, 36)): x = mix((0, x), (.05+i*.042, .22*square(2*np.pi*523.25*2**(k/12)*T(.16), .25)*np.exp(-T(.16)/.07)))
+    return reverb(mix((0, x), (.46, bell)), 1.2, .28, 6000)[:int(s*R)]
+save('ladyfreed', freed(), .95, 1.6)
+# ---- a coin finds its slot: it clicks against the metal; slides in; runs down inside, over a bend, and lands with the others
+C_ = ((2310, 1.), (3470, .7), (5230, .5), (7100, .28))
+save('slotclick', reverb(mix((0, .9*ring(T(.25), C_, .035)), (0, .5*ring(T(.2), ((640, 1), (1210, .6)), .02)), (.028, .35*ring(T(.15), C_, .02))), .3, .1, 7000)[:int(.35*R)], .6, 1.2)
+save('slotpush', reverb(mix((0, .5*filt(noise(T(.16)), 'band', (1800, 6000))*np.sin(np.pi*T(.16)/.16)**1.5), (.14, .8*ring(T(.3), ((410, 1), (930, .7), (2310, .5)), .04)), (.14, .5*kick(T(.12), 160, 70, .03))), .3, .1, 6000)[:int(.5*R)], .6, 1.2)
+def roll():
+    x = np.zeros(int(1.75*R)); r = np.random.default_rng(3)
+    def put(a, y, g): i = int(a*R); x[i:i+len(y)] += g*y[:max(0, len(x)-i)]
+    a = 0.
+    for k in range(17): put(a, ring(T(.09), tuple((f_*(1+.02*k), g_) for f_, g_ in C_[:3]), .012), .16+.012*k); a += .058*.955**k
+    put(a, ring(T(.3), ((520, 1), (1180, .7), (2310, .5)), .05), .55); put(a+.10, ring(T(.2), C_, .02), .25); a += .22
+    for k, g in enumerate((1., .5, .3, .16)): put(a, ring(T(.5), C_, .11), .8*g); put(a+.006, ring(T(.4), ((1890, 1), (2890, .7), (4410, .5)), .09), .5*g); put(a, kick(T(.2), 170, 70, .04), .35*g); a += (.13, .09, .06, .05)[k]
+    return reverb(filt(x, 'low', 5200), .8, .30, 3200)[:len(x)]
+save('slotroll', roll(), .75, 1.3)
