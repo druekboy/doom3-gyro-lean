@@ -88,6 +88,7 @@ class WhDesk : WhProp { States { Spawn: WDSK A -1; Stop; } }
 class WhScratch : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WSCR A -1; Stop; } }
 class WhStar : WhProp { Default { RenderStyle "Add"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPK A -1; Stop; } }
 class WhHalo : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WHAL A -1; Stop; } }
+class WhPool : WhProp { Default { RenderStyle "Add"; +FLATSPRITE +BRIGHT Alpha 0; } States { Spawn: WHAL A -1; Stop; } }
 class WhCone : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WCON A -1; Stop; } }
 class WhPaint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WPNT A -1; Stop; } }
 class WhThrough : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WTHR A -1; Stop; } }
@@ -98,8 +99,9 @@ class WhSocket : WhProp { States { Spawn: WSOC A -1; Stop; } }
 class WhDoor : WhProp { States { Spawn: WDOR A -1; Stop; } }
 class WhGlint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WGLI A -1; Stop; } }
 class WhSpirit : WhProp { Default { RenderStyle "Translucent"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPR ABCDEFGHI -1; Stop; } }
-class WhSign : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE Scale 1.3; } States { Spawn: WSGN ABCDE -1; Stop; } }
-class WhSignGlow : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 2.6; Alpha 0; } States { Spawn: WSGL A -1; Stop; } }
+class WhSign : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE Scale 1.3; } States { Spawn: WSGN ABCDEFGHIJK -1; Stop; } }
+class WhSignGlow : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 2.6; Alpha 0; } States { Spawn: WSGL ABCDEFG -1; Stop; } }
+class WhSignFloor : WhProp { Default { RenderStyle "Add"; +FLATSPRITE +BRIGHT Scale 4; Alpha 0; } States { Spawn: WSGL ABCDEFG -1; Stop; } }
 class WhDust : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WDUS ABC -1; Stop; } }
 class WhWeb : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE } States { Spawn: WWEB A -1; Stop; } }
 
@@ -275,9 +277,11 @@ class GleanHall : Thinker
 	WhThrough through;
 	WhSpirit spirit;
 	WhSign sign;					// what the place is called
-	WhSignGlow signGlow;
-	int signTic;
-	bool signOn;
+	WhSignGlow signGlow, signFlare;
+	WhSignFloor signFloor;
+	int signTic, litAt;
+	double signWash, goldWas;
+	bool signOn, signShown;			// (shown: the first time, and you were there)
 	WhGlow pane, tip;
 	int age;
 
@@ -514,6 +518,7 @@ class GleanHall : Thinker
 	void ShutGate(bool shut)
 	{
 		heave = shut ? 0 : HEAVED;
+		isSaving = false;
 		heaveDone = age - 200;
 		GateAt(shut ? 0 : 1, false);
 		plug.roll = 0;
@@ -564,6 +569,17 @@ class GleanHall : Thinker
 			p.flags = SPF_FULLBRIGHT;
 			p.color1 = random[HallFx](0, 2) ? 0xffb840 : 0xfff0c0;
 			p.startalpha = 1;
+			let mo = DoomPlayer(players[consoleplayer].mo);
+			for (int i = 0; mo && i < 5; i++)
+			{
+				// and some of it comes all the way to you
+				p.lifetime = random[HallFx](34, 48);
+				p.fadestep = 0.8 / p.lifetime;
+				p.size = frandom[HallFx](2, 4.6);
+				p.pos = (2196, GAP_Y + frandom[HallFx](-22, 22), frandom[HallFx](8, 74));
+				p.vel = (mo.pos + (frandom[HallFx](-60, 60), frandom[HallFx](-60, 60), frandom[HallFx](14, 60)) - p.pos) / p.lifetime;
+				Level.SpawnParticle(p);
+			}
 			for (int i = 0; i < 4; i++)
 			{
 				p.pos = (2196 + frandom[HallFx](-4, 6), GAP_Y + (random[HallFx](0, 1) ? 19 : -19) + frandom[HallFx](-3, 3), frandom[HallFx](2, 74));
@@ -586,10 +602,28 @@ class GleanHall : Thinker
 		double near = mo ? clamp(1 - mo.Distance2D(plug) / 1200, 0.1, 1) : 0;
 		if (mo) mo.A_QuakeEx(3 * near, 3 * near, 3 * near, 14, 0, 64, "", QF_SCALEDOWN);
 		GleanArcade.Bits((2200, GAP_Y, 40), 0, 3, 3, 20, 26, 3);
+		if (mo) mo.HelpBlow(n);
+		// a ring over the floor
+		FSpawnParticleParams p;
+		p.style = STYLE_Add;
+		p.flags = SPF_FULLBRIGHT;
+		p.startalpha = 1;
+		p.lifetime = 34;
+		p.fadestep = 1 / 34.;
+		for (int i = 0; i < 70 + 45 * n; i++)
+		{
+			p.color1 = i % 3 ? 0xffb840 : 0xfff0c0;
+			p.size = frandom[HallFx](3, 6 + 2 * n);
+			p.pos = (2204, GAP_Y, 3 + frandom[HallFx](0, 10 + 14 * n));
+			p.vel = (Actor.AngleToVector(frandom[HallFx](-100, 90), frandom[HallFx](0.92, 1.06) * (15 + 6 * n)), frandom[HallFx](0, 0.5));
+			Level.SpawnParticle(p);
+		}
 		for (int i = 0; i < front.Size(); i++) if (front[i].Distance2D(plug) < 260) front[i].pressed = 16 + random[HallFx](0, 12);
 	}
 	Array<WhProp> scratches;
-	WhHalo halo;
+	WhHalo halo, burst;				// (the big one: when she comes in the middle of a fight)
+	WhPool pool;
+	bool isSaving;
 	WhGlow blaze;
 	WhSpirit herself;				// for a moment you see who it was
 
@@ -604,7 +638,8 @@ class GleanHall : Thinker
 		h.big = WhBig(h.Prop("WhBig", (BIG_X, 0, 0), 180));
 		h.sign = WhSign(h.Prop("WhSign", (SIGN_X, 0, 152), 180));
 		h.signGlow = WhSignGlow(h.Prop("WhSignGlow", (SIGN_X - 2, 0, 152), 180));
-		h.signOn = true;
+		h.signFlare = WhSignGlow(h.Prop("WhSignGlow", (SIGN_X - 4, 0, 152), 180));
+		h.signFloor = WhSignFloor(h.Prop("WhSignFloor", (SIGN_X - 70, 0, 1), 180));
 		h.Prop("WhSign", (SIGN_X + 1.6, 0, 152), 0).frame = 4;
 		h.desk = WhDesk(h.Prop("WhDesk", (DESK_X, 0, 0), 180));
 		h.draco = WhDraco(h.Prop("WhDraco", (DRACO_X, DRACO_Y, 0), DRACO_WAY));
@@ -631,6 +666,8 @@ class GleanHall : Thinker
 		h.spill = WhGlow(Actor.Spawn("WhGlow", (GAP_X - 60, GAP_Y, 24), NO_REPLACE));
 		h.star.tint = h.spill.tint = Color(255, 255, 196, 88);
 		h.halo = WhHalo(h.Prop("WhHalo", (GAP_X + 26, GAP_Y, 38), 0));
+		h.burst = WhHalo(h.Prop("WhHalo", (GAP_X + 96, GAP_Y, 52), 0));
+		h.pool = WhPool(h.Prop("WhPool", (GAP_X + 250, GAP_Y - 90, 2), 0));
 		h.blaze = WhGlow(Actor.Spawn("WhGlow", (GAP_X + 78, GAP_Y, 26), NO_REPLACE));
 		h.blaze.tint = Color(255, 255, 178, 60);
 		h.ShutGate(false);
@@ -663,11 +700,119 @@ class GleanHall : Thinker
 	}
 
 	void Warm(Color how) { for (int i = 0; i < Level.sectors.Size(); i++) Level.sectors[i].SetColor(how, 0); }
-	void Bright(int lit)
+	void Bright(int to)
 	{
+		litAt = to;
 		for (int i = 0; i < Level.sectors.Size(); i++) {
-			Level.sectors[i].SetLightLevel(lit);
+			Level.sectors[i].SetLightLevel(to);
 			Level.sectors[i].SetPlaneLight(Sector.ceiling, -18);
+		}
+	}
+
+	// DRACEA. The first time it is dead until you are close to it, everything else has gone out and you have it on your screen. Then it comes on,
+	// letter by letter, swells, and all the hall is in its light. After that it is lit as long as everybody is happy
+	const SIGN_STEP = 3;			// tics from one letter to the next
+	const SIGN_ALL = SIGN_STEP * 6 + 3;
+	const SIGN_RISE = 10.;
+	const SIGN_HOLD = 34;
+	const SIGN_FALL = 60.;
+	private void SignThink(DoomPlayer mo)
+	{
+		if (!sign) return;
+		bool hall = mo.hopScene == DoomPlayer.SCENE_Hall;
+		if (hall && !signShown && mo.SignDue()) signShown = true;
+		bool on = mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopPlaying && !hall || hall && signShown;
+		if (age < 4)
+		{
+			signOn = on;			// (it has been like that for years)
+			signTic = 9999;
+		}
+		if (on != signOn)
+		{
+			signOn = on;
+			signTic = 0;
+			if (!hall || !on) sign.A_StartSound(on ? "glean/tubeon" : "glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3, on ? 0.6 : 0.5);
+			if (!on) sign.A_StopSound(CHAN_BODY);
+		}
+		signTic++;
+		double swell = 0;
+		int dies = random[HallFx](0, 9), was = sign.frame;
+		if (hall && on && signTic < SIGN_ALL)
+		{
+			// one after the other, and each one jumps before it holds
+			int k = min(5, (signTic - 1) / SIGN_STEP), in_ = (signTic - 1) % SIGN_STEP;
+			sign.frame = in_ == 1 && k < 5 ? (k ? 4 + k : 0) : 5 + k;
+			signGlow.frame = 1 + k;
+			signGlow.alpha = in_ == 0 ? 1 : 0.6;
+			if (signTic <= SIGN_STEP * 6 && in_ == 0)
+			{
+				sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.25, 0.62 + 0.09 * k);
+				SignSparks((SIGN_X - 3, (125 - 35 - 35.6 * k) * 1.3, 150), 6);
+			}
+		}
+		else
+		{
+			if (on) sign.frame = hall || signTic >= 40 ? (signTic % 260 > 240 && dies < 5 ? 2 : 1) : dies < 4 ? 3 : 1;
+			else sign.frame = signTic < 46 ? (dies < 6 - signTic / 10 ? (dies & 1 ? 2 : 3) : 0) : !hall && signTic % 497 > 490 && dies < 4 ? 3 : 0;		// something in it still tries
+			if (!on && signTic >= 46 && was == 0 && sign.frame == 3) sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 0.6, 0.6, 0.7);
+			signGlow.frame = 0;
+			signGlow.alpha = sign.frame == 1 ? 0.85 + 0.06 * sin(signTic * 31) : sign.frame == 2 ? 0.7 : sign.frame == 3 ? 0.25 : 0;
+			if (hall && on)
+			{
+				int u = signTic - SIGN_ALL;
+				if (u == 0)
+				{
+					sign.A_StartSound("glean/signswell", CHAN_AUTO, CHANF_DEFAULT, 1, 0.15);
+					sign.A_StartSound("glean/signhum", CHAN_BODY, CHANF_LOOPING, 0.5, 0.9);
+					mo.A_QuakeEx(1.5, 1.5, 1.5, 26, 0, 64, "", QF_SCALEDOWN);
+					for (int i = 0; i < 9; i++) SignSparks((SIGN_X - 3, -150 + 37 * i, i & 1 ? 194 : 112), 4);
+				}
+				double k = clamp(u / SIGN_RISE, 0, 1);
+				swell = u < SIGN_RISE + SIGN_HOLD ? 1 - (1 - k) ** 3 + 0.12 * sin((u - SIGN_RISE) * 21) * k : max(0, 1 - (u - SIGN_RISE - SIGN_HOLD) / SIGN_FALL) ** 1.6;
+				// it breathes from then on
+				if (u > SIGN_RISE + SIGN_HOLD + SIGN_FALL) swell = 0.13 * (1 + sin(u * 2.6 - 90));
+				if (sign.frame == 1) signGlow.alpha = 0.86 - 0.2 * min(1, swell);		// (it gets bigger, not whiter: you have to be able to read it)
+			}
+		}
+		sign.bBright = sign.frame != 0;
+		double size = 1.3 * (1 + 0.05 * swell), wide = 2.6 * (1 + 0.32 * swell), far = 2.6 * (1.1 + 0.95 * swell);
+		sign.scale = (size, size);
+		signGlow.scale = (wide, wide);
+		signFlare.scale = (far, far);
+		signFlare.alpha = clamp(0.5 * swell, 0, 1);
+		signFloor.frame = signGlow.frame;
+		signFloor.alpha = hall && on ? signGlow.alpha * (0.3 + 0.5 * swell) : 0;
+		// what it does to the room: first it takes, then it gives
+		double wash = hall && on ? (signTic < SIGN_ALL ? -min(1, signTic / 9.) : 0.16 + 0.84 * swell) : 0;
+		if (abs(wash - signWash) > 0.004)
+		{
+			signWash = wash;
+			for (int i = 0; i < Level.sectors.Size(); i++)
+			{
+				let s = Level.sectors[i];
+				double near_ = clamp(1.25 - (s.centerspot - (SIGN_X, 0)).Length() / 1500, 0, 1), k = max(0, wash) * near_;
+				s.SetColor(Color(255, int(255 - 40 * k), int(255 - 130 * k), 255), 0);
+				s.SetLightLevel(int(wash < 0 ? litAt * (1 + 0.45 * wash) : litAt + 80 * k));
+			}
+		}
+	}
+
+	private void SignSparks(Vector3 at, int many)
+	{
+		FSpawnParticleParams p;
+		p.style = STYLE_Add;
+		p.flags = SPF_FULLBRIGHT;
+		p.startalpha = 1;
+		p.accel = (0, 0, -0.42);
+		for (int i = 0; i < many; i++)
+		{
+			p.color1 = at.z == 150 ? (random[HallFx](0, 2) ? 0xd070ff : 0xffffff) : random[HallFx](0, 2) ? 0x90ff60 : 0xffffff;
+			p.pos = at + (0, frandom[HallFx](-14, 14), frandom[HallFx](-16, 16));
+			p.vel = (frandom[HallFx](-3.2, 0), frandom[HallFx](-1.8, 1.8), frandom[HallFx](-1, 3));
+			p.lifetime = random[HallFx](18, 34);
+			p.fadestep = 0.032;
+			p.size = frandom[HallFx](1.6, 3.4);
+			Level.SpawnParticle(p);
 		}
 	}
 
@@ -705,24 +850,7 @@ class GleanHall : Thinker
 				g.want = on ? (c.glass == WhCab.GLASS_Play ? 74 : 82) : 0;
 			}
 		}
-		// DRACEA. It is lit as long as everybody is happy
-		if (sign)
-		{
-			bool on = mo.hopPlaying || mo.hopScene == DoomPlayer.SCENE_Rewind;
-			if (on != signOn)
-			{
-				signOn = on;
-				signTic = 0;
-				sign.A_StartSound(on ? "glean/tubeon" : "glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3, on ? 0.6 : 0.5);
-			}
-			signTic++;
-			int dies = random[HallFx](0, 9), was = sign.frame;
-			if (on) sign.frame = signTic < 40 ? (dies < 4 ? 3 : 1) : signTic % 260 > 240 && dies < 5 ? 2 : 1;
-			else sign.frame = signTic < 46 ? (dies < 6 - signTic / 10 ? (dies & 1 ? 2 : 3) : 0) : signTic % 497 > 490 && dies < 4 ? 3 : 0;		// something in it still tries
-			if (!on && signTic >= 46 && was == 0 && sign.frame == 3) sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 0.6, 0.6, 0.7);
-			sign.bBright = sign.frame != 0;
-			signGlow.alpha = sign.frame == 1 ? 0.85 + 0.06 * sin(signTic * 31) : sign.frame == 2 ? 0.7 : sign.frame == 3 ? 0.25 : 0;
-		}
+		SignThink(mo);
 		// the one lamp over the desk, and its old monitor
 		lamp.tint = mo.hopDesk ? Color(255, 214, 224, 206) : Color(255, 190, 150, 100);
 		lamp.want = mo.hopFightEnd > 0 ? 0 : mo.hopDesk ? 190 : 150;
@@ -740,12 +868,34 @@ class GleanHall : Thinker
 			if (c == 1) halo.A_StartSound("glean/thoughtgone", CHAN_AUTO, CHANF_DEFAULT, 0.8, 0.35, 0.75);
 			beat = max(beat, 0.55 * sin(180 * clamp(c / 70., 0, 1)));
 		}
+		// (in a fight it stays: that is where you can go)
+		if (isSaving && heave >= HEAVED && mo.hopScene == DoomPlayer.SCENE_Again) beat = max(beat, 0.24 + 0.05 * sin(age * 6));
 		bool now = heave > 0 && since < 40;
 		double swell = now ? clamp(heave / 40., 0, 1) * (heave < HEAVED ? 1 : clamp((40 - since) / 40., 0, 1)) : 0;
 		halo.alpha = min(1, swell * 0.35 + 0.9 * beat);
 		double big_ = 0.7 + 0.5 * swell + 1.1 * beat;
 		halo.scale = (big_, big_);
 		blaze.want = 120 * swell + 260 * beat;
+		// in the middle of a fight you have to see it from wherever you are
+		double blast = isSaving ? max(0.34 * swell, beat) : 0;
+		double wide = 1.4 + 5.2 * blast + 0.25 * sin(age * 23) * blast;
+		burst.scale = (wide, wide);
+		burst.alpha = min(1, 1.15 * blast);
+		pool.scale = (3 + 9 * blast, 3 + 9 * blast);
+		pool.alpha = min(1, 0.95 * blast);
+		// all of the hall is in it (whoever has the lights turned off sees that, too)
+		double gold = min(1, (isSaving ? 0.42 : 0.3) * swell + (isSaving ? 1 : 0.9) * beat);
+		if (gold > 0.004 || goldWas > 0)
+		{
+			goldWas = gold > 0.004 ? gold : 0;
+			for (int i = 0; i < Level.sectors.Size(); i++)
+			{
+				let s = Level.sectors[i];
+				double k = goldWas * clamp(1.3 - (s.centerspot - (GAP_X, GAP_Y)).Length() / 1900, 0.3, 1);
+				s.SetColor(Color(255, 255, int(255 - 66 * k), int(255 - 190 * k)), 0);
+				s.SetLightLevel(min(255, int(litAt * (1 - 0.6 * swell * (1 - k)) + (isSaving ? 215 : 120) * k)));
+			}
+		}
 		if (blaze.want > blaze.now) blaze.now = blaze.want;
 		if (heave == Heaves[2] && !herself)
 		{
@@ -871,7 +1021,7 @@ extend class DoomPlayer
 		hopFound = 0;
 		HallBack();						// there was no save to load
 		hopBeat = hopBeatWait = hopDesk = hopFight = 0;
-		hopShotOne = hopBrokeAll = false;
+		hopShotOne = hopBrokeAll = hopDark = false;
 		hopBroke = hopBrokeSaid = hopClap = 0;
 		hopNotice = hopGamed = 0;
 		for (int i = 0; i < 8; i++) hopLongSaid[i] = false;
@@ -934,6 +1084,34 @@ extend class DoomPlayer
 	}
 
 	// the first walk: its life, from the beginning
+	// The power goes. In any case before you get to the sign: that has to come out of the dark
+	bool hopDark;
+	int hopDarkTic;
+	private void HallOut()
+	{
+		hopDark = true;
+		hopDarkTic = Level.maptime;
+		hopPlaying = false;
+		if (hopGame) hopGame.tic = 0;
+		A_StartSound("glean/screensoff", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+		A_StopSound(CHAN_7);
+		hopHall.Power(false);
+		hopHall.Bright(84);
+	}
+
+	// close to it, and all of it is on your screen. Whoever is faster sees it from further away, so that there is time for all of it
+	const SIGN_NEAR = 290.;
+	const SIGN_AHEAD = 40.;			// tics of your way
+	bool SignDue()
+	{
+		if (!hopDark || Level.maptime < hopDarkTic + 30) return false;
+		double d = GleanHall.SIGN_X - pos.x, half = player.FOV / 2;
+		if (d < 130) return true;		// (you haven't looked: then it is above you)
+		if (d > min(900, SIGN_NEAR + SIGN_AHEAD * vel.xy.Length())) return false;
+		for (int i = -1; i <= 1; i += 2) if (abs(deltaangle(angle, VectorAngle(d, i * 150 - pos.y))) > half) return false;
+		return atan((206 - pos.z - 41) * 1.2 / d) + pitch < atan(tan(half) * 0.75);
+	}
+
 	private void HallThink()
 	{
 		int t = hopSceneTic;
@@ -951,19 +1129,15 @@ extend class DoomPlayer
 			return;
 		}
 		if (t == HALL_WAKE) A_SetRoll(0);
+		if (!hopDark && hopBeat < 3 && pos.x > GleanHall.SIGN_X - 900) HallOut();
 		switch (hopBeat)
 		{
 		case 0: if (t > 210 || pos.x > -300) Beat(SAY_Stood); break;
 		case 1: if (Quiet(70)) Beat(SAY_Queued); break;
 		case 2:
-			if (pos.x < -60 || !Quiet(140)) break;
+			if (pos.x < -60 || !Quiet(hopDark ? 56 : 140)) break;
 			// it stops
-			hopPlaying = false;
-			if (hopGame) hopGame.tic = 0;
-			A_StartSound("glean/screensoff", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
-			A_StopSound(CHAN_7);
-			hopHall.Power(false);
-			hopHall.Bright(84);
+			if (!hopDark) HallOut();
 			hopBeat = 3;
 			hopBeatWait = 0;
 			break;
@@ -1065,6 +1239,20 @@ extend class DoomPlayer
 				int from = int(k * 5);
 				if (SwarmCount() < SWARM_MOST) HallCrawl(who[min(11, random[Hall](from, from + 3 + int(k * 3)))], f < 200);
 				hopFightNext = f + int(again ? 80 - 66 * k : 34 - 24 * k);
+			}
+			if (hopTries == 2)
+			{
+				if (f > SAVE_LATEST) HelpStart();
+				// (even his song holds its breath)
+				int h = hopHall.heave;
+				if (h > 0) hopTapeGain = h < GleanHall.HEAVED ? max(0.22, hopTapeGain - 0.03) : min(0.8, hopTapeGain + 0.006);
+				if (h == GleanHall.HEAVED && hopHall.isSaving && hopHall.age - hopHall.heaveDone == 40) Pane(PANE_Tremble);
+				if (h == GleanHall.HEAVED && !hopSaved && hopHall.age - hopHall.heaveDone > 90)
+				{
+					hopSaved = true;
+					SwarmFear(false);
+				}
+				if (h < GleanHall.HEAVED) return;
 			}
 			if (f > long_ || left == 0) hopFightEnd = f;
 			return;
@@ -1298,6 +1486,7 @@ extend class DoomPlayer
 		player.damagecount = player.bonuscount = 0;
 		WayClear();
 		hopBig = null;
+		hopSaved = false;
 		hopBigTic = hopFight = hopFightEnd = hopFightNext = 0;
 		hopDoomed = hopPlaying = false;
 		DeskSet(DESK_Off);
@@ -1365,10 +1554,9 @@ extend class DoomPlayer
 	int hopFound;			// how much of the far corner it has had to talk about, in all your tries
 	private void HallSearch()
 	{
-		bool quiet = !hopSayNext.Size() && (!hopSaying || hopSaying.HasRead());
-		if (hopTries == 2 && pos.x > 2262) hopHall.HeaveStart();
+		bool quiet = !hopSayNext.Size() && (!hopSaying || hopSaying.HasRead()) && !Laughing() && !hopLaugh;
 		// (he has heard it, too)
-		if (hopTries == 2 && hopHall.heave >= GleanHall.HEAVED && !hopDenied && quiet && hopFight <= 0) { hopDenied = true; Say(SAY_Nothing, true); return; }
+		if (hopTries == 2 && hopHall.heave >= GleanHall.HEAVED && !hopDenied && quiet && hopFightEnd == 0) { hopDenied = true; Say(SAY_Nothing, true); return; }
 		bool lanes = pos.y > 330 && pos.x < 2420;
 		if (hopFound == 0 && lanes && quiet) { Say(SAY_Quarter, true); hopFound = 1; hopFoundTic = 0; }
 		else if (hopFound == 1 && quiet && ++hopFoundTic > 90) { Say(SAY_Never, true); hopFound = 2; hopFoundTic = 0; }
@@ -1383,7 +1571,7 @@ extend class DoomPlayer
 		if (pos.x < GleanHall.MOUTH_X - 60 && pos.y > 330) DracoStart();
 	}
 	int hopFoundTic;
-	bool hopDenied;
+	bool hopDenied, hopSaved;
 }
 
 // a row that goes over

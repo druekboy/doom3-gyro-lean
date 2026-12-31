@@ -39,3 +39,11 @@ t = T(.6); save('spit', .8*filt(noise(t), 'band', (300, 1600))*np.exp(-t/.10)+.8
 t = T(.75); save('wingbeat', filt(noise(t), 'low', 520)*np.sin(np.pi*np.clip(t/.55, 0, 1))**2*1.4+.4*np.sin(glide(t, 60, 32, .2))*np.sin(np.pi*np.clip(t/.5, 0, 1))**2, .85, 1.2)
 # the hole shuts: everything that ever came out of it goes back in, and the last bit clicks
 s = 2.6; t = T(s); x = filt(noise(t), 'band', (200, 2600))*(t/s)**3+.8*crush(square(2*np.pi*np.cumsum(80*2**(4.2*(t/s)**2))/R, .3), 5, 3)*(t/s)**2*.7; x = np.r_[x*np.minimum((s-t)/.012, 1), np.zeros(int(R*1.4))]; lay(x, s+.02, 1.3*np.sin(glide(T(.6), 160, 30, .06))*np.exp(-T(.6)/.14)); lay(x, s+.05, bell(1174.7, 1.2), .35); save('tearshut', room(x, 1.8, .35, 3500), .95, 1.2)
+# the sign of the place: a relay, a chord that opens up like a door, and the transformer behind it that stays
+s = 4.2; t = T(s); up = 1-np.exp(-t/.16); op = np.minimum(t/.34, 1)**2*np.exp(-np.maximum(t-1.5, 0)/.9); x = np.zeros_like(t)
+for f, g in ((55, 1.), (110, .9), (164.8, .6), (220, .6), (277.2, .45), (329.6, .4), (440, .28)): x += g*sum(saw(2*np.pi*np.cumsum(f*(1+d)*(.94+.06*up))/R) for d in (-.004, .0015, .005))/3
+x = (filt(x, 'low', 420)*.9*np.minimum(t/.1, 1)*np.exp(-np.maximum(t-1.7, 0)/1.)+filt(x, 'band', (420, 3400))*op*(1+.25*np.sin(2*np.pi*6.1*t)))*.6
+lay(x, 0, 1.6*np.sin(glide(T(.9), 105, 38, .08))*np.exp(-T(.9)/.22)); lay(x, 0, .5*click(T(.05)))
+for i, f in enumerate((880, 1108.7, 1318.5, 1760)): lay(x, .12+.07*i, bell(f, 1.7), .16)
+save('signswell', room(x*np.minimum((s-t)/.4, 1), 2.2, .45, 5000), .95, 1.2)
+t = T(6.); save('signhum', (filt(saw(2*np.pi*100*t)*.6+square(2*np.pi*50*t, .5)*.35, 'band', (80, 1400))+.10*np.sin(2*np.pi*3000*t)*(.5+.5*np.sin(2*np.pi*100*t))+.18*np.sin(2*np.pi*200*t))[2*R:4*R], .35, .7, True)

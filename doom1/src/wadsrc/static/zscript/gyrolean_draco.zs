@@ -181,7 +181,7 @@ extend class DoomPlayer
 		hopCoin.home = at.xy;
 		hopCoin.angle = frandom[Hall](0, 360);
 		hopCoins.Push(hopCoin);
-		A_StartSound("glean/starlight", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NONE, 0.9 + 0.12 * hopCoins.Size());
+		A_StartSound("glean/starlight", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NONE, 0.9 + 0.12 * (hopCoins.Size() + (hopStage == STAGE_One)));
 	}
 
 	// You walk over them, and they are what you hold: a weapon like any other, with as many shots. You throw it (and fetch it), or you
@@ -595,18 +595,19 @@ extend class DoomPlayer
 			break;
 		case STAGE_Insert:
 			if (t % 24 == 1 && t < 200) A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE, 1.5);
-			// one, and another, and another
-			if (t == 2) CoinFall(64, 16);
-			if (t == 78) CoinFall(58, -34);
-			if (t == 128) CoinFall(84, -6);
+			// one. Only one: see what it does
+			if (t == 2) CoinFall(64, 6);
 			if (hopStageBeat == 0 && t > 84) Line_(SAY_Where);
-			else if (hopStageBeat == 1 && t > 160 && Quiet(40)) Line_(SAY_Who);
-			if (CoinDeal(16, t > 128 && (hopStageBeat > 0 && Quiet(0, false)))) Power(STAGE_One, 1);
+			if (CoinDeal(16, t > 100 && (hopStageBeat > 0 && Quiet(0, false)))) Power(STAGE_One, 1);
 			break;
 		case STAGE_One:
 			if (t == 30) hopHall.draco.A_StartSound("glean/hum1", CHAN_BODY, CHANF_LOOPING, 0.55, 0.5);
-			if (hopStageBeat == 0 && t == 104) Line_(SAY_Ha);
-			if (CoinDeal(16, t > 104 && Quiet(0, false))) Power(STAGE_Two, 2);
+			// it has taken that one, and he thinks that was it. There are more where it came from
+			if (hopStageBeat == 0 && t == 40) Line_(SAY_Ha);
+			if (t == 84) CoinFall(58, -30);
+			if (t == 110) CoinFall(72, 28);
+			if (hopStageBeat == 1 && t > 132) Line_(SAY_Who);
+			if (CoinDeal(16, hopStageBeat > 1 && Quiet(0, false))) Power(STAGE_Two, 2);
 			break;
 		case STAGE_Two:
 			// for a moment it has all of them

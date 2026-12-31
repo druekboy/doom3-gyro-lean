@@ -39,3 +39,8 @@ def behind():
     for x, y in ((101, 31), (149, 31), (101, 53)): a[np.hypot(xx-x, yy-y) < 1.6] = (140, 134, 126)
     c = 42+16*np.sin((xx-154)/30.); z = (np.abs(yy-c) < 1.6) & (xx > 153) & (xx < 238); a[z] = (12, 11, 14); z = (np.abs(yy-c+1.2) < .7) & (xx > 153) & (xx < 238); a[z] = (70, 64, 74); o[..., :3] = np.round(np.clip(a, 0, 255)/9)*9; return np.clip(o, 0, 255).astype('uint8')
 save('WSGNE0', behind(), (W//2, H//2))
+
+# it comes on: one letter after the other, then the lines. And what each of these throws into the air
+def halo(dl, line):
+    z = np.zeros((H+2*P, W+2*P, 3)); z[P:-P, P:-P] = np.exp(-(dl/3)**2)[..., None]*np.array(VI)+(np.exp(-(bar/3)**2)[..., None]*np.array(GR) if line else 0); g = sum(np.stack([gaussian_filter(z[..., k], s) for k in range(3)], -1)*w for s, w in ((5, .5), (13, .9), (26, 1.1))); g = np.floor(np.clip(g, 0, 255)/8)*8; o = np.zeros((*g.shape[:2], 4), 'uint8'); o[..., :3] = g; o[..., 3] = 255; return o[::2, ::2]
+for n in range(6): save(f'WSGN{"FGHIJK"[n]}0', sign(range(n+1), False), (W//2, H//2)); o = halo(np.minimum.reduce(D[:n+1]), False); save(f'WSGL{"BCDEFG"[n]}0', o, (o.shape[1]//2, o.shape[0]//2))
