@@ -750,7 +750,7 @@ class GleanHall : Thinker
 		}
 		// the power goes: that is the end of it, for a moment. But it has always been a stubborn one
 		int out_ = mo.hopDark ? Level.maptime - mo.hopDarkTic : -1;
-		double d = mo.Distance2D(sign), hear = clamp(1.25 - d / 2200, 0.15, 1);
+		double d = mo.Distance2D(sign), hear = clamp((1100 - d) / 700, 0, 1) ** 1.5;		// (you see it from far away. You only hear it when you are nearly there)
 		int lit = 0;
 		for (int i = 0; i < 6; i++) if (signDoes[i] != AILS_Dead) lit++;
 		for (int i = 0; i < 6; i++)
@@ -776,7 +776,7 @@ class GleanHall : Thinker
 				signFor[i] = does == AILS_Dead ? random[HallFx](10, 64) : does == AILS_Jumps ? random[HallFx](7, 20) : does == AILS_Dim ? random[HallFx](14, 50) : random[HallFx](8, 44);
 				if (does == AILS_On || was == AILS_On)
 				{
-					sign.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, (does == AILS_On ? 0.6 : 0.3) * hear, 0.2, frandom[HallFx](0.92, 1.12));
+					if (hear > 0) sign.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, (does == AILS_On ? 0.6 : 0.3) * hear, 0.2, frandom[HallFx](0.92, 1.12));
 					if (does == AILS_On && d < 1500 && random[HallFx](0, 1)) SignSparks((SIGN_X - 3, (125 - 35 - 35.6 * i) * 1.3, 150), 3);
 				}
 			}
@@ -850,7 +850,7 @@ class GleanHall : Thinker
 		int dies = random[HallFx](0, 9), was = sign.frame;
 		if (on) sign.frame = signTic < 40 ? (dies < 4 ? 3 : 1) : signTic % 260 > 240 && dies < 5 ? 2 : 1;
 		else sign.frame = hall ? 0 : signTic < 46 ? (dies < 6 - signTic / 10 ? (dies & 1 ? 2 : 3) : 0) : signTic % 497 > 490 && dies < 4 ? 3 : 0;		// something in it still tries
-		if (!on && signTic >= 46 && was == 0 && sign.frame == 3) sign.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, 0.5, 0.6);
+		if (!on && signTic >= 46 && was == 0 && sign.frame == 3) sign.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, 0.5, 1.2);
 		// (every time it jumps on its way there the glass rings)
 		if (on && signTic < 40 && was != 1 && sign.frame == 1) sign.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, 0.45, 0.3, frandom[HallFx](0.95, 1.1));
 		sign.bBright = sign.frame != 0;
