@@ -84,6 +84,7 @@ extend class DoomPlayer
 		SceneSet(SCENE_Draco);
 		hopDoomed = false;
 		hopTapeRate = 0;
+		hopPoured = 0;
 		Stage(STAGE_See);
 		hopHall.All(WhCab.GLASS_Hall);
 		hopHall.Bright(70);
@@ -112,7 +113,10 @@ extend class DoomPlayer
 	// Two of three are in. He has shouted, and that didn't help: now he throws whatever he has left, out of every glass there is
 	// around you. It is a lot, and there is nothing behind it
 	const SPILL_AT = 196;
-	int hopPourNext;
+	const POUR_MOST = 2;			// so many at once ...
+	const POUR_ALL = 5;				// ... so many altogether ...
+	const POUR_WAIT = 90;			// ... and so long from one to the next
+	int hopPourNext, hopPoured;
 	private void Pour()
 	{
 		int t = hopStageTic - SPILL_AT;
@@ -126,9 +130,10 @@ extend class DoomPlayer
 				hopHall.front[i].pressed = 30 + random[Hall](0, 40);
 			}
 		}
-		// one, and another, and soon there is no counting them
-		if (t < 18 || Level.maptime < hopPourNext || SwarmCount() >= 18) return;
-		hopPourNext = Level.maptime + max(6, 26 - (t - 18) / 8);
+		// It isn't much: he has nothing left. (There is something better to look at in here)
+		if (t < 40 || hopPoured >= POUR_ALL || Level.maptime < hopPourNext || SwarmCount() >= POUR_MOST) return;
+		hopPourNext = Level.maptime + POUR_WAIT;
+		hopPoured++;
 		Array<WhCab> ok;
 		for (int i = 0; i < hopHall.front.Size(); i++)
 		{
@@ -139,28 +144,29 @@ extend class DoomPlayer
 			if (abs(deltaangle(angle, AngleTo(c))) < 50) ok.Push(c);		// sooner where you can see it
 		}
 		if (ok.Size() == 0) return;
-		static const class<Actor> who[] = { "Zombieman", "DoomImp", "ShotgunGuy", "DoomImp", "Demon", "LostSoul" };
 		let c = ok[random[Hall](0, ok.Size() - 1)];
 		c.Show(WhCab.GLASS_Hall);
-		GleanCrawler.Begin(c, who[random[Hall](0, 5)]).weak = true;
+		GleanCrawler.Begin(c, "Zombieman").weak = true;
 	}
 
 	// they come again when it is loud in here, right outside the gap; or when you go back to look for them
 	private void DracoCrowd()
 	{
-		bool back = hopStage != STAGE_In, pours = hopStage == STAGE_Two && hopStageTic > SPILL_AT && hopPut <= PUT_WAIT;
+		// with the third coin in there is nobody but you and her
+		if (hopStage == STAGE_In) return;
+		bool pours = hopStage == STAGE_Two && hopStageTic > SPILL_AT && hopPut <= PUT_WAIT;
 		if (pours)
 		{
 			Pour();
 			return;
 		}
-		if (hopSceneTic % 14 || SwarmCount() >= 12 || back && pos.x < 2190) return;
+		if (hopSceneTic % 14 || SwarmCount() >= 12 || pos.x < 2190) return;
 		Array<WhCab> ok;
 		for (int i = 0; i < hopHall.front.Size(); i++)
 		{
 			let c = hopHall.front[i];
 			if (c.pressed > 0 || c.broken) continue;
-			if (back ? c.pos.x > 2200 : c.pos.y > 300 && c.pos.x > GleanHall.MOUTH_X && c.pos.x < 1900) ok.Push(c);
+			if (c.pos.x > 2200) ok.Push(c);
 		}
 		if (ok.Size() == 0) return;
 		static const class<Actor> who[] = { "Zombieman", "DoomImp", "Demon", "ShotgunGuy", "DoomImp", "Demon" };

@@ -99,10 +99,10 @@ class WhSocket : WhProp { States { Spawn: WSOC A -1; Stop; } }
 class WhDoor : WhProp { States { Spawn: WDOR A -1; Stop; } }
 class WhGlint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WGLI A -1; Stop; } }
 class WhSpirit : WhProp { Default { RenderStyle "Translucent"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPR ABCDEFGHI -1; Stop; } }
-class WhSign : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE Scale 1.3; } States { Spawn: WSGN ABCDEFGHIJK -1; Stop; } }
-class WhSignGlow : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 2.6; Alpha 0; } States { Spawn: WSGL ABCDEFG -1; Stop; } }
+class WhSign : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE Scale 1.3; } States { Spawn: WSGN ABCDE -1; Stop; } }
+class WhSignGlow : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 2.6; Alpha 0; } States { Spawn: WSGL A -1; Stop; } }
 class WhSignLetter : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 1.3; Alpha 0; } States { Spawn: WSLT ABCDEF -1; Stop; } }
-class WhSignFloor : WhProp { Default { RenderStyle "Add"; +FLATSPRITE +BRIGHT Scale 4; Alpha 0; } States { Spawn: WSGL ABCDEFG -1; Stop; } }
+class WhSignFloor : WhProp { Default { RenderStyle "Add"; Alpha 0; } States { Spawn: WSGL A -1; Stop; } }		// (only in old saves)
 class WhDust : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WDUS ABC -1; Stop; } }
 class WhWeb : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE } States { Spawn: WWEB A -1; Stop; } }
 
@@ -283,7 +283,7 @@ class GleanHall : Thinker
 	WhSignLetter signLetter[6];		// as long as nobody is close: each tube by itself, and none of them well
 	int signDoes[6], signFor[6];
 	int signTic, litAt;
-	double signWash, goldWas;
+	double goldWas;
 	bool signOn, signShown;			// (shown: the first time, and you were there)
 	WhGlow pane, tip;
 	int age;
@@ -711,15 +711,8 @@ class GleanHall : Thinker
 
 	// DRACEA. The first time it is dead until you are close to it, everything else has gone out and you have it on your screen. Then it comes on,
 	// letter by letter, swells, and all the hall is in its light. After that it is lit as long as everybody is happy
-	const SIGN_STEP = 3;			// tics from one letter to the next
-	const SIGN_ALL = SIGN_STEP * 6 + 3;
-	const SIGN_RISE = 10.;
-	const SIGN_HOLD = 34;
-	const SIGN_FALL = 60.;
 	private void Later()
 	{
-		signFlare = WhSignGlow(Prop("WhSignGlow", (SIGN_X - 4, 0, 152), 180));
-		signFloor = WhSignFloor(Prop("WhSignFloor", (SIGN_X - 70, 0, 1), 180));
 		burst = WhHalo(Prop("WhHalo", (GAP_X + 96, GAP_Y, 52), 0));
 		pool = WhPool(Prop("WhPool", (GAP_X + 250, GAP_Y - 90, 2), 0));
 	}
@@ -780,12 +773,18 @@ class GleanHall : Thinker
 	private void SignThink(DoomPlayer mo)
 	{
 		if (!sign) return;
-		if (!signFlare)
+		if (!burst) Later();			// (a save from before there were these)
+		if (signFlare || signFloor)
 		{
-			// (a save from before there were these)
-			Later();
-			signOn = false;
-			signTic = 9999;
+			// (and one from when this was a much bigger thing)
+			if (signFlare) signFlare.Destroy();
+			if (signFloor) signFloor.Destroy();
+			sign.A_StopSound(CHAN_BODY);
+			sign.scale = (1.3, 1.3);
+			signGlow.scale = (2.6, 2.6);
+			signGlow.frame = 0;
+			Warm(0xffffff);
+			Bright(litAt);
 		}
 		bool hall = mo.hopScene == DoomPlayer.SCENE_Hall;
 		if (hall && !signShown && mo.SignDue()) signShown = true;
@@ -800,70 +799,16 @@ class GleanHall : Thinker
 		{
 			signOn = on;
 			signTic = 0;
-			if (!hall || !on) sign.A_StartSound(on ? "glean/tubeon" : "glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3, on ? 0.6 : 0.5);
-			if (!on) sign.A_StopSound(CHAN_BODY);
+			// one old neon sign that comes on. Nothing else
+			sign.A_StartSound(on ? "glean/tubeon" : "glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3, on ? 0.6 : 0.5);
 		}
 		signTic++;
-		double swell = 0;
 		int dies = random[HallFx](0, 9), was = sign.frame;
-		if (hall && on && signTic < SIGN_ALL)
-		{
-			// one after the other, and each one jumps before it holds
-			int k = min(5, (signTic - 1) / SIGN_STEP), in_ = (signTic - 1) % SIGN_STEP;
-			sign.frame = in_ == 1 && k < 5 ? (k ? 4 + k : 0) : 5 + k;
-			signGlow.frame = 1 + k;
-			signGlow.alpha = in_ == 0 ? 1 : 0.6;
-			if (signTic <= SIGN_STEP * 6 && in_ == 0)
-			{
-				sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.25, 0.62 + 0.09 * k);
-				SignSparks((SIGN_X - 3, (125 - 35 - 35.6 * k) * 1.3, 150), 6);
-			}
-		}
-		else
-		{
-			if (on) sign.frame = hall || signTic >= 40 ? (signTic % 260 > 240 && dies < 5 ? 2 : 1) : dies < 4 ? 3 : 1;
-			else sign.frame = signTic < 46 ? (dies < 6 - signTic / 10 ? (dies & 1 ? 2 : 3) : 0) : !hall && signTic % 497 > 490 && dies < 4 ? 3 : 0;		// something in it still tries
-			if (!on && signTic >= 46 && was == 0 && sign.frame == 3) sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 0.6, 0.6, 0.7);
-			signGlow.frame = 0;
-			signGlow.alpha = sign.frame == 1 ? 0.85 + 0.06 * sin(signTic * 31) : sign.frame == 2 ? 0.7 : sign.frame == 3 ? 0.25 : 0;
-			if (hall && on)
-			{
-				int u = signTic - SIGN_ALL;
-				if (u == 0)
-				{
-					sign.A_StartSound("glean/signswell", CHAN_AUTO, CHANF_DEFAULT, 1, 0.15);
-					sign.A_StartSound("glean/signhum", CHAN_BODY, CHANF_LOOPING, 0.5, 0.9);
-					mo.A_QuakeEx(1.5, 1.5, 1.5, 26, 0, 64, "", QF_SCALEDOWN);
-					for (int i = 0; i < 9; i++) SignSparks((SIGN_X - 3, -150 + 37 * i, i & 1 ? 194 : 112), 4);
-				}
-				double k = clamp(u / SIGN_RISE, 0, 1);
-				swell = u < SIGN_RISE + SIGN_HOLD ? 1 - (1 - k) ** 3 + 0.12 * sin((u - SIGN_RISE) * 21) * k : max(0, 1 - (u - SIGN_RISE - SIGN_HOLD) / SIGN_FALL) ** 1.6;
-				// it breathes from then on
-				if (u > SIGN_RISE + SIGN_HOLD + SIGN_FALL) swell = 0.13 * (1 + sin(u * 2.6 - 90));
-				if (sign.frame == 1) signGlow.alpha = 0.86 - 0.2 * min(1, swell);		// (it gets bigger, not whiter: you have to be able to read it)
-			}
-		}
+		if (on) sign.frame = signTic < 40 ? (dies < 4 ? 3 : 1) : signTic % 260 > 240 && dies < 5 ? 2 : 1;
+		else sign.frame = hall ? 0 : signTic < 46 ? (dies < 6 - signTic / 10 ? (dies & 1 ? 2 : 3) : 0) : signTic % 497 > 490 && dies < 4 ? 3 : 0;		// something in it still tries
+		if (!on && signTic >= 46 && was == 0 && sign.frame == 3) sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 0.6, 0.6, 0.7);
 		sign.bBright = sign.frame != 0;
-		double size = 1.3 * (1 + 0.05 * swell), wide = 2.6 * (1 + 0.32 * swell), far = 2.6 * (1.1 + 0.95 * swell);
-		sign.scale = (size, size);
-		signGlow.scale = (wide, wide);
-		signFlare.scale = (far, far);
-		signFlare.alpha = clamp(0.5 * swell, 0, 1);
-		signFloor.frame = signGlow.frame;
-		signFloor.alpha = hall && on ? signGlow.alpha * (0.3 + 0.5 * swell) : 0;
-		// what it does to the room: first it takes, then it gives
-		double wash = hall && on ? (signTic < SIGN_ALL ? -min(1, signTic / 9.) : 0.16 + 0.84 * swell) : 0;
-		if (abs(wash - signWash) > 0.004)
-		{
-			signWash = wash;
-			for (int i = 0; i < Level.sectors.Size(); i++)
-			{
-				let s = Level.sectors[i];
-				double near_ = clamp(1.25 - (s.centerspot - (SIGN_X, 0)).Length() / 1500, 0, 1), k = max(0, wash) * near_;
-				s.SetColor(Color(255, int(255 - 40 * k), int(255 - 130 * k), 255), 0);
-				s.SetLightLevel(int(wash < 0 ? litAt * (1 + 0.45 * wash) : litAt + 80 * k));
-			}
-		}
+		signGlow.alpha = sign.frame == 1 ? 0.85 + 0.06 * sin(signTic * 31) : sign.frame == 2 ? 0.7 : sign.frame == 3 ? 0.25 : 0;
 	}
 
 	private void SignSparks(Vector3 at, int many)
@@ -1173,7 +1118,7 @@ extend class DoomPlayer
 
 	// close to it, and all of it is on your screen. Whoever is faster sees it from further away, so that there is time for all of it
 	const SIGN_NEAR = 290.;
-	const SIGN_AHEAD = 40.;			// tics of your way
+	const SIGN_AHEAD = 55.;			// tics of your way
 	bool SignDue()
 	{
 		if (!hopDark || Level.maptime < hopDarkTic + 30) return false;
@@ -1742,7 +1687,11 @@ class GleanCrawler : Actor
 			m.angle = m.AngleTo(mo);
 			m.target = mo;
 			m.bNoInfighting = true;
-			if (weak) m.DamageMultiply = 0.35;
+			if (weak)
+			{
+				m.DamageMultiply = 0.35;
+				m.health = 5;			// (anything you do to him is enough)
+			}
 			m.bDropOff = true;
 			if (!m.TestMobjLocation()) m.bThruActors = true;
 			if (m.SeeState) m.SetState(m.SeeState);
