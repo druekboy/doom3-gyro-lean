@@ -101,7 +101,14 @@ class WhSocket : WhProp { States { Spawn: WSOC A -1; Stop; } }
 class WhDoor : WhProp { States { Spawn: WDOR A -1; Stop; } }
 class WhGlint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WGLI A -1; Stop; } }
 class WhSpirit : WhProp { Default { RenderStyle "Translucent"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPR ABCDEFGHI -1; Stop; } }
-class WhSign : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE Scale 1.3; } States { Spawn: WSGN ABCDE -1; Stop; } }
+class WhSign : WhProp { Default { RenderRadius 200; } States { Spawn: WSGN ABCDE -1; Stop; } }		// the box, and what the light does to it
+// one letter of it: glass, bent, from A (dead) to H (all there is). The green line round them is one, too
+class WhTube : WhProp
+{
+	Default { RenderRadius 200; }
+	States { Spawn: TNT1 A -1; Stop; D: WSTD ABCDEFGH -1; Stop; R: WSTR ABCDEFGH -1; Stop; A: WSTA ABCDEFGH -1; Stop; C: WSTC ABCDEFGH -1; Stop; E: WSTE ABCDEFGH -1; Stop; Line: WSTG AB -1; Stop; }
+	void Lit(int level) { frame = level; bBright = level > 0; }
+}
 class WhSignGlow : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 2.6; Alpha 0; } States { Spawn: WSGL A -1; Stop; } }
 class WhSignLetter : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 1.3; Alpha 0; } States { Spawn: WSLT ABCDEF -1; Stop; } }
 class WhSignFloor : WhProp { Default { RenderStyle "Add"; Alpha 0; } States { Spawn: WSGL A -1; Stop; } }		// (only in old saves)
@@ -282,6 +289,7 @@ class GleanHall : Thinker
 	WhSign sign;					// what the place is called
 	WhSignGlow signGlow, signFlare;
 	WhSignFloor signFloor;
+	WhTube signTube[7];				// the six, and the line
 	WhSignLetter signLetter[6];		// as long as nobody is close: each tube by itself, and none of them well
 	int signDoes[6], signFor[6];
 	int signTic, litAt;
@@ -649,7 +657,6 @@ class GleanHall : Thinker
 		h.big = WhBig(h.Prop("WhBig", (BIG_X, 0, 0), 180));
 		h.sign = WhSign(h.Prop("WhSign", (SIGN_X, 0, 152), 180));
 		h.signGlow = WhSignGlow(h.Prop("WhSignGlow", (SIGN_X - 2, 0, 152), 180));
-		h.Prop("WhSign", (SIGN_X + 1.6, 0, 152), 0).frame = 4;
 		h.desk = WhDesk(h.Prop("WhDesk", (DESK_X, 0, 0), 180));
 		h.draco = WhDraco(h.Prop("WhDraco", (DRACO_X, DRACO_Y, 0), DRACO_WAY));
 		Actor.Spawn("WhBlock", (DRACO_X, DRACO_Y, 0), NO_REPLACE);
@@ -779,6 +786,34 @@ class GleanHall : Thinker
 		}
 	}
 
+	private void TubesMake()
+	{
+		// (a save from when it was only painted)
+		let it = ThinkerIterator.Create("WhSign");
+		Actor a;
+		while (a = Actor(it.Next())) if (a != sign) a.Destroy();
+		sign.scale = (1, 1);
+		sign.bWallSprite = false;
+		sign.A_SetRenderStyle(1, STYLE_Normal);
+		static const StateLabel which[] = { "D", "R", "A", "C", "E", "A", "Line" };
+		for (int i = 0; i < 7; i++)
+		{
+			signTube[i] = WhTube(Prop("WhTube", (SIGN_X, i < 6 ? (125 - 35 - 35.6 * i) * 1.3 : 0, 152), 180));
+			signTube[i].SetState(signTube[i].FindState(which[i]));
+		}
+	}
+	private void TubesThink()
+	{
+		if (!signTube[0]) TubesMake();
+		for (int i = 0; i < 6; i++)
+		{
+			int level = sign.frame == 1 || sign.frame == 2 && i < 5 ? 7 : sign.frame == 3 && (i == 1 || i == 4) ? 3 : 0;
+			if (signLetter[i]) level = max(level, int(signLetter[i].alpha * 7 + 0.4));
+			signTube[i].Lit(max(level, signTube[i].frame - 3));			// gas takes a moment to go out
+		}
+		signTube[6].Lit(sign.frame == 1 || sign.frame == 2);
+	}
+
 	private void SignThink(DoomPlayer mo)
 	{
 		if (!sign) return;
@@ -789,7 +824,6 @@ class GleanHall : Thinker
 			if (signFlare) signFlare.Destroy();
 			if (signFloor) signFloor.Destroy();
 			sign.A_StopSound(CHAN_BODY);
-			sign.scale = (1.3, 1.3);
 			signGlow.scale = (2.6, 2.6);
 			signGlow.frame = 0;
 			Warm(0xffffff);
@@ -820,7 +854,8 @@ class GleanHall : Thinker
 		// (every time it jumps on its way there the glass rings)
 		if (on && signTic < 40 && was != 1 && sign.frame == 1) sign.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, 0.45, 0.3, frandom[HallFx](0.95, 1.1));
 		sign.bBright = sign.frame != 0;
-		signGlow.alpha = sign.frame == 1 ? 0.85 + 0.06 * sin(signTic * 31) : sign.frame == 2 ? 0.7 : sign.frame == 3 ? 0.25 : 0;
+		signGlow.alpha = sign.frame == 1 ? 0.42 + 0.04 * sin(signTic * 31) : sign.frame == 2 ? 0.35 : sign.frame == 3 ? 0.12 : 0;
+		TubesThink();
 	}
 
 	private void SignSparks(Vector3 at, int many)

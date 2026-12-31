@@ -49,6 +49,6 @@ def frame(now, run=None):
     return 1-np.exp(-(1.7*gaussian_filter(thin, .42)+.9*gaussian_filter(hot, .6)+1.8*gaussian_filter(g, 2.6)+2.3*gaussian_filter(g, 8.)))
 if __name__ == '__main__':
     tot = 0
-    for i in range(20): p = f'{SP}/WTHR{"ABCDEFGHIJKLMNOPQRST"[i]}0.png'; save(frame((i+1)/12*1.05 if i < 12 else 2, None if i < 12 else (i-12)/8), p, (N//2, N//2)); tot += os.path.getsize(p)
+    for i in range(20): p = f'{SP}/GBOT{"ABCDEFGHIJKLMNOPQRST"[i]}0.png'; save(frame((i+1)/12*1.05 if i < 12 else 2, None if i < 12 else (i-12)/8), p, (N//2, N//2)); tot += os.path.getsize(p)
     y, x = np.mgrid[0:16, 0:16]; d = np.hypot(x-7.5, y-7.5); save(np.clip(1.15*np.exp(-(d/1.7)**2)+.34*np.exp(-(d/3.6)**2)-.004, 0, 1)*(d < 8), f'{G}/GNPHO.png', (8, 8))          # one of them
     print(tot//1024, 'KB')

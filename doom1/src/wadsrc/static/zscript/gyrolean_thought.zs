@@ -430,9 +430,9 @@ class GleanSign : Actor
 	States
 	{
 	Spawn:
-		WTHR ABCDEFGHIJKL 2;			// she draws it into the air
+		GBOT ABCDEFGHIJKL 2;			// she draws it into the air
 	Glimmer:
-		WTHR MNOPQRST 3;
+		GBOT MNOPQRST 3;
 		Loop;
 	Star:
 		WTHS A -1;

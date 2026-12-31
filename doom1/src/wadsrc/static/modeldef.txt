@@ -845,3 +845,481 @@ Model "WhChain" {
  USEACTORROLL
  FrameIndex WCHN A 0 0
 }
+// the sign (signtubes.py)
+Model "WhSign" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "signbox.obj"
+ Skin 0 "signa.png"
+ Model 1 "signback.obj"
+ Model 2 "signbits.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSGN A 0 0
+ FrameIndex WSGN A 1 0
+ FrameIndex WSGN A 2 0
+}
+Model "WhSign" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "signbox.obj"
+ Skin 0 "signb.png"
+ Model 1 "signback.obj"
+ Model 2 "signbits.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSGN B 0 0
+ FrameIndex WSGN B 1 0
+ FrameIndex WSGN B 2 0
+}
+Model "WhSign" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "signbox.obj"
+ Skin 0 "signc.png"
+ Model 1 "signback.obj"
+ Model 2 "signbits.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSGN C 0 0
+ FrameIndex WSGN C 1 0
+ FrameIndex WSGN C 2 0
+}
+Model "WhSign" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "signbox.obj"
+ Skin 0 "signd.png"
+ Model 1 "signback.obj"
+ Model 2 "signbits.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSGN D 0 0
+ FrameIndex WSGN D 1 0
+ FrameIndex WSGN D 2 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeD.obj"
+ Skin 0 "tube0.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTD A 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeD.obj"
+ Skin 0 "tube1.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTD B 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeD.obj"
+ Skin 0 "tube2.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTD C 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeD.obj"
+ Skin 0 "tube3.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTD D 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeD.obj"
+ Skin 0 "tube4.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTD E 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeD.obj"
+ Skin 0 "tube5.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTD F 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeD.obj"
+ Skin 0 "tube6.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTD G 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeD.obj"
+ Skin 0 "tube7.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTD H 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeR.obj"
+ Skin 0 "tube0.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTR A 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeR.obj"
+ Skin 0 "tube1.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTR B 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeR.obj"
+ Skin 0 "tube2.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTR C 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeR.obj"
+ Skin 0 "tube3.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTR D 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeR.obj"
+ Skin 0 "tube4.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTR E 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeR.obj"
+ Skin 0 "tube5.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTR F 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeR.obj"
+ Skin 0 "tube6.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTR G 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeR.obj"
+ Skin 0 "tube7.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTR H 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeA.obj"
+ Skin 0 "tube0.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTA A 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeA.obj"
+ Skin 0 "tube1.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTA B 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeA.obj"
+ Skin 0 "tube2.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTA C 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeA.obj"
+ Skin 0 "tube3.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTA D 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeA.obj"
+ Skin 0 "tube4.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTA E 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeA.obj"
+ Skin 0 "tube5.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTA F 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeA.obj"
+ Skin 0 "tube6.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTA G 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeA.obj"
+ Skin 0 "tube7.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTA H 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeC.obj"
+ Skin 0 "tube0.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTC A 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeC.obj"
+ Skin 0 "tube1.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTC B 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeC.obj"
+ Skin 0 "tube2.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTC C 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeC.obj"
+ Skin 0 "tube3.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTC D 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeC.obj"
+ Skin 0 "tube4.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTC E 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeC.obj"
+ Skin 0 "tube5.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTC F 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeC.obj"
+ Skin 0 "tube6.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTC G 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeC.obj"
+ Skin 0 "tube7.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTC H 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeE.obj"
+ Skin 0 "tube0.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTE A 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeE.obj"
+ Skin 0 "tube1.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTE B 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeE.obj"
+ Skin 0 "tube2.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTE C 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeE.obj"
+ Skin 0 "tube3.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTE D 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeE.obj"
+ Skin 0 "tube4.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTE E 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeE.obj"
+ Skin 0 "tube5.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTE F 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeE.obj"
+ Skin 0 "tube6.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTE G 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeE.obj"
+ Skin 0 "tube7.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTE H 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeline.obj"
+ Skin 0 "tubeg0.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTG A 0 0
+}
+Model "WhTube" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "tubeline.obj"
+ Skin 0 "tubeg1.png"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WSTG B 0 0
+}
+// the sign, end
