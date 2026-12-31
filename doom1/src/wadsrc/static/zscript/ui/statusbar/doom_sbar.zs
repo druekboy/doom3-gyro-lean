@@ -1150,20 +1150,8 @@ class DoomStatusBar : BaseStatusBar
 
 		// the stone goes over it
 		if (lady) LadyBar(mo, left, right, ArcadeShown(hopFrac));
-		else CarvedStone("GLNCL" .. carveBlood / 2, left);
-		double shown_ = ArcadeShown(hopFrac);
-		if (lady) {}
-		else if (mo && mo.Plain() && shown_ <= 0)			// it sleeps. When something rips open behind you, it is watching
-		{
-			DrawImage((mo.hopScene >= DoomPlayer.SCENE_Torn && mo.hopScene != DoomPlayer.SCENE_Rewind && Level.maptime % 97 > 4 ? "GLNCP" : "GLNCS") .. grip, (left, 150), DI_ITEM_OFFSETS);
-		}
-		else if (mo && mo.hopScene == DoomPlayer.SCENE_Second) DrawImage("GLNCS" .. grip, (left, 150), DI_ITEM_OFFSETS);
-		else if (mo && mo.hopFed > 0)		// it feeds on your kills
-		{
-			double flare = 1 - (Level.maptime - mo.hopFed) / 16.;
-			if (flare > 0 && flare <= 1 && ArcadeShown(hopFrac) <= 0) DrawImage("GLNCE" .. grip, (left, 150), DI_ITEM_OFFSETS, min(1, flare * 1.5));
-		}
-		if (!lady) CarvedStone("GLNCR" .. carveBlood / 2, right - 128);
+		else CarvedStone("GLNCL0", left);		// what lay on her: its eyes are open, and that is all. It is a stone
+		if (!lady) CarvedStone("GLNCR0", right - 128);
 
 		// but the claws never hide the number
 		if (current != null)

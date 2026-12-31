@@ -33,12 +33,18 @@ def toon(k, i, n, x0):
     o[grow(m) & ~m] = (12, 5, 26, 255); e = np.zeros_like(m)
     for dy, dx in ((0, 1), (1, 0)): a = q[:H-dy, :W-dx]; b = q[dy:, dx:]; e[:H-dy, :W-dx] |= (a != b) & m[:H-dy, :W-dx] & m[dy:, dx:] & ~np.isin(a, (Ir, Bl)) & ~np.isin(b, (Ir, Bl)) & ((a == Fr) | (b == Fr) | (a == Mo) | (b == Mo))
     o[e] = (12, 5, 26, 255); f = m & (q == Fr); s = np.zeros_like(m); s[1:] = ~m[:-1]; s[0] = True; s[:, 1:] |= ~m[:, :-1]; s[:, :-1] |= ~m[:, 1:]; z = f & s; o[z] = np.c_[np.clip(hue(xx/70.+yy/50.-i/n)[z]+40, 0, 255), np.full(z.sum(), 255)]; return o
-CARVED = 'c' in WHAT; import carving
-up = lambda l: RAMP[np.searchsorted(LUM, np.clip(l, 0, LUM.max())).clip(0, len(LUM)-1)]
-def cut_in(o, m, q, right): return carving.carve(o, m & (q == Fr), m & (q != Fr), right, up)[0] if CARVED else o
-def cut_toon(o, m, q, right, turn):          # the same there: the color sits in the stone, and only runs brighter along the line
-    if not CARVED: return o
-    t, _ = carving.plan(W, right); t = carving.soft(t); yy, xx = np.indices((H, W)); xx = xx+(280-W if right else 0); z = m & (q == Fr) & (yy >= 36) & (o[..., :3].max(-1) < 175); h = hue(xx/64.+yy/90.-turn); c = o[..., :3].astype(float); u = np.clip(t, 0, 1)[..., None]*.80; c = np.where((t < 0)[..., None], c*(1+.45*t[..., None]), c*(1-u)+(h*.78+30)*u); o[z, :3] = np.clip(c, 0, 255)[z]; return o
+# what she lies on is carved once (frame.py), and she is laid over it, with her shadow on it
+up = lambda l: RAMP[np.searchsorted(LUM, np.clip(l, 0, LUM.max())).clip(0, len(LUM)-1)]; FR = {}
+def stonework(right):
+    if right not in FR:
+        c, m = small(f'/tmp/hrf/fr{"LR"[right]}.png', .75); l = c.mean(-1); v = l[m]; lo, hi = np.percentile(v, 1.5), np.percentile(v, 99); t = np.clip((l-lo)/(hi-lo), 0, 1); x0 = W if right else 0; FR[right] = (np.clip(16+112*t**1.15+3.2*NOISE[:, x0:x0+W], 9, 150), m, t)
+    return FR[right]
+def fall(body): near = body | np.roll(body, 1, 0) | np.roll(body, 2, 0); near[:2] = body[:2]; return 1-.50*gaussian_filter(near.astype(float), 1.5)
+def cut_in(o, m, q, right):
+    l, fm, _ = stonework(right); body = m & (q != Fr); r = np.zeros_like(o); r[fm, :3] = up(l*fall(body))[fm]; r[fm, 3] = 255; r[body] = o[body]; return r
+def cut_toon(o, m, q, right, turn):          # in the ult the same stone is of light: violet, and color runs over whatever stands out
+    l, fm, t = stonework(right); body = (o[..., 3] > 0) & ~(m & (q == Fr)); body |= m & (q != Fr); ink = (o[..., :3].astype(int).sum(-1) < 50) & ~(m & (q != Fr)); body &= ~(ink & ~grow(m & (q != Fr))); yy, xx = np.indices((H, W)); xx = xx+(280-W if right else 0); h = hue(xx/64.+yy/90.-turn)
+    lev = np.floor(np.clip(t, 0, .999)*5)/4; V_ = np.array([(18, 7, 46), (40, 17, 98), (66, 30, 150), (92, 48, 196), (128, 84, 236)], float)[np.clip((t*5).astype(int), 0, 4)]; k = np.clip((t-.62)/.38, 0, 1)[..., None]; c = V_*(1-.75*k)+(h*.75+60)*.75*k; r = np.zeros_like(o); r[fm, :3] = np.clip(c*fall(body)[..., None]**.7, 0, 255)[fm]; r[fm, 3] = 255; e = fm & ~(np.roll(fm, 1, 0) & np.roll(fm, 1, 1) & np.roll(fm, -1, 1)); r[e, :3] = np.clip(h*.85+30, 0, 255)[e]; r[body] = o[body]; return r
 if 's' in WHAT:
     F = sorted(f for f in glob.glob(f'{SRC}/*.png') if '_id' not in f and os.path.basename(f)[0] not in 'XG' and os.path.basename(f)[1] != 'E' and os.path.basename(f)[:2] != 'LT'); S = {os.path.basename(f)[:-4]: small(f, 1.) for f in F}
     v = np.concatenate([c.mean(-1)[m] for k, (c, m) in S.items() if k in ('LA0', 'L50', 'RA0', 'RC0')]); lo, hi = np.percentile(v, 2), np.percentile(v, 98.5)
@@ -47,8 +53,8 @@ if 's' in WHAT:
         if os.path.exists(idp) and k[0] != 'R':
             q = ids(idp); near = grow(grow(q == Ir)); z = m & (q == Ir); o[z, :3] = (255, 196, 40) if k[:2] != 'LE' else (255, 236, 120); z = m & (q == Bl) & near; o[z, :3] = (28, 8, 4); pupil(o, m & (q == Ir))
         if os.path.exists(idp): o = cut_in(o, m, ids(idp), k[0] == 'R')
-        elif CARVED: print('no ids', k)
-        if k in ('L50', 'RC0'): a = o.copy(); a[ids(idp) == Fr] = 0; save(a, f'GHP{k[0]}')         # only her: what cracks off
+        else: print('no ids', k)
+        if k in ('L50', 'RC0'): a = o.copy(); a[~(m & (ids(idp) != Fr))] = 0; save(a, f'GHP{k[0]}')         # only her: what cracks off
         save(o, f'GH{k}')
     print(len(S), lo, hi)
 if 'g' in WHAT:         # herself: gold and white. What she lies on stays stone

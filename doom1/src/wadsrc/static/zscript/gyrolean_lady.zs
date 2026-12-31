@@ -153,12 +153,18 @@ extend class DoomStatusBar
 		// (as long as it is still on her, nothing of her looks out)
 		bool under = gift < 70;
 		if (under) SetClipRect(left - 20, 150 - 22 * clamp((gift + hopFrac - 52) / 14, 0, 1), right - left + 40, 60);
-		LadyPic(l, lx, y, shown);
-		LadyPic(r, rx, y, shown);
+		if (gift >= 50)
+		{
+			LadyPic(l, lx, y, shown);
+			LadyPic(r, rx, y, shown);
+		}
 		if (under) Screen.ClearClipRect();
 		if (shown > 0) return;
-		LadyBlood(l, lx, 0);
-		LadyBlood(r, rx, 1);
+		if (gift >= 130)
+		{
+			LadyBlood(l, lx, 0);
+			LadyBlood(r, rx, 1);
+		}
 		double fed = mo.hopFed > 0 ? 1 - (Level.maptime - mo.hopFed) / 16. : 0;
 		if (ladyWhole > 0 && ladyAt == 14)
 		{
@@ -189,9 +195,8 @@ extend class DoomStatusBar
 		double t = gift + hopFrac;
 		for (int side = 0; side < 2; side++)
 		{
-			let tex = LadyFlame((side ? "GLNCR" : "GLNCL") .. carveBlood / 2);
-			let lids = side ? tex : LadyFlame("GLNCS" .. (carveBlood / 2 * 5 + 8) / 15);
-			LadyPeel(tex, lids, side ? right - 128 : left, 150, 128, 50, side, t, side ? 62 : 50, 34, t >= 44 ? 3 : t >= 24 ? 2 : 1, t - cracks[t >= 44 ? 2 : t >= 24 ? 1 : 0]);
+			let tex = LadyFlame(side ? "GLNCR0" : "GLNCL0");
+			LadyPeel(tex, tex, side ? right - 128 : left, 150, 128, 50, side, t, side ? 62 : 50, 34, t >= 44 ? 3 : t >= 24 ? 2 : 1, t - cracks[t >= 44 ? 2 : t >= 24 ? 1 : 0]);
 		}
 		// dust
 		for (int i = 0; i < 40; i++)
