@@ -638,8 +638,6 @@ class GleanHall : Thinker
 		h.big = WhBig(h.Prop("WhBig", (BIG_X, 0, 0), 180));
 		h.sign = WhSign(h.Prop("WhSign", (SIGN_X, 0, 152), 180));
 		h.signGlow = WhSignGlow(h.Prop("WhSignGlow", (SIGN_X - 2, 0, 152), 180));
-		h.signFlare = WhSignGlow(h.Prop("WhSignGlow", (SIGN_X - 4, 0, 152), 180));
-		h.signFloor = WhSignFloor(h.Prop("WhSignFloor", (SIGN_X - 70, 0, 1), 180));
 		h.Prop("WhSign", (SIGN_X + 1.6, 0, 152), 0).frame = 4;
 		h.desk = WhDesk(h.Prop("WhDesk", (DESK_X, 0, 0), 180));
 		h.draco = WhDraco(h.Prop("WhDraco", (DRACO_X, DRACO_Y, 0), DRACO_WAY));
@@ -666,8 +664,7 @@ class GleanHall : Thinker
 		h.spill = WhGlow(Actor.Spawn("WhGlow", (GAP_X - 60, GAP_Y, 24), NO_REPLACE));
 		h.star.tint = h.spill.tint = Color(255, 255, 196, 88);
 		h.halo = WhHalo(h.Prop("WhHalo", (GAP_X + 26, GAP_Y, 38), 0));
-		h.burst = WhHalo(h.Prop("WhHalo", (GAP_X + 96, GAP_Y, 52), 0));
-		h.pool = WhPool(h.Prop("WhPool", (GAP_X + 250, GAP_Y - 90, 2), 0));
+		h.Later();
 		h.blaze = WhGlow(Actor.Spawn("WhGlow", (GAP_X + 78, GAP_Y, 26), NO_REPLACE));
 		h.blaze.tint = Color(255, 255, 178, 60);
 		h.ShutGate(false);
@@ -716,9 +713,23 @@ class GleanHall : Thinker
 	const SIGN_RISE = 10.;
 	const SIGN_HOLD = 34;
 	const SIGN_FALL = 60.;
+	private void Later()
+	{
+		signFlare = WhSignGlow(Prop("WhSignGlow", (SIGN_X - 4, 0, 152), 180));
+		signFloor = WhSignFloor(Prop("WhSignFloor", (SIGN_X - 70, 0, 1), 180));
+		burst = WhHalo(Prop("WhHalo", (GAP_X + 96, GAP_Y, 52), 0));
+		pool = WhPool(Prop("WhPool", (GAP_X + 250, GAP_Y - 90, 2), 0));
+	}
 	private void SignThink(DoomPlayer mo)
 	{
 		if (!sign) return;
+		if (!signFlare)
+		{
+			// (a save from before there were these)
+			Later();
+			signOn = false;
+			signTic = 9999;
+		}
 		bool hall = mo.hopScene == DoomPlayer.SCENE_Hall;
 		if (hall && !signShown && mo.SignDue()) signShown = true;
 		bool on = mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopPlaying && !hall || hall && signShown;
@@ -879,10 +890,13 @@ class GleanHall : Thinker
 		// in the middle of a fight you have to see it from wherever you are
 		double blast = isSaving ? max(0.34 * swell, beat) : 0;
 		double wide = 1.4 + 5.2 * blast + 0.25 * sin(age * 23) * blast;
-		burst.scale = (wide, wide);
-		burst.alpha = min(1, 1.15 * blast);
-		pool.scale = (3 + 9 * blast, 3 + 9 * blast);
-		pool.alpha = min(1, 0.95 * blast);
+		if (burst && pool)
+		{
+			burst.scale = (wide, wide);
+			burst.alpha = min(1, 1.15 * blast);
+			pool.scale = (3 + 9 * blast, 3 + 9 * blast);
+			pool.alpha = min(1, 0.95 * blast);
+		}
 		// all of the hall is in it (whoever has the lights turned off sees that, too)
 		double gold = min(1, (isSaving ? 0.42 : 0.3) * swell + (isSaving ? 1 : 0.9) * beat);
 		if (gold > 0.004 || goldWas > 0)
