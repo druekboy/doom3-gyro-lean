@@ -77,6 +77,7 @@ extend class DoomPlayer
 			hopDoorSign.angle = 180;
 			hopDoorSign.bWallSprite = true;
 			hopDoorSign.want = 1;
+			hopDoorSign.A_StartSound("glean/threadsews", CHAN_AUTO, CHANF_DEFAULT, 0.8, 0.5);
 			BarrelSet();
 		}
 		if (pos.x < DOOR_X + 40 && s.ceilingplane.ZAtPoint((DOOR_X + 8, DOOR_Y)) - s.floorplane.ZAtPoint((DOOR_X + 8, DOOR_Y)) < 14) return;
@@ -116,14 +117,9 @@ extend class DoomPlayer
 			{
 				Dream(DREAM_Barrel);
 				hopBarrelSign = GleanSign(Spawn("GleanSign", hopBarrel.pos + (0, 0, 20), NO_REPLACE));
-				hopBarrelSign.scale = (0.24, 0.24);
+				hopBarrelSign.scale = (0.13, 0.13);
+				hopBarrelSign.A_StartSound("glean/threadsews", CHAN_AUTO, CHANF_DEFAULT, 0.7, 0.5, 1.2);
 				hopBarrelSign.want = 1;
-				for (int i = 0; i < 9; i++)
-				{
-					let q = GleanSign(Spawn("GleanSign", hopBarrel.pos, NO_REPLACE));
-					q.SetState(q.FindState("Star"));
-					hopBarrelWay.Push(q);
-				}
 			}
 		}
 		bool flies = !hopBarrel || hopBarrel.health <= 0 || hopBarrel.vel.xy.Length() > 6;
@@ -134,21 +130,32 @@ extend class DoomPlayer
 			Breathe();
 			hopBarrelStep = 2;
 			DreamEnd(DREAM_Barrel, flies);
+			if (hopBarrel && hopBarrel.health > 0) BarrelCord(1, 2, true);
 			if (hopBarrelSign) { if (flies) hopBarrelSign.Bursts(); else { hopBarrelSign.want = 0; hopBarrelSign.isGoing = true; } }
 			for (int i = 0; i < hopBarrelWay.Size(); i++) if (hopBarrelWay[i]) { hopBarrelWay[i].want = 0; hopBarrelWay[i].isGoing = true; }
 			return;
 		}
 		// It always shows where it would go if you kicked it now
 		if (hopBarrelSign) hopBarrelSign.SetOrigin(hopBarrel.pos + (AngleToVector(hopBarrel.AngleTo(self), 13), 20), true);
-		double way = AngleTo(hopBarrel), run = (Level.maptime % 24) / 24.;
-		for (int i = 0; i < hopBarrelWay.Size(); i++) if (hopBarrelWay[i])
+		if (Distance2D(hopBarrel) < 460) BarrelCord(clamp((hopBarrelTic - 20) / 26., 0, 1), 2);
+	}
+	// a cord, from the barrel to where it would come down. gone: it isn't laid any more, it tears
+	private void BarrelCord(double much, int life, bool gone = false)
+	{
+		Vector2 way = AngleToVector(AngleTo(hopBarrel));
+		Vector3 was = hopBarrel.pos + (way * 14, 16);
+		double far = 0, light = (Level.maptime % 40) / 40. * 1.3;
+		for (double k = 0; k < much; k += 0.0026)
 		{
-			double k = (i + run) / hopBarrelWay.Size(), far = 26 + 380 * k;
-			hopBarrelWay[i].SetOrigin(hopBarrel.pos + (AngleToVector(way, far), 18 + 44 * sin(180 * min(1, k * 1.08))), i > 0 || run > 0.05);
-			if (run < 0.05) hopBarrelWay[i].ClearInterpolation();
-			hopBarrelWay[i].want = Distance2D(hopBarrel) < 420 ? sin(180 * clamp(k, 0.04, 0.96)) : 0;
-			double size = 0.9 - 0.4 * k;
-			hopBarrelWay[i].scale = (size, size);
+			Vector3 at = hopBarrel.pos + (way * (14 + 392 * k), 16 + 46 * sin(180 * min(1, k * 1.08)));
+			if (at.z < hopBarrel.floorz + 2) break;
+			Vector3 to = at - was;
+			double n = max(0.01, to.Length());
+			far += n;
+			double q = (k - light) * 16;			// a light that runs along it
+			if (gone) { if (random[Dream](0, 7) == 0) GleanThread.Tears(Level, at, 2, 1, (way * 4, 1), 1.6); }
+			else GleanThread.Twist(Level, at, to / n, far, 2.2 + 1.5 * exp(-q * q), life, min(1, 3 * (1 - k) + 0.25));
+			was = at;
 		}
 	}
 

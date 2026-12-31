@@ -51,6 +51,7 @@ class GleanGhost : Actor
 	int at, does, arrows, hopped;
 	bool isLast;					// he has shown it
 	double fade;
+	Vector3 needle[3];				// where each of the threads round him is
 
 	Default
 	{
@@ -84,6 +85,26 @@ class GleanGhost : Actor
 		return g;
 	}
 
+	// Three threads fly round him, behind his shoulders and down before his knees, the way silk flies round those who have learned to walk on
+	// clouds. When he runs they stream behind him; when he hops they fly up
+	private void Threads()
+	{
+		double up = clamp(1 - (Level.maptime - hopped) / 16., 0, 1);
+		if (hopped == 0) up = 0;
+		for (int i = 0; i < 3; i++)
+		{
+			double turn = Level.maptime * (15 + 2 * i) + 120 * i, wide = 21 + 2.5 * i + 9 * up;
+			// (not before his eyes: you look out of them)
+			double high = 30 + 6 * (i - 1) - 21 * cos(turn) + 5 * sin(Level.maptime * 7 + i * 100) + 12 * up;
+			Vector3 now = pos + (AngleToVector(angle + turn, wide), high), was = needle[i], step = now - was;
+			needle[i] = now;
+			double n = step.Length();
+			if (at <= -BEFORE + 1 || n > 90 || n < 0.1) continue;
+			int many = clamp(int(n / 0.5), 1, 60);
+			for (int k = 0; k < many; k++) GleanThread.Twist(Level, was + step * (k / double(many)), step / n, (Level.maptime + k / double(many)) * n, 1.7 + 0.8 * up, 13, fade);
+		}
+	}
+
 	override void Tick()
 	{
 		if (isFrozen() || !run) return;
@@ -93,7 +114,7 @@ class GleanGhost : Actor
 		if (at == n)
 		{
 			// into pieces, and again from the beginning
-			GleanArcade.Bits(pos + (0, 0, 28), 26, 5, 3, 12, 24, 4);
+			GleanThread.Tears(Level, pos + (0, 0, 28), 12, 26, (0, 0, 2), 3.5);
 			A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.4, 1.5);
 		}
 		if (at >= n + AFTER || isLast && at >= n)
@@ -121,7 +142,7 @@ class GleanGhost : Actor
 			static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
 			A_StartSound(step[clamp(arrows, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.4, 1.2);
 		}
-		if (at == -BEFORE + 1) GleanArcade.Bits(pos + (0, 0, 28), 12, 3, 2, 14, 16, 3);
+		if (fade > 0) Threads();
 		// what he looks like: walking, in the air, low
 		bool low = run.eyes[k] < 32;
 		sprite = GetSpriteIndex(low ? 'PLYC' : 'PLAY');

@@ -64,3 +64,11 @@ for i in range(120):
     lay(x, q*s-.08*(q > .1), y, rng.uniform(.18, .5)*(.5+.7*q))
 t = T(s); lay(x, 0, filt(noise(t), 'band', (240, 1700))*(t/s)**2.6*np.minimum((s-t)/.02, 1), .55); lay(x, s, .7*np.sin(glide(T(.3), 520, 1500, .05))*np.exp(-T(.3)/.05), .6)
 save('paintback', room(x, .9, .22, 6000), .9, 1.3)
+# her thread: drawn through silk, stitch by stitch, each a little higher; and torn, all of it at once
+x = np.zeros(int(R*1.5))
+for i in range(9): d = .15; u = T(d); y = filt(noise(u), 'band', (1500+260*i, 6500))*np.sin(np.pi*u/d)**1.5*.55; lay(x, .02+.082*i, y, .55); lay(x, .02+.082*i+.10, bell((587.3, 739.99, 880, 987.8, 1174.7, 1480, 1760, 1975.5, 2349.3)[i], .7), .13+.012*i)
+save('threadsews', room(x, 1.3, .35, 7000), .7, .8)
+x = np.zeros(int(R*1.4))
+for i in range(34): u = T(.05); lay(x, rng.uniform(0, .20)**1.2, filt(noise(u), 'band', (rng.uniform(900, 2500), 8000))*np.exp(-u/.006), rng.uniform(.3, 1.))
+for i, f in enumerate((1174.7, 880, 1480, 2349.3)): u = T(.9); lay(x, .015*i, np.sin(2*np.pi*np.cumsum(f*(1+.25*np.exp(-u/.03)))/R)*np.exp(-u/.16), .30)
+save('threadtears', room(x, 1.3, .35, 7000), .85, 1.2)
