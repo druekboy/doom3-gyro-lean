@@ -34,10 +34,11 @@ def beam(x0, x1, L):
     for x, e, s in L: cloud([(x, 167.2, 3.7*s, e, 90), (x-e*5.6*s, 167.8, 2.8*s, 0, 0), (x+e*4.9*s, 168.0, 2.3*s, 0, 0)], [[(x+e*5.4*s, 168.8, 1.1), (x+e*9*s, 168.6, 1.0), (x+e*12.4*s, 166.8, .75), (x+e*14.2*s, 165.4, .35)]], 1.45)
 def divider(x0, x1): bar(x0, 170, x1, 207, 1.6, .7)                 # what is left of the wall between two windows
 if SIDE == 'L':
-    divider(83, 89); divider(106, 111.6); divider(-2, 3.8)
+    divider(83, 89); divider(-2, 3.8)
     for y in (180.3, 190.3): bar(3, y-1.2, 14, y+1.2, 1.4, .6)
-    beam(-3, 111.8, ((40, 1, 1.), (80, -1, 1.), (5, -1, .95))); pillar(19.6, 5.0, 1); pillar(60.2, 5.1, -1)
-else: divider(126, 134); beam(9, 134, ((41, 1, 1.), (86, -1, 1.), (117, 1, 1.))); pillar(15.3, 5.0, 1); pillar(66.0, 3.7, -1)
+    beam(-3, 117.6, ((40, 1, 1.), (80, -1, 1.), (5, -1, .95))); pillar(19.6, 5.0, 1); pillar(60.2, 5.1, -1); pillar(111.4, 4.4, 1)
+else:
+    divider(126, 134); beam(9, 134, ((41, 1, 1.), (86, -1, 1.), (117, 1, 1.))); pillar(15.3, 5.0, 1); pillar(66.0, 3.7, -1)
 reset(); D.mats(); M_ = skin('stone', .88, spec=.10, noise=3.); O = 0 if SIDE == 'L' else R0; Z = np.where(Z > -5, gaussian_filter(np.where(Z > -5, Z, 0), .5), Z); m = Z > -5
 v = np.stack([(xx+O)*U*AX, -Z*U, (200-yy)*U], -1).reshape(-1, 3); ix = np.arange(m.size).reshape(m.shape); g = m[:-1, :-1] & m[1:, :-1] & m[:-1, 1:] & m[1:, 1:]; f = np.stack([ix[:-1, :-1][g], ix[1:, :-1][g], ix[1:, 1:][g], ix[:-1, 1:][g]], -1)
 us, inv = np.unique(f, return_inverse=True); add('box', v[us], inv.reshape(f.shape), np.broadcast_to(V(.40, .40, .40), (len(us), 3)), M_)
