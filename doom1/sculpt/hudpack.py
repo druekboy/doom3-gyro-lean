@@ -99,3 +99,48 @@ if 'y' in WHAT:         # golden, on her way into the ring, and in it
     for k in [f'LM{i:02d}' for i in range(1, 15)]+[f'LB{i}' for i in range(4)]+['LD0', 'LD1']+[f'LA{i}' for i in range(3)]+[f'RM{i}' for i in range(1, 8)]+[f'RA{i}' for i in range(3)]:
         c, m = small(f'{SRC}/G{k}.png', .9); q = ids(f'{SRC}/{k}_id.png'); o = np.zeros((H, W, 4), 'uint8'); z = m & (q != Fr); y = np.clip(c*1.16, 0, 1); g = cc[((y[..., None, :]-cc)**2).sum(-1).argmin(-1)]*255; g = g+(g-g.mean(-1, keepdims=True))*.15; o[z, :3] = np.clip(g, 0, 255)[z]; o[z, 3] = 255
         ed = z & (q != Ma) & (q != Bo) & grow(m & (q == Fr)); o[ed, :3] = (o[ed, :3]*.35).astype('uint8'); e = m & (q == Ir); z = m & (q == Bl) & grow(grow(e)); o[z, :3] = (28, 8, 4); o[e, :3] = (255, 232, 110); o = cut_in(o, m, q, k[0] == 'R'); save(asleep(o, q, ((190, 116, 30), (224, 150, 44), (240, 178, 74)), (58, 28, 8)) if k[:2] == 'LA' else o, f'GHY{k}')
+# ---- the round (snake.py): a picture for every tic, both halves of it at once. Each is ten dots wider than the bar's own, towards the gun: her head
+# hangs out over it
+def strip_ids(p):
+    im = Image.open(p).convert('RGBA'); w = im.width//280; out = []
+    for x in (0, 150): im.crop((x*w, 0, (x+W)*w, im.height)).save('/tmp/half_id.png'); out.append(ids('/tmp/half_id.png'))
+    im.crop((130*w, 0, 150*w, im.height)).resize((W*w, im.height)).save('/tmp/half_id.png'); q = np.full((H, 280), -1); q[:, :W] = out[0]; q[:, 150:] = out[1]; mid = np.asarray(im.crop((130*w, 0, 150*w, im.height)), float)/255; h, ww = mid.shape[:2]; fy = h//H; z = mid[:H*fy].reshape(H, fy, 20, w, 4).transpose(0, 2, 1, 3, 4).reshape(H, 20, -1, 4)
+    lab = ((z[..., None, :3]-CL)**2).sum(-1).argmin(-1); cnt = np.stack([((lab == k) & (z[..., 3] > .5)).sum(-1) for k in range(8)], -1).astype(float); cnt[..., Ir] *= 2.4; cnt[..., Bl] *= 1.6; q[:, 130:150] = cnt.argmax(-1); return q
+def real_eye(q, m):          # a stray dot of gold on her neck is no eye
+    from scipy.ndimage import label; L_, n_ = label(m & (q == Ir), np.ones((3, 3))); q = q.copy()
+    for i in range(1, n_+1):
+        if (L_ == i).sum() < 4: q[L_ == i] = Be
+    return q
+def round_(golden):
+    SN = os.environ.get('SN', '/tmp/snk'); tot = n = 0
+    if golden:
+        from scipy.cluster.vq import kmeans2; ks = [f'{r}E{i}' for r in 'LR' for i in range(6)]+['LE6']+[f'LT{i}' for i in range(4)]; S = {k: small(f'{SRC}/G{k}.png', .9) for k in ks}; I_ = {k: ids(f'{SRC}/{k}_id.png') for k in ks}
+        x = np.concatenate([np.clip(c*1.16, 0, 1)[m & (I_[k] != Fr)] for k, (c, m) in S.items()]); np.random.seed(2); sat = x[(x.max(1)-x.min(1)) > .5]; cc, _ = kmeans2(np.vstack([x, sat]), 40, minit='++', iter=25)
+    else: v = np.concatenate([c.mean(-1)[m] for k in ('S', 'T0') for c, m in (small(f'{SN}/S{k}.png', 1., 280, H), )]); lo, hi = np.percentile(v, 2), np.percentile(v, 98.5)
+    for f in sorted(glob.glob(f'{SN}/{"G" if golden else "S"}*.png')):
+        if f.endswith('_id.png') or not os.path.exists(f'{SN}/S{os.path.basename(f)[1:-4]}_id.png'): continue
+        k = os.path.basename(f)[1:-4]; C, M = small(f, .9 if golden else 1., 280, H); Q = real_eye(strip_ids(f'{SN}/S{k}_id.png'), M)
+        for r in (0, 1):
+            sl = slice(0, W) if not r else slice(150, 280); ex = slice(130, 140) if not r else slice(140, 150); part = []
+            if not (M[:, 0 if not r else 140:140 if not r else 280]).any(): continue          # nothing of her there: the bare bar
+            for z_ in (sl, ex):
+                c, m, q = C[:, z_], M[:, z_], Q[:, z_]
+                if golden: o = np.zeros((*m.shape, 4), 'uint8'); y = np.clip(c*1.16, 0, 1); g = cc[((y[..., None, :]-cc)**2).sum(-1).argmin(-1)]*255; g = g+(g-g.mean(-1, keepdims=True))*.15; o[m, :3] = np.clip(g, 0, 255)[m]; o[m, 3] = 255; eye, pup, lids = (255, 232, 110), (28, 8, 4), (((190, 116, 30), (224, 150, 44), (240, 178, 74)), (58, 28, 8))
+                else: o, _ = stone(c, m, lo, hi, 0); eye, pup, lids = (255, 196, 40), (28, 8, 4), (((74, 80, 58), (98, 106, 78), (118, 124, 96)), (16, 15, 12))
+                e = m & (q == Ir); z = m & (q == Bl) & grow(grow(e)); o[z, :3] = pup; o[e, :3] = eye
+                if not golden and e.any(): pupil(o, e)
+                if z_ is sl:
+                    o = cut_in(o, m, q, r == 1)
+                    if k == 'S' and r == 0: o = asleep(o, q, *lids)
+                part.append(o)
+            o = np.concatenate(part if not r else part[::-1], 1); name = f'G{"J" if golden else "K"}{"LR"[r]}{k}'; save(o, name); tot += os.path.getsize(f'{G}/{name}.png'); n += 1
+    print(n, 'pictures of her round', 'in gold' if golden else 'in stone', tot//1024, 'KB')
+if 'k' in WHAT: round_(False)
+if 'j' in WHAT: round_(True)
+if 'o' in WHAT:         # what lay on her (oldbar.py). Its eyes are open
+    C, M = small('/tmp/mk/old.png', 1.05, 280, H); im = np.asarray(Image.open('/tmp/mk/old_id.png').convert('RGBA'), float)/255; h, w = im.shape[:2]; fy, fx = h//H, w//280; z = im[:H*fy, :280*fx].reshape(H, fy, 280, fx, 4).transpose(0, 2, 1, 3, 4).reshape(H, 280, -1, 4); eye = ((z[..., 0] > .5) & (z[..., 3] > .5)).mean(-1) > .40
+    l = C.mean(-1); lo, hi = np.percentile(l[M], 2), np.percentile(l[M], 98.8)
+    for r in (0, 1):
+        sl = slice(0, 140) if not r else slice(140, 280); c, m, e = C[:, sl], M[:, sl], eye[:, sl] & M[:, sl]; o, t = stone(c, m, lo, hi, 100 if r else 0)
+        if e.any(): b = np.clip((c.mean(-1)-.35)/.5, 0, 1)[..., None]; k = np.array((120, 8, 6))*(1-b)+np.array((255, 58, 24))*b; o[e, :3] = np.clip(k, 0, 255)[e]
+        save(o, f'GNOLD{"LR"[r]}')

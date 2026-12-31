@@ -53,3 +53,14 @@ save('ladyhardens', hardens(), .8)
 def step(f): q = T(.12); return crush(.8*np.sin(2*np.pi*np.cumsum(70+130*np.exp(-q/.012))/R)*np.exp(-q/.03)+.35*filt(rng.normal(0, 1, len(q)), 'band', (1400, 4200))*np.exp(-q/.012)+.18*np.sin(2*np.pi*f*q)*np.exp(-q/.03), 6, 4)
 save('knightstep', step(1870), .5, False)
 z = np.zeros(int(R*.42)); a, b = step(1870), step(1420); z[:len(a)] += a; z[int(.13*R):int(.13*R)+len(b)] += b*1.2; save('knightstop', z, .6, False)
+# ---- what you hold at a machine: a leaf switch under a button, and the four little ones around a stick
+def clack(f, body, thud, n): q = T(n); x = filt(rng.normal(0, 1, len(q)), 'band', (f*.6, min(f*1.7, 15000)))*np.exp(-q/.0022)+body*np.sin(2*np.pi*f*.31*q)*np.exp(-q/.007)+thud*np.sin(2*np.pi*np.cumsum(120+190*np.exp(-q/.006))/R)*np.exp(-q/.018); return x
+save('cabbutton', clack(3300, .5, 1.0, .09), .7, False)
+z = np.zeros(int(R*.09)); a, b = clack(5200, .35, .35, .05), clack(4300, .3, .25, .05); z[:len(a)] += a*.7; z[int(.011*R):int(.011*R)+len(b)] += b; save('cabstick', z, .6, False)
+# ---- he has turned you down: a motor that is let go, and three notches on the way; and a foot that weighs twice as much
+def _turned():
+    q = T(1.9); f = 46+230*np.exp(-q/.62); ph = 2*np.pi*np.cumsum(f)/R; x = (np.tanh(2.2*np.sin(ph))*.5+.30*np.sign(np.sin(ph*2.003))*np.exp(-q/.5))*np.clip(q/.03, 0, 1)*np.exp(-np.maximum(q-.9, 0)/.32); o = lay(2.4); put(o, crush(filt(x, 'low', 2400), 5, 5)*.62, 0)
+    for i, t in enumerate((.17, .86, 1.54)): put(o, clack(1500-260*i, .9, 1.3, .16), t, .8+.1*i, .5)
+    return room(o, .7, .18, 2600)
+save('turneddown', _turned(), .72, False)
+q = T(.34); save('heavyfoot', np.sin(2*np.pi*np.cumsum(38+64*np.exp(-q/.03))/R)*np.exp(-q/.085)+.22*filt(rng.normal(0, 1, len(q)), 'low', 420)*np.exp(-q/.05), .8, False)

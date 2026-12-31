@@ -54,8 +54,13 @@ class DoomStatusBar : BaseStatusBar
 			if (!automapactive || viewactive) DrawMount();
 			BeginStatusBar();
 			hopJolt = ArcadeJolt(TicFrac);
-			if (glean_slimbar && screenblocks == 10 && !(automapactive && !viewactive)) DrawCarvedBar();
+			let him = DoomPlayer(CPlayer.mo);
+			double gone = him ? him.BarAway(TicFrac) : 0;		// (it sinks while you play at a machine)
+			if (gone > 0) Screen.SetOffset(0, gone * Screen.GetHeight() * 0.34);
+			if (gone >= 1) {}
+			else if (glean_slimbar && screenblocks == 10 && !(automapactive && !viewactive)) DrawCarvedBar();
 			else DrawMainBar (TicFrac);
+			if (gone > 0) Screen.SetOffset(0, 0);
 		}
 		else if (state == HUD_Fullscreen)
 		{
@@ -1083,7 +1088,7 @@ class DoomStatusBar : BaseStatusBar
 
 		// keys
 		static const int order[] = { 2, 3, 1 };	// blue, yellow, red
-		if (Lady(DoomPlayer(CPlayer.mo))) Fill(Color(255, 12, 14, 8), left + 2, 170, 15, 30);		// nothing of the world between the slots and the pillar
+		Fill(Color(255, 12, 14, 8), left + 2, 170, 15, 30);		// nothing of the world between the slots and the pillar
 		for (int i = 0; i < 3; i++)
 		{
 			double y = 171 + 10 * i;
@@ -1144,8 +1149,8 @@ class DoomStatusBar : BaseStatusBar
 
 		// the stone goes over it
 		if (lady) LadyBar(mo, left, right, ArcadeShown(hopFrac));
-		else CarvedStone("GLNCL0", left);		// what lay on her: its eyes are open, and that is all. It is a stone
-		if (!lady) CarvedStone("GLNCR0", right - 128);
+		else LadyPic(LadyArt("GNOLDL"), left, 128, ArcadeShown(hopFrac));		// what lay on her: its eyes are open, and that is all. It is a stone
+		if (!lady) LadyPic(LadyArt("GNOLDR"), right - 128, 128, ArcadeShown(hopFrac));
 
 		// but the claws never hide the number
 		if (current != null)

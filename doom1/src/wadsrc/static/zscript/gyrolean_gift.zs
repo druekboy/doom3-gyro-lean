@@ -10,7 +10,7 @@ extend class DoomPlayer
 	const GIFT_LEFT = 155;			// ... and on the left one: she left on the right, like everybody does in these games
 	const GIFT_LIES = 204;			// she is all the way there, and looks at you
 	const GIFT_COILS = GIFT_LIES + 66;	// she goes round your face
-	const GIFT_ROUND = GIFT_COILS + 30;	// there is her place. She looks about, once more
+	const GIFT_ROUND = GIFT_COILS + 53;	// there is her place. She looks about, once more
 	const GIFT_LOWERS = GIFT_ROUND + 46;	// her head goes down
 	const GIFT_SLEEPS = GIFT_LOWERS + 16;	// her eyes are closed
 	const GIFT_STONE = GIFT_SLEEPS + 42;	// and it begins at her tail

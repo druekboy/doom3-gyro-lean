@@ -287,11 +287,371 @@ Model "WhCab" {
  USEACTORROLL
  FrameIndex WCBG H 0 0
 }
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held00.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE0 A 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held10.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE0 B 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held20.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE0 C 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held30.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE0 D 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held40.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE0 E 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held50.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE0 F 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held60.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE0 G 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held70.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE0 H 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held01.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE1 A 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held11.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE1 B 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held21.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE1 C 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held31.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE1 D 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held41.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE1 E 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held51.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE1 F 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held61.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE1 G 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held71.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE1 H 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held02.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE2 A 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held12.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE2 B 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held22.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE2 C 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held32.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE2 D 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held42.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE2 E 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held52.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE2 F 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held62.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE2 G 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held72.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE2 H 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held03.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE3 A 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held13.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE3 B 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held23.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE3 C 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held33.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE3 D 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held43.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE3 E 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held53.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE3 F 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held63.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE3 G 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held73.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE3 H 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held04.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE4 A 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held14.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE4 B 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held24.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE4 C 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held34.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE4 D 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held44.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE4 E 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held54.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE4 F 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held64.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE4 G 0 0
+}
+Model "WhHeld" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "held74.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHE4 H 0 0
+}
 Model "WhBig" {
  Path "models/wh"
  Scale 1 1 1
  AngleOffset 180
- Model 0 "big0.obj"
+ Model 0 "giantoff.obj"
  USEACTORPITCH
  USEACTORROLL
  FrameIndex WBIG A 0 0
@@ -300,7 +660,7 @@ Model "WhBig" {
  Path "models/wh"
  Scale 1 1 1
  AngleOffset 180
- Model 0 "big1.obj"
+ Model 0 "gianton.obj"
  USEACTORPITCH
  USEACTORROLL
  FrameIndex WBIG B 0 0
@@ -309,235 +669,10 @@ Model "WhBig" {
  Path "models/wh"
  Scale 1 1 1
  AngleOffset 180
- Model 0 "big2.obj"
+ Model 0 "giantout.obj"
  USEACTORPITCH
  USEACTORROLL
  FrameIndex WBIG C 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big3.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG D 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big4.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG E 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big5.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG F 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big6.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG G 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big7.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG H 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big8.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG I 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big9.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG J 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big10.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG K 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big11.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG L 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big12.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG M 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big13.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBIG N 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big14.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 A 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big15.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 B 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big16.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 C 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big17.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 D 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big18.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 E 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big19.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 F 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big20.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 G 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big21.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 H 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big22.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 I 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big23.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 J 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big24.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 K 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big25.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 L 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big26.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 M 0 0
-}
-Model "WhBig" {
- Path "models/wh"
- Scale 1 1 1
- AngleOffset 180
- Model 0 "big27.obj"
- USEACTORPITCH
- USEACTORROLL
- FrameIndex WBI2 N 0 0
 }
 Model "WhDraco" {
  Path "models/wh"
@@ -682,4 +817,31 @@ Model "WhDoor" {
  USEACTORPITCH
  USEACTORROLL
  FrameIndex WDOR A 0 0
+}
+Model "WhTruss" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "truss.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WTRS A 0 0
+}
+Model "WhTruss" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "trussb.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WTRS B 0 0
+}
+Model "WhChain" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "chain.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCHN A 0 0
 }

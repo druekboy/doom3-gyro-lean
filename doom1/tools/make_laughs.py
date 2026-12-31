@@ -44,10 +44,11 @@ def run(t, n, gap, f, e, v, hold=.95, last=None):
     return L, t
 BIG = [(.33, .46, .15), (.52, .40, .85), (.86, .28, .25), (1.19, .20, .75), (1.62, .13, .4)]
 # HE IS IN. At first he can't believe it: he laughs to himself. Then he can
+# (nobody laughs faster and faster: it is always about five to the second. What grows is the voice, and how much of him is in it)
 def breakin():
-    L = [(.0, 'gasp', .5, .1, .5)]; a, t = run(.62, 3, (.44, .38), (74, 78), (.05, .15), (.10, .16)); L += a; a, t = run(t+.10, 4, (.31, .24), (80, 92), (.2, .45), (.20, .36)); L += a
-    L.append((t+.02, 'gasp', .42, .7, .8)); a, t = run(t+.46, 7, (.215, .155), (98, 142), (.5, .8), (.42, .74)); L += a; L.append((t+.0, 'gasp', .26, 1., 1.)); a, t = run(t+.27, 10, (.150, .122), (146, 206), (.85, 1.), (.78, 1.)); L += a
-    L.append((t+.03, 226, 1.25, 1., 1.15)); print('breakin peak at', round(t, 2)); return room(track(L, t+1.5), BIG, 2.6, .34)
+    L = [(.0, 'gasp', .5, .1, .5)]; a, t = run(.62, 3, (.215, .22), (76, 74), (.05, .12), (.11, .16)); L += a; a, t = run(t+.46, 5, (.208, .215), (84, 88), (.2, .42), (.22, .36)); L += a
+    L.append((t+.06, 'gasp', .40, .7, .8)); a, t = run(t+.50, 7, (.202, .208), (102, 124), (.5, .8), (.44, .72)); L += a; L.append((t+.03, 'gasp', .30, 1., 1.)); a, t = run(t+.36, 9, (.198, .202), (142, 184), (.85, 1.), (.78, 1.)); L += a
+    L.append((t+.02, 212, 1.25, 1., 1.15)); print('breakin peak at', round(t, 2)); return room(track(L, t+1.5), BIG, 2.6, .34)
 save('breakin', breakin(), .97, 1.25)
 # you have no coins, do you
 def snicker(): L, t = run(.0, 2, (.20, .17), (88, 90), (.05, .1), (.22, .34)); a, t = run(t+.05, 5, (.150, .165), (104, 78), (.25, .1), (.5, .3)); return room(track(L+a, t+.3), [(.27, .25, .2), (.46, .15, .8)], .8, .2)
@@ -56,7 +57,7 @@ save('snicker', snicker(), .62)
 def dark(): L, t = run(.0, 3, (.52, .48), (58, 60), (.05, .15), (.16, .30)); a, t = run(t+.12, 4, (.44, .40), (64, 72), (.3, .6), (.45, .85)); L += a; L.append((t+.02, 66, .95, .6, .9)); return room(track(L, t+1.2), BIG[:4], 2.4, .42, 1900)
 save('darklaugh', dark(), .9)
 # here they come
-def glee(): L, t = run(.0, 3, (.26, .21), (86, 94), (.1, .35), (.16, .34)); a, t = run(t+.03, 8, (.175, .125), (102, 176), (.5, 1.), (.45, .95)); L += a; L.append((t+.02, 188, .55, 1., 1.)); return room(track(L, t+.8), BIG[:3], 1.6, .3)
+def glee(): L, t = run(.0, 3, (.205, .21), (88, 90), (.1, .35), (.16, .34)); a, t = run(t+.24, 8, (.192, .198), (108, 160), (.5, 1.), (.5, .95)); L += a; L.append((t+.02, 178, .55, 1., 1.)); return room(track(L, t+.8), BIG[:3], 1.6, .3)
 save('glee', glee(), .92)
 # while you fight: over your shoulder
 def taunt(k):
@@ -75,3 +76,10 @@ def death():
     a, t = run(t, 3, (.30, .36), (82, 74), (.2, .05), (.26, .16)); L += a; L += [(t+.75, 72, .30, .1, .15), (t+1.15, 66, .5, .0, .13)]; x = track(L, t+2.)
     w = wave.open(sys.argv[2]); h = np.frombuffer(w.readframes(w.getnframes()), '<i2')/32768.; f = np.clip(np.arange(len(h))/(R*2.0), 0, 1)**1.5*np.clip((len(h)-np.arange(len(h)))/(R*1.2), 0, 1); i = int(hall*R); x[:, i:i+len(h)] += h*f*.55; print('death: words fit until', round(t, 2)); return room(x, BIG[:4], 2.2, .3)
 save('deathlaugh', death(), .97, 1.2)
+# somebody has broken every single one of them. One pair of hands, far away, in no hurry
+def claps():
+    o = np.zeros((2, int(R*7.4))); t = .1
+    for i in range(9):
+        q = T(.16); x = filt(rng.normal(0, 1, len(q)), 'band', (620*rng.uniform(.92, 1.1), 2300))*(np.exp(-q/.006)+.35*np.exp(-np.abs(q-.011)/.004)+.10*np.exp(-q/.045)); k = int(t*R); v = .8 if i < 8 else .55; o[0, k:k+len(x)] += x*v; o[1, k:k+len(x)] += x*v*.8; t += .70+rng.uniform(-.025, .025)+(.35 if i == 7 else 0)
+    return room(o, BIG[:4], 2.4, .5, 3600)
+save('slowclap', claps(), .7)

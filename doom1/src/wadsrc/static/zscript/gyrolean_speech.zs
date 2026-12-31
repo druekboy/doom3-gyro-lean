@@ -13,7 +13,7 @@ class GleanSay
 {
 	const LEAD = 6;					// tics that a letter is still bits
 	const TRIP = 12;				// ... after they have come all the way along the bar
-	const HOLD = 30;				// the line stays, once it is said
+	const BREATH = 14;				// and between one line and the next
 	const GONE = 15;
 	const PIXELS = 8.;					// GNT: pixels for a dot of a letter, and what is empty around it
 	const PAD = 24.;
@@ -24,7 +24,8 @@ class GleanSay
 	Array<double> each, weight;		// tics for a letter; how much it shakes
 	Array<double> x, y;				// its left edge from the first one's, its base from the last row's
 	double high, wide;
-	int tic, said, leaves;			// leaves: since when it falls apart, -1 = it doesn't
+	int tic, said, hold;			// hold: how long it stays, once it is said, for you to read it
+	int leaves;			// leaves: since when it falls apart, -1 = it doesn't
 	int laughs;						// instead of words, until it is stopped
 	double back;					// it is sucked back in: how fast
 	double cracks;					// how hard it has just hit the picture
@@ -91,7 +92,7 @@ class GleanSay
 				if (c == 116) slow = w.ByteAt(++n) - 48;
 			}
 			if (heavy < 0) heavy = kind == 1 ? max(0, (z - 2) * 1.6) : kind == 2 ? 0.7 : kind == 3 ? 1.6 : 0;
-			if (slow < 0) slow = kind == 1 ? 0 : kind == 2 ? 1.6 : kind == 3 ? 1.7 : 1.05;
+			if (slow < 0) slow = kind == 1 ? 0 : kind == 2 ? 2.1 : kind == 3 ? 2.1 : 1.7;		// (about as fast as you would say it)
 			if (px > 0) px += 1.5 + 2.6 * k;
 			s.words.Push(word);
 			s.size.Push(z);
@@ -104,11 +105,12 @@ class GleanSay
 			rowOf.Push(r);
 			for (int n = 0; n < int(word.Length()); n++) px += (Dots(word.ByteAt(n)) + 1) * k;
 			tall = max(tall, k);
-			t += int(ceil(slow * word.Length())) + (kind == 1 ? 7 + z : 4);
+			t += int(ceil(slow * word.Length())) + (kind == 1 ? 8 + z + word.Length() / 2 : 5);
 			int last = word.ByteAt(word.Length() - 1);
-			t += last == 44 ? 6 : last == 46 || last == 33 ? 9 : last == 63 ? 11 : 0;
+			t += last == 44 ? 9 : last == 46 || last == 33 ? 14 : last == 63 ? 16 : 0;
 		}
 		s.said = t;
+		s.hold = 48 + 7 * s.words.Size();
 		for (int i = 0; i < s.words.Size(); i++)
 		{
 			// up from the last row: small letters may hang down two dots
@@ -124,6 +126,7 @@ class GleanSay
 	clearscope double Lands(int i, int k) const { return at[i] + each[i] * k; }
 
 	clearscope bool Over() const { return laughs ? leaves >= 0 : tic >= said; }
+	clearscope bool HasRead() const { return laughs ? leaves >= 0 : tic >= said + hold + BREATH || leaves >= 0 && tic >= leaves + BREATH; }
 	clearscope static int HaEvery(int n) { return n % 7 == 6 ? 15 : 6; }
 	// laugh number n begins
 	clearscope static int HaAt(int n)
@@ -183,7 +186,7 @@ class GleanSay
 				break;
 			}
 		}
-		if (tic >= said + HOLD) Leave();
+		if (tic >= said + hold) Leave();
 		return false;
 	}
 
@@ -297,6 +300,32 @@ class GleanSay
 		}
 	}
 
+	// It has turned you down. Arrows in its own hand, that sink into your bar: three rows of them when it happens, and afterwards one now and
+	// then, for as long as you push against it
+	const SLOW_SHOWS = 128;
+	ui static void Sinks(DoomPlayer mo, double frac)
+	{
+		GleanPage p;
+		p.Screen_(Level.isFrozen() ? gametic + frac : Level.maptime + frac);
+		double now = Level.maptime + frac - mo.hopSlowTic, right = p.wide - 30;
+		if (now >= 0 && now < SLOW_SHOWS + 40) for (int i = 0; i < 9; i++)
+		{
+			int row = i / 3, col = i % 3;
+			One(p, now - 6 - row * 24 - (col == 1 ? 0 : 5), right - 38 + (col - 1) * 21, 78, 146, col == 1 ? 2.9 : 1.9, 62, i * 23);
+		}
+		double since = Level.maptime + frac - mo.hopSlowOne;
+		if (since >= 0 && since < 80) One(p, since, right - 38 + 9 * sin(mo.hopSlowOne * 47), 112, 146, 1.7, 46, mo.hopSlowOne % 97);
+	}
+	// one of them, from the bits that it is made of to those that it falls apart into
+	private ui static void One(GleanPage p, double since, double x, double from, double to, double k, double lasts, int seed)
+	{
+		if (since < -LEAD || since > lasts + GONE) return;
+		// it doesn't glide: it goes down in steps, and each is heavier than the one before
+		double f = clamp(since / lasts, 0, 1) * 4, s = f - int(f), step = (int(f) + s * s * s * (s * (s * 6 - 15) + 10)) / 4;
+		Letter(p, 25, x - 3.5 * k, from + (to - from) * step, k, 0, 1.4, since, max(0, since - lasts), seed, Bad_(since));
+	}
+	private ui static double Bad_(double since) { return since < 5 ? 0.3 : 0.04; }
+
 	// bad: how broken everything is right now, 0 to 1
 	ui void Draw(double frac, double bad)
 	{
@@ -381,11 +410,16 @@ extend class DoomPlayer
 		SAY_Broken, SAY_TurnedOn, SAY_Coins, SAY_Collector, SAY_Dots, SAY_Playing, SAY_Where,
 		SAY_Ha, SAY_Who, SAY_Stop, SAY_Slot, SAY_Dont, SAY_No, SAY_Over, SAY_ISaid,
 		SAY_Wrong, SAY_Feel, SAY_Lost,
+		// at each of the eight games, when you are good company: the order of the games
+		SAY_Long,
+		// ... and for every so many of the machines that you break
+		SAY_Broke = SAY_Long + 8,
+		SAY_BrokeAll = SAY_Broke + 11, SAY_Hello,
 		SAY_All
 	}
 	GleanSay hopSaying, hopSaid;	// the one before is still falling
 	int hopSayWhich;
-	int hopSayQueue;				// the next one, plus one
+	Array<int> hopSayNext;			// what it still wants to say, one after the other. Nobody hurries
 
 	static String SayLine(int which)
 	{
@@ -439,15 +473,36 @@ extend class DoomPlayer
 			"3sw5/I 4sw6/SAID | 6sw9/GAME | 6sw9/OVER!",
 			"3n/What's 5nw4/wrong?",
 			"2/Don't 3/feel 2/like | 5nw5/respawning?",
-			"3n/Already 4nw3/lost | 3n/your 5sw5/fight?" };
+			"3n/Already 4nw3/lost | 3n/your 5sw5/fight?",
+			"2/They 2/always 2/ask 2/to 2/go 4nw3/HOME. -10 | 2h/I 2h/always 3h/drive 2h/them 4ht3/here.",
+			"2/He 2/cleans 2/the 3/moon. -8 4ht4/Alone. -10 | 2h/Nobody 2h/ever 2h/says 3ht3/thank 3ht3/you.",
+			"2/Don't 3/touch 2/the 4sw4/FENCE. -14 | 3h/... 2h/Everybody 3n/touches 2/the 3/fence.",
+			"2/Full 3/every 4nw3/NIGHT, 2/back 2/then. -10 | 2h/Now 2h/it's 2h/just 3h/me 2h/and 2h/the 3ht3/grubs.",
+			"2/You 3/missed 2/it. -8 2/You 4sw4/ALWAYS 2/miss 2/it. -10 | 2h/There 3h/is 2h/no 4ht3/exit.",
+			"2/It 2/comes 3/back 2/every | 3/seventy-six 3/years. -10 | 3h/I 4ht3/counted. -8 2h/Nobody 2h/else 2h/did.",
+			"3/Stubborn. -6 2/Walks 2/and 2/walks 2/and 2/gets 3nw3/nowhere. -10 | 3/I 5sw4/LIKE 2/him. -8 2n/He's 2n/a 2n/lot 2n/like 4nw3/you.",
+			"2/Do 2/not 4sw4/FEED 2/him. -12 | 2h/They 2h/said 3h/that 2h/about 4ht3/me, 2h/too.",
+			"2/That 2/one 2/was 3/somebody's | 5nw4/FAVORITE.",
+			"2n/Do 2n/you 2n/do 2n/this 2n/in 2n/other 3nw3/people's | 5sw5/HOUSES?",
+			"2/They 2/can't 3/shoot 4nw4/BACK, 2/you 2/know. -16 | 3ht4/Yet.",
+			"4nt2/Twenty-five. -8 | 2h/I 3h/count 2h/them. -6 2h/It's 3h/all 2h/I 2h/do 2h/in 2h/here.",
+			"2/You 2/are 2/running 3/out 2/of 3/bullets. -8 | 2/I'm 3/not 2/running 2/out 2/of 5sw5/MACHINES.",
+			"3/Fine. -8 5sw5/FINE. -10 | 2n/Get 2n/it 2n/out 2n/of 2n/your 3nw3/system.",
+			"2/Is 2/this 2/about 2/your | 4nw4/high 5nw5/SCORE?",
+			"4sw5/ONE 5sw6/HUNDRED. -10 | 2h/I 2h/used 2h/to 2h/give 2h/a 3ht3/prize 2h/for 2h/that.",
+			"2/I'm 2/starting 2/to 3/think -6 | 5sw5/YOU'RE 2/the 4nw4/glitch.",
+			"2/Nobody 2/is 3/making 2/you 2/do 2/this. -10 | 2/I 2/would 4nw4/know.",
+			"2h/It's 2h/getting 4ht3/dark 2h/in 2h/here.",
+			"2/That 2/was 2/the 4sw4/LAST 2/one. -20 | 2h/I 3h/wrote 2h/a 3h/line 2h/for 2h/this. -14 | 2h/I 2h/never 2h/thought 2h/anybody 2h/would 3ht3/hear 2h/it.",
+			"3ht6/So... -26 4ht5/hello." };
 		return all[clamp(which, 0, SAY_All - 1)];
 	}
 
 	void Say(int which, bool now = false)
 	{
-		if (!now && hopSaying && !hopSaying.Over())
+		if (!now && (hopSaying && !hopSaying.HasRead() || hopSayNext.Size()))
 		{
-			hopSayQueue = which + 1;		// it finishes what it has to say
+			hopSayNext.Push(which);			// it finishes what it has to say
 			return;
 		}
 		if (hopSaying)
@@ -457,19 +512,18 @@ extend class DoomPlayer
 		}
 		hopSaying = GleanSay.Make(SayLine(which));
 		hopSayWhich = which;
-		hopSayQueue = 0;
 	}
 
 	void SayStop()
 	{
 		if (hopSaying) hopSaying.Leave();
-		hopSayQueue = 0;
+		hopSayNext.Clear();
 	}
 
 	void SayClear()
 	{
 		hopSaying = hopSaid = null;
-		hopSayQueue = 0;
+		hopSayNext.Clear();
 		hopSayWhich = -1;
 	}
 
@@ -498,12 +552,17 @@ extend class DoomPlayer
 		hopCrack *= 0.78;
 		if (hopCrack < 0.02) hopCrack = 0;
 		// it was so upset about its glass, and then it remembers
-		if (hopBah && Saying(SAY_Collector) && hopSaying.tic > hopSaying.said + 26)
+		if (hopBah && Saying(SAY_Collector) && hopSaying.HasRead())
 		{
 			hopBah = false;
 			Say(SAY_GoOn, true);
 		}
-		if (hopSayQueue > 0 && (!hopSaying || hopSaying.tic > hopSaying.said + 8)) Say(hopSayQueue - 1, true);
+		if (hopSayNext.Size() && (!hopSaying || hopSaying.HasRead()))
+		{
+			int next = hopSayNext[0];
+			hopSayNext.Delete(0);
+			Say(next, true);
+		}
 		switch (hopScene)
 		{
 		case SCENE_Rewind:

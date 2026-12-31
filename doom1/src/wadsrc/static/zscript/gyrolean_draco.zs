@@ -60,7 +60,7 @@ extend class DoomPlayer
 			hopHall.cloth.pitch = hopHall.cloth.roll = 0;
 			hopHall.cloth.alpha = 1;
 		}
-		for (int i = 0; i < hopHall.gate.Size(); i++) hopHall.gate[i].SetOrigin((2168, i ? 1284 : 1162, 0), false);
+		for (int i = 0; i < hopHall.gate.Size(); i++) hopHall.gate[i].SetOrigin((2168, GleanHall.GAP_Y + (i ? 61 : -61), 0), false);
 	}
 
 	private void Stage(int which)
@@ -93,7 +93,6 @@ extend class DoomPlayer
 			hopGapWas = hopGap.flags;
 		}
 		// out here it is quiet: whoever is in the hall has lost you
-		HallShut(true);
 		let it = ThinkerIterator.Create("GleanSwarmed", STAT_INVENTORY);
 		Inventory m;
 		Array<Actor> gone;
@@ -109,17 +108,58 @@ extend class DoomPlayer
 		hopBig = null;
 	}
 
+	// Two of three are in. He has shouted, and that didn't help: now he throws whatever he has left, out of every glass there is
+	// around you. It is a lot, and there is nothing behind it
+	const SPILL_AT = 196;
+	int hopPourNext;
+	private void Pour()
+	{
+		int t = hopStageTic - SPILL_AT;
+		if (t == 1)
+		{
+			A_StartSound("glean/panic", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+			A_QuakeEx(4, 4, 4, 30, 0, 64, "", QF_SCALEDOWN);
+			for (int i = 0; i < hopHall.front.Size(); i++) if (!hopHall.front[i].broken && hopHall.front[i].Distance2D(self) < 900)
+			{
+				hopHall.front[i].Show(WhCab.GLASS_Hall);
+				hopHall.front[i].pressed = 30 + random[Hall](0, 40);
+			}
+		}
+		// one, and another, and soon there is no counting them
+		if (t < 18 || Level.maptime < hopPourNext || SwarmCount() >= 18) return;
+		hopPourNext = Level.maptime + max(6, 26 - (t - 18) / 8);
+		Array<WhCab> ok;
+		for (int i = 0; i < hopHall.front.Size(); i++)
+		{
+			let c = hopHall.front[i];
+			double d = Distance2D(c);
+			if (c.broken || d < 90 || d > 620 || c.pos.y < 280 || c.pos.x > 2200 || c.pressed > 0 && t > 80) continue;
+			ok.Push(c);
+			if (abs(deltaangle(angle, AngleTo(c))) < 50) ok.Push(c);		// sooner where you can see it
+		}
+		if (ok.Size() == 0) return;
+		static const class<Actor> who[] = { "Zombieman", "DoomImp", "ShotgunGuy", "DoomImp", "Demon", "LostSoul" };
+		let c = ok[random[Hall](0, ok.Size() - 1)];
+		c.Show(WhCab.GLASS_Hall);
+		GleanCrawler.Begin(c, who[random[Hall](0, 5)]).weak = true;
+	}
+
 	// they come again when it is loud in here, right outside the gap; or when you go back to look for them
 	private void DracoCrowd()
 	{
-		bool back = hopStage != STAGE_In;
+		bool back = hopStage != STAGE_In, pours = hopStage == STAGE_Two && hopStageTic > SPILL_AT && hopPut <= PUT_WAIT;
+		if (pours)
+		{
+			Pour();
+			return;
+		}
 		if (hopSceneTic % 14 || SwarmCount() >= 12 || back && pos.x < 2190) return;
 		Array<WhCab> ok;
 		for (int i = 0; i < hopHall.front.Size(); i++)
 		{
 			let c = hopHall.front[i];
 			if (c.pressed > 0 || c.broken) continue;
-			if (back ? c.pos.x > 2240 && c.pos.y < 700 : c.pos.x > 2200 && c.pos.x < 2480 && c.pos.y > 850 && c.pos.y < 1560) ok.Push(c);
+			if (back ? c.pos.x > 2200 : c.pos.y > 300 && c.pos.x > GleanHall.MOUTH_X && c.pos.x < 1900) ok.Push(c);
 		}
 		if (ok.Size() == 0) return;
 		static const class<Actor> who[] = { "Zombieman", "DoomImp", "Demon", "ShotgunGuy", "DoomImp", "Demon" };
@@ -341,7 +381,7 @@ extend class DoomPlayer
 			if (n < 6 && a.radius < 32)
 			{
 				Vector3 was = a.pos;
-				a.SetOrigin((GleanHall.GAP_X - 70 - 62 * (n / 2), GleanHall.GAP_Y + (n % 2 ? 34 : -34), a.floorz), false);
+				a.SetOrigin((GleanHall.MOUTH_X - 60 - 62 * (n / 2), GleanHall.GAP_Y + (n % 2 ? 34 : -34), a.floorz), false);
 				if (!a.TestMobjLocation()) a.SetOrigin(was, false);
 				else
 				{
@@ -411,7 +451,7 @@ extend class DoomPlayer
 		GleanArcade.Bits(at + (0, 0, 40), 5 + int(9 * hard), 6, 6, 14, 24, 5);
 		for (int i = 0; i < 1 + int(4 * hard); i++) Arc();
 		// the others feel it
-		for (int i = 0; i < hopHall.front.Size(); i++) if (hopHall.front[i].pos.y > 760 && random[HallFx](0, 9) < 5 * hard) hopHall.front[i].pressed = 20;
+		for (int i = 0; i < hopHall.front.Size(); i++) if (hopHall.front[i].Distance2D(hopHall.draco) < 800 && random[HallFx](0, 9) < 5 * hard) hopHall.front[i].pressed = 20;
 	}
 
 	// a crooked spark, from it to the floor, the wall, the roof
@@ -560,12 +600,12 @@ extend class DoomPlayer
 			if (t == 128) CoinFall(84, -6);
 			if (hopStageBeat == 0 && t > 84) Line_(SAY_Where);
 			else if (hopStageBeat == 1 && t > 160 && Quiet(40)) Line_(SAY_Who);
-			if (CoinDeal(16, t > 128 && (hopStageBeat > 0 && Quiet(0)))) Power(STAGE_One, 1);
+			if (CoinDeal(16, t > 128 && (hopStageBeat > 0 && Quiet(0, false)))) Power(STAGE_One, 1);
 			break;
 		case STAGE_One:
 			if (t == 30) hopHall.draco.A_StartSound("glean/hum1", CHAN_BODY, CHANF_LOOPING, 0.55, 0.5);
 			if (hopStageBeat == 0 && t == 104) Line_(SAY_Ha);
-			if (CoinDeal(16, t > 104 && Quiet(0))) Power(STAGE_Two, 2);
+			if (CoinDeal(16, t > 104 && Quiet(0, false))) Power(STAGE_Two, 2);
 			break;
 		case STAGE_Two:
 			// for a moment it has all of them
@@ -577,9 +617,9 @@ extend class DoomPlayer
 				Pane(PANE_Over);
 			}
 			if (hopStageBeat == 0 && t == 172) Line_(SAY_Stop);
-			else if (hopStageBeat == 1 && (hopPurse > 0 && AtSlot() || hopPut > 0) && Quiet(12)) Line_(SAY_Slot);
+			else if (hopStageBeat == 1 && (hopPurse > 0 && AtSlot() || hopPut > 0) && Quiet(12, false)) Line_(SAY_Slot);
 			if (hopPut == PUT_WAIT + 10) Say(SAY_Dont, true);
-			if (CoinDeal(105, hopStageBeat == 2 && Quiet(26)))
+			if (CoinDeal(105, hopStageBeat == 2 && Quiet(26, false)))
 			{
 				// everything stops
 				hopHall.draco.A_StopSound(CHAN_BODY);
@@ -895,7 +935,7 @@ class GleanPanes ui
 		}
 		Hall(mo);
 		Plays(mo, mo.hopPlaying || mo.hopScene == DoomPlayer.SCENE_Rewind);
-		if (mo.hopHall && mo.hopHall.big.Size() > 0) Big(mo);
+		if (mo.hopHall && mo.hopHall.big && mo.hopHall.big.frame < 2) Big(mo);
 		Draco(mo);
 	}
 
@@ -996,36 +1036,55 @@ class GleanPanes ui
 		}
 	}
 
-	// one picture, on two dozen of them
+	// The biggest of them. A road through hell, and somebody on it, a long way off. He takes his time
+	const BIG_WALKS = 100;
 	private static void Big(DoomPlayer mo)
 	{
 		let c = TexMan.GetCanvas("GNBIG");
 		if (!c) return;
-		c.Clear(0, 0, 320, 360, 0xff040204);
+		c.Clear(0, 0, 320, 200, 0xff040204);
 		int e = mo.hopFightEnd > 0 ? mo.hopFight - mo.hopFightEnd - 176 : -1;
-		if (e < 0) return;
-		if (e < 3)
+		if (e < 0)
 		{
-			c.Clear(0, 0, 320, 360, 0xffffffff);
+			Tube(c, 320, 200, 16, false);
 			return;
 		}
-		// hell behind him, in stripes that run up
-		c.Clear(0, 0, 320, 360, 0xff3a0810);
-		for (int i = 0; i < 12; i++)
+		if (e < 3)
 		{
-			int y = 360 - (i * 32 + e * 3) % 384;
-			c.Clear(0, max(y, 0), 320, clamp(y + 12, 0, 360), i % 2 ? 0xff7a1408 : 0xffa03a08);
+			c.Clear(0, 0, 320, 200, 0xffffffff);
+			return;
 		}
-		let t = Tex(e > 60 ? "GCBIGC" : e / 8 % 2 ? "GCBIGA" : "GCBIGB");
-		double grow = 1 + e * 0.0035;
+		double k = clamp(e / double(BIG_WALKS), 0, 1);
+		int sky = 88;
+		for (int i = 0; i < 11; i++) c.Clear(0, i * 8, 320, i * 8 + 8, Color(255, 26 + i * 18, 4 + i * i, 14 + i));
+		// (a sun that has been cut in slices)
+		for (int y = 26; y < sky; y++)
+		{
+			double r = sqrt(max(0, 62. * 62 - (y - sky) * (y - sky)));
+			if (y % 8 < 2 + (y - 26) / 16) continue;
+			c.Clear(160 - int(r), y, 160 + int(r), y + 1, Color(255, 255, 210 - (y - 26) * 2, 60));
+		}
+		c.Clear(0, sky, 320, 200, 0xff1c0408);
+		for (int i = 0; i < 15; i++)
+		{
+			// the lines run towards you, as fast as he walks
+			double z = (i + 1 - (e * 0.11) % 1) / 15., y = sky + 112 * (1 - z) ** 2.6 + 1;
+			c.Clear(0, int(y), 320, int(y) + 1 + int(3 * (1 - z) ** 2), 0xffe03a10);
+		}
+		for (int i = -9; i <= 9; i++) c.DrawLine(160 + i * 5, sky, 160 + i * 52, 200, 0xe03a10, 200);
+		let t = Tex(e > 88 ? "GCBIGC" : e / 9 % 2 ? "GCBIGA" : "GCBIGB");
 		if (t.IsValid())
 		{
+			// from a dot on the horizon to more than the glass can hold
+			double h = 26 / (1 - 0.93 * (k * k * (3 - 2 * k))), low = sky + 6 + (h - 26) * (0.42 + 0.43 * k * k * k), sway = sin(e * 20) * h * 0.02;
 			Vector2 s = TexMan.GetScaledSize(t);
-			double h = 372 * grow, w = h * s.x / max(1, s.y);
-			for (int k = 0; k < 2; k++) c.DrawTexture(t, false, 160 - w / 2 + (k ? 0 : 5), 366 - h * 0.98, DTA_TopLeft, true, DTA_DestWidthF, w, DTA_DestHeightF, h, DTA_FillColor, k ? -1 : 0x140204);
+			double w = h * s.x / max(1, s.y);
+			c.Dim(0, 0.55, int(160 - w * 0.4), min(198, int(low - h * 0.03)), int(w * 0.8), max(1, int(h * 0.05)));
+			for (int i = 0; i < 2; i++) c.DrawTexture(t, false, 160 - w / 2 + sway + (i ? 0 : h * 0.02), low - h, DTA_TopLeft, true, DTA_DestWidthF, w, DTA_DestHeightF, h, DTA_FillColor, i ? -1 : 0x140204, DTA_ColorOverlay, i ? Color(int(200 * (1 - k)), 40, 6, 10) : Color(0, 0, 0, 0));
 		}
-		if (e < 14) for (int i = 0; i < 6; i++) c.Dim(GleanArcade.Hue(e + i), 0.6, 0, random[PaneUi](0, 350), 320, 9);
-		for (int y = 0; y < 360; y += 3) c.Dim(0, 0.22, 0, y, 320, 1);
+		if (e < 16) for (int i = 0; i < 5; i++) c.Dim(GleanArcade.Hue(e + i), 0.6, 0, random[PaneUi](0, 190), 320, 6);
+		if (e > 20 && e < 70 && e % 20 < 13) Word(c, "FINAL ROUND", 160, 14, 3, 0xffffe8a0);
+		Tube(c, 320, 200, 16);
 	}
 
 	// nobody plays. And then it is you

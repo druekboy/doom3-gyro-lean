@@ -29,6 +29,36 @@ extend class DoomPlayer
 	Line hopSceneLine;
 	GleanTear hopTear;
 	double hopHeavy;			// how much of your speed it has, 0 to 1
+	int hopSlowTic, hopSlowOne;		// when it took it; when the last of its arrows came
+	double hopSlowPush;
+
+	// you feel it in everything: how you step, how the gun swings, and what is written over your bar
+	private void SlowThink()
+	{
+		bool slow = Plain() && hopHeavy > 0.02 && hopScene != SCENE_Through && hopScene != SCENE_Rewind;
+		ViewBobSpeed = default.ViewBobSpeed * (slow ? 1 + hopHeavy : 1);
+		if (!slow) return;
+		if (hopSlowTic == -1) SlowShow();
+		hopSlowPush = vel.xy.Length() > 1 ? hopSlowPush + 1 : 0;
+		if (hopSlowPush > 60 && Level.maptime > hopSlowTic + 230 && Level.maptime > hopSlowOne + 190 && !Gaming() && (!hopSaying || hopSaying.HasRead())) hopSlowOne = Level.maptime;
+	}
+	void SlowShow()
+	{
+		hopSlowTic = Level.maptime;
+		hopSlowOne = -999;
+		A_StartSound("glean/turneddown", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE);
+	}
+	override Vector2 BobWeapon(double frac)
+	{
+		let w = player ? player.ReadyWeapon : null;
+		if (!w || hopHeavy <= 0 || !Plain()) return Super.BobWeapon(frac);
+		// (half as often, and further)
+		double was = w.BobSpeed;
+		w.BobSpeed = was * (1 - 0.5 * hopHeavy);
+		Vector2 r = Super.BobWeapon(frac) * (1 + 0.5 * hopHeavy);
+		w.BobSpeed = was;
+		return r;
+	}
 
 	// who has the music, and what he does with it (see gyrolean.cpp)
 	bool hopTaped, hopTapeChips;
@@ -52,6 +82,9 @@ extend class DoomPlayer
 	{
 		SceneSet(SCENE_None);
 		hopHeavy = 0;
+		hopSlowTic = hopSlowOne = -999;
+		hopSlowPush = 0;
+		ViewBobSpeed = default.ViewBobSpeed;
 		hopTear = null;
 		GameClear();
 		LessonClear();
@@ -112,6 +145,7 @@ extend class DoomPlayer
 			SceneSet(SCENE_Chug);
 			hopTaped = true;
 			ChugStart();
+			hopSlowTic = -1;			// (it shows, as soon as it is true)
 			DoorLock();
 			SceneEmpty();
 		}
@@ -146,6 +180,7 @@ extend class DoomPlayer
 		GameThink();
 		hopSceneTic++;
 		WayMark();
+		SlowThink();
 		if (hopScene == SCENE_Second) SecondThink();
 		SayThink();
 		if (health <= 0) return;
@@ -163,12 +198,14 @@ extend class DoomPlayer
 				static const double drag[] = { 1, 0.9, 0.5 };
 				hopTapeRate = n < 0 ? 0 : drag[clamp(n, 0, 2)];
 				hopHeavy = min(1, hopHeavy + 0.05);
+				HallSteps();
 				DoorShuts();
 				if (n < 0) SceneSet(SCENE_Hush);
 			}
 			break;
 		case SCENE_Hush:
 			hopHeavy = min(1, hopHeavy + 0.05);
+			HallSteps();
 			hopTapeRate = 0;
 			if (hopSceneTic == 1) hopBeat = hopBeatWait = 0;
 			if (hopSceneTic == 24 && hopSceneLine) FlipSwitch(hopSceneLine);		// it doesn't want to be pressed
@@ -185,7 +222,7 @@ extend class DoomPlayer
 			}
 			switch (hopBeat)
 			{
-			case 0: if (hopSceneTic > QUIET_FOR + 104) Beat(SAY_Going); break;
+			case 0: if (hopSceneTic > QUIET_FOR + 72) Beat(SAY_Going); break;
 			case 1:
 				if (hopSceneTic < BREAKIN) break;
 				// and then, on the other side of the door
@@ -204,9 +241,10 @@ extend class DoomPlayer
 			break;
 		case SCENE_Torn:
 			hopHeavy = 1;
+			HallSteps();
 			if (hopTear) SceneSong();
 			BlastThink();
-			if (hopBeat == 0 && hopSceneTic > 32) Beat(SAY_Little);		// into the dust
+			if (hopBeat == 0 && hopSceneTic > 46) Beat(SAY_Little);		// into the dust
 			else if (hopBeat == 1 && hopSceneTic > 245)
 			{
 				if (hopTear && !CheckSight(hopTear)) Say(SAY_Silly);
@@ -297,7 +335,7 @@ extend class DoomPlayer
 
 	// ---- the blow behind the door. All that is on the other side of it is an arcade, and this little room isn't
 	const QUIET_FOR = 160;					// how long nothing happens
-	const BREAKIN = QUIET_FOR + 252;			// ... and how long he laughs before it comes in after him
+	const BREAKIN = QUIET_FOR + 268;			// ... and how long he laughs before it comes in after him
 	const BLAST_X = 3008.;
 	const BLAST_DOOR = -4630.;			// E1M1's last door; the level lies north of it
 	const BLAST_FACE = -4648.;			// its side towards you
@@ -825,6 +863,7 @@ class GleanTearHandler : StaticEventHandler
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) DoomPlayer.Clock(mo, e.FracTic);
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Second) GleanGift.Draw(mo, e.FracTic);
 		if (mo && (mo.hopSaying || mo.hopSaid)) DoomPlayer.SayDraw(mo, e.FracTic);
+		if (mo && mo.hopHeavy > 0 && mo.hopScene != DoomPlayer.SCENE_Rewind && mo.hopScene != DoomPlayer.SCENE_None && !automapactive) GleanSay.Sinks(mo, e.FracTic);
 	}
 
 	override void UiTick()

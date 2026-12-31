@@ -422,7 +422,7 @@ canvastexture GNPLAY4 48 48
 canvastexture GNPLAY5 48 48
 canvastexture GNPLAY6 48 48
 canvastexture GNPLAY7 48 48
-canvastexture GNBIG 320 360
+canvastexture GNBIG 320 200
 canvastexture GNDRACO 192 192
 canvastexture GNSIDE 500 464
 canvastexture GNDOOR 64 72

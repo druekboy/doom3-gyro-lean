@@ -502,13 +502,25 @@ class GleanGameShow ui
 extend class DoomPlayer
 {
 	const PLAY_IN = 16;				// tics to lean in
-	const PLAY_HOLD = 1600;			// it lets you, for so long
+	const PLAY_LONG = 1050;			// you like this one: it has something to say about it
+	const PLAY_HOLD = 1900;			// ... and it lets you, for so long, at each of them
+	bool hopLongSaid[8];
 	WhCab hopCab;					// the one you play at
 	GleanGame hopGame;
 	GleanEye hopLean;
 	int hopLeanTic, hopGamed, hopHigh[8];	// since when; how long, in all
 	bool hopLeaning, hopUseWas, hopFireWas;
 	int hopNotice, hopNoticeTic;	// somebody has seen it
+	WhHeld hopGrip[5];				// the stick and the four buttons that are yours
+	double hopPush[6], hopPushed[6];	// where they should be, and where they are: the stick (left, ahead), the buttons
+
+	// how far the bar is out of the way: you have other things in your hands
+	clearscope double BarAway(double frac) const
+	{
+		if (!hopCab) return 0;
+		double k = clamp((hopLeanTic + (hopLeaning ? frac : -frac)) / PLAY_IN, 0, 1);
+		return k * k * (3 - 2 * k);
+	}
 
 	clearscope bool Gaming() const { return hopCab != null; }
 
@@ -552,6 +564,14 @@ extend class DoomPlayer
 		}
 		double steer = clamp(player.cmd.sidemove / 6000. - player.cmd.yaw / 420., -1, 1);
 		bool away = pressUse || player.cmd.forwardmove < -3000;
+		// your hands: what you press is pressed there, too
+		int held = player.cmd.buttons;
+		hopPush[0] = steer;
+		hopPush[1] = clamp(player.cmd.forwardmove / 6000., -1, 1);
+		hopPush[2] = fire;
+		hopPush[3] = !!(held & (BT_ALTATTACK | BT_USER1));
+		hopPush[4] = !!(held & (BT_JUMP | BT_USER2));
+		hopPush[5] = !!(held & (BT_CROUCH | BT_RELOAD | BT_USE | BT_ZOOM));
 		player.cmd.buttons = 0;
 		player.cmd.sidemove = player.cmd.forwardmove = 0;
 		player.cmd.yaw = player.cmd.pitch = 0;
@@ -576,6 +596,12 @@ extend class DoomPlayer
 		hopLean.CameraFOV = player.FOV;
 		player.camera = hopLean;
 		CabWebs(false);
+		for (int i = 0; i < 5; i++)
+		{
+			hopGrip[i] = WhHeld(Spawn("WhHeld", c.pos, NO_REPLACE));
+			hopGrip[i].Belongs(c, i);
+		}
+		for (int i = 0; i < 6; i++) hopPush[i] = hopPushed[i] = 0;
 		A_StartSound("glean/coinin", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE, 1.2);
 	}
 
@@ -603,6 +629,7 @@ extend class DoomPlayer
 		if (player && player.camera == hopLean) player.camera = self;
 		if (hopCab) CabWebs(true);
 		if (hopLean) hopLean.Destroy();
+		for (int i = 0; i < 5; i++) if (hopGrip[i]) hopGrip[i].Destroy();
 		hopLean = null;
 		hopCab = null;
 		hopGame = null;
@@ -642,17 +669,44 @@ extend class DoomPlayer
 			return;
 		}
 		double k = clamp(hopLeanTic / double(PLAY_IN), 0, 1), e = k * k * (3 - 2 * k);
-		// where the glass of each of the eight is, and how far it leans back (warehouse/gen.py)
-		static const double front[] = { 9.6, 11.8, 8.6, 12.6, 11, 10.2, 10.1, 7.4 };
-		static const double high[] = { 41.4, 45.4, 39.9, 47.6, 42.7, 49.5, 38.9, 44.2 };
-		static const double side[] = { -0.3, 1.2, -1.8, -1.3, 2.3, -0.9, 1.1, -2.5 };
-		static const double back[] = { 17.1, 11.6, 22.5, 8.2, 16.7, 12.3, 20, 21.4 };
+		if (!hopLeaning) for (int i = 0; i < 6; i++) hopPush[i] = 0;
+		Hands();
+		// only a little closer, and straight in front of it. You are as tall as you were: what you hold is at the bottom of what
+		// you see, and the top of the glass is at the top of it
 		int n = hopCab.frame % 8;
-		Vector3 from = (pos.xy, player.viewz), to = (hopCab.pos.xy + AngleToVector(hopCab.angle, front[n] * hopCab.scale.x + 17 * cos(back[n])) + AngleToVector(hopCab.angle + 90, side[n]), high[n] * hopCab.scale.y + 17 * sin(back[n]));
+		Vector3 grip = WhHeld.Where(n, 1), top = WhHeld.Where(n, 6), to;
+		double sx = hopCab.scale.x, sy = hopCab.scale.y, far = clamp(Distance2D(hopCab), 40, 48);
+		to.xy = hopCab.pos.xy + AngleToVector(hopCab.angle, far) + AngleToVector(hopCab.angle + 90, top.y * sx);
+		to.z = player.viewz;
+		// (what you see is a fifth higher than the world: Doom's dots)
+		double low = atan2(1.2 * (to.z - hopCab.pos.z - (grip.z - 1.2) * sy), far - (grip.x + 3.5) * sx), high = atan2(1.2 * (hopCab.pos.z + top.z * sy - to.z), far - top.x * sx), wide = 2 * atan(tan((low + high) / 2 + 0.8) * 4 / 3), down = atan(tan((low - high) / 2) / 1.2);
+		Vector3 from = (pos.xy, player.viewz);
 		hopLean.SetOrigin(from + (to - from) * e, true);
 		hopLean.A_SetAngle(angle + deltaangle(angle, hopCab.angle + 180) * e, SPF_INTERPOLATE);
-		hopLean.CameraFOV = player.FOV + (90 - player.FOV) * e;
-		hopLean.A_SetPitch(pitch + (back[n] + 8 - pitch) * e, SPF_INTERPOLATE);
+		hopLean.CameraFOV = player.FOV + (wide - player.FOV) * e;
+		hopLean.A_SetPitch(pitch + (down - pitch) * e, SPF_INTERPOLATE);
+	}
+
+	// a stick clicks when it gets there and when it leaves, a button when it is down and when it is up again
+	private void Hands()
+	{
+		for (int i = 0; i < 6; i++)
+		{
+			double was = hopPushed[i], want = hopPush[i];
+			if (i < 2) hopPushed[i] += (want - was) * 0.55;
+			else hopPushed[i] = want > was ? 1 : max(want, was - 0.5);
+			bool isOn = abs(hopPushed[i]) > 0.45, wasOn = abs(was) > 0.45;
+			if (isOn != wasOn && hopLeaning) A_StartSound(i < 2 ? "glean/cabstick" : "glean/cabbutton", CHAN_AUTO, CHANF_DEFAULT, (i < 2 ? 0.28 : 0.4) * (isOn ? 1 : 0.55), ATTN_NONE, (isOn ? 1 : 1.25) * (1 + 0.04 * i));
+		}
+		for (int i = 0; i < 5; i++) if (hopGrip[i])
+		{
+			if (i == 0)
+			{
+				hopGrip[0].A_SetRoll(-17 * hopPushed[0], SPF_INTERPOLATE);
+				hopGrip[0].A_SetPitch(13 * hopPushed[1], SPF_INTERPOLATE);
+			}
+			else hopGrip[i].Down(hopPushed[i + 1]);
+		}
 	}
 
 	// Somebody plays. It takes a while until it believes that
@@ -666,6 +720,11 @@ extend class DoomPlayer
 			Say(SAY_Dots, true);
 			return;
 		}
+		if (hopNotice >= 3 && hopCab && hopLeaning && hopLeanTic > PLAY_LONG && !hopLongSaid[hopGame.title] && !hopSayNext.Size() && (!hopSaying || hopSaying.HasRead()))
+		{
+			hopLongSaid[hopGame.title] = true;
+			Say(SAY_Long + hopGame.title);
+		}
 		if (hopNotice >= 3 || hopScene != SCENE_Hall) return;
 		if (hopSaying && !hopSaying.Over()) return;
 		if (++hopNoticeTic < 61) return;
@@ -674,5 +733,62 @@ extend class DoomPlayer
 	}
 
 	// it has the next thing to say, and doesn't
-	private bool GameHolds() { return hopCab && hopGamed < PLAY_HOLD || hopNotice > 0 && hopNotice < 3 || hopNotice == 3 && hopSaying && hopSayWhich == SAY_Dots && !hopSaying.Over(); }
+	private bool GameHolds() { return hopCab && hopLeanTic < PLAY_HOLD || hopNotice > 0 && hopNotice < 3 || hopNotice == 3 && hopSaying && hopSayWhich == SAY_Dots && !hopSaying.Over(); }
+}
+
+// what is yours of the machine you play at: a stick, and four buttons. They stand where the machine has a hole for them
+class WhHeld : WhProp
+{
+	WhCab whose;
+	int part;
+
+	States
+	{
+	Spawn:
+		WHE0 A -1;
+		WHE1 A -1;
+		WHE2 A -1;
+		WHE3 A -1;
+		WHE4 A -1;
+		Stop;
+	}
+
+	// (from warehouse/gen.py, for each of the eight: how far in front of its middle, to its left, and how high. The stick; the
+	// buttons; the way a button comes out; the top of the glass)
+	static Vector3 Where(int n, int k)
+	{
+		static const double at[] = {
+			18.0, -9.9, 24.5, 18.7, -5.7, 24.3, 16.8, -3.5, 24.8, 17.1, -1.2, 24.7, 12.8, -4.2, 25.7, 0.3, 0.0, 0.5, 3.9, -0.5, 41.7,
+			19.7, -10.7, 26.8, 20.2, -5.7, 26.7, 18.3, -3.0, 27.1, 18.6, -0.3, 27.0, 14.3, -3.9, 28.2, 0.4, 0.0, 0.5, 6.8, 1.3, 45.7,
+			17.9, -11.8, 23.6, 18.7, -7.2, 23.4, 16.7, -4.8, 23.9, 17.2, -2.4, 23.8, 12.5, -5.5, 24.8, 0.3, 0.0, 0.4, 1.8, -2.3, 40.1,
+			19.0, -12.9, 28.1, 19.8, -7.9, 27.9, 18.1, -5.1, 28.5, 18.6, -2.4, 28.4, 14.2, -5.8, 29.5, 0.4, 0.0, 0.5, 8.3, -1.2, 47.9,
+			20.2, -9.7, 25.3, 20.7, -4.8, 25.1, 18.6, -2.2, 25.6, 18.9, 0.4, 25.5, 14.3, -3.1, 26.5, 0.4, 0.0, 0.5, 4.9, 2.8, 43.0,
+			18.3, -12.0, 29.3, 18.8, -6.9, 29.1, 16.9, -4.2, 29.6, 17.2, -1.5, 29.5, 13.1, -5.1, 30.7, 0.3, 0.0, 0.6, 5.1, -1.5, 49.8,
+			19.6, -10.4, 23.0, 20.1, -5.4, 22.8, 17.9, -2.8, 23.3, 18.2, -0.1, 23.2, 13.7, -3.8, 24.1, 0.4, 0.0, 0.4, 3.7, 0.9, 39.1,
+			16.6, -14.2, 26.1, 17.4, -8.8, 26.0, 15.6, -5.9, 26.4, 16.1, -3.1, 26.3, 11.5, -6.7, 27.4, 0.3, 0.0, 0.5, 0.7, -3.2, 44.5
+		};
+		int i = (n * 7 + k) * 3;
+		return (at[i], at[i + 1], at[i + 2]);
+	}
+
+	void Belongs(WhCab c, int k)
+	{
+		static const Name called[] = { 'WHE0', 'WHE1', 'WHE2', 'WHE3', 'WHE4' };
+		whose = c;
+		part = k;
+		scale = c.scale;
+		angle = c.angle;
+		sprite = GetSpriteIndex(called[k]);
+		frame = c.frame % 8;
+		Down(0, false);
+		ClearInterpolation();
+	}
+
+	void Down(double k, bool smooth = true)
+	{
+		if (!whose) return;
+		int n = whose.frame % 8;
+		Vector3 p = Where(n, part) - Where(n, 5) * k * 0.55;
+		SetOrigin((whose.pos.xy + AngleToVector(whose.angle, p.x * scale.x) + AngleToVector(whose.angle + 90, p.y * scale.x), whose.pos.z + p.z * scale.y), smooth);
+	}
 }
