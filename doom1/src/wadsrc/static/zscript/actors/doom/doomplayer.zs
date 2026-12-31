@@ -245,6 +245,14 @@ class DoomPlayer : PlayerPawn
 		hopKeep = max(hopKeep, 88);
 	}
 
+	// As long as you do somebody harm nothing falls off, and what was about to stays. Then you have all the time again that you ever had
+	void ChainHit()
+	{
+		if (hopHeld <= 0) return;
+		ChainHold();
+		hopKeep = max(hopKeep, 52);
+	}
+
 	void ChainKill()
 	{
 		hopFed = Level.maptime;

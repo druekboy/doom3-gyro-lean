@@ -100,6 +100,7 @@ class GleanChainHandler : StaticEventHandler
 	override void WorldThingDamaged(WorldEvent e)
 	{
 		let mo = DoomPlayer(e.DamageSource);
+		if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0) mo.ChainHit();
 		if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0 && mo.Infused(e.Inflictor)) UltHit(mo, e.Thing, e.Damage);
 		else if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0 && (mo.hopLeakTic == Level.maptime || e.Inflictor && mo.Leaks(e.Inflictor))) mo.LeakHit(e.Thing, e.Damage);
 		if (dodged.Size() == 0 || !e.Thing || !e.Thing.bIsMonster || !e.Inflictor || e.Damage <= 0) return;
