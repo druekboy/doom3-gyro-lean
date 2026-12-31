@@ -1,4 +1,19 @@
 // Doom Zoom: arcade.fp, and with it all that the paint does in the last rooms of the first level. What it needs of the level it takes from there.
+// No more than 128 bytes of uniforms may go in here: that is all that every Vulkan card has to take, and over 256 the driver of some gives up
+// and the game is gone. So they are packed, and what never changes stands here
+#define tick packA.x
+#define raise packA.y
+#define home packA.z
+#define door vec3(0.0, 1.0, packA.w)
+#define splash vec3(3008.0, -4648.0, packB.x)
+#define lift vec2(packB.y, -24.0)
+#define kegOf(n) (n < 0.0 ? vec3(0.0) : vec3(floor(n / 1024.0) - 330.0, mod(n, 1024.0), 1.0))
+#define keg1 kegOf(packB.z)
+#define keg2 kegOf(packB.w)
+#define keg3 kegOf(packC.w)
+#define body packC.xyz
+const float reach = 2.0, radius = 60.0, power = 6.0;
+#define time (tick / 35.0)
 // Gyro Lean: the world as an arcade sees it while an ult runs. Doom's own colours become a few steps of night blue,
 // violet and cyan with lit edges; whatever is a pure, bright colour (creatures, shots, blocks) stays as it is.
 // It rolls out from the gun in big pixels, and rolls back the same way.
@@ -287,22 +302,13 @@ void main()
 	{
 		// The leak: where this point of the picture is in the world, seen from your feet, in cubes of ten units
 		float deep = min(texture(DepthOf, uv).r, 20000.0);
-		vec2 see = (uv * 2.0 - 1.0) * tan;
-		vec3 v = vec3(see.x, see.y / 1.2, 1.0) * deep;
-		float ahead = v.z * cos(turn.y) - v.y * sin(-turn.y), high = v.y * cos(turn.y) - v.z * sin(turn.y);
-		vec3 w = vec3(ahead * cos(turn.x) + v.x * sin(turn.x), ahead * sin(turn.x) - v.x * cos(turn.x), high + eye.z);
 		float cube = clamp(deep / 40.0, 4.0, 24.0);
 		cube = exp2(floor(log2(cube) + 0.5));
-		vec3 q = floor((w + vec3(eye.xy, 0.0) + 0.01) / cube);
-		vec2 mid = (q.xy + 0.5) * cube - eye.xy;
-		if (splash.z > 0.0)
-		{
-			// (seen from the foot of the door, with the camera of this very frame: it lies still while everything shakes)
-			vec2 on = (uv - camPart.zw) / camPart.xy * 2.0 - 1.0;
-			w = camPos - vec3(splash.xy, lift.y) + (camAhead + camSide * on.x + camUp * on.y) * deep;
-			q = floor((w + 0.01) / cube);
-			mid = (q.xy + 0.5) * cube;
-		}
+		// (seen from the foot of the door, with the camera of this very frame: it lies still while everything shakes)
+		vec2 on = (uv - camPart.zw) / camPart.xy * 2.0 - 1.0;
+		vec3 w = camPos - vec3(splash.xy, lift.y) + (camAhead + camSide * on.x + camUp * on.y) * deep;
+		vec3 q = floor((w + 0.01) / cube);
+		vec2 mid = (q.xy + 0.5) * cube;
 		if (splash.z > 0.0 && w.y > (camPos.y < splash.y ? 17.0 : 0.6))
 		{
 			float own = texture(InputTexture, uv).a, tint = 0.0;
@@ -344,43 +350,6 @@ void main()
 		float way = atan(mid.y, mid.x), beat = floor(tick / 2.0);
 		float lick = sin(way * 5.0 + tick * 0.21) * 0.5 + sin(way * 9.0 - tick * 0.34) * 0.3 + sin(way * 17.0 + tick * 0.55) * 0.2;
 		float rim = radius * (1.0 + 0.09 * lick) + pow(hash(vec2(floor(way * 13.0), beat)), 6.0) * (26.0 + radius * 0.16);
-		// where it stands on the ground it burns: the fire of the bar's horns, from GNFRING, four pictures of 25 by 34
-		float level = length(w.xy) / deep, slope = high / deep, turn_ = atan(w.y, w.x);
-		if (door.x * door.x + door.y * door.y < 0.5)
-		{
-			float many = exp2(floor(log2(max(radius, 30.0) / 34.0) + 0.5)) * 1.2732395, spot = floor(turn_ * many);
-			vec4 got = vec4(0.0);
-			float whose = 0.0;
-			for (int k = -1; k <= 1; k++)
-			{
-				float n = spot + float(k), seed = hash(vec2(n, 3.0)), at_ = (n + 0.5 + (seed - 0.5) * 0.4) / many;
-				float wave = sin(tick * 0.11 + n * 1.9) * 0.5 + sin(tick * 0.063 + n * 4.1) * 0.5;
-				float stand = radius * (1.0 + 0.09 * (sin(at_ * 5.0 + tick * 0.21) * 0.5 + sin(at_ * 9.0 - tick * 0.34) * 0.3)) * (0.94 + 0.12 * hash(vec2(n, 8.0)));
-				float gone = stand / max(level, 0.001), foot = slope * gone + eye.z;
-				if (gone > deep + 2.0 || foot < -4.0) continue;
-				float tall = (25.0 + 15.0 * seed + 10.0 * wave) * (0.65 + 0.35 * min(radius / 200.0, 1.0) + 0.7 * min(max(radius - 260.0, 0.0) / 400.0, 1.0)), grain = tall / 34.0;		// low enough to see over while it is close
-				float x = (turn_ - at_) * stand / grain + 12.5, y = 33.0 - (foot + 2.0) / grain;
-				if (x < 0.0 || x >= 25.0 || y < 0.0 || y >= 34.0) continue;
-				float shot = mod(floor(tick / 3.0 + n * 3.0), 4.0);
-				vec4 f = texture(Flames, vec2((floor(x) + 0.5 + 25.0 * shot) / 100.0, (floor(y) + 0.5) / 34.0));
-				if (f.a > 0.5 && (got.a < 0.5 || seed > whose)) { got = f; whose = seed + n * 0.0001; }
-			}
-			if (got.a > 0.5)
-			{
-				vec3 tone = vec3(1.0);
-				if (got.b > 0.05 && got.b < 0.5) tone = vec3(0.05, 0.02, 0.10);
-				else if (got.b < 0.05)
-				{
-					float layer = floor(got.r * 255.0 / 40.0 + 0.5);
-					float inner = layer > 4.0 ? 0.0 : layer > 1.5 ? 2.0 : 1.0;		// from outside in, so that even two colours alternate
-					tone = hue(600.0 * power - tick * 0.16 + floor(whose * 6.0) - inner);
-					tone = power < 2.0 ? (layer > 4.0 ? tone * 0.72 : layer > 1.5 ? mix(tone, vec3(1.0), 0.5) : tone) : tone;
-					if (got.g * 255.0 > 0.5) tone = mix(tone, vec3(1.0), 0.45);
-				}
-				FragColor = vec4(tone, plain.a);
-				return;
-			}
-		}
 		float in_ = rim - away + (hash(q.xy + q.z * 7.0) - 0.5) * cube * 1.3;
 		if (door.x * door.x + door.y * door.y > 0.5)
 		{
@@ -467,11 +436,11 @@ void main()
 	}
 	vec2 one = cell / res;
 	float l = light(c), r = light(texture(InputTexture, uv + vec2(one.x, 0.0)).rgb), d = light(texture(InputTexture, uv + vec2(0.0, one.y)).rgb);
-	float lift = pow(clamp(l * 1.35, 0.0, 1.0), 0.6);
+	float lifted = pow(clamp(l * 1.35, 0.0, 1.0), 0.6);
 	// four by four, the way few colours were stretched
 	vec2 q = mod(at, 4.0);
 	float bayer = mod(q.x * 2.0 + q.y * 3.0 + floor(q.x * 0.5) * 5.0 + floor(q.y * 0.5) * 7.0, 16.0) / 16.0 - 0.47;
-	float s = clamp(floor(lift * 6.0 + bayer * 0.8 + 0.5) / 6.0, 0.0, 1.0);
+	float s = clamp(floor(lifted * 6.0 + bayer * 0.8 + 0.5) / 6.0, 0.0, 1.0);
 	if (coat > 0.0) s = 0.47 + (s - 0.5) * 0.12;			// wet: its own colour, whatever is under it
 	vec3 night = s < 0.17 ? mix(vec3(0.05, 0.03, 0.16), vec3(0.11, 0.05, 0.31), s * 6.0)
 		: s < 0.5 ? mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0)

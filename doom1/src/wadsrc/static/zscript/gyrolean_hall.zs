@@ -1044,7 +1044,8 @@ extend class DoomPlayer
 	{
 		SceneClear();
 		SceneSet(SCENE_Hall);
-		hopHeavy = 1;
+		hopHeavy = 0;
+		hopSlowTic = -1;				// (see SlowThink)
 		hopTries = 1;
 		hopMet = false;
 		hopFound = 0;

@@ -32,14 +32,20 @@ extend class DoomPlayer
 	double hopHeavy;			// how much of your speed it has, 0 to 1
 	int hopSlowTic, hopSlowOne;		// when it took it; when the last of its arrows came
 	double hopSlowPush;
+	const SLOW_AFTER = 22;			// (it is white before your eyes until then)
 
 	// you feel it in everything: how you step, how the gun swings, and what is written over your bar
 	private void SlowThink()
 	{
+		// (until you are through the hole you are as fast as you have always been. He takes it from you as soon as you lie at his feet)
+		if (hopScene == SCENE_Hall)
+		{
+			if (hopSlowTic == -1 && hopSceneTic >= SLOW_AFTER) SlowShow();
+			if (hopSlowTic >= 0 && hopHeavy < 1) hopHeavy = min(1, hopHeavy + 0.022);
+		}
 		bool slow = Plain() && hopHeavy > 0.02 && hopScene != SCENE_Through && hopScene != SCENE_Rewind;
 		ViewBobSpeed = default.ViewBobSpeed * (slow ? 1 + hopHeavy : 1);
 		if (!slow) return;
-		if (hopSlowTic == -1) SlowShow();
 		hopSlowPush = vel.xy.Length() > 1 ? hopSlowPush + 1 : 0;
 		if (hopSlowPush > 60 && Level.maptime > hopSlowTic + 230 && Level.maptime > hopSlowOne + 190 && !Gaming() && (!hopSaying || hopSaying.HasRead())) hopSlowOne = Level.maptime;
 	}
@@ -133,7 +139,7 @@ extend class DoomPlayer
 			player.cmd.buttons &= ~(BT_ATTACK | BT_USE);
 			if (hopScene == SCENE_Rewind) player.cmd.yaw = player.cmd.pitch = 0;
 		}
-		if (hopHeavy <= 0) return;
+		if (hopHeavy <= 0 && hopScene != SCENE_Through && hopScene != SCENE_Rewind) return;
 		// from a walk down to half of it, however hard you push
 		double keep = 1 - 0.5 * hopHeavy;
 		if (hopScene == SCENE_Through || hopScene == SCENE_Rewind) keep = 0;
@@ -155,7 +161,6 @@ extend class DoomPlayer
 			SceneSet(SCENE_Chug);
 			hopTaped = true;
 			ChugStart();
-			hopSlowTic = -1;			// (it shows, as soon as it is true)
 			DoorLock();
 			SceneEmpty();
 		}
@@ -208,14 +213,12 @@ extend class DoomPlayer
 				// the motor gives up
 				static const double drag[] = { 1, 0.9, 0.5 };
 				hopTapeRate = n < 0 ? 0 : drag[clamp(n, 0, 2)];
-				hopHeavy = min(1, hopHeavy + 0.05);
 				HallSteps();
 				DoorShuts();
 				if (n < 0) SceneSet(SCENE_Hush);
 			}
 			break;
 		case SCENE_Hush:
-			hopHeavy = min(1, hopHeavy + 0.05);
 			HallSteps();
 			hopTapeRate = 0;
 			if (hopSceneTic == 1) hopBeat = hopBeatWait = 0;
@@ -251,7 +254,6 @@ extend class DoomPlayer
 			}
 			break;
 		case SCENE_Torn:
-			hopHeavy = 1;
 			HallSteps();
 			if (hopTear) SceneSong();
 			BlastThink();
@@ -986,32 +988,22 @@ class GleanTearHandler : StaticEventHandler
 		PPShader.SetEnabled("gleanblast", blast);
 		if (blast)
 		{
-			double up = tan(players[consoleplayer].FOV / 2) / 1.3333333;
-			PPShader.SetUniform1f("gleanblast", "radius", 60);
-			PPShader.SetUniform1f("gleanblast", "tick", Level.maptime % 35000);
-			PPShader.SetUniform2f("gleanblast", "tan", (up * Screen.GetWidth() / max(Screen.GetHeight(), 1), up));
-			PPShader.SetUniform2f("gleanblast", "turn", (mo.angle * (3.14159265 / 180), mo.pitch * (3.14159265 / 180)));
-			PPShader.SetUniform3f("gleanblast", "eye", (mo.pos.x - floor(mo.pos.x / 1280) * 1280, mo.pos.y - floor(mo.pos.y / 1280) * 1280, players[consoleplayer].viewz - mo.pos.z));
-			PPShader.SetUniform1f("gleanblast", "reach", 2);
-			PPShader.SetUniform1f("gleanblast", "power", 6);
-			PPShader.SetUniform1f("gleanblast", "time", (Level.maptime % 35000) / 35.);
-			PPShader.SetUniform3f("gleanblast", "door", (0, 1, !old && (mo.hopDoor > 0 || mo.pos.y > DoomPlayer.BLAST_DOOR) ? 1 : 99999));
-			let s = Level.PointInSector((DoomPlayer.BLAST_X, -4640));
-			PPShader.SetUniform2f("gleanblast", "lift", (old ? 0 : mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? 1 : mo.hopDoorUp, s.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4640))));
-			Vector2 stood = old ? (blastAt.x != 0 ? blastAt : (2968., -4760.)) : mo.hopBlastAt;
-			PPShader.SetUniform3f("gleanblast", "body", (stood.x - DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE - stood.y, mo.hopScene == DoomPlayer.SCENE_Torn ? mo.hopSceneTic : 999));
-			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE, old ? max(0.01, DoomPlayer.SPLASH * clamp((home - 380) / 160, 0, 1)) : max(0.01, mo.Splashed())));
-			PPShader.SetUniform1f("gleanblast", "home", home);
-			// the door behind it: what is on it goes up with it. And the barrels
-			s = Level.PointInSector((DoomPlayer.BLAST_X, -4024));
-			PPShader.SetUniform1f("gleanblast", "raise", s.ceilingplane.ZAtPoint((DoomPlayer.BLAST_X, -4024)) - s.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4024)));
+			// (packed: see blast.fp)
+			let n = Level.PointInSector((DoomPlayer.BLAST_X, -4024));
+			// the door behind it: what is on it goes up with it
+			double raised = n.ceilingplane.ZAtPoint((DoomPlayer.BLAST_X, -4024)) - n.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4024));
+			PPShader.SetUniform4f("gleanblast", "packA", (Level.maptime % 35000, raised, home, !old && (mo.hopDoor > 0 || mo.pos.y > DoomPlayer.BLAST_DOOR) ? 1 : 99999));
 			static const double wasX[] = { 2944, 3184, 2832 };
 			static const double wasY[] = { -4320, -4224, -4240 };
+			double k[3];
 			for (int i = 0; i < 3; i++)
 			{
-				Vector2 k = kegsSeen ? keg[i] : (wasX[i], wasY[i]);
-				PPShader.SetUniform3f("gleanblast", "keg" .. i + 1, (k.x - DoomPlayer.BLAST_X, k.y - DoomPlayer.BLAST_FACE, !kegsSeen || i < kegs ? 1 : 0));
+				Vector2 at = kegsSeen ? keg[i] : (wasX[i], wasY[i]);
+				k[i] = !kegsSeen || i < kegs ? int(at.x - DoomPlayer.BLAST_X + 330.5) * 1024 + int(at.y - DoomPlayer.BLAST_FACE + 0.5) : -1;
 			}
+			PPShader.SetUniform4f("gleanblast", "packB", (old ? max(0.01, DoomPlayer.SPLASH * clamp((home - 380) / 160, 0, 1)) : max(0.01, mo.Splashed()), old ? 0 : mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? 1 : mo.hopDoorUp, k[0], k[1]));
+			Vector2 stood = old ? (blastAt.x != 0 ? blastAt : (2968., -4760.)) : mo.hopBlastAt;
+			PPShader.SetUniform4f("gleanblast", "packC", (stood.x - DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE - stood.y, mo.hopScene == DoomPlayer.SCENE_Torn ? mo.hopSceneTic : 999, k[2]));
 		}
 		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;
 		PPShader.SetEnabled("gleanback", back > 0.005 || glare > 0.002);

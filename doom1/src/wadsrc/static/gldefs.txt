@@ -51,35 +51,20 @@ HardwareShader PostProcess BeforeBloom
 	Name "gleanblast"
 	Shader "shaders/glean/blast.fp" 330
 	Texture DepthOf "*depth"
-	Texture Flames "graphics/glean/GNFRING.png"
 	Texture GrateL "BRNBIGL"
 	Texture GrateC "BRNBIGC"
 	Texture GrateR "BRNBIGR"
 	Texture Lamp "COLUA0"
 	Texture Candles "CBRAA0"
 	Texture Keg "BAR1A0"
-	Uniform float raise
-	Uniform float home
-	Uniform vec3 keg1
-	Uniform vec3 keg2
-	Uniform vec3 keg3
-	Uniform float reach
-	Uniform float radius
-	Uniform float tick
-	Uniform vec2 tan
-	Uniform vec2 turn
-	Uniform vec3 eye
-	Uniform float time
-	Uniform float power
-	Uniform vec3 door
-	Uniform vec3 splash
-	Uniform vec2 lift
-	Uniform vec3 body
 	Uniform vec3 camPos
 	Uniform vec3 camAhead
 	Uniform vec3 camSide
 	Uniform vec3 camUp
 	Uniform vec4 camPart
+	Uniform vec4 packA
+	Uniform vec4 packB
+	Uniform vec4 packC
 }
 
 HardwareShader PostProcess Scene
