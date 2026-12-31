@@ -11,6 +11,7 @@ class GleanGame
 	int kind, phase, tic, score, seed;
 	bool good, isOff;				// it went well; somebody has pulled the plug
 	int goodTic;
+	const GOOD_LONG = 96;
 	double x, bx, by, vx, vy;		// you; the ball or the shot
 	bool shot;
 	int alive;						// critters, bricks: a bit for each
@@ -118,7 +119,7 @@ class GleanGame
 		if (demo) return;
 		if (good || score < enough) return;
 		good = true;
-		goodTic = 20;
+		goodTic = GOOD_LONG;
 		Ring_(mo, "glean/starlight", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NONE);
 	}
 
@@ -477,8 +478,8 @@ class GleanGameShow ui
 		else if (g.kind == 1) Drive(c, g, t);
 		else Wall(c, g, t);
 		c.Clear(0, 0, 48, 10, 0xff000000);
-		Number(c, g.score, 24, 4, 0xffffff);
-		if (best > 0) Number(c, best, 44, 4, 0xffb030);
+		Number(c, g.score, 22, 4, 0xffffff);
+		if (best > 0) Number(c, best, 41, 4, 0xffb030);
 		if (g.demo && t / 24 % 3 == 0) GleanPanes.Small(c, "PLAY", 34, 4, 0xffb030);
 		if (g.phase == GleanGame.GAME_Ready && g.tic / 6 % 2 == 0) GleanPanes.Small(c, "READY", 24.5, 25, 0xffffff);
 		if (g.phase == GleanGame.GAME_Over)
@@ -487,13 +488,13 @@ class GleanGameShow ui
 			GleanPanes.Word(c, "GAME", 24, 18, 1, 0xff3a22);
 			GleanPanes.Word(c, "OVER", 24, 27, 1, 0xff3a22);
 		}
-		if (g.goodTic > 0)
+		if (g.goodTic > 0 && g.phase != GleanGame.GAME_Over)
 		{
-			// for a blink. It isn't his
-			c.Clear(0, 0, 48, 48, 0xff0a0a18);
-			GleanPanes.Small(c, "INSERT", 24.5, 14, 0xffd66e);
-			GleanPanes.Small(c, "1", 24.5, 21, 0xfff6d6);
-			GleanPanes.Small(c, "COIN", 24.5, 28, 0xffd66e);
+			// It isn't his. It comes up out of the dark of the glass, in her gold, and goes again. Your game goes on
+			double q = 1 - g.goodTic / double(GleanGame.GOOD_LONG);
+			GleanPanes.Gleam(c, "INSERT", 24.5, 25, q);
+			GleanPanes.Gleam(c, "1", 24.5, 31, q);
+			GleanPanes.Gleam(c, "COIN", 24.5, 37, q);
 		}
 		GleanPanes.Glass(c, 48, 48, 4);
 	}

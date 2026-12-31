@@ -215,6 +215,13 @@ float flung(vec3 p, bool low, bool top, bool thing, out float tint)
 	best = 104.0 + 58.0 * hash(vec2(mod(f, 34.0), 15.0)) * sqrt(max(0.0, 1.0 - fr * fr)) + 7.0 * sin(yaw * 41.0) - d;
 	if (top) best -= 34.0;
 	if (!low) best = min(best, 6.0);
+	// most of it went for the door, and under it: one stream, from here to what is in the other room
+	float aim = v.y < 0.0 ? exp(-yaw * yaw / 0.036) * smoothstep(150.0, 290.0, d) : 0.0;
+	if (low && v.y < 0.0 && flat_ > 90.0)
+	{
+		float wide = 0.128 + 0.016 * sin(flat_ * 0.06 + 2.0) + 0.05 * (hash(vec2(floor(yaw * 150.0), 211.0)) - 0.5) + 0.03 * (hash(vec2(floor(yaw * 60.0), floor(flat_ / 34.0))) - 0.5);
+		best = max(best, (wide - abs(yaw)) * flat_);
+	}
 	if (thing) best = -9.0;
 	if (low)
 	{
@@ -273,6 +280,7 @@ float flung(vec3 p, bool low, bool top, bool thing, out float tint)
 		thick += part * mix(mix(hash(a), hash(b), k.x), mix(hash(a + vec2(0.0, 1.0)), hash(b + vec2(0.0, 1.0)), k.x), k.y);
 	}
 	float need = (thing ? 0.24 : top ? 0.08 : 0.0) + mix(0.40, 0.535, clamp((d - 110.0) / 260.0, 0.0, 1.0)) + 0.10 * clamp((d - 390.0) / 120.0, 0.0, 1.0);
+	if (!thing) need -= (top ? 0.10 : 0.21) * aim;
 	float in3 = (thick - need) * 46.0;
 	if (in3 > best) { best = in3; tint = 0.0; }
 	// where it is thick it is darker, and it catches the light

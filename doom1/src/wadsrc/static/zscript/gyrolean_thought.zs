@@ -378,61 +378,34 @@ struct GleanDreamer ui
 	}
 }
 
-// ---- and what she draws into the world. All of it is one thread, and it is made of gold (thought/thread.py)
-struct GleanThread
+// ---- and what she draws into the world. All of it is light, hardly thicker than what it is made of (thought/thread.py)
+struct GleanRay
 {
-	// one bead of it. Laid close enough together, two rows round each other, it is a cord
-	static void Bead(LevelLocals l, Vector3 at, double turn, double size, int life, double alpha = 1, Vector3 go = (0, 0, 0))
+	// one of them. Laid close enough together they are a line
+	static void Photon(LevelLocals l, Vector3 at, double size, int life, double alpha = 1, Vector3 go = (0, 0, 0), Vector3 bends = (0, 0, 0), bool thins = false)
 	{
 		FSpawnParticleParams p;
-		p.style = STYLE_Translucent;
+		p.style = STYLE_Add;
 		p.flags = SPF_FULLBRIGHT;
-		p.texture = TexMan.CheckForTexture("GNTHR", TexMan.Type_Any);
-		// which side of the cord it is on: there is no other light on it
-		double k = 0.66 + 0.34 * sin(turn);
-		p.color1 = Color(int(255 * k), int(255 * k * (0.90 + 0.10 * k)), int(255 * k * (0.72 + 0.28 * k)));
+		p.texture = TexMan.CheckForTexture("GNPHO", TexMan.Type_Any);
+		p.color1 = 0xffffff;
 		p.pos = at;
 		p.vel = go;
+		p.accel = bends;
 		p.startalpha = alpha;
 		p.lifetime = life;
+		p.fadestep = life > 3 ? alpha / life : 0;
 		p.size = size;
-		if (life > 3) p.sizestep = -size * 0.75 / life;
+		if (thins) p.sizestep = -size * 0.6 / life;
 		l.SpawnParticle(p);
 	}
-	// both strands of it at this place. to: where it runs. far: how far along it that is
-	static void Twist(LevelLocals l, Vector3 at, Vector3 to, double far, double thick, int life, double alpha = 1)
+	// the line lets go of them: they drift, each its own way, and go out. A few are in a hurry
+	static void Lets(LevelLocals l, Vector3 at, Vector3 go, double loose)
 	{
-		Vector2 aside = (-to.y, to.x);
-		double n = aside.Length();
-		aside = n < 0.01 ? (1, 0) : aside / n;
-		Vector3 s = (aside, 0), u = to cross s;
-		for (int i = 0; i < 2; i++)
-		{
-			double turn = far * 105 / thick + 180 * i;
-			Bead(l, at + (s * cos(turn) + u * sin(turn)) * thick * 0.5, turn, thick * 1.55, life, alpha);
-		}
-	}
-	// it tears: bits of it, and they turn while they fall
-	static void Tears(LevelLocals l, Vector3 at, double wide, int many, Vector3 go, double loose = 3)
-	{
-		FSpawnParticleParams p;
-		p.style = STYLE_Translucent;
-		p.flags = SPF_FULLBRIGHT | SPF_ROLL;
-		p.color1 = 0xffffff;
-		for (int i = 0; i < many; i++)
-		{
-			p.texture = TexMan.CheckForTexture("GNTHS" .. random[Dream](0, 2), TexMan.Type_Any);
-			p.pos = at + (frandom[Dream](-wide, wide), frandom[Dream](-wide, wide), frandom[Dream](-wide, wide));
-			p.vel = go * frandom[Dream](0.2, 1.1) + (frandom[Dream](-loose, loose), frandom[Dream](-loose, loose), frandom[Dream](-loose * 0.5, loose));
-			p.accel = (-p.vel.xy * 0.03, -0.09);
-			p.lifetime = random[Dream](24, 56);
-			p.startalpha = 1.3;
-			p.fadestep = 1.3 / p.lifetime;
-			p.size = frandom[Dream](7, 17);
-			p.startroll = frandom[Dream](0, 360);
-			p.rollvel = frandom[Dream](-14, 14);
-			l.SpawnParticle(p);
-		}
+		Vector3 any = (frandom[Dream](-1, 1), frandom[Dream](-1, 1), frandom[Dream](-1, 1));
+		bool quick = random[Dream](0, 11) == 0;
+		double k = quick ? 2.6 : 1;
+		Photon(l, at, quick ? 4 : frandom[Dream](1.3, 3), quick ? random[Dream](14, 26) : random[Dream](26, 80), 1.6, go * frandom[Dream](0.05, 1) * k + any * loose * k, (-go * 0.012 + (any.y, -any.x, 0.5) * 0.022), true);
 	}
 }
 
@@ -444,9 +417,9 @@ class GleanSign : Actor
 	{
 		Radius 1;
 		Height 1;
-		RenderStyle "Translucent";
+		RenderStyle "Add";
 		Alpha 0;
-		Scale 0.31;
+		Scale 0.1329;
 		+NOGRAVITY
 		+NOINTERACTION
 		+NOBLOCKMAP
@@ -457,7 +430,7 @@ class GleanSign : Actor
 	States
 	{
 	Spawn:
-		WTHR ABCDEFGHIJKL 2;			// she sews it into the air
+		WTHR ABCDEFGHIJKL 2;			// she draws it into the air
 	Glimmer:
 		WTHR MNOPQRST 3;
 		Loop;
@@ -472,11 +445,24 @@ class GleanSign : Actor
 		alpha += clamp(want - alpha, -0.07, 0.2);
 		if (isGoing && alpha <= 0.01) Destroy();
 	}
-	// it comes apart into the thread it is made of
+	// the line lets go of all of it
 	void Bursts()
 	{
-		for (int i = 0; i < 6; i++) GleanThread.Tears(Level, pos + (AngleToVector(angle + 90, frandom[Dream](-22, 22) * scale.x / 0.31), frandom[Dream](-22, 22) * scale.x / 0.31), 6, 8, (AngleToVector(angle + 180, 5), 1), 3.4);
-		A_StartSound("glean/threadtears", CHAN_AUTO, CHANF_DEFAULT, 1, 0.5);
+		// (the boot, in dots of 192: thread.py, OUT)
+		static const double bx[] = { 66, 88, 112, 112, 114, 120, 138, 160, 175, 177, 176, 128, 122, 108, 103, 54, 52, 58, 64, 67, 66 };
+		static const double by[] = { 18, 14, 20, 52, 84, 102, 112, 121, 136, 152, 160, 161, 154, 154, 161, 161, 146, 124, 92, 54, 18 };
+		Vector2 aside = AngleToVector(angle + 90), out_ = AngleToVector(angle + 180);
+		double k = scale.x * 448 / 192;
+		for (int i = 0; i < 20; i++)
+		{
+			int many = int((bx[i + 1] - bx[i], by[i + 1] - by[i]).Length() * 1.5) + 2;
+			for (int n = 0; n < many; n++)
+			{
+				double q = n / double(many), x = bx[i] + (bx[i + 1] - bx[i]) * q - 96, y = 96 - by[i] - (by[i + 1] - by[i]) * q;
+				GleanRay.Lets(Level, pos + (aside * x * k, y * k), (out_ * 4 + aside * x * 0.02, y * 0.02 + 0.4), 0.42);
+			}
+		}
+		A_StartSound("glean/lightlets", CHAN_AUTO, CHANF_DEFAULT, 1, 0.5);
 		Destroy();
 	}
 }

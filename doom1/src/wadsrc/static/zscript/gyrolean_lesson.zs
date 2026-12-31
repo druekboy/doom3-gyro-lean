@@ -51,7 +51,6 @@ class GleanGhost : Actor
 	int at, does, arrows, hopped;
 	bool isLast;					// he has shown it
 	double fade;
-	Vector3 needle[3];				// where each of the threads round him is
 
 	Default
 	{
@@ -85,23 +84,37 @@ class GleanGhost : Actor
 		return g;
 	}
 
-	// Three threads fly round him, behind his shoulders and down before his knees, the way silk flies round those who have learned to walk on
-	// clouds. When he runs they stream behind him; when he hops they fly up
+	// Light flies round him, behind his shoulders and down before his knees, the way silk flies round those who have learned to walk on clouds.
+	// When he runs it streams behind him; when he hops it flies up
+	Vector3 wasAt;
+	private Vector3 Needle(int i, double t, double up)
+	{
+		double turn = t * (14 + 1.7 * i) + 72 * i, wide = 19 + 2.2 * i + 9 * up;
+		// (not before his eyes: you look out of them)
+		double high = 30 + 4 * (i - 2) - 21 * cos(turn) + 5 * sin(t * 7 + i * 100) + 12 * up;
+		return (AngleToVector(angle + turn, wide), high);
+	}
 	private void Threads()
 	{
-		double up = clamp(1 - (Level.maptime - hopped) / 16., 0, 1);
-		if (hopped == 0) up = 0;
-		for (int i = 0; i < 3; i++)
+		double up = hopped == 0 ? 0 : clamp(1 - (Level.maptime - hopped) / 16., 0, 1);
+		Vector3 from = wasAt, step = pos - wasAt;
+		wasAt = pos;
+		if (at <= -BEFORE + 1 || step.Length() > 90) return;
+		for (int i = 0; i < 5; i++)
 		{
-			double turn = Level.maptime * (15 + 2 * i) + 120 * i, wide = 21 + 2.5 * i + 9 * up;
-			// (not before his eyes: you look out of them)
-			double high = 30 + 6 * (i - 1) - 21 * cos(turn) + 5 * sin(Level.maptime * 7 + i * 100) + 12 * up;
-			Vector3 now = pos + (AngleToVector(angle + turn, wide), high), was = needle[i], step = now - was;
-			needle[i] = now;
-			double n = step.Length();
-			if (at <= -BEFORE + 1 || n > 90 || n < 0.1) continue;
-			int many = clamp(int(n / 0.5), 1, 60);
-			for (int k = 0; k < many; k++) GleanThread.Twist(Level, was + step * (k / double(many)), step / n, (Level.maptime + k / double(many)) * n, 1.7 + 0.8 * up, 13, fade);
+			double t = Level.maptime, n = (Needle(i, t, up) - Needle(i, t - 1, up) + step).Length();
+			int many = clamp(int(n / 0.42), 4, 60);
+			for (int k = 0; k < many; k++)
+			{
+				double q = (k + 1) / double(many);
+				Vector3 here = from + step * q + Needle(i, t - 1 + q, up);
+				GleanRay.Photon(Level, here, 1.5, 17 + 2 * i, fade * (1 - 0.10 * i));
+				if (k % 9 == 0) GleanRay.Photon(Level, here, 6.5, 12, fade * 0.13);			// what it shines on
+			}
+			// where it is now, it is brightest; and sometimes one gets away
+			Vector3 tip = pos + Needle(i, t, up);
+			GleanRay.Photon(Level, tip, 5, 2, fade);
+			if (random[Dream](0, 5) == 0) GleanRay.Photon(Level, tip, 2.6, 30, fade, (frandom[Dream](-0.5, 0.5), frandom[Dream](-0.5, 0.5), frandom[Dream](0.2, 0.8)), (0, 0, 0.01), true);
 		}
 	}
 
@@ -114,7 +127,7 @@ class GleanGhost : Actor
 		if (at == n)
 		{
 			// into pieces, and again from the beginning
-			GleanThread.Tears(Level, pos + (0, 0, 28), 12, 26, (0, 0, 2), 3.5);
+			for (int i = 0; i < 150; i++) GleanRay.Lets(Level, pos + (AngleToVector(frandom[Dream](0, 360), frandom[Dream](2, 13)), frandom[Dream](0, 54)), (0, 0, 1.6), 1.1);
 			A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.4, 1.5);
 		}
 		if (at >= n + AFTER || isLast && at >= n)

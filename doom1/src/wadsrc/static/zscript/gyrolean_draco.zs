@@ -1039,6 +1039,27 @@ class GleanPanes ui
 		}
 	}
 
+	// the same, but it is only light. q: 0 to 1, from when it comes to when it has gone
+	static void Gleam(Canvas c, String text, double cx, int top, double q)
+	{
+		static const int looks[] = { 0x7927, 0x79A7, 0x7497, 0x6B6D, 0x7B6F, 0x7492, 0x5B6F, 0x6282, 0x388E, 0x6BAD, 0x2BED, 0x5BED, 0x4927, 0x6BA4, 0x5A92, 0x0002, 0x6B6E, 0x72CF, 0x73E7, 0x2C97 };
+		String letters = "CEINOTU?SRAHLPY.D321";
+		int x = int(cx - text.Length() * 2);
+		for (int i = 0; i < int(text.Length()); i++, x += 4)
+		{
+			int at = letters.IndexOf(text.Mid(i, 1));
+			if (at < 0) continue;
+			for (int k = 0; k < 15; k++) if (looks[at] >> (14 - k) & 1)
+			{
+				// a light runs along it, twice; what it has touched glows, and you see through it
+				int px = x + k % 3, py = top + k / 3;
+				double lit = sin(180 * q) * 0.52, run = abs((q * 2.4) % 1. * 70 - 11 - px);
+				if (run < 7) lit += 0.45 * (1 - run / 7) * sin(180 * q);
+				c.Dim(run < 3 ? 0xfff2c4 : 0xffb83c, lit, px, py, 1, 1);
+			}
+		}
+	}
+
 	// its lines, a brighter one that rolls through, a window that shines in it, and the black around it
 	static void Glass(Canvas c, int w, int h, int rim, bool on = true) { Tube(c, w, h, rim, on); }
 	static void Critter(Canvas c, int which, int x, int y, Color tint) { Mite(c, which, x, y, tint); }
