@@ -662,6 +662,7 @@ class GleanHall : Thinker
 		return n;
 	}
 
+	void Warm(Color how) { for (int i = 0; i < Level.sectors.Size(); i++) Level.sectors[i].SetColor(how, 0); }
 	void Bright(int lit)
 	{
 		for (int i = 0; i < Level.sectors.Size(); i++) {
@@ -700,7 +701,7 @@ class GleanHall : Thinker
 					g.SetOrigin(at, false);
 				}
 				static const int glow[] = { 0xffd060, 0x60c0ff, 0xff60e0, 0xb0e060, 0xff8050, 0x50d8ff, 0xffb050, 0xff7090 };
-				g.tint = mo.hopPane == DoomPlayer.PANE_Ask ? Color(255, 255, 200, 90) : c.glass == WhCab.GLASS_Play ? Color(glow[c.frame % 8]) : Color(255, 255, 40, 26);
+				g.tint = mo.hopPane == DoomPlayer.PANE_Ask ? Color(255, 255, 200, 90) : c.glass == WhCab.GLASS_Play ? Color(glow[c.frame % 8]) : mo.hopPane == DoomPlayer.PANE_Eye ? Color(255, 60, 230, 90) : Color(255, 255, 40, 26);
 				g.want = on ? (c.glass == WhCab.GLASS_Play ? 74 : 82) : 0;
 			}
 		}
@@ -795,7 +796,7 @@ extend class DoomPlayer
 {
 	const HALL_START_X = -1240.;		// where you come out of the hole
 	const HALL_WAKE = 96;
-	enum EPane { PANE_Off, PANE_Over, PANE_Tremble, PANE_Ask, PANE_Shout }
+	enum EPane { PANE_Off, PANE_Over, PANE_Tremble, PANE_Ask, PANE_Shout, PANE_Eye }
 	GleanHall hopHall;
 	int hopPane, hopPaneTic, hopPaneN;	// what is on all the glass, since when
 	bool hopPlaying;					// the cheerful ones are on

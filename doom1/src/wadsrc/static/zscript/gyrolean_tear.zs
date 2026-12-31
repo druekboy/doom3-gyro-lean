@@ -268,14 +268,18 @@ extend class DoomPlayer
 			hopTapeSpeed = min(2, hopTapeSpeed + 0.03);
 			// it pulls you off your feet
 			if (hopTear) SetOrigin(pos + (hopTear.pos.xy - pos.xy, 0) * 0.12, true);
+			if (hopSceneTic == 10 && hopHole > 0)
+			{
+				// (it takes a moment until that has arrived)
+				let cv = CVar.FindCVar('glean_tutorial');
+				if (cv) cv.SetInt(5);
+			}
 			if (hopSceneTic == 24) A_SetBlend(0xffffff, 1, 40);
 			if (hopSceneTic == 30)
 			{
 				// the way so far is kept: some time you will have to go back
 				if (hopHole > 0)
 				{
-					let cv = CVar.FindCVar('glean_tutorial');
-					if (cv) cv.SetInt(5);
 					HallGo();
 					break;
 				}

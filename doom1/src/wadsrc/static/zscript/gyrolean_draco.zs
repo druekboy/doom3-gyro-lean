@@ -954,7 +954,7 @@ class GleanPanes ui
 			if (g) GleanGameShow.Draw(g, mo.hopGame, mo.hopHigh[mo.hopGame.title]);
 		}
 		Hall(mo);
-		Plays(mo, mo.hopPlaying || mo.hopScene == DoomPlayer.SCENE_Rewind);
+		Plays(mo, mo.hopPlaying || mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopScene == DoomPlayer.SCENE_Back);
 		if (mo.hopHall && mo.hopHall.big && mo.hopHall.big.frame < 2) Big(mo);
 		Draco(mo);
 	}
@@ -1006,6 +1006,9 @@ class GleanPanes ui
 				c.Clear(random[PaneUi](0, 24), y, random[PaneUi](20, SIDE), y + random[PaneUi](1, 3), GleanArcade.Hue(Level.maptime + i) | 0xff000000);
 			}
 			break;
+		case DoomPlayer.PANE_Eye:
+			Eye(c, t);
+			break;
 		case DoomPlayer.PANE_Shout:
 			{
 				int n = (t * 5 + t / 3 * 7) % 9;
@@ -1027,6 +1030,31 @@ class GleanPanes ui
 			c.Clear(random[PaneUi](0, 20), y, random[PaneUi](24, SIDE), y + random[PaneUi](1, 4), g == 0 ? 0xff78ff96 : g == 1 ? 0xff140609 : 0xffff3a22);
 		}
 		Tube(c, SIDE, SIDE, EDGE, mo.hopPane != DoomPlayer.PANE_Off);
+	}
+
+	// he. On all of the glass at once, and whichever you run past, he looks at you. When he says it he opens it wide
+	private static void Eye(Canvas c, int t)
+	{
+		c.Clear(0, 0, SIDE, SIDE, 0xff040a06);
+		int blink = t % 97;
+		double open = t < 6 ? t / 6. : blink > 91 ? abs(blink - 94) / 3. : 1, x = 24 + 7 * sin(t * 3.1), high = 12 * open;
+		for (int row = -13; row < 13; row++)
+		{
+			double k = row / max(0.5, high);
+			// (the upper lid is the straight one: he frowns)
+			if (abs(k) >= 1) continue;
+			double half = 19 * sqrt(1 - k * k);
+			int left = int(24 - half), right = int(24 + half), y = 24 + row;
+			if (row < -5) left += int((-5 - row) * 2.2);
+			if (left >= right) continue;
+			c.Clear(left, y, right, y + 1, 0xff0c4a1c);
+			double iris = 10 * sqrt(max(0, 1 - (row / 11.) ** 2)), slit = 2.4 * (1 - (row / 12.) ** 2);
+			c.Clear(max(left, int(x - iris)), y, min(right, int(x + iris)), y + 1, row & 1 ? 0xff58f070 : 0xffa8ffa0);
+			c.Clear(max(left, int(x - iris * 0.55)), y, min(right, int(x + iris * 0.55)), y + 1, row & 1 ? 0xffd8ff60 : 0xffffff90);
+			if (slit > 0.3) c.Clear(max(left, int(x - slit)), y, min(right, int(x + slit) + 1), y + 1, 0xff020402);
+			c.Clear(left, y, left + 2, y + 1, 0xff8a40c0);
+			c.Clear(right - 2, y, right, y + 1, 0xff8a40c0);
+		}
 	}
 
 	// somebody small, seven dots by six

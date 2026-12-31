@@ -91,13 +91,13 @@ struct GleanDreamer ui
 	{
 		c.Clear(0, 0, 168, 98, 0xff120a04);
 		let w = Tex(wall), f = TexMan.CheckForTexture(flat, TexMan.Type_Flat);
-		for (int i = -1; i < 3; i++) Pic(c, wall, 20 + i * 64, horizon - 52, 64, 56, 0x8c6a48);
+		for (int i = -1; i < 3; i++) Pic(c, wall, 20 + i * 64, horizon - 52, 64, 56, 0xb48a60);
 		// the floor, in a few rows that get wider
 		for (int i = 0; i < 9; i++)
 		{
 			double y = horizon + 4 + i * i * 0.62, y1 = horizon + 4 + (i + 1) * (i + 1) * 0.62, k = 0.35 + i * 0.22;
 			c.SetClipRect(0, int(y), 168, int(y1) - int(y) + 1);
-			if (f.IsValid()) for (int n = -4; n < 5; n++) c.DrawTexture(f, false, 84 + (n - 0.5) * 64 * k, y - (i % 3) * 11, DTA_TopLeft, true, DTA_DestWidthF, 64 * k, DTA_DestHeightF, 64 * k * 0.5, DTA_Color, Color(255, 70 + 14 * i, 56 + 11 * i, 40 + 8 * i));
+			if (f.IsValid()) for (int n = -4; n < 5; n++) c.DrawTexture(f, false, 84 + (n - 0.5) * 64 * k, y - (i % 3) * 11, DTA_TopLeft, true, DTA_DestWidthF, 64 * k, DTA_DestHeightF, 64 * k * 0.5, DTA_Color, Color(255, 110 + 16 * i, 90 + 13 * i, 66 + 10 * i));
 			c.ClearClipRect();
 		}
 	}
@@ -107,7 +107,7 @@ struct GleanDreamer ui
 		if (n < 0 || n > 12) return;
 		static const int frame[] = { 1, 2, 3, 4, 4, 4, 4, 4, 3, 2, 1, 0, 0 };
 		let t = Tex(String.Format("GLK0%c0", 65 + frame[n]));
-		if (t.IsValid()) c.DrawTexture(t, false, 1, 32, DTA_VirtualWidth, 320, DTA_VirtualHeight, 200, DTA_KeepRatio, true);
+		if (t.IsValid()) c.DrawTexture(t, false, -44, -26, DTA_VirtualWidth, 230, DTA_VirtualHeight, 144, DTA_KeepRatio, true);
 	}
 
 	private static void DoorScene(Canvas c, int t)
@@ -119,7 +119,7 @@ struct GleanDreamer ui
 		c.Clear(int(x), int(y), int(x + w), int(y + h), 0xff2a1604);
 		Pic(c, "GNES1", 84 - 60 * up, y + h * 0.5 - 60 * up, 120 * up, 120 * up, 0xffffff, up, true);
 		c.SetClipRect(int(x), int(y), int(w) + 1, int(h) + 1);
-		Pic(c, "BIGDOOR2", x, y - (h - 6) * up, w, h, t == 38 || t == 39 ? 0xffffff : 0xc8a070);
+		Pic(c, "BIGDOOR2", x, y - (h - 6) * up, w, h, t == 38 || t == 39 ? 0xffffff : 0xf0c890);
 		c.ClearClipRect();
 		if (t >= 38 && t < 46) for (int i = 0; i < 9; i++)
 		{
@@ -138,7 +138,7 @@ struct GleanDreamer ui
 		{
 			double x = 84 + (i - 1) * 24, fly = boom ? min(t - 53, 24) : 0;
 			if (boom && fly > 20) continue;
-			Stands(c, boom ? String.Format("POSS%c0", 78 + min(7, int(fly / 3))) : String.Format("POSS%c1", 65 + t / 8 % 4), x + (i - 1) * fly * 0.8, 56 - fly * 0.4 + fly * fly * 0.02, 0.62, 0xe0b080);
+			Stands(c, boom ? String.Format("POSS%c0", 78 + min(7, int(fly / 3))) : String.Format("POSS%c1", 65 + t / 8 % 4), x + (i - 1) * fly * 0.8, 56 - fly * 0.4 + fly * fly * 0.02, 0.62, boom ? 0xc08850 : 0xffe0b0, boom ? 0.8 : 1);
 		}
 		// where it will go
 		if (t < 40) for (int i = 0; i < 6; i++)
@@ -237,7 +237,7 @@ struct GleanDreamer ui
 			double w = max(26, SmallFont.StringWidth(called) + 14), x = i ? 192 : 64, big = on ? 2 : 1;
 			let k = Tex(on ? "GNKEYL" : "GNKEY");
 			c.DrawTexture(k, false, x - w * 0.8, 10 + (on ? 3 : 0), DTA_TopLeft, true, DTA_DestWidthF, w * 1.6, DTA_DestHeightF, 42., DTA_Color, on ? 0xffffe090 : 0xffc89040);
-			c.DrawText(SmallFont, on ? Font.CR_WHITE : Font.CR_GOLD, (x - SmallFont.StringWidth(called) * 0.8), 21 + (on ? 3 : 0), called, DTA_ScaleX, 1.6, DTA_ScaleY, 1.6);
+			c.DrawText(SmallFont, on ? Font.CR_DARKBROWN : Font.CR_GOLD, (x - SmallFont.StringWidth(called) * 0.8), 21 + (on ? 3 : 0), called, DTA_ScaleX, 1.6, DTA_ScaleY, 1.6);
 		}
 	}
 	private static String PadName(String part)
@@ -257,8 +257,10 @@ struct GleanDreamer ui
 		if (!mo || mo.hopDream == DoomPlayer.DREAM_None || automapactive) return;
 		GleanPage p;
 		p.Screen_(Level.isFrozen() ? gametic + frac : Level.maptime + frac);
-		double t = mo.hopDreamTic + (Level.isFrozen() ? 0 : frac), gone = mo.hopDreamGone > 0 ? mo.hopDreamGone + frac : 0, x = p.wide / 2, y = 43 + 0.8 * sin(p.time * 3), s = 0.56;
-		Thread(p, t, gone, x, y);
+		double t = mo.hopDreamTic + (Level.isFrozen() ? 0 : frac), gone = mo.hopDreamGone > 0 ? mo.hopDreamGone + frac : 0, x = p.wide / 2;
+		// when you have seen it once she steps back, so that you can see what you do
+		double back = Ease((t - DoomPlayer.DREAM_WIDE - DoomPlayer.DREAM_LOOP) / 26), y = 43 - 13 * back + 0.8 * sin(p.time * 3), s = 0.56 - 0.18 * back;
+		Thread(p, t, gone, x, y, s);
 		// it opens, looks at you, blinks once, and lets you in
 		double o = Ease((t - 14) / 12);
 		if (t > 33 && t < 39) o *= abs(t - 36) / 3;
@@ -266,20 +268,20 @@ struct GleanDreamer ui
 		static const double open[] = { 0.03, 0.28, 0.60, 0.86, 1. };
 		int n = o < 0.12 ? 0 : o < 0.44 ? 1 : o < 0.73 ? 2 : o < 0.93 ? 3 : 4;
 		double seen = clamp((t - 11) / 5, 0, 1) * (gone > 0 ? clamp(1 - (gone - 12) / 8, 0, 1) : 1), wide = Ease((t - 40) / 13);
-		if (seen <= 0) { Words(p, mo, t, gone, x); return; }
+		if (seen <= 0) { Words(p, mo, t, gone, x, y, s); return; }
 		if (gone > 0 && mo.hopDreamGood && gone < 10) { double r = 60 + gone * 12; p.Plain("GNRING", x - r, y - r * 0.6, r / 28, 0.5 * (1 - gone / 10), Color(255, 200, 80), true, 0.6); }
 		Inside(p, x, y, s, open[n], wide, seen, t);
 		p.Plain(String.Format("GNEL%d", n), x - 115 * s, y - 65 * s, s, seen);
 		// its light on your glass
 		p.Plain("GNES1", x - 115, y - 80, 10, 0.10 * seen * o, Color(255, 190, 90), true, 0.7);
-		Words(p, mo, t, gone, x);
+		Words(p, mo, t, gone, x, y, s);
 		if (t < DoomPlayer.DREAM_WIDE - 8 || gone > 6) return;
 		let k = Tex("GNPRS");
-		double w = 256 * 0.30, h = 64 * 0.30, kx = x + 74, seen_ = clamp((t - DoomPlayer.DREAM_WIDE + 8) / 10, 0, 1) * (gone > 0 ? 1 - gone / 6 : 1);
+		double w = 256 * 0.93 * s, h = 64 * 0.93 * s, seen_ = clamp((t - DoomPlayer.DREAM_WIDE + 8) / 10, 0, 1) * (gone > 0 ? 1 - gone / 6 : 1);
 		String a, b;
 		[a, b] = DoomPlayer.DreamButtons(mo.hopDream);
-		if (a != "") Half(p, k, 0, x + 70, y - h / 2, w, h, seen_);
-		if (b != "") Half(p, k, 1, x - 70 - w / 2, y - h / 2, w, h, seen_);
+		if (a != "") Half(p, k, 0, x + 107 * s, y - h / 2, w, h, seen_);
+		if (b != "") Half(p, k, 1, x - 107 * s - w / 2, y - h / 2, w, h, seen_);
 	}
 	private static void Half(GleanPage p, TextureID t, int which, double x, double y, double w, double h, double alpha)
 	{
@@ -313,21 +315,21 @@ struct GleanDreamer ui
 				Screen.SetClipRect(l, top, r - l, high);
 				if (wide <= 0) Screen.Dim(0x000000, seen, l, top, r - l, high);
 				else Screen.DrawTexture(vis, false, p.ox + (x - 97 * s) * p.k, p.oy + (y - 56 * s) * p.k, DTA_TopLeft, true, DTA_DestWidthF, 194 * s * p.k, DTA_DestHeightF, 113 * s * p.k, DTA_Alpha, seen, DTA_Color, Color(255, int(120 + 135 * wide), int(100 + 140 * wide), int(80 + 140 * wide)));
-				if (wide > 0) Screen.DrawTexture(dark, false, p.ox + (x - 115 * s) * p.k, p.oy + (y - 65 * s) * p.k, DTA_TopLeft, true, DTA_DestWidthF, 230 * s * p.k, DTA_DestHeightF, 130 * s * p.k, DTA_Alpha, seen);
+				if (wide > 0) Screen.DrawTexture(dark, false, p.ox + (x - 115 * s) * p.k, p.oy + (y - 65 * s) * p.k, DTA_TopLeft, true, DTA_DestWidthF, 230 * s * p.k, DTA_DestHeightF, 130 * s * p.k, DTA_Alpha, seen * 0.7);
 			}
 			Screen.ClearClipRect();
 		}
 	}
 
 	// from the stone on your bar up to it: a few stars, one after the other, and they stay
-	private static void Thread(GleanPage p, double t, double gone, double x, double y)
+	private static void Thread(GleanPage p, double t, double gone, double x, double y, double s)
 	{
 		int many = 22;
 		for (int i = 0; i < many; i++)
 		{
 			double k = i / double(many - 1), at = t - 1 - i * 0.62;
 			if (at < 0) break;
-			double sx = 52 + (x - 66 - 52) * k + 9 * sin(k * 200 + p.time * 2.2) * sin(180 * k), sy = 158 + (y - 158) * (k ** 0.7) + 3 * sin(k * 420 + p.time * 3) * sin(180 * k);
+			double sx = 52 + (x - 118 * s - 52) * k + 9 * sin(k * 200 + p.time * 2.2) * sin(180 * k), sy = 158 + (y - 158) * (k ** 0.7) + 3 * sin(k * 420 + p.time * 3) * sin(180 * k);
 			double lit = at < 6 ? 1 : 0.30 + 0.22 * sin(p.time * 9 - i * 40), size = at < 6 ? 0.55 + 0.35 * (1 - at / 6) : 0.36;
 			if (t > 70) lit *= max(0.35, 1 - (t - 70) / 60);
 			if (gone > 0) lit *= clamp(1 - (gone - (1 - k) * 10) / 8, 0, 1);
@@ -336,12 +338,12 @@ struct GleanDreamer ui
 	}
 
 	// they are not written, they are there. And for a moment they are there more than once
-	static void Words(GleanPage p, DoomPlayer mo, double t, double gone, double x)
+	static void Words(GleanPage p, DoomPlayer mo, double t, double gone, double x, double y0, double s)
 	{
 		double come = clamp((t - 44) / 16, 0, 1), leave = gone > 0 ? clamp(1 - gone / 14, 0, 1) : t > 330 ? clamp(1 - (t - 330) / 50, 0, 1) : 1;
 		if (come <= 0 || leave <= 0) return;
 		String say = DoomPlayer.DreamWords(mo.hopDream);
-		double size = 0.42, w = Wide(say) * size, y = 76;
+		double size = 0.20 + 0.39 * s, w = Wide(say) * size, y = y0 + 59 * s;
 		for (int i = 2; i >= 1; i--)
 		{
 			double far = (1 - come) * 13 * i + 1.1 * i * sin(p.time * 2.1 + i * 90);

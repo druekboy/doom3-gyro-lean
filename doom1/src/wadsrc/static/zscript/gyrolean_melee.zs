@@ -342,7 +342,7 @@ extend class DoomPlayer
 			// a barrel goes where you send it, and doesn't mind
 			double weight = clamp(sqrt(100. / max(m.Mass, 1)), 0.4, 1.);
 			m.vel.xy = AngleToVector(way, (force + 6) * weight);
-			m.vel.z = max(m.vel.z, 7.5);
+			m.vel.z = max(m.vel.z, 8);
 			GleanFlying.On(m, self);
 			m.target = self;
 			return;

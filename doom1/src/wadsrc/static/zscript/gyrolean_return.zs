@@ -79,7 +79,7 @@ extend class DoomPlayer
 			hopDoorSign.want = 1;
 			BarrelSet();
 		}
-		if (s.ceilingplane.ZAtPoint((DOOR_X + 8, DOOR_Y)) - s.floorplane.ZAtPoint((DOOR_X + 8, DOOR_Y)) < 14) return;
+		if (pos.x < DOOR_X + 40 && s.ceilingplane.ZAtPoint((DOOR_X + 8, DOOR_Y)) - s.floorplane.ZAtPoint((DOOR_X + 8, DOOR_Y)) < 14) return;
 		hopDoorStep = 2;
 		DreamEnd(DREAM_Door, true);
 		if (hopDoorSign) hopDoorSign.Bursts();
@@ -88,20 +88,20 @@ extend class DoomPlayer
 	// Behind it stands a barrel, and behind that stand three who look the other way. For a moment everybody holds his breath
 	private void BarrelSet()
 	{
-		hopBarrel = Spawn("ExplosiveBarrel", (1744, -2470, 0), NO_REPLACE);
+		hopBarrel = Spawn("ExplosiveBarrel", (1860, -2432, 0), NO_REPLACE);
 		if (!hopBarrel) return;
 		let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
 		Actor m;
 		while (m = Actor(it.Next()))
 		{
 			if (!m.bIsMonster || m.health <= 0 || m.pos.x < 1660 || m.pos.x > 2560 || m.pos.y < -2790 || m.pos.y > -2100) continue;
-			m.bDormant = true;
+			m.Deactivate(null);
 			hopStill.Push(m);
 		}
 	}
 	private void Breathe()
 	{
-		for (int i = 0; i < hopStill.Size(); i++) if (hopStill[i]) hopStill[i].bDormant = false;
+		for (int i = 0; i < hopStill.Size(); i++) if (hopStill[i]) hopStill[i].Activate(null);
 		hopStill.Clear();
 	}
 	private void BarrelLesson()
@@ -115,8 +115,8 @@ extend class DoomPlayer
 			if (hopBarrel && hopBarrel.health > 0)
 			{
 				Dream(DREAM_Barrel);
-				hopBarrelSign = GleanSign(Spawn("GleanSign", hopBarrel.pos + (0, 0, 66), NO_REPLACE));
-				hopBarrelSign.scale = (0.4, 0.4);
+				hopBarrelSign = GleanSign(Spawn("GleanSign", hopBarrel.pos + (0, 0, 20), NO_REPLACE));
+				hopBarrelSign.scale = (0.24, 0.24);
 				hopBarrelSign.want = 1;
 				for (int i = 0; i < 9; i++)
 				{
@@ -128,22 +128,22 @@ extend class DoomPlayer
 		}
 		bool flies = !hopBarrel || hopBarrel.health <= 0 || hopBarrel.vel.xy.Length() > 6;
 		bool near_ = false;
-		for (int i = 0; i < hopStill.Size(); i++) if (hopStill[i] && Distance2D(hopStill[i]) < 230) near_ = true;
+		for (int i = 0; i < hopStill.Size(); i++) if (hopStill[i] && Distance2D(hopStill[i]) < (hopStill[i].pos.x > 2200 ? 230 : 130)) near_ = true;
 		if (flies || near_ || player.cmd.buttons & BT_ATTACK || hopBarrelTic > 35 * 40)
 		{
 			Breathe();
 			hopBarrelStep = 2;
 			DreamEnd(DREAM_Barrel, flies);
-			if (hopBarrelSign) { if (flies) hopBarrelSign.Bursts(); else hopBarrelSign.isGoing = true; }
+			if (hopBarrelSign) { if (flies) hopBarrelSign.Bursts(); else { hopBarrelSign.want = 0; hopBarrelSign.isGoing = true; } }
 			for (int i = 0; i < hopBarrelWay.Size(); i++) if (hopBarrelWay[i]) { hopBarrelWay[i].want = 0; hopBarrelWay[i].isGoing = true; }
 			return;
 		}
 		// It always shows where it would go if you kicked it now
-		if (hopBarrelSign) hopBarrelSign.SetOrigin(hopBarrel.pos + (0, 0, 64 + 2 * sin(Level.maptime * 5)), true);
+		if (hopBarrelSign) hopBarrelSign.SetOrigin(hopBarrel.pos + (AngleToVector(hopBarrel.AngleTo(self), 13), 20), true);
 		double way = AngleTo(hopBarrel), run = (Level.maptime % 24) / 24.;
 		for (int i = 0; i < hopBarrelWay.Size(); i++) if (hopBarrelWay[i])
 		{
-			double k = (i + run) / hopBarrelWay.Size(), far = 26 + 330 * k;
+			double k = (i + run) / hopBarrelWay.Size(), far = 26 + 380 * k;
 			hopBarrelWay[i].SetOrigin(hopBarrel.pos + (AngleToVector(way, far), 18 + 44 * sin(180 * min(1, k * 1.08))), i > 0 || run > 0.05);
 			if (run < 0.05) hopBarrelWay[i].ClearInterpolation();
 			hopBarrelWay[i].want = Distance2D(hopBarrel) < 420 ? sin(180 * clamp(k, 0.04, 0.96)) : 0;
@@ -312,8 +312,8 @@ extend class DoomPlayer
 		hopHall = GleanHall.Build();
 		hopHall.ShutGate(true);
 		hopHall.All(WhCab.GLASS_Dark);
-		hopHall.Bright(70);
-		Pane(PANE_Off);
+		hopHall.Bright(126);
+		Pane(PANE_Eye);
 		hopTaped = true;
 		hopTapeRate = hopTapeGain = 0;
 		vel = (0, 0, 0);
@@ -368,7 +368,7 @@ extend class DoomPlayer
 			BackStep(BACK_Swarm);
 			break;
 		case BACK_Swarm:
-			hopHall.Bright(int(70 + 90. * min(1, hopBackKills / double(BACK_NEEDS))));
+			hopHall.Bright(int(126 + 60. * min(1, hopBackKills / double(BACK_NEEDS))));
 			if (t > 24) BackCrawl(BACK_MOST, 24);
 			if (hopBackSaid == 1 && hopBackKills >= 5 && Quiet(0)) { hopBackSaid = 2; Say(SAY_Cheating, true); }
 			if (hopBackSaid == 2 && hopBackKills >= 11 && Quiet(0)) { hopBackSaid = 3; Say(SAY_Helping, true); }
@@ -391,7 +391,7 @@ extend class DoomPlayer
 				hopHall.boss.SetOrigin((GleanHall.BIG_X - 150, 0, 150), false);
 				hopHall.boss.tint = Color(255, 90, 255, 60);
 				hopHall.boss.want = 420;
-				hopHall.Bright(34);
+				hopHall.Bright(60);
 				A_StartSound("glean/screensoff", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 1.6);
 			}
 			if (t == 74) A_StartSound("glean/serproar", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NONE, 0.8);
@@ -408,7 +408,8 @@ extend class DoomPlayer
 			if (t == 1)
 			{
 				hopHall.All(WhCab.GLASS_Play);
-				hopHall.Bright(200);
+				hopHall.Bright(240);
+				hopHall.Warm(0xffd8a0);
 				hopPlaying = true;
 				Pane(PANE_Off);
 				hopTapeRate = 0;
@@ -419,12 +420,23 @@ extend class DoomPlayer
 			if (t == 70) Say(SAY_Wait, true);
 			if (t == 188) A_StartSound("glean/tearin", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE, 0.8);
 			if (t > 188) hopFlash = clamp((t - 188) / 40., 0, 1);
-			if (t == 232)
+			if (t < 188)
+			{
+				// everybody is there: every machine has somebody at it, and all of them win
+				if (t % 4 == 0)
+				{
+					static const Sound sounds[] = { "glean/coin1", "glean/coin2", "glean/coin3", "glean/blip", "glean/gstart", "glean/credit", "glean/coinin", "glean/gshot" };
+					let c = hopHall.hall[random[Hall](0, hopHall.hall.Size() - 1)];
+					if (c && !c.broken) c.A_StartSound(sounds[random[Hall](0, 7)], CHAN_AUTO, CHANF_DEFAULT, 0.45, 0.5, frandom[Hall](0.85, 1.2));
+				}
+				if (t % 7 == 0) GleanArcade.Bits(pos + (AngleToVector(angle + frandom[Hall](-50, 50), frandom[Hall](120, 420)), 190), 6, 3, 1, 40, 60, 5);
+			}
+			if (t == 210)
 			{
 				let cv = CVar.FindCVar('glean_tutorial');
 				if (cv) cv.SetInt(6);
-				HallGo("E1M1");
 			}
+			if (t == 232) HallGo("E1M1");
 			break;
 		}
 	}
@@ -523,7 +535,7 @@ extend class DoomPlayer
 		hopHall.boss.SetOrigin(hopDragon.pos, true);
 		hopHall.boss.tint = hopDragon.IsSoft() ? Color(255, 255, 180, 50) : Color(255, 120, 60, 255);
 		hopHall.boss.want = 300;
-		hopHall.Bright(hopDragon.IsSoft() ? 150 : 96);
+		hopHall.Bright(hopDragon.IsSoft() ? 190 : 132);
 		// they keep coming, a few of them: you need them, they feed you
 		if (hopDragon.mode != GleanSerpent.MODE_Comes) BackCrawl(hopDragon.mode == GleanSerpent.MODE_Hurt ? BACK_BETWEEN : 3 + hopDragon.lost, 60);
 		// Your shots bounce off. As soon as you have seen that, she tells you what would help
@@ -627,31 +639,36 @@ class GleanFlying : Thinker
 {
 	Actor who, by;
 	int age;
+	Vector2 way;
+	const HOLDS = 20;				// so many tics it doesn't get slower
 	static void On(Actor a, Actor by)
 	{
 		let f = new("GleanFlying");
 		f.who = a;
 		f.by = by;
+		f.way = a.vel.xy;
 	}
 	override void Tick()
 	{
 		if (Level.isFrozen()) return;
-		if (!who || who.health <= 0 || ++age > 40 || age > 4 && who.vel.xy.Length() < 3)
+		if (!who || who.health <= 0 || ++age > 44)
 		{
 			Destroy();
 			return;
 		}
+		if (age < HOLDS && who.vel.xy.Length() > way.Length() * 0.6) who.vel.xy = way;		// (unless it has met a wall)
 		let it = BlockThingsIterator.Create(who, 80);
 		while (it.Next())
 		{
 			let m = it.thing;
 			if (m == who || m == by || !m.bIsMonster || m.health <= 0 || !m.bShootable) continue;
-			if (m.Distance2D(who) > m.radius + who.radius + 14 || abs(m.pos.z - who.pos.z) > 56) continue;
+			if (m.Distance2D(who) > m.radius + who.radius + (who.vel.xy.Length() < 6 ? 34 : 14) || abs(m.pos.z - who.pos.z) > 56) continue;
 			let b = who, k = by;
 			Destroy();
 			b.vel = (0, 0, 0);
 			b.DamageMobj(k, k, 1000, 'Melee');
 			return;
 		}
+		if (age > 4 && who.vel.xy.Length() < 2) Destroy();
 	}
 }
