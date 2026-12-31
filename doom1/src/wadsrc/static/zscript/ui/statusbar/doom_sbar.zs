@@ -24,7 +24,6 @@ class DoomStatusBar : BaseStatusBar
 	HUDFont mAmountFont, mArcadeFont;
 	InventoryBarState diparms;
 	int hopShown;
-	int carveBlood;		// 0 - 31
 	int hornFire;		// 0 - 10, a full chain sets the horns on fire
 
 
@@ -82,12 +81,6 @@ class DoomStatusBar : BaseStatusBar
 	override void Tick()
 	{
 		Super.Tick();
-		// the carving bleeds from 80 health down and is covered at 14; it gets there bit by bit
-		if (CPlayer)
-		{
-			int blood = CPlayer.health > 80 ? 0 : min(6 + (80 - CPlayer.health) * 25 / 66, 31);
-			carveBlood += clamp(blood - carveBlood, -1, 1);
-		}
 		let mo = CPlayer ? DoomPlayer(CPlayer.mo) : null;
 		int chain = mo ? min(max(mo.hopHeld, mo.hopChain), HOP_MOST) : 0;		// the empty ones count
 		hopShown = chain;
@@ -1090,6 +1083,7 @@ class DoomStatusBar : BaseStatusBar
 
 		// keys
 		static const int order[] = { 2, 3, 1 };	// blue, yellow, red
+		if (Lady(DoomPlayer(CPlayer.mo))) Fill(Color(255, 12, 14, 8), left + 2, 170, 15, 30);		// nothing of the world between the slots and the pillar
 		for (int i = 0; i < 3; i++)
 		{
 			double y = 171 + 10 * i;
@@ -1127,7 +1121,7 @@ class DoomStatusBar : BaseStatusBar
 		DrawImage("GLNTABLE", (right - 57, 173), DI_ITEM_OFFSETS);
 
 		let mo = DoomPlayer(CPlayer.mo);
-		int grip = (carveBlood / 2 * 5 + 8) / 15;
+		int grip = 0;
 		bool lady = Lady(mo);
 		if (!lady && hornFire > 0 && ArcadeAt(28, ArcadeShown(hopFrac)) < 0.5)
 		{

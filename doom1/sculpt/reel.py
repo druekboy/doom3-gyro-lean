@@ -32,6 +32,9 @@ def angry(ph): X.rng = np.random.default_rng(9); b = .5+.5*math.sin(ph); X.SPREA
 T = 2*np.pi; F = {}
 for i in range(4): F[f'X{i}'] = lambda i=i: (dark(T*i/4), day())
 F['K0'] = lambda: (knight(), day())
+def walks(i):          # eight pictures of two steps, seen from behind
+    a = T*i/8; n0 = set(o.name for o in bpy.data.objects); D.rng = np.random.default_rng(4); Hr.hero('low', 1.25*math.sin(a), a+.6); group(n0, (.05*math.sin(a), -2, -3.05+.05+.10*abs(math.cos(a))), 0, 1.4); day()
+for i in range(8): F[f'N{i}'] = lambda i=i: walks(i)
 for i in range(6): F[f'A{i}'] = lambda i=i: (serpent(KA, T*i/6), day()); F[f'B{i}'] = lambda i=i: (serpent(KB, T*i/6), day())
 for i in range(4): F[f'T{i}'] = lambda i=i: (serpent(mix(KA, KB, (i+1)/5.), T*i/6), day())
 for i in range(8): F[f'G{i}'] = lambda i=i: (serpent(mix(KB, KC, (i+1)/9., .5), T*i/6), day())

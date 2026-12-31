@@ -162,7 +162,7 @@ class GleanSay
 			{
 				laughs = n + 1;
 				cracks = 0.16 + 0.05 * (n % 7);
-				who.A_StartSound(String.Format("glean/talkha%d", 1 + min(3, (n % 7) / 2)), CHAN_AUTO, CHANF_UI, 0.62, ATTN_NONE, 1.12 - 0.04 * (n % 7));
+				who.A_StartSound(String.Format("glean/talkha%d", 1 + min(3, (n % 7) / 2)), CHAN_AUTO, CHANF_UI, 0.12 + 0.02 * min(n, 10), ATTN_NONE, 1.12 - 0.04 * (n % 7));
 			}
 			return false;
 		}
@@ -380,6 +380,7 @@ extend class DoomPlayer
 		SAY_Ending, SAY_AllDay, SAY_OneMore, SAY_Quarter, SAY_Never, SAY_Coming, SAY_Nothing, SAY_ComeOut,
 		SAY_Broken, SAY_TurnedOn, SAY_Coins, SAY_Collector, SAY_Dots, SAY_Playing, SAY_Where,
 		SAY_Ha, SAY_Who, SAY_Stop, SAY_Slot, SAY_Dont, SAY_No, SAY_Over, SAY_ISaid,
+		SAY_Wrong, SAY_Feel, SAY_Lost,
 		SAY_All
 	}
 	GleanSay hopSaying, hopSaid;	// the one before is still falling
@@ -435,7 +436,10 @@ extend class DoomPlayer
 			"3ht4/Don't.",
 			"5sw6/No.",
 			"4sw5/Game 4sw6/over.",
-			"3sw5/I 4sw6/SAID | 6sw9/GAME | 6sw9/OVER!" };
+			"3sw5/I 4sw6/SAID | 6sw9/GAME | 6sw9/OVER!",
+			"3n/What's 5nw4/wrong?",
+			"2/Don't 3/feel 2/like | 5nw5/respawning?",
+			"3n/Already 4nw3/lost | 3n/your 5sw5/fight?" };
 		return all[clamp(which, 0, SAY_All - 1)];
 	}
 

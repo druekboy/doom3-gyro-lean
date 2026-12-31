@@ -2,7 +2,7 @@
 the way they are carved in old temples. A relief: how high the stone is at every spot, and then light on it. frame.py out.png L|R"""
 import sys; sys.path.insert(0, '/home/claude/uz/sculpt'); from hud import *
 from scipy.ndimage import gaussian_filter, distance_transform_edt
-OUT, SIDE = sys.argv[1:3]; Q = 7; W, H, Y0 = 134, 48, 158              # dots to a side of the picture; Q points for each
+OUT, SIDE = sys.argv[1:3]; Q = 7; W, H, Y0 = 134, 58, 148              # dots to a side of the picture; Q points for each
 yy, xx = np.mgrid[0:H*Q, 0:W*Q]/Q; yy = yy+Y0; xx = xx-2; Z = np.full(xx.shape, -9.)
 def up(z, m): global Z; Z = np.where(m, np.maximum(Z, z), Z)
 def bar(x0, y0, x1, y1, z, r):          # a bar with round edges, its face at height z
@@ -38,10 +38,18 @@ def divider(x0, x1):          # what is left of the wall between two windows: fl
     if w < 5: return
     d = np.minimum(np.minimum(xx-x0-1.55, x1-1.55-xx), np.minimum(yy-174.4, 196.4-yy)); Z = np.where(d > -.35, Z-1.25*np.clip((d+.35)/.7, 0, 1), Z)          # a field cut into it
     bar(x0-.3, 171.4, x1+.3, 173.2, 3.3, .8); bar(x0-.3, 197.4, x1+.3, 207, 3.3, .9)
+def horn(P, z, top=.8):          # a round bar along a line: x, y, radius
+    p = spline([(x, y, r) for x, y, r in P], 16); d = np.full(xx.shape, 99.); R = np.ones(xx.shape)
+    for x, y, r in p: q = np.hypot(xx-x, yy-y); m = q-r < d; d = np.where(m, q-r, d); R = np.where(m, r, R)
+    t = np.clip(1+d/R, 0, 1); up(z-R*top+R*top*np.sqrt(1-t*t*.97), d < 0)
+def eave():          # where a temple's roof ends: it doesn't stop, it turns up
+    cloud([(120.4, 172.9, 2.7, 1, 90), (123.6, 171.0, 1.9, 0, 0)], (), 1.5)
+    horn([(107.5, 164.7, .5), (112.5, 165.0, 1.2), (116.5, 164.0, 1.45), (119.2, 161.6, 1.1), (120.4, 159.6, .45)], 4.4)
+    horn([(105, 169.8, 1.1), (111, 170.2, 2.0), (116.6, 169.2, 2.5), (121.2, 165.8, 2.6), (123.9, 161.0, 2.3), (124.2, 156.4, 1.9), (122.2, 153.4, 1.6), (119.7, 154.0, 1.4), (119.5, 156.4, 1.2), (121.1, 157.1, .9)], 5.4)
 if SIDE == 'L':
     divider(83, 89); divider(-2, 3.8)
     for y in (180.3, 190.3): bar(2.4, y-1.25, 14.6, y+1.25, 2.4, 1.15)
-    beam(-3, 118.8, [(103.5-23.8*i, 1, 1.) for i in range(5)]); pillar(19.6, 5.0, 1); pillar(60.2, 5.1, -1); pillar(112.4, 5.0, 1)
+    eave(); beam(-3, 112.0, [(103.5-23.8*i, 1, 1.) for i in range(5)]); pillar(19.6, 5.0, 1); pillar(60.2, 5.1, -1); pillar(112.4, 5.0, 1)
 else:
     divider(126, 134); beam(9.2, 134, [(24.5+23.8*i, -1, 1.) for i in range(5)]); pillar(15.6, 5.0, -1); pillar(66.0, 3.7, 1)
 reset(); D.mats(); M_ = skin('stone', .88, spec=.10, noise=3.); O = 0 if SIDE == 'L' else R0; Z = np.where(Z > -5, gaussian_filter(np.where(Z > -5, Z, 0), .5), Z); m = Z > -5

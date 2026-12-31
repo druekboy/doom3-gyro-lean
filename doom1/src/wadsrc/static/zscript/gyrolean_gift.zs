@@ -1,19 +1,28 @@
-// Gyro Lean: three coins have bought your life back. What you get with it was there all the time: the stone face at the bottom of
-// your picture cracks and comes off, and underneath lies she. She opens an eye, looks round once, all across your picture; and
-// where she passes, six places burn into the glass
+// Gyro Lean: three coins have bought your life back. What you get with it comes by itself: golden, out of the distance, once round in
+// the air and right across your picture. Where she has been, six places are burnt into the glass. Then she comes down on the bar,
+// breaks off what sits there as she passes, looks at you, and winds herself round your face. Her head goes down, her eyes close, and
+// the stone closes over her (her pictures: sculpt/arrive.py, one for each tic; and hudreel.py, golden)
 
 extend class DoomPlayer
 {
-	const GIFT_AT = 150;			// tics into the second run: it cracks. From here on:
-	const GIFT_EYE = 128;			// she looks
-	const GIFT_GOES = 152;			// she leaves her ring, at the left
-	const GIFT_FLIES = 160;
-	const GIFT_FLIGHT = 92;
-	const GIFT_BACK = 246;			// ... and is back, like everybody who leaves on the right in these games
-	const GIFT_REST = 282;			// then she goes to sleep
-	const GIFT_DONE = 300;
+	const GIFT_AT = 150;			// tics into the second run: she comes. From here on:
+	const GIFT_RIGHT = 110;			// her head is on the right half of the bar
+	const GIFT_LEFT = 155;			// ... and on the left one: she left on the right, like everybody does in these games
+	const GIFT_LIES = 204;			// she is all the way there, and looks at you
+	const GIFT_COILS = GIFT_LIES + 66;	// she goes round your face
+	const GIFT_ROUND = GIFT_COILS + 30;	// there is her place. She looks about, once more
+	const GIFT_LOWERS = GIFT_ROUND + 46;	// her head goes down
+	const GIFT_SLEEPS = GIFT_LOWERS + 16;	// her eyes are closed
+	const GIFT_STONE = GIFT_SLEEPS + 42;	// and it begins at her tail
+	const GIFT_REST = GIFT_STONE + 52;
+	const GIFT_DONE = GIFT_REST + 10;
 
-	clearscope static int GiftBurn(int i) { return GIFT_AT + GIFT_FLIES + 38 + i * 4; }
+	// when her tail has left it
+	clearscope static int GiftBurn(int i)
+	{
+		static const int at[] = { 119, 122, 125, 128, 132, 135 };
+		return GIFT_AT + at[clamp(i, 0, 5)];
+	}
 
 	// --- level one, again
 	void SecondStart()
@@ -31,16 +40,16 @@ extend class DoomPlayer
 
 	private void GiftThink(int t)
 	{
-		if (t == 0 || t == 24 || t == 44)
+		if (t == 0) A_StartSound("glean/ladycomes", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+		if (t == GIFT_RIGHT || t == GIFT_LEFT)
 		{
-			A_StartSound("glean/stonecrack", CHAN_AUTO, CHANF_DEFAULT, 0.7 + 0.004 * t, ATTN_NONE, 1.1 - 0.004 * t);
-			A_QuakeEx(1, 1, 1.5, 6, 0, 64, "", QF_SCALEDOWN);
+			A_StartSound("glean/ladybreaks", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE, t == GIFT_LEFT ? 0.92 : 1);
+			A_StartSound("glean/slither", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NONE, t == GIFT_LEFT ? 0.95 : 1.05);
 		}
-		if (t == 50) A_StartSound("glean/stonefall", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
-		if (t == GIFT_EYE) A_StartSound("glean/ladywakes", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
-		if (t == GIFT_GOES) A_StartSound("glean/slither", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NONE);
-		if (t == GIFT_FLIES) A_StartSound("glean/spirit", CHAN_AUTO, CHANF_DEFAULT, 0.55, ATTN_NONE, 1.15);
-		if (t == GIFT_BACK) A_StartSound("glean/slither", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NONE, 1.1);
+		if ((t > GIFT_RIGHT && t < GIFT_RIGHT + 24 || t > GIFT_LEFT && t < GIFT_LEFT + 22) && t % 6 == 0) A_QuakeEx(1, 1, 1.5, 7, 0, 64, "", QF_SCALEDOWN);
+		if (t == GIFT_COILS) A_StartSound("glean/slither", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NONE, 0.9);
+		if (t == GIFT_LOWERS - 6) A_StartSound("glean/ladyrests", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
+		if (t == GIFT_STONE) A_StartSound("glean/ladyhardens", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
 		for (int i = 0; i < HOP_MOST; i++) if (t + GIFT_AT == GiftBurn(i)) A_StartSound(String.Format("glean/lock%d", i + 1), CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NONE);
 		if (t + GIFT_AT == GiftBurn(5) + 6)
 		{
@@ -61,7 +70,7 @@ class GleanGift ui
 		GleanPage p;
 		p.Screen_(mo.hopSceneTic + frac);
 		// one nought of its words has been left behind. It creeps along the edge, until she comes past
-		double creeps = mo.hopSceneTic + frac - 40, eaten = t - DoomPlayer.GIFT_GOES - 5;
+		double creeps = mo.hopSceneTic + frac - 40, eaten = t - DoomPlayer.GIFT_LEFT - 1;
 		if (creeps > 0 && eaten < 5)
 		{
 			double way = creeps * 0.36 + 2 * sin(creeps * 11), zx = way < 60 ? 62 - way : 3, zy = way < 60 ? 122 : min(148, 122 + (way - 60)), s = 0.8 * (eaten > 0 ? 1 - eaten / 5 : 1);

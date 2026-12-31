@@ -45,7 +45,13 @@ extend class DoomStatusBar
 			LadySound("glean/stonefall", 0.5, 1.35);
 			LadySound("glean/ladywakes", 0.3, 0.8);
 		}
-		if (gift < DoomPlayer.GIFT_REST) { ladyAt = ladyTail = 0; if (gift >= DoomPlayer.GIFT_BACK) ladyAt = 14; ladyTail = gift >= DoomPlayer.GIFT_BACK ? 8 : 0; return; }
+		if (gift < DoomPlayer.GIFT_REST)
+		{
+			// she is golden until the stone has her; then she sleeps, as she does without arrows
+			ladyAt = ladyTail = ladyWhole = ladyBack = 0;
+			ladyGold = false;
+			return;
+		}
 		static const int goal[] = { 0, 0, 0, 10, 10, 14, 14 };		// she comes out in two goes
 		int want = wild ? 14 : goal[clamp(chain, 0, 6)], tail = want >= 8 ? 8 : 0;
 		if (ladyChain == 0 && chain == 1 && !wild) LadySound("glean/ladywakes", 0.35);
@@ -79,14 +85,6 @@ extend class DoomStatusBar
 	private String LadyLeft(DoomPlayer mo, int chain)
 	{
 		int t = Level.maptime, gift = mo.hopScene == DoomPlayer.SCENE_Second ? mo.hopSceneTic - DoomPlayer.GIFT_AT : 9999;
-		if (gift < DoomPlayer.GIFT_REST)
-		{
-			if (gift >= DoomPlayer.GIFT_BACK + 10) return "GHL5" .. t / 12 % 4;
-			if (gift >= DoomPlayer.GIFT_BACK) return "GHNN" .. clamp((gift - DoomPlayer.GIFT_BACK) / 2 + 1, 1, 5);
-			if (gift >= DoomPlayer.GIFT_GOES) return "GHNX" .. clamp((gift - DoomPlayer.GIFT_GOES) / 2 + 1, 1, 8);
-			if (gift >= DoomPlayer.GIFT_EYE) return "GHLB" .. t / 11 % 4;
-			return "GHLA" .. t / 17 % 3;
-		}
 		if (ladyGold && ladyAt == 14)
 		{
 			// she turns to you, and then she looks at you, and waits. She knows that you will
@@ -122,23 +120,6 @@ extend class DoomStatusBar
 		else Screen.DrawTexture(tex, false, x, y, DTA_DestWidthF, w, DTA_DestHeightF, h, DTA_Alpha, alpha, DTA_FillColor, tint, DTA_LegacyRenderStyle, add ? STYLE_AddStencil : STYLE_Stencil);
 	}
 
-	// blood runs down over her, further with everything you lose
-	private void LadyBlood(TextureID tex, double left, int side)
-	{
-		if (carveBlood <= 0 || !tex.IsValid()) return;
-		double x, y, w, h;
-		[x, y, w, h] = StatusbarToRealCoords(left, 128, 130, 72);
-		let red = Translate.GetID("GleanBlood");
-		for (int i = 0; i < 43; i++)
-		{
-			double much = GleanPage.Dice(i / 2 + side * 60, 4) * 0.75 + GleanPage.Dice(i + side * 60, 9) * 0.45, runs = (carveBlood / 31. - much * 0.72) * 100;
-			if (runs <= 0) continue;
-			SetClipRect(left + i * 3, 132, 3, min(68, 22 + runs));
-			Screen.DrawTexture(tex, false, x, y, DTA_DestWidthF, w, DTA_DestHeightF, h, DTA_TranslationIndex, red);
-			Screen.ClearClipRect();
-		}
-	}
-
 	private TextureID LadyFlame(String called) { return TexMan.CheckForTexture(called, TexMan.Type_Any); }
 
 	// all of her that is stone
@@ -150,21 +131,19 @@ extend class DoomStatusBar
 		else if (CPlayer.health > 0 && CPlayer.health <= 25 && Level.maptime % 34 < 6) jx = Level.maptime & 1 ? 0.7 : -0.7;		// she feels it, too
 		let l = LadyArt(LadyLeft(mo, chain)), r = LadyArt(LadyRight(mo));
 		double lx = left + jx, rx = right - 128 + jx, y = 128 + jy;
-		// (as long as it is still on her, nothing of her looks out)
-		bool under = gift < 70;
-		if (under) SetClipRect(left - 20, 150 - 22 * clamp((gift + hopFrac - 52) / 14, 0, 1), right - left + 40, 60);
-		if (gift >= 50)
+		if (gift < DoomPlayer.GIFT_LIES)
 		{
-			LadyPic(l, lx, y, shown);
-			LadyPic(r, rx, y, shown);
+			LadyComes(left, right, gift + hopFrac);
+			return;
 		}
-		if (under) Screen.ClearClipRect();
+		if (gift < DoomPlayer.GIFT_REST)
+		{
+			LadySettles(lx, rx, y, gift + hopFrac);
+			return;
+		}
+		LadyPic(l, lx, y, shown);
+		LadyPic(r, rx, y, shown);
 		if (shown > 0) return;
-		if (gift >= 130)
-		{
-			LadyBlood(l, lx, 0);
-			LadyBlood(r, rx, 1);
-		}
 		double fed = mo.hopFed > 0 ? 1 - (Level.maptime - mo.hopFed) / 16. : 0;
 		if (ladyWhole > 0 && ladyAt == 14)
 		{
@@ -185,37 +164,104 @@ extend class DoomStatusBar
 			LadyPic(LadyArt("GHRE0"), rx, y, 0, clamp(still, 0, 1));
 		}
 		else if (fed > 0 && fed <= 1) { LadyPic(l, lx, y, 0, fed * 0.25, 0xff6018, true); LadyPic(r, rx, y, 0, fed * 0.25, 0xff6018, true); }
-		if (gift < 130) LadyBuried(left, right, gift);
 	}
 
-	// the face that was there comes off, piece by piece
-	private void LadyBuried(double left, double right, int gift)
+	// She goes along the bar, from left to right on both halves, and what sat there comes off where she pushes through. What is
+	// under it has always been hers
+	private static double LadyHead(int side, double t) { return side ? (t - DoomPlayer.GIFT_RIGHT) / 0.185 : t < DoomPlayer.GIFT_LEFT + 15 ? (t - DoomPlayer.GIFT_LEFT) / 0.195 : 77 + (t - DoomPlayer.GIFT_LEFT - 15) * 4; }
+	private void LadyComes(double left, double right, double t)
 	{
-		static const int cracks[] = { 0, 24, 44 };
-		double t = gift + hopFrac;
 		for (int side = 0; side < 2; side++)
 		{
+			double x0 = side ? right - 128 : left, head = LadyHead(side, t);
+			if (head > 0)
+			{
+				SetClipRect(x0 - 2, 128, min(head + 2, 132), 74);
+				LadyPic(LadyArt(side ? "GHBR" : "GHBL"), x0, 128, 0);
+				Screen.ClearClipRect();
+			}
 			let tex = LadyFlame(side ? "GLNCR0" : "GLNCL0");
-			LadyPeel(tex, tex, side ? right - 128 : left, 150, 128, 50, side, t, side ? 62 : 50, 34, t >= 44 ? 3 : t >= 24 ? 2 : 1, t - cracks[t >= 44 ? 2 : t >= 24 ? 1 : 0]);
+			if (head < -70) CarvedStone(side ? "GLNCR0" : "GLNCL0", x0);		// (whole, until she is close)
+			else LadyPeel(tex, tex, x0, 150, 128, 50, side, t, side ? DoomPlayer.GIFT_RIGHT : DoomPlayer.GIFT_LEFT, 5, 0, 0, side ? 0.185 : 0.2);
+			// dust, where she is
+			for (int i = 0; i < 44; i++)
+			{
+				double x = 128 * (i + GleanPage.Dice(i, 22 + side)) / 44., since = t - (side ? DoomPlayer.GIFT_RIGHT : DoomPlayer.GIFT_LEFT) - x * 0.19 - 5 * GleanPage.Dice(i, 21 + side);
+				if (since < 0 || since > 34) continue;
+				double dx = x0 + x + (GleanPage.Dice(i, 23) - 0.3) * since * 0.9, dy = 156 + 34 * GleanPage.Dice(i, 24) - since * 0.5 + since * since * 0.02, s = 1 + int(3 * GleanPage.Dice(i, 25));
+				Fill(Color(int(170 * (1 - since / 34)), 128, 124, 98), dx, dy, s, s);
+			}
 		}
-		// dust
-		for (int i = 0; i < 40; i++)
+	}
+
+	// She is here. A look at you; round your face, with everything she has; another look about. Then her head goes down, her eyes
+	// close, she breathes out, and what is gold on her turns to stone, from her tail to her nose
+	private void LadySettles(double lx, double rx, double y, double t)
+	{
+		int now = Level.maptime;
+		double since = t - DoomPlayer.GIFT_LIES;
+		if (t < DoomPlayer.GIFT_COILS)
 		{
-			double when = 48 + 40 * GleanPage.Dice(i, 21), since = t - when;
-			if (since < 0 || since > 40) continue;
-			double x = (i % 2 ? left + 112 * GleanPage.Dice(i, 22) : right - 128 + 128 * GleanPage.Dice(i, 22)) + (GleanPage.Dice(i, 23) - 0.5) * since, y = 158 + 30 * GleanPage.Dice(i, 24) - since * 0.3 + since * since * 0.01, s = 1 + int(3 * GleanPage.Dice(i, 25));
-			Fill(Color(int(150 * (1 - since / 40)), 118, 116, 92), x, y, s, s);
+			String l = since < 24 ? "GHLT" .. clamp(int(since / 6), 0, 3) : since > 58 ? "GHLT" .. clamp(int((66 - since) / 2.7), 0, 2) : int(since) % 47 < 4 ? "GHLE6" : "GHLE" .. now / 9 % 6;
+			LadyPic(LadyArt(l), lx, y, 0);
+			LadyPic(LadyArt("GHRE" .. now / 9 % 6), rx, y, 0);
+			return;
+		}
+		String l, r;
+		since = t - DoomPlayer.GIFT_COILS;
+		if (t < DoomPlayer.GIFT_ROUND)
+		{
+			l = String.Format("LM%02d", clamp(14 - int(since / 2.1), 1, 14));
+			r = since < 7 ? "" : since < 28 ? "RM" .. clamp(7 - int((since - 7) / 3), 1, 7) : "RA0";
+		}
+		else
+		{
+			l = t < DoomPlayer.GIFT_LOWERS ? "LB" .. now / 11 % 4 : t < DoomPlayer.GIFT_SLEEPS ? "LD" .. clamp(int((t - DoomPlayer.GIFT_LOWERS) / 8), 0, 1) : "LA" .. now / 17 % 3;
+			r = "RA" .. now / 17 % 3;
+		}
+		let gl = LadyArt("GHY" .. l), gr = LadyArt(r.Length() ? "GHY" .. r : "GHRE0");
+		if (t < DoomPlayer.GIFT_STONE)
+		{
+			LadyPic(gl, lx, y, 0);
+			LadyPic(gr, rx, y, 0);
+			return;
+		}
+		LadyPic(LadyArt("GH" .. l), lx, y, 0);
+		LadyPic(LadyArt("GH" .. r), rx, y, 0);
+		LadyHardens(gr, rx, y, 1, t - DoomPlayer.GIFT_STONE);
+		LadyHardens(gl, lx, y, 0, t - DoomPlayer.GIFT_STONE);
+	}
+
+	// the gold that is still there, in pieces of four by four; where one has just gone it is hot for a moment
+	private void LadyHardens(TextureID gold, double x0, double y0, int side, double t)
+	{
+		for (int j = 4; j < 18; j++) for (int i = 0; i < 32; i++)
+		{
+			// right: from the end of her at the edge, inwards. left: from down there, round, and her head is the last
+			double far = side ? (31 - i) * 0.5 : 16 + clamp(26 - sqrt((i - 11) * (i - 11) + (j - 8) * (j - 8)) * 1.3, 0, 26), left = far * 1.0 + 7 * GleanPage.Dice(i + side * 40, j + 50) - t;
+			if (left < -5) continue;
+			double x = x0 + i * 4, y = y0 + j * 4, w = 4, h = 4;
+			[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
+			if (left > 0) Screen.DrawTexture(gold, false, x, y, DTA_DestWidthF, w + 0.5, DTA_DestHeightF, h + 0.5, DTA_SrcX, i * 4., DTA_SrcY, j * 4., DTA_SrcWidth, 4., DTA_SrcHeight, 4., DTA_TopLeft, true);
+			else Screen.DrawTexture(gold, false, x, y, DTA_DestWidthF, w + 0.5, DTA_DestHeightF, h + 0.5, DTA_SrcX, i * 4., DTA_SrcY, j * 4., DTA_SrcWidth, 4., DTA_SrcHeight, 4., DTA_TopLeft, true, DTA_FillColor, 0xfff0c0, DTA_Alpha, 0.55 * (1 + left / 5), DTA_LegacyRenderStyle, STYLE_AddStencil);
 		}
 	}
 
 	// a stone picture in pieces of eight by eight, one row pushed against the next. from: when they start to fall, and for how long
-	private void LadyPeel(TextureID tex, TextureID over_, double x0, double y0, int wide, int high, int side, double t, double from, double lasts, int cracked = 2, double hit = 0)
+	private void LadyPeel(TextureID tex, TextureID over_, double x0, double y0, int wide, int high, int side, double t, double from, double lasts, int cracked = 2, double hit = 0, double sweep = 0)
 	{
 		for (int j = 0; j * 8 < high; j++) for (int i = 0; i * 8 < wide + 8; i++)
 		{
 			double sx = i * 8 - (j % 2) * 4, sy = j * 8, tall = min(8, high - sy), cx = max(0, sx), cw = min(wide, sx + 8) - cx;
 			if (cw <= 0 || tall <= 0) continue;
 			double when = from + lasts * GleanPage.Dice(i + side * 20, j + 3) - j * lasts * 0.04, since = t - when, x = x0 + cx, y = y0 + sy;
+			if (sweep > 0)
+			{
+				// not all at once: she comes past
+				when = from + cx * sweep + lasts * GleanPage.Dice(i + side * 20, j + 3);
+				since = t - when;
+				cracked = int(3 * clamp((since + 12) / 9, 0, 1));
+			}
 			if (since > 0)
 			{
 				x += (GleanPage.Dice(i, j + 40 + side) - 0.5) * 1.6 * since;
@@ -235,28 +281,45 @@ extend class DoomStatusBar
 		}
 	}
 
-	// The first time she is awake, she looks at where she is: once across everything. Where she passes, six places burn into the glass
+	// Golden, from the left, across the places of your arrows, round, and down: a picture for every tic, as wide as the screen
 	private void LadyFlight(DoomPlayer mo)
 	{
-		double t = mo.hopSceneTic + hopFrac - DoomPlayer.GIFT_AT - DoomPlayer.GIFT_FLIES;
-		if (t < 0 || t > DoomPlayer.GIFT_FLIGHT) return;
+		double t = mo.hopSceneTic + hopFrac - DoomPlayer.GIFT_AT;
+		if (t < 0 || t > DoomPlayer.GIFT_LIES + 40) return;
 		double rx, ry, unit, uh;
 		[rx, ry, unit, uh] = StatusbarToRealCoords(0, 0, 320, 200);
-		double wide = 320 + 2 * rx * 320 / unit, k = t / DoomPlayer.GIFT_FLIGHT, x = 160 - wide / 2 - 132 + (wide + 140) * k, y = -28 + 46 * (1 - sin(180 * clamp(k * 1.05, 0, 1))) + 7 * sin(t * 6);
-		for (int i = 3; i >= 0; i--)
+		double wide = 320 + 2 * rx * 320 / unit, left = 160 - wide / 2, f = wide / 427;
+		static const int hx[] = { -60, -17, 27, 72, 117, 155, 154, 111, 79, 95, 134, 178, 224, 269, 314, 347, 337, 304, 297, 331, 365, 398, 430, 463, -55, -23, 7, 38, 66, 84, 90 };
+		static const int hy[] = { 40, 48, 47, 42, 52, 75, 115, 126, 97, 56, 33, 23, 20, 20, 30, 58, 96, 118, 151, 162, 161, 162, 161, 161, 163, 164, 165, 153, 159, 157, 158 };
+		// the air she has flown through keeps a few clouds, of the kind that is carved into her bar
+		static const int cloud[] = { 16, 27, 38, 50, 60, 74, 88, 98 };
+		for (int i = 0; i < 8; i++)
 		{
-			let tex = LadyArt("GHSW" .. int((t - i * 3 + 90) / 3) % 8);
+			double since = t - cloud[i] - 5;
+			if (since < 0 || since > 62) continue;
+			int k = cloud[i] / 6;
+			double seen = min(clamp(since / 8, 0, 1), clamp((62 - since) / 34, 0, 1)) * 0.62, size = (0.72 + 0.4 * GleanPage.Dice(i, 41)) * (0.8 + 0.2 * clamp(since / 12, 0, 1));
+			double cx = left + f * (hx[k] + 16 * (GleanPage.Dice(i, 42) - 0.5)) - since * 0.16, cy = hy[k] + 9 + 8 * (GleanPage.Dice(i, 43) - 0.5) - since * 0.03;
+			let puff = LadyArt("GNWISP" .. i % 3);
 			double ax, ay, aw, ah;
-			[ax, ay, aw, ah] = StatusbarToRealCoords(x - i * 5, y + i * 1.5, 132, 132);
-			if (i) Screen.DrawTexture(tex, false, ax, ay, DTA_DestWidthF, aw, DTA_DestHeightF, ah, DTA_Alpha, 0.075, DTA_FillColor, 0xffb83c, DTA_LegacyRenderStyle, STYLE_AddStencil);
-			else Screen.DrawTexture(tex, false, ax, ay, DTA_DestWidthF, aw, DTA_DestHeightF, ah);
+			[ax, ay, aw, ah] = StatusbarToRealCoords(cx - 23 * size, cy - 10 * size, 46 * size, 20 * size);
+			if (puff.IsValid()) Screen.DrawTexture(puff, false, ax, ay, DTA_TopLeft, true, DTA_DestWidthF, aw, DTA_DestHeightF, ah, DTA_Alpha, seen, DTA_FlipX, i % 2 == 1);
 		}
-		for (int i = 0; i < 46; i++)
+		if (t < DoomPlayer.GIFT_LIES)
 		{
-			double born = i * DoomPlayer.GIFT_FLIGHT / 46., since = t - born;
-			if (since < 0 || since > 30) continue;
-			double bk = born / DoomPlayer.GIFT_FLIGHT, bx = 160 - wide / 2 - 40 + (wide + 140) * bk - 20 * GleanPage.Dice(i, 31), by = 20 + 46 * (1 - sin(180 * bk)) + 24 * GleanPage.Dice(i, 32);
-			Fill(Color(int(255 * (1 - since / 30)), 255, since < 9 ? 236 : 178, since < 9 ? 160 : 50), bx, by + since * since * 0.03, 1 + (since < 6), 1 + (since < 6));
+			let tex = LadyArt(String.Format("GHA%03d", int(t)));
+			double ax, ay, aw, ah;
+			[ax, ay, aw, ah] = StatusbarToRealCoords(left, 0, wide, 200);
+			if (tex.IsValid()) Screen.DrawTexture(tex, false, ax, ay, DTA_TopLeft, true, DTA_DestWidthF, aw, DTA_DestHeightF, ah);
+		}
+		// gold dust falls out of where she has been
+		for (int i = 0; i < 176; i++)
+		{
+			double born = 6 + i * 0.98, since = t - born;
+			int k = int(born / 6);
+			if (since < 0 || since > 38 || k == 23 || k > 29) continue;
+			double m = born / 6 - k, bx = left + f * (hx[k] + (hx[k + 1] - hx[k]) * m + 26 * (GleanPage.Dice(i, 31) - 0.5)), by = hy[k] + (hy[k + 1] - hy[k]) * m + 20 * (GleanPage.Dice(i, 32) - 0.5);
+			Fill(Color(int(255 * (1 - since / 38)), 255, since < 9 ? 236 : 178, since < 9 ? 160 : 50), bx + (GleanPage.Dice(i, 33) - 0.5) * since * 0.4, by + since * since * 0.022, 1 + (since < 5), 1 + (since < 5));
 		}
 	}
 

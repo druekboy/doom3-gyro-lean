@@ -22,3 +22,5 @@ if 's' in sys.argv[3]:      # out in the room: 150 dots
     for i, (k, a) in enumerate(strip(fr('S', 6)+fr('L', 3), '/tmp/reel2', 116, 44, .8, 1.12).items()): save(a, f'{SP}/WSPR{"ABCDEFGHI"[i]}0.png', (58, 58))
 if 'f' in sys.argv[3]:      # along its sides
     for k, a in strip(fr('F', 8), '/tmp/reel2', 132, 32, .8, 1.15).items(): save(a, f'{G}/GNSD{k[1]}.png')
+if 'n' in sys.argv[3]:      # he walks in
+    for k, a in strip(fr('N', 8), R, N, 40, .75, 1.06).items(): save(a, f'{G}/GNZ{k}.png')

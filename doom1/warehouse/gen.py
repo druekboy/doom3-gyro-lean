@@ -174,13 +174,13 @@ def small(tall, lean, loom, twist, side):
     return lambda x, y, z: (lambda q: (q[0]*.80, q[1]*up, q[2]*.84))(f(x, y, z))
 skins = [(0, (150, 34, 28), (236, 170, 40), (240, 226, 180), 'TOMB|TAXI'), (1, (24, 30, 74), (206, 96, 40), (232, 214, 150), 'MOON|JANITOR'), (2, (52, 28, 78), (240, 220, 90), (110, 200, 220), 'VOLT|ALLEY'), (3, (28, 70, 52), (190, 60, 120), (230, 190, 80), 'GRUB|HOTEL'), (4, (176, 112, 30), (220, 214, 196), (190, 44, 30), 'LAST|EXIT'), (1, (92, 24, 44), (60, 150, 160), (240, 200, 110), 'SALT|COMET'), (0, (34, 84, 110), (222, 222, 200), (220, 90, 40), 'STAR|MULE'), (3, (70, 62, 54), (90, 150, 70), (220, 210, 120), 'MR|TEETH')]
 shapes = [(1.0, .10, .10, .00, .05), (1.22, .35, .16, .06, -.12), (.92, -.12, .22, -.05, .22), (1.34, .50, .10, -.10, .10), (1.08, .15, .30, .08, -.26), (1.45, .22, .05, .04, .16), (.86, .05, .26, .10, -.06), (1.16, -.20, .12, -.08, .30)]
-def lights(L, i):           # a sign that is on, one whose tube is dying, one that has been dead for years: they look the same, only not in the dark (see gldefs)
-    Image.fromarray(L).save(f'{OUT}/models/wh/lit{i}a.png', optimize=True); Image.fromarray(L).save(f'{OUT}/models/wh/lit{i}b.png', optimize=True); q = L.astype(float); q = q.mean(2, keepdims=True)*.25+q*.42; q = q*.8+np.array((40, 36, 32))*.35; Image.fromarray(np.clip(q, 0, 255).astype('uint8')).save(f'{OUT}/models/wh/lit{i}c.png', optimize=True)
-Image.new('RGB', (8, 8), (255, 255, 255)).save(f'{OUT}/models/wh/glowa.png'); Image.new('RGB', (8, 8), (104, 104, 104)).save(f'{OUT}/models/wh/glowb.png')
+def lights(L, i):           # a sign that is on, and one whose tube is out: they look the same, only not in the dark (see gldefs)
+    Image.fromarray(L).save(f'{OUT}/models/wh/lit{i}a.png', optimize=True); q = L.astype(float); q = q.mean(2, keepdims=True)*.25+q*.42; q = q*.8+np.array((40, 36, 32))*.35; Image.fromarray(np.clip(q, 0, 255).astype('uint8')).save(f'{OUT}/models/wh/lit{i}c.png', optimize=True)
+Image.new('RGB', (8, 8), (255, 255, 255)).save(f'{OUT}/models/wh/glowa.png')
 for i, (sk, sh) in enumerate(zip(skins, shapes)):
     art(*sk); toy = Image.open(f'{TOYS}/toy{i}.png').convert('RGBA'); own = np.random.default_rng(100+i); Image.fromarray(CA.coarse(CA.skin(CA.GAMES[i], toy, own))).save(f'{OUT}/models/wh/skin{i}.png', optimize=True); L_ = CA.coarse(CA.lit(CA.GAMES[i], toy, own)); lights(L_, i)
     m = cabinet(w=30+(i*5) % 9, stick=i != 5, lean=rng.uniform(-1, 1))
-    for st, gl in (('hall', 'GNHALL'), ('play', f'GNPLAY{i}'), ('game', 'GNGAME'), ('dark', 'models/wh/scrdark.png')): m.save(f'{OUT}/models/wh/cab{i}{st}.obj', small(*sh), dict(skin=f'models/wh/skin{i}.png', glass=gl, lit=f'models/wh/lit{i}{dict(hall="b", dark="c").get(st, "a")}.png'))
+    for st, gl in (('hall', 'GNHALL'), ('play', f'GNPLAY{i}'), ('game', 'GNGAME'), ('dark', 'models/wh/scrdark.png')): m.save(f'{OUT}/models/wh/cab{i}{st}.obj', small(*sh), dict(skin=f'models/wh/skin{i}.png', glass=gl, lit=f'models/wh/lit{i}{dict(hall="c", dark="c").get(st, "a")}.png'))
 dr = np.array(Image.open('/home/claude/uz/UZDoom/wadsrc/static/graphics/glean/GNDRA0.png').convert('RGBA')); al = dr[..., 3]; dr[..., 3] = np.where(al > 0, 255, 0)
 Image.fromarray(dr).save('/tmp/mk/dr.png')
 art(0, (58, 26, 116), (255, 196, 54), (255, 236, 160), 'DRACO', True, dr); toy = Image.open(f'{TOYS}/draco.png').convert('RGBA'); own = np.random.default_rng(99); Image.fromarray(CA.coarse(CA.skin(CA.DRACO, toy, own, .5))).save(f'{OUT}/models/wh/skind.png', optimize=True); lights(CA.coarse(CA.lit(CA.DRACO, toy, own)), 'd')

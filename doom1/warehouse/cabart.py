@@ -130,7 +130,7 @@ def lit(g, toy, rng):
     for k, c in (('slot', (255, 120, 40)), ('slot2', (255, 120, 40))): X, Y, W, H = (v*K for v in LIT[k]); s = np.zeros((H, W, 3)); yy, xx = np.mgrid[0:H, 0:W]; s[:] = np.array(c)*(.55+.6*np.exp(-((yy-H/2)/14)**2-((xx-W/2)/14)**2))[..., None]; s[3:-3, W//2-3:W//2+3] = (14, 6, 5); s[3:-3, W//2+3:W//2+5] = (255, 214, 150); A[Y:Y+H, X:X+W] = np.clip(s, 0, 255)
     X, Y, W, H = (v*K for v in LIT['white']); A[Y:Y+H, X:X+W] = 255
     a = np.stack([np.asarray(Image.fromarray(A[..., i].astype(np.float32)).resize((LW, LH), Image.BOX)) for i in range(3)], -1); return np.clip(np.round(a/255*42)/42*255, 0, 255).astype('uint8')
-def coarse(a, k=2):
+def coarse(a, k=4):
     """nearly as few dots as a wall of Doom's has: only then does it stand in the same room. Its colours stay: they are what shines there"""
     h, w = a.shape[0]//k, a.shape[1]//k; q = a[:h*k, :w*k].reshape(h, k, w, k, 3).astype(float).mean((1, 3)); bl = np.stack([gaussian_filter(q[..., i], .8) for i in range(3)], -1); q = np.clip(q+(q-bl)*.5, 0, 255); g = q.mean(2, keepdims=True); q = np.clip(g+(q-g)*1.12, 0, 255)
     return np.clip(np.round(q/255*24)/24*255, 0, 255).astype('uint8')

@@ -6,7 +6,7 @@ class WhCab : Actor
 {
 	enum EGlass { GLASS_Hall, GLASS_Play, GLASS_Dark, GLASS_Game }
 	int glass, pressed;				// what is on it; tics that somebody has been leaning on it from inside
-	bool front, broken;
+	bool front, broken, plays;
 	double tipTo, tipBy;
 
 	Default
@@ -252,7 +252,7 @@ class GleanHall : Thinker
 	Array<WhCab> front;				// those you can walk up to
 	Array<WhCab> hall;				// ... around the desk, that somebody can climb out of
 	Array<WhBig> big;
-	Array<WhCab> piles;				// the piles behind them: only what is not too far is drawn
+	Array<WhCab> piles;				// the piles behind them
 	Array<WhCab> gate;				// what stands before the corner, left and right of the gap
 	Array<WhGlow> glows;
 	WhDesk desk;
@@ -426,6 +426,18 @@ class GleanHall : Thinker
 		while (c = WhCab(it.Next())) if (alsoDark || c.glass != WhCab.GLASS_Dark) c.Show(what);
 	}
 
+	// The whole place loses its power, signs and all; and then some of it comes back
+	void Power(bool on)
+	{
+		let it = ThinkerIterator.Create("WhCab");
+		WhCab c;
+		while (c = WhCab(it.Next()))
+		{
+			if (!on) c.plays = c.glass == WhCab.GLASS_Play;
+			if (c.plays) c.Show(on ? WhCab.GLASS_Play : WhCab.GLASS_Dark);
+		}
+	}
+
 	int Lit()
 	{
 		int n = 0;
@@ -450,7 +462,8 @@ class GleanHall : Thinker
 		if (!mo) return;
 		bool on = mo.HallGlow();
 		for (int i = 0; i < glows.Size(); i++) glows[i].flicker = min(0.8, mo.hopCrack * 2.5);
-		if (age % 9 == 1) for (int i = 0; i < piles.Size(); i++) piles[i].bInvisible = abs(piles[i].pos.x - mo.pos.x) > (piles[i].pos.z > 1 ? 900 : 620) || mo.Distance2D(piles[i]) > 1300;
+		// all of them are there, however far. Only those on the floor in the second row and further back, which nobody can see from over there, are not drawn
+		if (age % 9 == 1) for (int i = 0; i < piles.Size(); i++) if (piles[i].pos.z < 1 && piles[i].pos.x > -1400 && piles[i].pos.x < 3440) piles[i].bInvisible = mo.Distance2D(piles[i]) > 800 && gate.Find(piles[i]) == gate.Size();
 		if (age % 5 == 1)
 		{
 			for (int i = 0; i < glows.Size(); i++) glows[i].want = 0;
@@ -657,6 +670,7 @@ extend class DoomPlayer
 			if (hopGame) hopGame.tic = 0;
 			A_StartSound("glean/screensoff", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
 			A_StopSound(CHAN_7);
+			hopHall.Power(false);
 			hopHall.Bright(84);
 			hopBeat = 3;
 			hopBeatWait = 0;
@@ -665,6 +679,7 @@ extend class DoomPlayer
 		case 4:
 			if (!Quiet(175)) break;
 			// one in three comes back
+			hopHall.Power(true);
 			for (int i = 0; i < hopHall.front.Size(); i++) if (i % 3) hopHall.front[i].Show(WhCab.GLASS_Dark);
 			hopPlaying = true;
 			A_StartSound("glean/hallhum", CHAN_7, CHANF_LOOPING, 0.4, ATTN_NONE);
@@ -749,7 +764,7 @@ extend class DoomPlayer
 		}
 		if (hopFightEnd == 0)
 		{
-			if (f % 420 == 300) A_StartSound("glean/halllaugh", CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NONE, 0.9);
+			if (f % 420 == 300) A_StartSound("glean/taunt", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NONE, frandom[Hall](0.95, 1.05));
 			int long_ = again ? 2300 : 980;
 			if (f >= hopFightNext)
 			{
@@ -775,10 +790,10 @@ extend class DoomPlayer
 		}
 		if (e == 34)
 		{
-			A_StartSound("glean/halllaugh", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NONE, 0.8);
-			Say(SAY_Laugh, true);
+			A_StartSound("glean/darklaugh", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
 		}
-		if (e == 150) SayStop();
+		if (e == 96) Say(SAY_Laugh, true);
+		if (e == 160) SayStop();
 		if (e == 60 || e == 92 || e == 122 || e == 150)
 		{
 			double k = 0.5 + (e - 60) / 180.;
@@ -895,7 +910,7 @@ extend class DoomPlayer
 			hopDoomed = false;
 			hopBig = null;
 			hopBigTic = 0;
-			A_StartSound("glean/halllaugh", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NONE);
+			A_StartSound("glean/glee", CHAN_AUTO, CHANF_DEFAULT, 0.95, ATTN_NONE);
 			HallFight();
 			break;
 		}
@@ -912,13 +927,23 @@ extend class DoomPlayer
 	private void HallDead()
 	{
 		if (!InHall()) return;
-		if (hopDeadTic++ == 0)
+		int t = hopDeadTic++;
+		if (t == 0)
 		{
+			SayStop();
 			Remember(hopTries, hopFound, hopMet);
-			A_StartSound("glean/halllaugh", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
+			A_StartSound("glean/deathlaugh", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
 		}
-		if (hopSayWhich != SAY_Laugh || !hopSaying) Say(SAY_Laugh, true);
+		// He laughs until he has no breath left. Then you still lie there, and he gets bored
+		if (t == 78) Say(SAY_Laugh, true);
+		if (t == DEAD_LAUGHS) SayStop();
+		int idle = t - DEAD_LAUGHS - 90;
+		if (idle == 350) Say(SAY_Wrong, true);
+		if (idle == 480) Say(SAY_Feel, true);
+		if (idle == 760) Say(SAY_Lost, true);
+		if (idle == 890) A_StartSound("glean/snicker", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
 	}
+	const DEAD_LAUGHS = 330;
 
 	// a save has been loaded, or the level has begun anew
 	void HallBack()

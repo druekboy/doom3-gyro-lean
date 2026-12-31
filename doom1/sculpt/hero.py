@@ -4,7 +4,7 @@ import draco as D
 from draco import tubemesh, lock
 STEEL, DARK, RED, LEATH, BRASS = V(.34, .35, .38), V(.05, .05, .06), V(.24, .012, .016), V(.08, .04, .02), V(.45, .27, .07)
 def metal(name, rough=.32): m = skin(name, rough, noise=8, spec=.6); m.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value = .75; return m
-def hero(sword='up', stride=0.):
+def hero(sword='up', stride=0., sway=None):
     """from behind: nobody can see who it is. y is away from us, x to the right"""
     st, cl, le = metal('steel'), skin('cloth', .85, noise=10, spec=.1), skin('leather', .6, noise=12); H = []
     def shape(c, col, mat, h=.02, mirror=False): v, f, m = c.mesh(h, mirror); add('h', v, f, np.broadcast_to(col, (len(v), 3)), mat)
@@ -25,7 +25,7 @@ def hero(sword='up', stride=0.):
     rng = np.random.default_rng(3)
     for i in range(34): a = rng.uniform(0, 1); b = V(rng.uniform(-.018, .018), .12-.27*a, 2.09-.05*(2*a-1)**2); w = V(rng.uniform(-.05, .05), -.20-.1*a, .10-.20*a); lock('crest', [b, b+w*.5+V(0, 0, .07), b+w*1.1+V(0, 0, .03), b+w*1.5+V(0, -.03, -.13)], .030, RED*1.2, RED*3.2, 'hair')
     # the cloak, heavy, torn at the hem
-    n, m_ = 60, 90; u, w = np.meshgrid(np.linspace(0, 1, n), np.linspace(-1, 1, m_), indexing='ij'); wide = .27+.24*u**.8; fold = np.sin(w*11+u*1.5)*.5+np.sin(w*19-u*2)*.25; P = np.stack([w*wide*(1+.04*fold*u), -.17-.13*u**1.3-(1-w**2)*.07+fold*.055*u**.7, 1.66-1.42*u-.06*w**2+(u == 1)*rng.uniform(-.10, .05, u.shape)], -1); i, k = np.meshgrid(np.arange(n-1), np.arange(m_-1), indexing='ij'); q = i*m_+k; keep = np.ones(q.shape, bool); keep[-4:, :] = rng.random((4, m_-1)) > .12; col = RED[None, None]*(1.0+.55*fold)[..., None]*(1.15-.55*u)[..., None]; add('cloak', P.reshape(-1, 3), np.stack([q, q+m_, q+m_+1, q+1], -1)[keep], col.reshape(-1, 3), cl)
+    n, m_ = 60, 90; u, w = np.meshgrid(np.linspace(0, 1, n), np.linspace(-1, 1, m_), indexing='ij'); wide = .27+.24*u**.8; sw = 0. if sway is None else sway; fold = np.sin(w*11+u*1.5+sw*.5)*.5+np.sin(w*19-u*2)*.25; P = np.stack([w*wide*(1+.04*fold*u)+(.09*math.sin(sw)*u**1.4 if sway is not None else 0), -.17-.13*u**1.3-(1-w**2)*.07+fold*.055*u**.7, 1.66-1.42*u-.06*w**2+(u == 1)*rng.uniform(-.10, .05, u.shape)], -1); i, k = np.meshgrid(np.arange(n-1), np.arange(m_-1), indexing='ij'); q = i*m_+k; keep = np.ones(q.shape, bool); keep[-4:, :] = rng.random((4, m_-1)) > .12; col = RED[None, None]*(1.0+.55*fold)[..., None]*(1.15-.55*u)[..., None]; add('cloak', P.reshape(-1, 3), np.stack([q, q+m_, q+m_+1, q+1], -1)[keep], col.reshape(-1, 3), cl)
     v, f = tubemesh(spline([(-.27, -.13, 1.66), (0, -.21, 1.70), (.27, -.13, 1.66)], 10), np.full(21, .045), 10); add('collar', v, f, np.broadcast_to(RED*1.1, (len(v), 3)), cl)
     # the sword
     d = {'up': V(.10, .10, 1), 'half': V(.75, .35, .35), 'low': V(.12, .18, -1)}[sword]; d /= np.linalg.norm(d); a = np.cross(d, V(0, 1, 0)); a /= np.linalg.norm(a); b = np.cross(a, d); L = 1.12 if sword != 'low' else .84

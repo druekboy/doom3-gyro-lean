@@ -89,44 +89,42 @@ void main()
 		{
 			// everything on that side of a door. Its edge crackles along the doorstep
 			float along = dot(mid, vec2(-door.y, door.x));
-			in_ = dot(mid, door.xy) - door.z + sin(along * 0.11 + tick * 0.23) * 4.0 + sin(along * 0.31 - tick * 0.41) * 2.0 + (hash(q.xy + q.z * 7.0 + beat) - 0.5) * cube * 1.6;
+			if (splash.z > 0.0 && abs(w.x - splash.x) < 33.0 && w.y - splash.y > -1.0 && w.y - splash.y < 19.0) in_ = dot(w.xy, door.xy) > door.z ? 99.0 : -99.0;		// the doorway itself: clean, all round
+			else if (splash.z > 0.0 && door.z - splash.y < 3.0 && w.y - splash.y > 14.0) in_ = 99.0;
+			else in_ = dot(mid, door.xy) - door.z - (splash.z > 0.0 ? 17.0 : 0.0) + sin(along * 0.11 + tick * 0.23) * 4.0 + sin(along * 0.31 - tick * 0.41) * 2.0 + (hash(q.xy + q.z * 7.0 + beat) - 0.5) * cube * 1.6;
 		}
 		if (splash.z > 0.0 && w.z < 1.6)
 		{
-			// what the blow has shot through under the door: thin streaks on the floor, straight out of the gap. They stay there
-			vec2 s = floor(w.xy / 1.5 + 0.5) * 1.5 - splash.xy;
-			float into = -s.y;
-			if (into > -20.0 && into < splash.z * 1.1 && abs(s.x) < 34.0 + max(into, 0.0) * 0.8)
+			// what the blow has pushed through under the door: one floor from out there to in here, no seam under the door. It ends in
+			// a few round fingers and two or three drops, with one lit edge, and it stays
+			vec2 t_ = (floor(w.xy / 2.0) + 0.5) * 2.0 - splash.xy;
+			float into = -t_.y, side = max(abs(t_.x) - 24.0, 0.0);
+			if (w.y - splash.y > -0.5 && abs(w.x - splash.x) < 33.0) in_ = 99.0;
+			else if (w.y < splash.y)
 			{
-				float got = -99.0, who = 0.0;
-				if (into < 3.0 + 5.0 * hash(vec2(floor(s.x / 3.0), 21.0)) && abs(s.x) < 32.0) got = 9.0;		// all of it, right at the sill
-				else for (int k = 0; k < 56; k++)
+				float d = length(vec2(side, into)), th = atan(side * sign(t_.x), into + 10.0) * 4.4 + t_.x * 0.045;
+				float f = floor(th), fr = fract(th) * 2.0 - 1.0, long_ = hash(vec2(f, 5.0));
+				float near_ = splash.z * (0.40 + (0.22 + 0.38 * long_) * sqrt(max(0.0, 1.0 - fr * fr))) - d;
+				for (int k = 0; k < 6; k++)
 				{
-					float n = float(k), h1 = hash(vec2(n, 1.0)), h2 = hash(vec2(n, 2.0)), h3 = hash(vec2(n, 4.0));
-					float from = -30.0 + 60.0 * (n + h1) / 56.0, lean = from / 30.0 * 0.30 + (h2 - 0.5) * 0.62;
-					float long_ = splash.z * (0.22 + 0.78 * h3 * h3 + 0.14 * h1) * (1.0 - 0.35 * abs(from) / 30.0);
-					float at_ = into / long_;
-					if (at_ > 1.0) continue;
-					float x = from + lean * into + sin(into * 0.05 + n * 2.4) * 2.2 * at_;
-					float wide = mix(2.4, 0.9, at_) + (at_ > 0.92 ? 1.2 * h2 : 0.0);		// it runs out in a drop
-					float here = wide - abs(s.x - x) * inversesqrt(1.0 + lean * lean);
-					if (here > got) { got = here; who = n; }
+					float n = float(k), way_ = (n - 2.5) * 0.42 + 0.25 * (hash(vec2(n, 31.0)) - 0.5), far_ = splash.z * (0.98 + 0.22 * hash(vec2(n, 33.0)));
+					near_ = max(near_, 1.6 + 2.6 * hash(vec2(n, 35.0)) - length(t_ - vec2(sin(way_) * (far_ + 24.0), -cos(way_) * far_)));
 				}
-				if (got > 0.0 && got < 9.0 && in_ < 0.0)
+				if (near_ > 0.0 && near_ < 2.0)
 				{
-					// violet, like all that side is, and now and then a light runs out along it
-					float run_ = fract(into / 46.0 - tick / 34.0 + hash(vec2(who, 6.0)));
-					vec3 tone = mix(vec3(0.42, 0.13, 0.86), vec3(0.72, 0.30, 1.0), hash(vec2(who, 7.0)));
-					tone = mix(tone, vec3(0.95, 0.75, 1.0), got > 1.4 ? 0.45 : 0.0);
-					if (run_ > 0.86) tone = mix(hue(who), vec3(1.0), 0.35);
-					FragColor = vec4(tone, plain.a);
+					FragColor = vec4(mix(vec3(0.62, 0.40, 1.0), hue(floor(way * 1.5 + tick * 0.03)), 0.30) + 0.18, plain.a);
 					return;
 				}
-				if (got >= 9.0) in_ = max(in_, 9.0);
-				spill = 0.5 * exp(-length(vec2(max(abs(s.x) - 28.0, 0.0), max(into, 0.0))) / 16.0);
+				if (near_ > 0.0) in_ = 99.0;
+				else
+				{
+					FragColor = vec4(plain.rgb * (1.0 + vec3(0.55, 0.30, 0.95) * exp(near_ / 14.0)), plain.a);
+					return;
+				}
+				spill = 0.30 * exp(-d / 16.0);
 			}
 		}
-		float band = splash.z > 0.0 && w.z < 1.6 && in_ > 0.0 ? 1.7 : 5.0 + radius * 0.03;
+		float band = splash.z > 0.0 && w.z < 1.6 ? 3.0 : 5.0 + radius * 0.03;
 		if (in_ < 0.0)
 		{
 			// sparks that have jumped over, and its light on what is still Doom's

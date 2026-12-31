@@ -21,6 +21,12 @@ def pupil(o, z):         # an eye of a few dots still needs something that looks
         ys, xs = np.nonzero(L_ == i)
         if xs.max()-xs.min() < 3: continue
         a = ys == ys.min(); o[ys.min(), xs[a].min(), :3] = o[ys.min(), xs[a].max(), :3] = (96, 52, 10); o[ys.max(), xs[ys == ys.max()].min(), :3] = (190, 110, 14)
+def asleep(o, q, lid, line):         # a closed eye is a lid and one line that hangs through
+    ys, xs = np.nonzero(q == Bl)
+    if not len(xs): return o
+    y, x = ys.max(), int(round(xs.mean())); 
+    for j, c in zip((-3, -2, -1), lid): o[y+j, x-3:x+4, :3] = c
+    o[y-3, x-3:x-1, :3] = o[y-3, x+3, :3] = line; o[y, x-2:x+3, :3] = line; o[y-1, x-3, :3] = o[y-1, x+3, :3] = line; o[y+1, x-1:x+2, :3] = lid[0]; return o
 def save(o, n): o[o[..., 3] == 0] = 0; Image.fromarray(o).save(f'{G}/{n}.png', optimize=True)
 def toon(k, i, n, x0):
     p = f'{SRC}/{k}.png'; c, m = small(p, 1.1); q = ids(p.replace('.png', '_id.png')); l = gaussian_filter(c.max(-1)*m, .55)/np.maximum(gaussian_filter(m.astype(float), .55), .1); o = np.zeros((H, W, 4), 'uint8'); yy, xx = np.indices((H, W)); xx = xx+x0
@@ -49,6 +55,8 @@ def cut_in(o, m, q, right):
 def cut_toon(o, m, q, right, turn):          # in the ult the same stone is of light: violet, and color runs over whatever stands out
     l, fm, t = stonework(right); body = (o[..., 3] > 0) & ~(m & (q == Fr)); body |= m & (q != Fr); ink = (o[..., :3].astype(int).sum(-1) < 50) & ~(m & (q != Fr)); body &= ~(ink & ~grow(m & (q != Fr))); yy, xx = np.indices((H, W)); xx = xx+(280-W if right else 0); h = hue(xx/64.+yy/90.-turn)
     lev = np.floor(np.clip(t, 0, .999)*5)/4; V_ = np.array([(18, 7, 46), (40, 17, 98), (66, 30, 150), (92, 48, 196), (128, 84, 236)], float)[np.clip((t*5).astype(int), 0, 4)]; k = np.clip((t-.62)/.38, 0, 1)[..., None]; c = V_*(1-.75*k)+(h*.75+60)*.75*k; r = np.zeros_like(o); r[fm, :3] = np.clip(c*fall(body)[..., None]**.7, 0, 255)[fm]; r[fm, 3] = 255; e = fm & ~(np.roll(fm, 1, 0) & np.roll(fm, 1, 1) & np.roll(fm, -1, 1)); r[e, :3] = np.clip(h*.85+30, 0, 255)[e]; r[body] = o[body]; return r
+if 'b' in WHAT:         # and without her
+    for r in (0, 1): l, fm, _ = stonework(r); o = np.zeros((H, W, 4), 'uint8'); o[fm, :3] = up(l)[fm]; o[fm, 3] = 255; save(o, f'GHB{"LR"[r]}')
 if 's' in WHAT:
     F = sorted(f for f in glob.glob(f'{SRC}/*.png') if '_id' not in f and os.path.basename(f)[0] not in 'XG' and os.path.basename(f)[1] != 'E' and os.path.basename(f)[:2] != 'LT'); S = {os.path.basename(f)[:-4]: small(f, 1.) for f in F}
     v = np.concatenate([c.mean(-1)[m] for k, (c, m) in S.items() if k in ('LA0', 'L50', 'RA0', 'RC0')]); lo, hi = np.percentile(v, 2), np.percentile(v, 98.5)
@@ -57,6 +65,7 @@ if 's' in WHAT:
         if os.path.exists(idp) and k[0] != 'R':
             q = ids(idp); near = grow(grow(q == Ir)); z = m & (q == Ir); o[z, :3] = (255, 196, 40) if k[:2] != 'LE' else (255, 236, 120); z = m & (q == Bl) & near; o[z, :3] = (28, 8, 4); pupil(o, m & (q == Ir))
         if os.path.exists(idp): o = cut_in(o, m, ids(idp), k[0] == 'R')
+        if k[:2] == 'LA': o = asleep(o, ids(idp), ((74, 80, 58), (98, 106, 78), (118, 124, 96)), (16, 15, 12))
         else: print('no ids', k)
         if k in ('L50', 'RC0'): a = o.copy(); a[~(m & (ids(idp) != Fr))] = 0; save(a, f'GHP{k[0]}')         # only her: what cracks off
         save(o, f'GH{k}')
@@ -76,3 +85,17 @@ if 'x' in WHAT:
         for i in range(0, 8, 3): p = f'{SRC}/X{"LR"[r]}{i}.png'; c, m = small(p, 1.1); q = ids(p.replace('.png', '_id.png')); l = gaussian_filter(c.max(-1)*m, .55)/np.maximum(gaussian_filter(m.astype(float), .55), .1); [pool.setdefault(a, []).append(l[m & (q == a)]) for a in range(8)]
         for a, v in pool.items(): v = np.concatenate(v); len(v) and LEV.__setitem__((a, r > 0), (np.percentile(v, 4), np.percentile(v, 97)))
         for i in range(8): k = f'X{"LR"[r]}{i}'; save(cut_toon(toon(k, i, 8, r*W), small(f'{SRC}/{k}.png', 1.1)[1], ids(f'{SRC}/{k}_id.png'), r > 0, i/8), 'GH'+k)
+if 'a' in WHAT:         # she comes: one picture for every tic, 427 dots wide (arrive.py)
+    from scipy.cluster.vq import kmeans2; ks = [f'{r}E{i}' for r in 'LR' for i in range(6)]+['LE6']+[f'LT{i}' for i in range(4)]; S = {k: small(f'{SRC}/G{k}.png', .9) for k in ks}; I_ = {k: ids(f'{SRC}/{k}_id.png') for k in ks}
+    x = np.concatenate([np.clip(c*1.16, 0, 1)[m & (I_[k] != Fr)] for k, (c, m) in S.items()]); np.random.seed(2); sat = x[(x.max(1)-x.min(1)) > .5]; cc, _ = kmeans2(np.vstack([x, sat]), 40, minit='++', iter=25); ref = np.percentile(x.mean(-1), 70); F = sorted(glob.glob('/tmp/ar/A*.png')); c, m = small('/tmp/ar/A060.png', .9, 427, 200); gain = 1.14*ref/np.percentile(c[m].mean(-1), 70); print('gain', gain); tot = 0
+    for f in F:
+        c, m = small(f, .9, 427, 200); o = np.zeros((200, 427, 4), 'uint8')
+        y = np.clip(c[m]*gain, 0, 1); g = cc[((y[:, None]-cc)**2).sum(-1).argmin(-1)]*255; g = g+(g-g.mean(-1, keepdims=True))*.15; o[m, :3] = np.clip(g, 0, 255); o[m, 3] = 255; n = os.path.basename(f)[1:4]
+        im = Image.fromarray(o); im = im.quantize(64, method=Image.FASTOCTREE); im.save(f'{G}/GHA{n}.png', optimize=True); tot += os.path.getsize(f'{G}/GHA{n}.png')
+    print(len(F), 'pictures', tot//1024, 'KB')
+if 'y' in WHAT:         # golden, on her way into the ring, and in it
+    from scipy.cluster.vq import kmeans2; ks = [f'{r}E{i}' for r in 'LR' for i in range(6)]+['LE6']+[f'LT{i}' for i in range(4)]; S = {k: small(f'{SRC}/G{k}.png', .9) for k in ks}; I_ = {k: ids(f'{SRC}/{k}_id.png') for k in ks}
+    x = np.concatenate([np.clip(c*1.16, 0, 1)[m & (I_[k] != Fr)] for k, (c, m) in S.items()]); np.random.seed(2); sat = x[(x.max(1)-x.min(1)) > .5]; cc, _ = kmeans2(np.vstack([x, sat]), 40, minit='++', iter=25)
+    for k in [f'LM{i:02d}' for i in range(1, 15)]+[f'LB{i}' for i in range(4)]+['LD0', 'LD1']+[f'LA{i}' for i in range(3)]+[f'RM{i}' for i in range(1, 8)]+[f'RA{i}' for i in range(3)]:
+        c, m = small(f'{SRC}/G{k}.png', .9); q = ids(f'{SRC}/{k}_id.png'); o = np.zeros((H, W, 4), 'uint8'); z = m & (q != Fr); y = np.clip(c*1.16, 0, 1); g = cc[((y[..., None, :]-cc)**2).sum(-1).argmin(-1)]*255; g = g+(g-g.mean(-1, keepdims=True))*.15; o[z, :3] = np.clip(g, 0, 255)[z]; o[z, 3] = 255
+        ed = z & (q != Ma) & (q != Bo) & grow(m & (q == Fr)); o[ed, :3] = (o[ed, :3]*.35).astype('uint8'); e = m & (q == Ir); z = m & (q == Bl) & grow(grow(e)); o[z, :3] = (28, 8, 4); o[e, :3] = (255, 232, 110); o = cut_in(o, m, q, k[0] == 'R'); save(asleep(o, q, ((190, 116, 30), (224, 150, 44), (240, 178, 74)), (58, 28, 8)) if k[:2] == 'LA' else o, f'GHY{k}')

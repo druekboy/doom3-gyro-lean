@@ -16,16 +16,16 @@ extend class DoomPlayer
 		{
 		case STAGE_One:
 			// her head comes round to you
-			if (t < 34) return rest, 9, 2;
-			if (t < 50) return String.Format("GNZT%d", (t - 34) / 4), 9, 2;
-			return look, 9, 2;
+			if (t < 34) return rest, 0, 12;
+			if (t < 50) return String.Format("GNZT%d", (t - 34) / 4), 0, 12;
+			return look, 0, 12;
 		case STAGE_Two:
 			// and to him
-			if (t < 36) return look, 9, 2;
+			if (t < 36) return look, 0, 12;
 			if (t < 84)
 			{
 				double k = (t - 36) / 48.;
-				return String.Format("GNZG%d", (t - 36) / 6), 9 * (1 - k), 2 - k;
+				return String.Format("GNZG%d", (t - 36) / 6), 0, 12 - 11 * k;
 			}
 			return near, 0, 1;
 		case STAGE_In:
@@ -34,7 +34,7 @@ extend class DoomPlayer
 			if (t < 88) return String.Format("GNZW%d", (t - 4) / 7), 0, 0;
 			return String.Format("GNZH%d", at / 6 % 6), 0, 0;
 		}
-		return rest, 9, 2;
+		return rest, 0, 12;
 	}
 	const WRAPPED = 88;
 }
@@ -134,6 +134,20 @@ extend class GleanPanes
 		return y0;
 	}
 
+	// He comes when you come: out of the dark behind the glass, where you are, and as far as you are
+	private static void Knight(Canvas c, DoomPlayer mo, double lit)
+	{
+		double k = mo.hopScene == DoomPlayer.SCENE_Draco && mo.hopStage <= DoomPlayer.STAGE_Sheet ? mo.hopKnight : 1;
+		if (k <= 0) return;
+		bool walks = k < 1;
+		double far = 1 - k, s = 1 + 0.95 * far * far + 0.25 * far, g = 255 * lit * (0.22 + 0.78 * clamp(k * 1.5 - 0.45, 0, 1));
+		// (his feet are at 80, 152)
+		double w = 160 * s, x = 80 - 80 * s - 13 * far, y = 152 + 62 * far - 152 * s;
+		c.SetClipRect(RIM, RIM, 160, 160);
+		c.DrawTexture(Tex(walks ? "GNZN" .. int(mo.hopKnightStep * 8) % 8 : "GNZK0"), false, RIM + x, RIM + y, DTA_TopLeft, true, DTA_DestWidthF, w, DTA_DestHeightF, w, DTA_Color, Color(255, int(g), int(g), int(g)));
+		c.ClearClipRect();
+	}
+
 	// what is in it, without a word
 	private static void Tableau(Canvas c, DoomPlayer mo)
 	{
@@ -152,7 +166,7 @@ extend class GleanPanes
 		double grown = goes ? clamp((t - 10) / 80., 0, 1) : 0, left = goes && mo.hopOut ? mo.hopStageTic - mo.hopOut : -1;
 		if (goes && t < 0) at = mo.hopStageTic - DoomPlayer.SURGE_AT - t;		// not a breath
 		if (left < 0) All_(c, "GNZPOOL", 0, 0, 0.92 + 0.08 * sin(at * 5), STYLE_Add);
-		All_(c, String.Format("GNZX%d", at / 13 % 4), -9, 2);
+		All_(c, String.Format("GNZX%d", at / 13 % 4), 0, 12);
 		if (left > 26)
 		{
 			// a place where somebody stood
@@ -169,7 +183,7 @@ extend class GleanPanes
 		double dx, dy;
 		[who, dx, dy] = mo.Golden();
 		bool both = goes && t >= 4;
-		if (!both) All_(c, "GNZK0", 0, 0, 1, STYLE_Translucent, st >= DoomPlayer.STAGE_Two ? 1 : 0.86);
+		if (!both) Knight(c, mo, st >= DoomPlayer.STAGE_Two ? 1 : 0.86);
 		if (left >= 0)
 		{
 			// up, and thinner, and nothing but light

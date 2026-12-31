@@ -1,8 +1,8 @@
 """Doom Zoom: Draco on the bar, frame by frame. She lies in a ring round your face; she goes along herself, out at the left edge and
 back in along the top, as far as your arrows go. usage: hudreel.py outdir [names]"""
 import sys, os; sys.path.insert(0, '/home/claude/uz/sculpt'); from hud import *; import hud
-OUTD = sys.argv[1]; ONLY = sys.argv[2:]; os.makedirs(OUTD, exist_ok=True); T = 2*np.pi
-RING = [(49, 161, -4, 4.2), (58, 167, -4, 4.3), (62.2, 178, -3, 4.2), (61.5, 192, -2, 4.2), (54, 205, 0, 4.2), (26, 205, 0, 4.), (19.6, 192, -2, 3.9), (19.2, 178, -3, 3.9), (22, 167, -4, 4.4), (34, 161.5, -3, 4.8), (50, 160.5, 4, 5.), (68, 163, -1, 5.), (84, 161, -3, 4.8), (98, 164.5, -3, 4.4), (110, 163.5, -3, 3.8), (117, 172, -3, 3.3), (115, 186, -3, 2.7), (118, 204, -3, 2.)]
+OUTD = sys.argv[1] if __name__ == "__main__" else "/tmp/hr"; ONLY = sys.argv[2:]; os.makedirs(OUTD, exist_ok=True); T = 2*np.pi
+RING = [(47, 161.5, -4, 4.2), (54.5, 167.5, -4, 4.2), (58.2, 177, -3, 4.15), (58.1, 191, -2, 4.15), (51.5, 205, 0, 4.1), (29, 205, 0, 4.), (22.8, 192, -2, 3.8), (22.6, 178, -3, 3.8), (25, 167.5, -4, 4.3), (35, 161.5, -3, 4.8), (50, 160.5, 4, 5.), (68, 163, -1, 5.), (84, 161, -3, 4.8), (98, 164.5, -3, 4.4), (110, 163.5, -3, 3.8), (117, 172, -3, 3.3), (115, 186, -3, 2.7), (118, 204, -3, 2.)]
 AWAY = [(36, 157.5, -9, 4.4), (20, 157, -9, 4.6), (4, 162, -8, 4.8), (-12, 172, -7, 5.), (-26, 182, -7, 5.), (-26, 172, -8, 4.8)]
 LONG = [(-8, 169, -9, 4.6), (2, 163, -9, 5.2), (10, 166, -9, 5.8), (19, 161.5, -8, 6.3), (30, 155, -8, 6.5), (42, 153.5, -8, 6.5), (54, 158.5, -8, 6.1), (66, 159.5, -8, 5.7), (76, 155, -8, 5.2), (85, 157, -8, 4.8), (90, 158.5, -8, 4.6)]
 TR = spline(RING[::-1]+AWAY+LONG, 16); SL = np.r_[0, np.cumsum(np.linalg.norm(np.diff(TR[:, :2], axis=0), axis=1))]
@@ -15,7 +15,7 @@ def lady(h, t, ph=0., amp=.0, jaw=3, shut=True, lift=0., gaze=0., big=1., size=1
     if s[-1] > 3: k = np.clip((s-s[-1])/70, 0, 1); P[:, 3] *= .2+.8*k**.6
     p = P[0]; b = pt(h-9); d = V(p[0]-b[0], -.40*abs(p[0]-b[0])-1.2, -(p[1]-b[1])*.55+up*8); d /= np.linalg.norm(d); w = np.clip(1-(h-SA)/28, 0, 1); d = d*(1-w)+V(-1, -.30, -.12+up)*w; d /= np.linalg.norm(d)
     if to is not None: k_ = to; e_ = V(.10, -1, .02); size *= 1+.16*to; lift += 1.8*to; P[:, 1] -= 1.8*to*hd; e_ /= np.linalg.norm(e_); d = d*(1-k_)+e_*k_; d /= np.linalg.norm(d)          # her head comes round to you
-    dragon([tuple(q) for q in P], (p[0]+d[0]*5, p[1]-1.5-lift*.0, p[2]-3.5), tuple(d), size, crest=.42+.08*(amp > 2), tuft=s[-1] > 3, jaw=jaw, ant=.8, mane=.8*(1.25 if toon else 1), shut=shut, big=big, gaze=gaze)
+    dragon([tuple(q) for q in P], (p[0]+d[0]*5, p[1]-1.5-lift*.0, p[2]-3.5), tuple(d), size, crest=.42+.18*float(np.clip(1-(h-SA)/90, 0, 1)), tuft=s[-1] > 3, jaw=jaw, ant=.8, mane=.8*(1.25 if toon else 1), shut=shut, big=big, gaze=gaze)
     for x, sz in ((31, 1.3), (66, 1.3)):
         if h > at_x(x)+16: paw(x, 158.5, -13, sz, (.55, -1, -.2), (.55, -.6, 0))
 RA = [(16, 206, -2, 4.6), (14.5, 190, -3, 4.7), (17, 175, -3, 4.7), (26, 165, -3, 4.8), (41, 161.5, -3, 4.8), (56, 165, -3, 4.3), (63.8, 175, -3, 3.7), (65, 192, -2, 3.4), (65, 206, 0, 3.4)]; RT = [(58, 170, 2, 4.4), (70, 162.5, -3, 4.2), (86, 165., -3, 3.7), (100, 162., -3, 3.1), (112, 164.5, -3, 2.3), (118, 162.5, -3, 1.6)]
@@ -29,10 +29,12 @@ def tail(k=0., ph=0., amp=0., tap=0., breathe=0.):          # k: 0 ring, 1 along
         Q[-1] = (Q[-1][0]+tap*9, *Q[-1][1:]); dragon(Q, None, None, 1, crest=.46, tufts=.7); 
         if b >= 1: paw(R0+52, 162, -8, 1.25, (-.4, -1, -.2), (.5, -.6, 0))
 F = {}
+if __name__ != "__main__": ONLY = ["-"]
 def go(i): u = i/14.; return SA+(REST[5]-SA)*u, (REST[5]-190)*min(1, u*1.02)
 for i in range(1, 15): F[f'LM{i:02d}'] = lambda i=i: lady(*go(i), amp=.55*(i not in (14,)), ph=i*1.1, shut=False, jaw=4)
 for i in range(3): F[f'LA{i}'] = lambda i=i: lady(SA, 0, breathe=.03*math.sin(T*i/3), lift=.25*math.sin(T*i/3)); F[f'RA{i}'] = lambda i=i: tail(0, T*i/3, -.75, 0, .025*math.sin(T*i/3))
 for i in range(4): F[f'LB{i}'] = lambda i=i: lady(SA, 0, shut=False, lift=1.6+.25*math.sin(T*i/4), amp=.15, ph=T*i/4, gaze=.35, up=.10)
+for i in range(2): F[f'LD{i}'] = lambda i=i: lady(SA, 0, shut=False, lift=(1.05, .55)[i], amp=.08, gaze=(.2, .05)[i], up=(.06, .02)[i])          # her head goes down
 for a in (3, 5):
     for i in range(4): F[f'L{a}{i}'] = lambda a=a, i=i: lady(*go(IDX[a]), amp=(.38, .62)[a > 3], ph=T*i/4, shut=False, lift=1+(.18, .3)[a > 3]*math.sin(T*i/4), up=.05)
 calm = lambda i, to, shut=False: lady(*go(14), amp=.7, ph=T*i/6, shut=shut, jaw=3, lift=2.0+.45*math.sin(T*i/6), up=.04, gaze=.2, to=to)

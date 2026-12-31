@@ -108,13 +108,19 @@ extend class DoomPlayer
 		{
 			hopSceneLine = l;
 			FlipSwitch(l);
+			hopFlicks = 0;
 			SceneSet(SCENE_Chug);
 			hopTaped = true;
 			ChugStart();
 			DoorLock();
 			SceneEmpty();
 		}
-		else if (hopScene == SCENE_Torn || hopScene == SCENE_Hush && hopSceneTic > 24) FlipSwitch(l);		// it clicks, there and back, as often as you like. That is all it does
+		else if (hopScene == SCENE_Torn || hopScene == SCENE_Hush && hopSceneTic > 24)
+		{
+			// it clicks, there and back, as often as you like. That is all it does. (And while it is so quiet, something looks up each time)
+			FlipSwitch(l);
+			if (hopScene == SCENE_Hush && hopSceneTic < QUIET_FOR) Crack(0.10 + 0.03 * min(hopFlicks++, 6));
+		}
 		return true;
 	}
 
@@ -157,6 +163,7 @@ extend class DoomPlayer
 				static const double drag[] = { 1, 0.9, 0.5 };
 				hopTapeRate = n < 0 ? 0 : drag[clamp(n, 0, 2)];
 				hopHeavy = min(1, hopHeavy + 0.05);
+				DoorShuts();
 				if (n < 0) SceneSet(SCENE_Hush);
 			}
 			break;
@@ -165,12 +172,20 @@ extend class DoomPlayer
 			hopTapeRate = 0;
 			if (hopSceneTic == 1) hopBeat = hopBeatWait = 0;
 			if (hopSceneTic == 24 && hopSceneLine) FlipSwitch(hopSceneLine);		// it doesn't want to be pressed
-			// he is in, and he can't believe it himself. He laughs, and talks, and laughs on
-			if (hopSceneTic == 2) A_StartSound("glean/breakin", CHAN_AUTO, CHANF_UI, 0.75, ATTN_NONE);
-			if (hopSceneTic > 60 && hopSceneTic % 12 == 0) A_QuakeEx(0.3 + hopSceneTic * 0.004, 0.3 + hopSceneTic * 0.004, 0.4, 10, 0, 64, "", 0);
+			DoorShuts();
+			// Nothing. You have time to try the switch again, and again. Then he is in, and he can't believe it himself: he
+			// chuckles, he laughs, and it comes from everywhere
+			if (hopSceneTic < QUIET_FOR) break;
+			if (hopSceneTic == QUIET_FOR) A_StartSound("glean/breakin", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+			if (hopSceneTic > QUIET_FOR + 70 && hopSceneTic % 12 == 0)
+			{
+				double k = 0.2 + 1.3 * ((hopSceneTic - QUIET_FOR - 70) / double(BREAKIN - QUIET_FOR - 70)) ** 2;
+				A_QuakeEx(k, k, k, 14, 0, 64, "", 0);
+				if (hopSceneTic > QUIET_FOR + 130 && random[Tear](0, 2) == 0) Crack(0.10 + 0.14 * k);
+			}
 			switch (hopBeat)
 			{
-			case 0: if (hopSceneTic > 66) Beat(SAY_Going); break;
+			case 0: if (hopSceneTic > QUIET_FOR + 104) Beat(SAY_Going); break;
 			case 1:
 				if (hopSceneTic < BREAKIN) break;
 				// and then, on the other side of the door
@@ -281,11 +296,12 @@ extend class DoomPlayer
 	}
 
 	// ---- the blow behind the door. All that is on the other side of it is an arcade, and this little room isn't
-	const BREAKIN = 195;				// how long he laughs before it comes in after him
+	const QUIET_FOR = 160;					// how long nothing happens
+	const BREAKIN = QUIET_FOR + 252;			// ... and how long he laughs before it comes in after him
 	const BLAST_X = 3008.;
 	const BLAST_DOOR = -4630.;			// E1M1's last door; the level lies north of it
 	const BLAST_FACE = -4648.;			// its side towards you
-	const SPLASH = 104.;
+	const SPLASH = 64.;
 	// how far it has come in under the door
 	clearscope double Splashed() const
 	{
@@ -322,10 +338,28 @@ extend class DoomPlayer
 			hopLockWas.Push(s.lines[i].special);
 			s.lines[i].special = 0;
 		}
-		bool open = BlastOpen();
-		ShutDoor(s);
-		A_StartSound("glean/doorlock", CHAN_AUTO, CHANF_DEFAULT, open ? 1 : 0.8, ATTN_NONE);
-		if (open) A_QuakeEx(2, 2, 2, 10, 0, 64, "", QF_SCALEDOWN);
+		// like any door of Doom's, with the sound of it, and no faster
+		hopShutting = 0;
+		if (!BlastOpen()) return;
+		if (s.ceilingdata) s.ceilingdata.Destroy();
+		Line l;
+		for (int i = 0; i < s.lines.Size() && !l; i++) if (s.lines[i].sidedef[1] && s.lines[i].sidedef[1].sector == s) l = s.lines[i];
+		if (!l || !Level.ExecuteSpecial(Door_Close, self, l, false, 0, 16)) ShutDoor(s);
+		// (you don't slip out under it any more)
+		for (int i = 0; i < s.lines.Size(); i++) if (s.lines[i].backsector) s.lines[i].flags |= Line.ML_BLOCK_PLAYERS;
+	}
+	int hopShutting, hopFlicks;
+	// it is down, and something falls into place
+	private void DoorShuts()
+	{
+		if (hopShutting < 0) return;
+		hopShutting++;
+		let s = Level.PointInSector((BLAST_X, -4640));
+		if (hopShutting < 12 || BlastOpen() && hopShutting < 120) return;
+		if (BlastOpen()) ShutDoor(s);
+		hopShutting = -1;
+		for (int i = 0; i < s.lines.Size(); i++) if (s.lines[i].backsector) s.lines[i].flags &= ~Line.ML_BLOCK_PLAYERS;
+		A_StartSound("glean/doorlock", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NONE);
 	}
 	private void DoorFree(bool heard = true)
 	{
@@ -814,7 +848,7 @@ class GleanTearHandler : StaticEventHandler
 			PPShader.SetUniform1f("gleanblast", "reach", 2);
 			PPShader.SetUniform1f("gleanblast", "power", 6);
 			PPShader.SetUniform1f("gleanblast", "time", (Level.maptime % 35000) / 35.);
-			PPShader.SetUniform3f("gleanblast", "door", (0, 1, mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? DoomPlayer.BLAST_DOOR - mo.pos.y : mo.hopDoor > 0 ? DoomPlayer.BLAST_DOOR + 26 - mo.pos.y : 99999));
+			PPShader.SetUniform3f("gleanblast", "door", (0, 1, mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? DoomPlayer.BLAST_FACE + 1.5 - mo.pos.y : mo.hopDoor > 0 ? DoomPlayer.BLAST_DOOR + 26 - mo.pos.y : 99999));
 			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X - mo.pos.x, DoomPlayer.BLAST_FACE - mo.pos.y, mo.Splashed()));
 		}
 		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;

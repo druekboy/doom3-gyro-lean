@@ -25,12 +25,14 @@ extend class DoomPlayer
 	int hopRocked;
 	int hopLash;					// its cord, like a tail
 	int hopOut;						// tic at which she left the glass
+	double hopKnight, hopKnightStep;	// how far he has come into the light, 0 to 1; and his steps
 
 	void DracoClear()
 	{
 		hopStage = hopStageTic = hopStageBeat = hopPut = 0;
 		hopFlash = hopWake = hopRock = 0;
 		hopCatch = hopTick = hopRocked = hopLash = hopOut = 0;
+		hopKnight = hopKnightStep = 0;
 		if (hopPurse > 0)
 		{
 			hopPurse = 0;
@@ -173,8 +175,21 @@ extend class DoomPlayer
 			SetInventory("GleanCoinShot", hopPurse);
 			if (hopPut == 0) player.PendingWeapon = Weapon(FindInventory("GleanCoinHand"));
 		}
+		// You may take a gun again: the coin is in your pocket. Before the machine it is out again by itself; and nothing goes
+		// in there that you have not seen in your hand
+		bool close = Wants() && Distance2D(hopHall.draco) < 170 && abs(deltaangle(angle, AngleTo(hopHall.draco))) < 60;
+		if (hopPurse > 0 && hopPut == 0 && !(player.ReadyWeapon is "GleanCoinHand") && !(player.PendingWeapon is "GleanCoinHand") && (hopPutAsk || close && !hopCoinNear))
+		{
+			if (player.ReadyWeapon) hopGunWas = player.ReadyWeapon;
+			player.PendingWeapon = Weapon(FindInventory("GleanCoinHand"));
+			A_StartSound("glean/cointake", CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NONE, 1.1);
+		}
+		hopCoinNear = close;
 		if (hopPutAsk && hopPurse > 0 && hopPut == 0)
 		{
+			let psp = player.FindPSprite(PSP_WEAPON);
+			if (!(player.ReadyWeapon is "GleanCoinHand") || !(player.PendingWeapon == WP_NOCHANGE) || !psp || psp.y > 46) return false;		// (it is on its way up, and then it goes in)
+
 			hopPut = 1;				// (what you hold stays down until it is in: this you want to see)
 			hopPurse--;
 			hopCoinTic = Level.maptime;
@@ -302,6 +317,7 @@ extend class DoomPlayer
 		if (hopToss && Level.maptime == hopToss + 28) A_StartSound("glean/cointake", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NONE, 1.2);
 	}
 	int hopCoinTic;
+	bool hopCoinNear;
 	Vector3 hopCoinFrom;
 
 	private void GapOpen()
@@ -498,7 +514,7 @@ extend class DoomPlayer
 		case STAGE_See:
 			// the light, the dust, and nobody comes after you
 			GlassWakes(t);
-			if (hopCatch && t > hopCatch + 26 && Distance2D(hopHall.cone) < 80) Stage(STAGE_Sheet);
+			if (hopCatch && t > hopCatch + 16) Stage(STAGE_Sheet);
 			break;
 		case STAGE_Sheet:
 			if (t == 1) A_StartSound("glean/sheet", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
@@ -511,7 +527,8 @@ extend class DoomPlayer
 				if (hopHall.through) hopHall.through.alpha = max(0, 0.6 - t * 0.05);
 				if (t % 3 == 0) GleanArcade.Bits(hopHall.cloth.pos + (0, 0, 64), 0, 1, 1, 10, 10, 1);
 			}
-			PictureThink(t);
+			KnightThink(t);
+			PictureThink(hopStageTic);
 			break;
 		case STAGE_Ask:
 			if (hopStageBeat == 0 && t > 24) Line_(SAY_TurnedOn);
@@ -519,7 +536,7 @@ extend class DoomPlayer
 			else if (hopStageBeat == 2 && Quiet(22))
 			{
 				Line_(SAY_Laugh);
-				A_StartSound("glean/halllaugh", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NONE);
+				A_StartSound("glean/snicker", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
 			}
 			else if (hopStageBeat == 3 && ++hopBeatWait > 84) Stage(STAGE_Help);
 			break;
@@ -587,7 +604,7 @@ extend class DoomPlayer
 			int since = t - hopCatch;
 			hopWake = since < 5 ? 1.2 : since < 9 ? 0.15 : since < 12 ? 0.9 : since < 15 ? 0.35 : 1;
 		}
-		else if (d < 140)
+		else if (d < 226)
 		{
 			hopCatch = t;
 			hopWake = 1.2;
@@ -595,7 +612,7 @@ extend class DoomPlayer
 		}
 		else
 		{
-			double close = clamp((262 - d) / 110, 0, 1);
+			double close = clamp((300 - d) / 70, 0, 1);
 			hopWake *= random[HallFx](0, 2) ? 0.86 : 0.4;
 			if (close > 0 && t >= hopTick)
 			{
@@ -615,6 +632,23 @@ extend class DoomPlayer
 		if (t >= WORDS_AT + (hopMet ? 70 : 110)) Stage(hopMet ? STAGE_Help : STAGE_Ask);
 	}
 	const WORDS_AT = 84;
+
+	// He is as far from the light as you are. You stop, he stops; and when you stand before the machine, he stands in the light
+	private void KnightThink(int t)
+	{
+		double d = Distance2D(hopHall.draco), want = t < 14 ? 0 : clamp((204 - d) / 116, 0, 1), was = hopKnight;
+		if (hopKnight < 1)
+		{
+			hopKnight += clamp(want - hopKnight, 0, 0.02);
+			if (hopKnight > 0.992) hopKnight = 1;
+			int foot = int(hopKnightStep * 2);
+			hopKnightStep += (hopKnight - was) * 4.6;
+			if (int(hopKnightStep * 2) != foot) hopHall.draco.A_StartSound("glean/knightstep", CHAN_AUTO, CHANF_DEFAULT, 0.35 + 0.35 * hopKnight, 0.6, frandom[HallFx](0.92, 1.08));
+			// nobody asks for anything before he is there
+			hopStageTic = min(hopStageTic, WORDS_AT - 22);
+			if (hopKnight >= 1) A_StartSound("glean/knightstop", CHAN_AUTO, CHANF_DEFAULT, 0.6, ATTN_NONE);
+		}
+	}
 
 	private void Lash()
 	{
@@ -687,7 +721,7 @@ extend class DoomPlayer
 		{
 			Pane(PANE_Shout);
 			hopHall.All(WhCab.GLASS_Hall);
-			A_StartSound("glean/halllaugh", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NONE, 1.5);
+			A_StartSound("glean/panic", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
 			Line_(SAY_Over);
 		}
 		else if (hopStageBeat == 2 && Quiet(35)) Line_(SAY_ISaid);
@@ -711,48 +745,37 @@ extend class DoomPlayer
 		}
 	}
 
-	// What you hold, between two fingers (sculpt/hand.py)
+	// What you hold. It hangs in the air where your gun would be, turns, and shines
 	ui static void DrawHeld(DoomPlayer mo, double frac)
 	{
 		let psp = mo.player ? mo.player.FindPSprite(PSP_WEAPON) : null;
-		if (!psp || !(mo.player.ReadyWeapon is "GleanCoinHand")) return;
+		if (!psp || mo.hopPurse <= 0 || !(mo.player.ReadyWeapon is "GleanCoinHand")) return;
 		GleanPage p;
 		p.Screen_(Level.maptime + frac);
-		double down = psp.oldy + (psp.y - psp.oldy) * frac - 32, since = Level.maptime - mo.hopCoinTic + frac, step = min(mo.vel.xy.Length(), 12) * 0.55;
-		double k = 1.3, x = p.wide * 0.5 - 6 + sin(p.time * 9) * step, y = 158 + down + abs(cos(p.time * 9)) * step;
-		// back, and away with it
+		double down = psp.oldy + (psp.y - psp.oldy) * frac - 32, since = Level.maptime - mo.hopCoinTic + frac, step = min(mo.vel.xy.Length(), 12) * 0.5;
 		let gun = mo.player.ReadyWeapon;
 		bool swing = gun.InStateSequence(psp.CurState, gun.FindState("Fire"));
-		double w = swing ? mo.hopSwing < 9 ? clamp(mo.hopSwing + frac, 0, 5) / 5 : 1 + clamp(since / 4, 0, 1) : 0;
-		if (w > 1) { x += 22 - 60 * (w - 1); y += 26 - 44 * (w - 1); k = 1.3 - 0.25 * (w - 1); }
-		else if (w > 0) { x += 22 * w; y += 26 * w; }
-		if (gun.InStateSequence(psp.CurState, gun.FindState("Put")))
-		{
-			// it gives it, and goes
-			w = clamp(since / 11, 0, 1);
-			x -= 16 * sin(180 * min(1, w * 1.4));
-			y += 100 * w * w * w - 12 * sin(180 * w);
-			k -= 0.25 * sin(90 * w);
-			if (w >= 1) return;
-		}
-		double lit = clamp(0.5 + 0.4 * mo.StarLight(), 0, 1);
-		let hand = TexMan.CheckForTexture("graphics/glean/GNHOLD.png", TexMan.Type_Any);
-		if (!hand.IsValid()) return;
-		double cx = x - 7, cy = y - 10, big = k / 1.3;
-		int shade = int(255 * lit);
+		if (gun.InStateSequence(psp.CurState, gun.FindState("Put")) || swing && mo.hopSwing >= 9) return;		// it is on its way
+		// it breathes, it lags behind your steps, and it comes to you when you pull it back to throw
+		double w = swing ? clamp(mo.hopSwing + frac, 0, 5) / 5 : 0;
+		w = w * w * (3 - 2 * w);
+		double x = p.wide * 0.5 + sin(p.time * 9) * step, y = 146 + down * 0.8 + 2.4 * sin(p.time * 4.2) + abs(cos(p.time * 9)) * step * 0.6 + 12 * w, big = 1 + 0.22 * w;
 		double t = mo.hopToss ? Level.maptime - mo.hopToss + frac : 99, h = t < 28 ? 4 * (t / 28) * (1 - t / 28) : 0, turn = t < 28 ? t / 28 * 360 * 5 : 0;
-		if (t < 5) y -= 5 * sin(36 * t);
-		double left = p.ox + (cx - 25 * big) * p.k, top = p.oy + (y - 10 - 21.5 * big) * p.k, wide = 104 * big * p.k, tall = 95 * big * p.k;
-		bool held = w <= 1 && mo.hopPurse > 0 && !gun.InStateSequence(psp.CurState, gun.FindState("Put"));
-		for (int pass = 0; pass < 2; pass++)
+		y -= 92 * h;
+		// round and round, slower while its face is to you; and it nods
+		double a = p.time * 4.4, yaw = a - 26 * sin(2 * a), nod = 0.16 + 0.10 * sin(p.time * 2.3) + sin(turn), nx = sin(yaw) * (1 - 0.7 * w), nz = cos(yaw) * (t < 28 ? cos(turn) : 1);
+		if (nz < 0) { nx = -nx; nz = -nz; }
+		nz = max(nz, 0.04);
+		double l = sqrt(nx * nx + nod * nod + nz * nz);
+		DrawCoin(p.ox + x * p.k, p.oy + y * p.k, p.k * 0.5, 41 * big, nx / l, nod / l, nz / l, 0, p.time, true);
+		// now and then a spark comes off its edge
+		for (int i = 0; i < 5; i++)
 		{
-			// a finger behind it, the thumb in front
-			if (pass && !held) break;
-			if (pass) Screen.SetClipRect(0, int(top + tall * 0.235), Screen.GetWidth(), Screen.GetHeight());
-			Screen.DrawTexture(hand, false, left, top, DTA_TopLeft, true, DTA_DestWidthF, wide, DTA_DestHeightF, tall, DTA_Color, Color(255, shade, shade, shade));
-			if (pass) { Screen.ClearClipRect(); break; }
-			// flicked up, it turns over and over and comes back into the same two fingers
-			if (held) DrawCoin(p.ox + cx * p.k, p.oy + (cy - 104 * h) * p.k, p.k * 0.5, 31, 0.3 * sin(p.time * 3) * cos(turn), sin(turn) + 0.1, max(0.03, abs(cos(turn))), 0, p.time, true);
+			double life = (p.time + i * 9.4) % 47;
+			int n = int((p.time + i * 9.4) / 47);
+			if (life > 16) continue;
+			double way = 360 * GleanPage.Dice(n, i), r = (18 + life * 0.5) * big, k = (life < 8 ? 1 : 0.5) * p.k;
+			Screen.Clear(int(p.ox + (x + cos(way) * r) * p.k), int(p.oy + (y + sin(way) * r) * p.k), int(p.ox + (x + cos(way) * r) * p.k + k + 0.5), int(p.oy + (y + sin(way) * r) * p.k + k + 0.5), life < 5 ? 0xfffffbe0 : 0xffffd050);
 		}
 	}
 	int hopSwing;
@@ -768,6 +791,7 @@ class GleanCoinHand : Weapon
 		Weapon.AmmoUse 0;
 		Weapon.AmmoGive 0;
 		Weapon.SelectionOrder 99999;
+		Weapon.SlotNumber 1;
 		+WEAPON.NOALERT
 		+WEAPON.AMMO_OPTIONAL
 		+WEAPON.NOAUTOFIRE
