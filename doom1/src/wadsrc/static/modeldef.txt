@@ -674,3 +674,12 @@ Model "WhSocket" {
  USEACTORROLL
  FrameIndex WSOC A 0 0
 }
+Model "WhDoor" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "door.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WDOR A 0 0
+}

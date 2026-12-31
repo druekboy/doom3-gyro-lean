@@ -91,23 +91,12 @@ void main()
 			float along = dot(mid, vec2(-door.y, door.x));
 			in_ = dot(mid, door.xy) - door.z + sin(along * 0.11 + tick * 0.23) * 4.0 + sin(along * 0.31 - tick * 0.41) * 2.0 + (hash(q.xy + q.z * 7.0 + beat) - 0.5) * cube * 1.6;
 		}
-		if (splash.z > 0.0 && w.z < 9.0)
+		if (splash.z > 0.0 && w.z < 1.6)
 		{
-			// what the blow has pushed through under the door: fingers of it on the floor, and drops. It stays there
-			vec2 s = mid - splash.xy, near = w.xy - splash.xy;
+			// what the blow has pushed through under the door: fingers of it on the floor, and drops. It stays there, and only on the floor
+			vec2 s = mid - splash.xy;
 			float side = max(abs(s.x) - 26.0, 0.0), into = -s.y;
-			if (abs(near.x) < 32.0 && abs(near.y) < 3.0 && w.z < 2.6)
-			{
-				// the gap itself. Now and then somebody walks past on the other side
-				float who = fract(tick / 260.0) * 460.0 - 230.0, stutter = hash(vec2(floor(tick / 3.0), 9.0));
-				if (abs(near.x - who) > 7.0 && stutter > 0.07)
-				{
-					vec3 tone = hue(floor(near.x / 9.0) + floor(tick / 7.0));
-					FragColor = vec4(mix(tone, vec3(1.0), 0.35 + 0.3 * sin(tick * 0.17 + near.x * 0.2)), plain.a);
-					return;
-				}
-			}
-			if (into > -4.0)
+			if (into > -20.0)
 			{
 				float d = length(vec2(side, max(into, 0.0))), th = atan(side * sign(s.x), max(into, 0.0) + 14.0) * 7.0 + s.x * 0.05;
 				float f = floor(th), fr = fract(th) * 2.0 - 1.0;
@@ -123,7 +112,7 @@ void main()
 				spill = 0.55 * exp(-d / 26.0) * step(abs(s.x), 40.0);
 			}
 		}
-		float band = splash.z > 0.0 && w.z < 9.0 ? 4.0 : 5.0 + radius * 0.03;
+		float band = splash.z > 0.0 && w.z < 1.6 ? 4.0 : 5.0 + radius * 0.03;
 		if (in_ < 0.0)
 		{
 			// sparks that have jumped over, and its light on what is still Doom's

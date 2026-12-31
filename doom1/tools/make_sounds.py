@@ -466,3 +466,46 @@ def snake():
     for k, (a, f_) in enumerate(((.03, 440), (.10, 660), (.17, 880))): t = T(.5); g = f_*(1+.035*np.exp(-t/.02)); ph = 2*np.pi*np.cumsum(g*(1+.006*np.sin(2*np.pi*9*t)))/R; parts.append((a, (.30-.03*k)*(np.sin(ph)+.35*crush(square(ph, .25), 4, 4)+.25*np.sin(3*ph))*np.minimum(t/.004, 1)*np.exp(-t/(.10+.05*k))))
     return mix(*parts)
 save('snake', reverb(snake(), .7, .25, 5000), .85, 1.1)
+# --- HE IS IN. The stuck sound is his first breath, and then he laughs like somebody who has waited forty years for it: faster, higher,
+# out of breath, and once more with everything that has a loudspeaker. The blow cuts him off
+def breakin():
+    t = T(.036); grain = crush(np.sin(2*np.pi*196*t)*.5+saw(2*np.pi*98*t)*.6+.35*noise(t), 5, 4)*np.clip(np.minimum(t, .036-t)/.002, 0, 1); out = np.zeros(int(R*9)); at = 0.
+    def put(x, a, g): i = int(a*R); out[i:i+len(x)] += x[:max(0, len(out)-i)]*g
+    while at < .20: put(grain, at, .7); at += .0405
+    def syl(f0, d, wide):                    # one "ha": air, then a throat, and the mouth closes
+        q = T(d); g = f0*(1.18-.42*q/d)*(1+.02*np.sin(2*np.pi*31*q)); ph = 2*np.pi*np.cumsum(g)/R; s = saw(ph)+.5*square(ph*.5, .3)+.3*saw(ph*1.006)
+        m = wide*np.sin(np.pi*np.clip(q/d, 0, 1))**.5; body = 1.*filt(s, 'band', (560, 1050))+.75*filt(s, 'band', (1250, 1750))*(.6+.4*m)+.35*filt(s, 'band', (2300, 3100))+.6*filt(s, 'low', 280)
+        return crush(np.tanh(1.7*(body*np.clip((q-.014)/.012, 0, 1)*np.exp(-np.maximum(q-d*.35, 0)/(d*.28))+.8*filt(noise(q), 'band', (900, 3600))*np.exp(-q/.02))), 4, 5)
+    beats = []
+    #        how many, time between, root, rise per beat, loud
+    for n, step_, root, rise, v in ((3, .235, 104, -.6, .8), (5, .175, 112, -.7, .9), (8, .128, 132, .55, 1.), (11, .102, 150, .75, 1.1)):
+        for k in range(n): beats.append((at, root*2**(rise*k/12), step_*1.05, v*(1-.12*(k == 0)), n)); at += step_
+        at += .16 if n < 11 else .03
+        if n >= 5 and n < 11: put(.35*filt(noise(T(.16)), 'band', (700, 2600))*np.sin(np.pi*T(.16)/.16), at-.17, .8)      # he gasps
+    beats.append((at, 236, 1.15, 1.35, 99)); end = at+1.10
+    for a, f0, d, v, n in beats:
+        put(syl(f0, d, 1.), a, .62*v); put(syl(f0*.5, d, .7), a+.004, .42*v); 
+        if n >= 8: put(syl(f0*1.5, d, 1.), a+.011, .20*v)
+        put(np.tanh(2*np.sin(glide(T(.2), 88, 36, .06)))*np.exp(-T(.2)/.07), a, .22*v)
+    for m in range(40):
+        root = 440*2**(rng.integers(-7, 8)/12)/rng.choice((4, 8, 8, 16)); late = rng.uniform(0, .05); g_ = rng.uniform(.25, 1)/8.; du = rng.choice((.5, .25, .125))
+        for a, f0, d, v, n in beats:
+            if n < 8: continue
+            q = T(min(d, .5)); f_ = root*f0/140; put(crush(square(glide(q, f_*1.06, f_*.94, .05), du), 6, 3)*env(q, .004, d*.4), a+late, g_*v*(.55 if n == 8 else .9))
+    out = out[:int(end*R)]; y = reverb(out, 2.2, .45, 2800); y[len(out):] *= np.exp(-np.arange(len(y)-len(out))/(R*.10)); return y[:len(out)+int(.5*R)]
+_ = breakin(); print('breakin', len(_)/R); save('breakin', _, .97, 1.5)
+# a door that jumps out of its rails, hangs, and fights
+def ring(q, fs, d): return sum(a*np.sin(2*np.pi*f_*q+k)*np.exp(-q/(d*(1-.09*k))) for k, (f_, a) in enumerate(fs))
+STEEL_ = ((143, .9), (231, .7), (389, .6), (617, .45), (947, .3), (1531, .2), (2411, .12))
+q = T(1.6); save('doorbreak', reverb(mix((0, 1.1*kick(T(.5), 190, 34, .16)+.8*filt(noise(T(.5)), 'band', (200, 2600))*np.exp(-T(.5)/.05)), (0, .7*ring(q, STEEL_, .34)), (.13, .6*kick(T(.4), 130, 40, .10)+.5*ring(T(.4), STEEL_[2:], .12)), (.24, .35*filt(noise(T(.3)), 'band', (900, 5200))*np.exp(-T(.3)/.05))), 1., .3, 3200), .95, 1.4)
+def groan(s, f0, f1, dens): t = T(s); f_ = np.interp(t, (0, s), (f0, f1))+18*np.sin(t*21); x = np.zeros_like(t); ph = np.cumsum(f_*(.10+.12*rng.random(len(t))))/R; hit = np.diff(np.floor(ph), prepend=0) > 0; x[hit] = rng.uniform(.4, 1, hit.sum()); return filt(np.convolve(x, np.exp(-np.arange(1200)/90)*np.sin(np.arange(1200)*2*np.pi*dens/R))[:len(t)], 'high', 90)
+save('doorcreak', groan(.5, 120, 190, 480)*np.sin(np.pi*T(.5)/.5)**.6, .5, 1.1)
+def fight():
+    s = 4.4; x = np.zeros(int(R*s))
+    def put(y, a, g=1.): i = int(a*R); x[i:i+len(y)] += y[:max(0, len(x)-i)]*g
+    def motor(a, b, f0, f1): t = T(b-a); ph = 2*np.pi*np.cumsum(np.interp(t, (0, b-a), (f0, f1))*(1+.05*np.sin(2*np.pi*11*t)))/R; put((.45*filt(saw(ph)+.5*square(ph*2, .3), 'low', 1100)+.18*filt(noise(t), 'band', (300, 1500)))*np.minimum(t/.03, 1)*np.minimum((b-a-t)/.03, 1), a); put(groan(b-a, f0*2, f1*3, 520)*np.minimum(t/.05, 1), a, .55)
+    motor(.05, .78, 46, 78); motor(1.2, 2.04, 50, 92); motor(2.45, 3.48, 54, 118)
+    for a, v in ((.80, .8), (2.05, 1.), (3.50, 1.4)): put(.9*kick(T(.5), 170, 38, .12)+.45*ring(T(.5), STEEL_, .16)+.4*filt(noise(T(.5)), 'band', (400, 3000))*np.exp(-T(.5)/.04), a, v)
+    for a in (.4, .62, 1.5, 1.75, 1.9, 2.7, 2.95, 3.1, 3.25, 3.4): put(.22*filt(noise(T(.08)), 'high', 3000)*np.exp(-T(.08)/.015), a)
+    return reverb(x, .9, .25, 3400)[:int(R*s)]
+save('doorfight', fight(), .95, 1.4)

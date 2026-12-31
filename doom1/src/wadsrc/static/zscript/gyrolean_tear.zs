@@ -57,6 +57,11 @@ extend class DoomPlayer
 		LessonClear();
 		SayClear();
 		hopSceneLine = null;
+		hopDoor = hopDoorTic = 0;
+		hopSlab = null;
+		hopDoorFlags.Clear();
+		hopLockLine.Clear();
+		hopLockWas.Clear();
 		WayClear();
 		TapeClear();
 	}
@@ -149,8 +154,8 @@ extend class DoomPlayer
 				int n, wait;
 				[n, wait] = ChugStage();
 				// the motor gives up
-				static const double drag[] = { 1, 1, 1, 0.985, 1, 0.94, 0.9, 0.8, 0.5, 0.28 };
-				hopTapeRate = n < 0 ? 0 : drag[clamp(n, 0, 9)];
+				static const double drag[] = { 1, 0.9, 0.5 };
+				hopTapeRate = n < 0 ? 0 : drag[clamp(n, 0, 2)];
 				hopHeavy = min(1, hopHeavy + 0.05);
 				if (n < 0) SceneSet(SCENE_Hush);
 			}
@@ -160,20 +165,14 @@ extend class DoomPlayer
 			hopTapeRate = 0;
 			if (hopSceneTic == 1) hopBeat = hopBeatWait = 0;
 			if (hopSceneTic == 24 && hopSceneLine) FlipSwitch(hopSceneLine);		// it doesn't want to be pressed
+			// he is in, and he can't believe it himself. He laughs, and talks, and laughs on
+			if (hopSceneTic == 2) A_StartSound("glean/breakin", CHAN_AUTO, CHANF_UI, 0.75, ATTN_NONE);
+			if (hopSceneTic > 60 && hopSceneTic % 12 == 0) A_QuakeEx(0.3 + hopSceneTic * 0.004, 0.3 + hopSceneTic * 0.004, 0.4, 10, 0, 64, "", 0);
 			switch (hopBeat)
 			{
-			case 0: if (hopSceneTic > 60) Beat(SAY_Going); break;
-			case 1: if (Quiet(70)) Beat(SAY_Little); break;
-			case 2:
-				if (!Quiet(70)) break;
-				// what is stuck in there begins to laugh
-				A_StartSound("glean/hanglaugh", CHAN_AUTO, CHANF_UI, 0.66, ATTN_NONE);
-				hopBeat = 3;
-				hopBeatWait = 0;
-				break;
-			case 3:
-				if (++hopBeatWait > 120 && hopBeatWait % 12 == 0) A_QuakeEx(0.4 + hopBeatWait * 0.004, 0.4 + hopBeatWait * 0.004, 0.4, 10, 0, 64, "", 0);
-				if (hopBeatWait < 232) break;
+			case 0: if (hopSceneTic > 66) Beat(SAY_Going); break;
+			case 1:
+				if (hopSceneTic < BREAKIN) break;
 				// and then, on the other side of the door
 				hopTear = GleanTear.Open(self);
 				if (!hopTear)
@@ -192,10 +191,11 @@ extend class DoomPlayer
 			hopHeavy = 1;
 			if (hopTear) SceneSong();
 			BlastThink();
-			if (hopBeat == 0 && hopSceneTic > 245)
+			if (hopBeat == 0 && hopSceneTic > 32) Beat(SAY_Little);		// into the dust
+			else if (hopBeat == 1 && hopSceneTic > 245)
 			{
 				if (hopTear && !CheckSight(hopTear)) Say(SAY_Silly);
-				hopBeat = 1;
+				hopBeat = 2;
 			}
 			break;
 		case SCENE_Through:
@@ -264,8 +264,8 @@ extend class DoomPlayer
 		{
 			int n, wait;
 			[n, wait] = ChugStage();
-			static const double bad[] = { 0, 0, 0, 0, 0.25, 0.1, 0.45, 0.9, 0.3, 0.7 };
-			return n >= 0 && wait < 70 ? bad[clamp(n, 0, 9)] : 0;		// the moment that stays on the screen
+			static const double bad[] = { 0.25, 0.1, 0.9 };
+			return n >= 0 && wait < 70 ? bad[clamp(n, 0, 2)] : 0;		// the moment that stays on the screen
 		}
 		if (hopScene == SCENE_Torn && hopTear)
 		{
@@ -281,6 +281,7 @@ extend class DoomPlayer
 	}
 
 	// ---- the blow behind the door. All that is on the other side of it is an arcade, and this little room isn't
+	const BREAKIN = 195;				// how long he laughs before it comes in after him
 	const BLAST_X = 3008.;
 	const BLAST_DOOR = -4630.;			// E1M1's last door; the level lies north of it
 	const BLAST_FACE = -4648.;			// its side towards you
@@ -335,6 +336,164 @@ extend class DoomPlayer
 		if (heard) A_StartSound("glean/doorfree", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
 	}
 
+	// The blow has broken it. It has jumped out of its rails and hangs there, a hand above the floor. Whoever wants out has to
+	// make it work once more, and it doesn't want to
+	int hopDoor, hopDoorTic;			// 0 whole, 1 hangs, 2 fights, 3 is up for good
+	const DOOR_HANG = 7.;
+	const DOOR_TILT = 6.5;
+	WhDoor hopSlab;						// what hangs there. The real one is open, and its lines let nothing through
+	Array<int> hopDoorFlags;
+	TextureID hopDoorFace;
+	int hopDoorLeft, hopDoorHigh;		// where on its picture it begins
+	private void SlabStart()
+	{
+		let s = Level.PointInSector((BLAST_X, -4640));
+		hopDoorFlags.Clear();
+		for (int i = 0; i < s.lines.Size(); i++)
+		{
+			let l = s.lines[i];
+			hopDoorFlags.Push(l.flags);
+			if (!l.backsector) continue;
+			l.flags |= Line.ML_BLOCKING | Line.ML_BLOCK_PLAYERS | Line.ML_BLOCKPROJECTILE | Line.ML_BLOCKHITSCAN | Line.ML_BLOCKSIGHT;
+			let side = l.sidedef[l.frontsector == s ? 1 : 0];
+			if (!side || abs(l.delta.x) < 1) continue;
+			TextureID t = side.GetTexture(Side.top);
+			if (t.IsValid() && !hopDoorFace.IsValid())
+			{
+				hopDoorFace = t;
+				hopDoorLeft = int(side.GetTextureXOffset(Side.top));
+			}
+		}
+		DoorAt(DoorTop());
+		if (hopSlab) hopSlab.Destroy();
+		hopSlab = WhDoor(Spawn("WhDoor", (BLAST_X, -4640, 0), NO_REPLACE));
+		hopSlab.angle = 270;
+	}
+	private void SlabEnd()
+	{
+		let s = Level.PointInSector((BLAST_X, -4640));
+		for (int i = 0; i < s.lines.Size() && i < hopDoorFlags.Size(); i++) s.lines[i].flags = hopDoorFlags[i];
+		hopDoorFlags.Clear();
+		if (hopSlab) hopSlab.Destroy();
+	}
+	private void SlabAt(double high, double tilt, double aside = 0)
+	{
+		if (!hopSlab) return;
+		let s = Level.PointInSector((BLAST_X, -4640));
+		hopSlab.SetOrigin((BLAST_X + aside, -4640, s.floorplane.ZAtPoint((BLAST_X, -4640)) + 36 + high), true);
+		hopSlab.roll = tilt;
+	}
+	ui void SlabPaint()
+	{
+		if (!hopSlab || !hopDoorFace.IsValid()) return;
+		let c = TexMan.GetCanvas("GNDOOR");
+		if (!c) return;
+		Vector2 size = TexMan.GetScaledSize(hopDoorFace);
+		c.Clear(0, 0, 64, 72, 0xff000000);
+		double x = -(hopDoorLeft % max(1, int(size.x)));
+		for (; x < 64; x += size.x) c.DrawTexture(hopDoorFace, false, x, 72 - size.y, DTA_TopLeft, true);
+		// it has had enough: a dent and what is left of its paint
+		c.Dim(0, 0.45, 41, 50, 9, 2);
+		c.Dim(0, 0.35, 38, 52, 14, 4);
+		c.Dim(0xffffff, 0.16, 38, 56, 14, 1);
+		c.Dim(0, 0.5, 8, 14, 1, 9);
+		c.Dim(0, 0.5, 9, 22, 1, 6);
+		c.Dim(0, 0.4, 53, 30, 1, 12);
+	}
+	private void DoorAt(double high)
+	{
+		let s = Level.PointInSector((BLAST_X, -4640));
+		double now = s.ceilingplane.ZAtPoint((BLAST_X, -4640)), want = s.floorplane.ZAtPoint((BLAST_X, -4640)) + high;
+		if (abs(now - want) > 0.05) s.MoveCeiling(abs(now - want), want, -1, want > now ? 1 : -1, false);
+	}
+	private double DoorTop()
+	{
+		double top; vertex v;
+		let s = Level.PointInSector((BLAST_X, -4640));
+		[top, v] = s.FindLowestCeilingSurrounding();
+		return top - 4 - s.floorplane.ZAtPoint((BLAST_X, -4640));
+	}
+	private void DoorSparks(int many, double high)
+	{
+		FSpawnParticleParams p;
+		p.style = STYLE_Add;
+		p.flags = SPF_FULLBRIGHT;
+		p.startalpha = 1;
+		p.accel = (0, 0, -0.35);
+		for (int i = 0; i < many; i++)
+		{
+			double side = random[Tear](0, 1) ? 1 : -1;
+			p.color1 = random[Tear](0, 2) ? 0xffb040 : 0xfff4c0;
+			p.pos = (BLAST_X + side * 31, BLAST_FACE - 1, floorz + high + frandom[Tear](0, 30));
+			p.vel = (-side * frandom[Tear](0.4, 3), frandom[Tear](-3.4, -0.4), frandom[Tear](-0.5, 3));
+			p.lifetime = random[Tear](10, 24);
+			p.fadestep = -1;
+			p.size = frandom[Tear](1.2, 2.6);
+			Level.SpawnParticle(p);
+		}
+	}
+	private void DoorBreaks(int t)
+	{
+		static const double jump[] = { 9, 15, 13, 9, 4, 8.5, 9, 7.5, 6, 7 };
+		if (hopDoor == 0 && t >= 2)
+		{
+			hopDoor = 1;
+			hopDoorTic = 0;
+			SlabStart();
+			A_StartSound("glean/doorbreak", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+			DoorSparks(26, 6);
+		}
+		if (hopDoor == 0 || hopDoor == 3) return;
+		int d = hopDoorTic++;
+		if (hopDoor == 1)
+		{
+			static const double lean[] = { -2, -7, -4, 3, 9, 11, 8, 5.5, 6, 7 };
+			if (d < 10) SlabAt(jump[d], lean[d]);
+			else if (d % 97 > 90) SlabAt(DOOR_HANG + (d % 2 ? 0.8 : 0), DOOR_TILT + (d % 2 ? 1.2 : -0.8));		// it hangs by a thread
+			else SlabAt(DOOR_HANG, DOOR_TILT + 0.25 * sin(d * 5));
+			if (d > 20 && d % 97 == 91)
+			{
+				A_StartSound("glean/doorcreak", CHAN_AUTO, CHANF_DEFAULT, 0.3, ATTN_NONE, frandom[Tear](0.85, 1.1));
+				DoorSparks(4, DOOR_HANG);
+			}
+			Vector2 off = (BLAST_X, BLAST_FACE) - pos.xy;
+			bool press = !!(player.cmd.buttons & BT_USE);
+			if (press && !hopDoorPress && d > 40 && off.Length() < 84 && abs(deltaangle(angle, off.Angle())) < 50)
+			{
+				hopDoor = 2;
+				hopDoorTic = 0;
+				A_StartSound("glean/doorfight", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+			}
+			hopDoorPress = press;
+			return;
+		}
+		// when, and how high: up, it slips, up, it sticks, it slips again, and then it lets go
+		static const double when[] = { 0, 6, 20, 26, 29, 42, 54, 70, 73, 86, 100, 112, 118, 123 };
+		static const double high[] = { 7, 7, 13, 14, 6, 6, 20, 22, 15, 15, 33, 35, 35, 999 };
+		static const double tilt[] = { 6.5, 6.5, 2, 1, 10, 9, -5, -7, 5, 4, -3, -4, -4, 0 };
+		double top = 74, h = top, lean = 0;
+		for (int i = 0; i < 13; i++) if (d >= when[i] && d < when[i + 1])
+		{
+			double k = double(d - when[i]) / (when[i + 1] - when[i]);
+			h = high[i] + (min(high[i + 1], top) - high[i]) * k;
+			lean = tilt[i] + (tilt[i + 1] - tilt[i]) * k;
+		}
+		bool strains = d < 118 && !(d > 29 && d < 42);
+		SlabAt(h + (strains ? d % 2 ? 0.5 : -0.4 : 0), lean + (strains ? d % 2 ? 0.7 : -0.7 : 0), strains ? frandom[Tear](-0.6, 0.6) : 0);
+		if (d == 28 || d == 72)
+		{
+			A_QuakeEx(2, 2, 2, 8, 0, 64, "", QF_SCALEDOWN);
+			DoorSparks(16, h);
+		}
+		if (d > 8 && d < 118 && d % 5 == 0 && !(d > 29 && d < 42)) DoorSparks(3, h);
+		if (d < 123) return;
+		hopDoor = 3;
+		SlabEnd();
+		DoorSparks(24, 40);
+		A_QuakeEx(4, 4, 4, 12, 0, 64, "", QF_SCALEDOWN);
+	}
+	bool hopDoorPress;
+
 	private void BlastStart()
 	{
 		A_StartSound("glean/blast", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
@@ -347,7 +506,7 @@ extend class DoomPlayer
 	private void BlastThink()
 	{
 		int t = hopSceneTic;
-		if (t == 62) DoorFree();
+		DoorBreaks(t);
 		FSpawnParticleParams p;
 		p.style = STYLE_Normal;
 		if (t < 70 && pos.y < BLAST_DOOR)
@@ -368,7 +527,7 @@ extend class DoomPlayer
 		// light under the door, every colour, and less and less
 		p.flags = SPF_FULLBRIGHT;
 		SplashStep();
-		if (pos.y < BLAST_DOOR && (t < 150 || !BlastOpen() && t % 2 == 0)) for (int i = 0; i < (t < 60 ? 9 : t < 150 ? 3 : 1); i++)
+		if (pos.y < BLAST_DOOR && (t < 150 || hopDoor < 3 && t % 2 == 0)) for (int i = 0; i < (t < 60 ? 9 : t < 150 ? 3 : 1); i++)
 		{
 			p.color1 = GleanArcade.Hue(random[Tear](0, 5));
 			p.pos = (BLAST_X + frandom[Tear](-30, 30), BLAST_DOOR - 20, floorz + 1);
@@ -641,6 +800,7 @@ class GleanTearHandler : StaticEventHandler
 		GleanTear t = mo ? mo.hopTear : null;
 		if (mo && mo.hopScreen) mo.hopScreen.Paint();
 		if (mo) GleanPanes.Paint(mo);
+		if (mo) mo.SlabPaint();
 		bool blast = mo && !automapactive && (mo.hopScene == DoomPlayer.SCENE_Torn || mo.hopScene == DoomPlayer.SCENE_Through);
 		PPShader.SetEnabled("gleanblast", blast);
 		if (blast)
@@ -654,7 +814,7 @@ class GleanTearHandler : StaticEventHandler
 			PPShader.SetUniform1f("gleanblast", "reach", 2);
 			PPShader.SetUniform1f("gleanblast", "power", 6);
 			PPShader.SetUniform1f("gleanblast", "time", (Level.maptime % 35000) / 35.);
-			PPShader.SetUniform3f("gleanblast", "door", (0, 1, mo.BlastOpen() ? DoomPlayer.BLAST_DOOR - mo.pos.y : 99999));
+			PPShader.SetUniform3f("gleanblast", "door", (0, 1, mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? DoomPlayer.BLAST_DOOR - mo.pos.y : mo.hopDoor > 0 ? DoomPlayer.BLAST_DOOR + 26 - mo.pos.y : 99999));
 			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X - mo.pos.x, DoomPlayer.BLAST_FACE - mo.pos.y, mo.Splashed()));
 		}
 		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;

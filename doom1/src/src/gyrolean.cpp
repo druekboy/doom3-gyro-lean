@@ -98,8 +98,6 @@ static bool FlickStick() { return glean_rstick == 1; }
 static bool WheelStick() { return glean_rstick >= 2; }
 GLCVAR(Float, glean_flick_time, 0.1f)			// seconds
 GLCVAR(Float, glean_flick_edge, 0.8f)			// how far the stick has to be out
-GLCVAR(Bool, glean_look, false)					// look up and down, with your eyes only: the gun stays Doom's
-GLCVAR(Float, glean_look_max, 35.f)
 GLCVAR(Bool, glean_neck, false)
 GLCVAR(Float, glean_neck_reach_h, 90.f)
 GLCVAR(Float, glean_neck_reach_v, 20.f)
@@ -148,7 +146,6 @@ static struct
 	bool lpReady = false, hold = false;
 	float holdIn = 0;
 	// flick stick
-	float look = 0;			// degrees, + = down
 	bool flicking = false;
 	float flickAngle = 0, flickLeft = 0, flickT = 1, flickSoft = 0;
 	int leanKeys = 0;		// 1 = left, 2 = right
@@ -931,8 +928,7 @@ void GyroLean_Setup()
 	}
 	if (glean_setup < 13)
 	{
-		glean_look = false;		// it was on for a day, to try
-		glean_setup = 13;
+		glean_setup = 13;		// (that was looking up and down, and it is gone)
 	}
 	if (glean_setup < 14)
 	{
@@ -969,7 +965,7 @@ void S_GleanStick(double at, double ms);
 static struct { double rate = 1, low = 1, gain = 1, pan = 0, wow = 0; } tape;
 static void Tape() { S_GleanTape(tape.rate, tape.low, tape.gain, tape.pan, tape.wow); }
 
-static const int chugs[][2] = { { 300, 120 }, { 520, 80 }, { 700, 330 }, { 1120, 60 }, { 1270, 520 }, { 1880, 110 }, { 2060, 260 }, { 2420, 850 }, { 3380, 150 }, { 3620, 420 } };		// when, and for how long, milliseconds
+static const int chugs[][2] = { { 140, 90 }, { 300, 70 }, { 440, 380 } };		// when, and for how long, milliseconds
 static double chugBegan = -1;
 static int chugNext = 0;
 
@@ -1096,14 +1092,6 @@ void GyroLean_Frame()
 	UpdateLean(mo, pad, (float)dt, gl.can);
 	UpdateWheel(mo, pad, gl.can);
 	WatchGun(mo);
-	// eyes level again: in a new level, when you die, or when it is off
-	static FString lookMap;
-	static int lookTime = 0;
-	const auto level = Me() ? Me()->Level : nullptr;
-	if (!level || !glean_look || !glean_classic || level->maptime < lookTime || lookMap.Compare(level->MapName)) gl.look = 0;
-	else if (Me()->health <= 0) gl.look *= exp(-(float)dt * 4);
-	lookTime = level ? level->maptime : 0;
-	if (level && lookMap.Compare(level->MapName)) lookMap = level->MapName;
 	UpdateFlick(pad, (float)dt, gl.can && !automapactive);		// there it moves the map
 	UpdateNeck(pad, (float)dt, gl.can && !automapactive);
 }
@@ -1124,7 +1112,7 @@ void GyroLean_View(FRenderViewpoint& vp)
 	}
 	vp.Angles.Roll += DAngle::fromDeg(CameraLean(gl.lean) * glean_viewroll);
 	vp.Angles.Yaw -= DAngle::fromDeg(gl.nY);
-	vp.Angles.Pitch = DAngle::fromDeg(std::clamp(vp.Angles.Pitch.Normalized180().Degrees() - gl.nP + gl.look, -89., 89.));
+	vp.Angles.Pitch = DAngle::fromDeg(std::clamp(vp.Angles.Pitch.Normalized180().Degrees() - gl.nP, -89., 89.));
 }
 
 // the camera of this frame, for the picture filters
@@ -1161,7 +1149,7 @@ void GyroLean_AfterView(FRenderViewpoint& vp, const FViewWindow& vw)
 	if (Me()->IsKindOf(marine)) if (AActor* l = Me()->PointerVar<AActor>(shine)) for (auto light : l->AttachedLights) light->Pos = vp.Pos + DVector3(vp.Angles.Yaw.Cos() * 34, vp.Angles.Yaw.Sin() * 34, -16);
 	gl.aimX = gl.aimY = 0;
 	gl.aimVisible = true;
-	if (gl.nY == 0 && gl.nP == 0 && gl.look == 0) return;
+	if (gl.nY == 0 && gl.nP == 0) return;
 	// the gun's direction in the camera's axes
 	const double camYaw = vp.Angles.Yaw.Radians(), camPitch = -vp.Angles.Pitch.Normalized180().Radians(), roll = vp.Angles.Roll.Radians();
 	const double yaw = camYaw + gl.nY * PI / 180;
@@ -1210,14 +1198,12 @@ void GyroLean_BeamEnd(double& x, double& y, double& reach)
 	reach = Me()->FloatVar(dist);
 }
 
-// where the gun is drawn. It only ever points straight ahead: look up and it sinks, though its tip stays in sight.
-// Looking down it stays in your hands, coming up would only be in the way.
+// where the gun is drawn
 void GyroLean_GunOffset(double& x, double& y)
 {
 	const bool turned = gl.nY != 0 || gl.nP != 0;
 	x = turned ? gl.aimX : 0;
-	const double most = viewheight * 0.2;
-	y = turned ? gl.aimY : gl.look < 0 && gl.aimY > 0 && most > 0 ? most * (1 - exp(-gl.aimY / most)) : 0;
+	y = turned ? gl.aimY : 0;
 }
 
 bool GyroLean_AimOffset(double& x, double& y)
@@ -1380,11 +1366,6 @@ bool GyroLean_Event(event_t* ev)
 		const double rot = (gl.lean - CameraLean(gl.lean) * glean_viewroll) * glean_ocr_aimfix * PI / 180;
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
 		static double restX = 0, restY = 0;
-		if (glean_look && glean_classic)
-		{
-			const float most = std::clamp<float>(glean_look_max, 0.f, 60.f);
-			gl.look = std::clamp<float>(gl.look + float(ry * glean_mouse_yaw), -most, most);
-		}
 		const double unit = 4294967296. / 360;
 		const double yaw = -rx * glean_mouse_yaw * unit + restX, pitch = glean_classic ? 0 : -ry * glean_mouse_pitch * unit + restY;
 		const int iy = (int)llround(yaw), ip = (int)llround(pitch);

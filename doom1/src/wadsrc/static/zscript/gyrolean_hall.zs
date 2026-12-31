@@ -89,6 +89,7 @@ class WhPaint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States 
 class WhThrough : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WTHR A -1; Stop; } }
 class WhCord : WhProp { States { Spawn: WCRD ABCDEFG -1; Stop; } }
 class WhSocket : WhProp { States { Spawn: WSOC A -1; Stop; } }
+class WhDoor : WhProp { States { Spawn: WDOR A -1; Stop; } }
 class WhGlint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WGLI A -1; Stop; } }
 class WhSpirit : WhProp { Default { RenderStyle "Translucent"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPR ABCD -1; Stop; } }
 class WhDust : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WDUS ABC -1; Stop; } }

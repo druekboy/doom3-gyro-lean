@@ -227,6 +227,13 @@ so.save(f'{OUT}/models/wh/socket.obj', lambda x, y, z: (x, y, z), dict(s='models
 a = np.zeros((32, 22, 3)); a[:] = (150, 142, 124); a[0] = a[:, 0] = (190, 182, 160); a[-1] = a[:, -1] = (84, 78, 68); a[2:30, 2:20] = (128, 120, 104)
 for y_ in (9, 21): a[y_-4:y_+5, 5:17] = (104, 97, 84); a[y_-2:y_+2, 7:9] = (8, 6, 8); a[y_-2:y_+2, 13:15] = (8, 6, 8); a[y_+3, 10:12] = (8, 6, 8)
 a[15, 10:12] = (70, 60, 50); a[24:30, 3:9] *= .7; Image.fromarray(a.astype(np.uint8)).save(f'{OUT}/models/wh/socket.png')
+# a door of Doom's that has come out of its rails: 64 wide, 72 high, its middle is the middle. What is on it is the game's own door, painted
+# on GNDOOR when it happens
+dd_ = Mesh(); hw, hh, th = 32, 36, 7
+for s_ in (-1, 1): q = [(s_*th, -hh, -s_*hw), (s_*th, hh, -s_*hw), (s_*th, hh, s_*hw), (s_*th, -hh, s_*hw)]; t = [(1, 1), (1, 0), (0, 0), (0, 1)]; dd_.quad(q, t, 'glass')
+for q in ([(-th, -hh, -hw), (th, -hh, -hw), (th, -hh, hw), (-th, -hh, hw)], [(-th, hh, hw), (th, hh, hw), (th, hh, -hw), (-th, hh, -hw)], [(-th, -hh, hw), (th, -hh, hw), (th, hh, hw), (-th, hh, hw)], [(th, -hh, -hw), (-th, -hh, -hw), (-th, hh, -hw), (th, hh, -hw)]): dd_.quad(q, [(0, 0), (1, 0), (1, 1), (0, 1)], 's')
+dd_.save(f'{OUT}/models/wh/door.obj', lambda x, y, z: (x, y, z), dict(glass='GNDOOR', s='models/wh/doorrim.png'))
+yy, xx = np.mgrid[0:16, 0:16]; a = np.zeros((16, 16, 3)); a[:] = (44, 42, 44); a[(yy % 8) < 1] = (18, 17, 19); a[(yy % 8) == 1] = (88, 84, 82); Image.fromarray(a.astype(np.uint8)).save(f'{OUT}/models/wh/doorrim.png')
 # the wall of machines that is one picture: seven by four, each shows its piece. Nearly all glass
 def tiled(c, r_):
     m = Mesh(); u = lambda a, b: ((c+a)/7, (r_+b)/4)
@@ -327,7 +334,7 @@ h, w = 24, 120; a = np.zeros((h, w, 4)); y, x = np.mgrid[0:h, 0:w]
 for i, (y0, x0, x1) in enumerate(((3, 4, 104), (6, 14, 116), (12, 0, 88), (17, 22, 112), (21, 8, 70))): q = np.abs(y-y0-2.2*np.sin(x/38+i)); m = (q < .8) & (x > x0) & (x < x1) & (rng.random((h, w)) < .86); a[m] = (196, 186, 168, 150); a[np.roll(m, 1, 0) & ~m] = (30, 26, 24, 120)
 sprite('WSCRA0', a, (60, 12))
 a = np.zeros((4, 4, 4)); a[1:3, 1:3] = (255, 250, 230, 255); sprite('WSPKA0', a, (2, 2))
-a = np.zeros((1, 1, 4)); [sprite(f'{s}{c}0', a, (0, 0)) for s, cs in (('WCAB', 'ABCDEFGH'), ('WCBD', 'ABCDEFGH'), ('WCBP', 'ABCDEFGH'), ('WCBG', 'ABCDEFGH'), ('WBIG', 'ABCDEFGHIJKLMN'), ('WBI2', 'ABCDEFGHIJKLMN'), ('WDRC', 'A'), ('WCON', 'A'), ('WSHT', 'A'), ('WDSK', 'A'), ('WCOI', 'A'), ('WPNT', 'A'), ('WTHR', 'A'), ('WCRD', 'ABCDEFG'), ('WSOC', 'A')) for c in cs]
+a = np.zeros((1, 1, 4)); [sprite(f'{s}{c}0', a, (0, 0)) for s, cs in (('WCAB', 'ABCDEFGH'), ('WCBD', 'ABCDEFGH'), ('WCBP', 'ABCDEFGH'), ('WCBG', 'ABCDEFGH'), ('WBIG', 'ABCDEFGHIJKLMN'), ('WBI2', 'ABCDEFGHIJKLMN'), ('WDRC', 'A'), ('WCON', 'A'), ('WSHT', 'A'), ('WDSK', 'A'), ('WCOI', 'A'), ('WPNT', 'A'), ('WTHR', 'A'), ('WCRD', 'ABCDEFG'), ('WSOC', 'A'), ('WDOR', 'A')) for c in cs]
 # the cone of light: a texture that fades, on a mesh
 y, x = np.mgrid[0:64, 0:64]; a = np.zeros((64, 64, 3)); k = (1-y/64)**1.0*(.35+.65*(y/64))*2.0; a[:] = np.array((255, 226, 168))*(k*.085)[..., None]; Image.fromarray(a.astype(np.uint8)).save(f'{OUT}/models/wh/cone.png')
 with open(f'{OUT}/models/wh/cone.obj', 'w') as o:
@@ -341,7 +348,7 @@ with open(f'{OUT}/models/wh/cone.obj', 'w') as o:
 # ---- MODELDEF, lights, map
 one = lambda cls, spr, fr, obj, fl='': f'Model "{cls}" {{\n Path "models/wh"\n Scale 1 1 1\n AngleOffset 180\n Model 0 "{obj}.obj"\n USEACTORPITCH\n USEACTORROLL\n FrameIndex {spr} {fr} 0 0\n}}\n'
 md = ''.join(one('WhCab', spr, 'ABCDEFGH'[i], f'cab{i}{st}') for spr, st in (('WCAB', 'hall'), ('WCBD', 'dark'), ('WCBP', 'play'), ('WCBG', 'game')) for i in range(8))
-md += ''.join(one('WhBig', 'WBIG' if i < 14 else 'WBI2', chr(65+i%14), f'big{i}') for i in range(28))+one('WhDraco', 'WDRC', 'A', 'draco')+one('WhSheet', 'WSHT', 'A', 'sheet')+one('WhDesk', 'WDSK', 'A', 'desk')+one('WhCoin', 'WCOI', 'A', 'coin')+one('WhCone', 'WCON', 'A', 'cone')+one('WhPaint', 'WPNT', 'A', 'paint')+one('WhThrough', 'WTHR', 'A', 'through')+''.join(one('WhCord', 'WCRD', 'ABCDEFG'[i], f'cord{i}') for i in range(7))+one('WhSocket', 'WSOC', 'A', 'socket')
+md += ''.join(one('WhBig', 'WBIG' if i < 14 else 'WBI2', chr(65+i%14), f'big{i}') for i in range(28))+one('WhDraco', 'WDRC', 'A', 'draco')+one('WhSheet', 'WSHT', 'A', 'sheet')+one('WhDesk', 'WDSK', 'A', 'desk')+one('WhCoin', 'WCOI', 'A', 'coin')+one('WhCone', 'WCON', 'A', 'cone')+one('WhPaint', 'WPNT', 'A', 'paint')+one('WhThrough', 'WTHR', 'A', 'through')+''.join(one('WhCord', 'WCRD', 'ABCDEFG'[i], f'cord{i}') for i in range(7))+one('WhSocket', 'WSOC', 'A', 'socket')+one('WhDoor', 'WDOR', 'A', 'door')
 open(f'{OUT}/modeldef.txt', 'w').write('// Gyro Lean: made by doom1/warehouse/gen.py\n'+md)
 # ---- the map: one hall. What stands in blocks is walled off, and the machines are put along the walls by gyrolean_hall.zs
 BL = [(-1500, -800, 2250, -92), (-1500, 92, 2250, 796), (-1646, -88, -1380, 88), (2254, -800, 3400, -560), (3390, -556, 3496, 1646), (2100, 802, 2190, 1200), (2100, 1246, 2190, 1646), (2330, 690, 2450, 1520), (2590, 690, 2710, 1520), (2850, 690, 2970, 1520), (3110, 690, 3230, 1520), (2738, -46, 2776, 46)]

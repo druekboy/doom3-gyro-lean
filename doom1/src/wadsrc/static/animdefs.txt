@@ -420,4 +420,5 @@ canvastexture GNPLAY2 48 48
 canvastexture GNBIG 320 360
 canvastexture GNDRACO 96 96
 canvastexture GNSIDE 250 232
+canvastexture GNDOOR 64 72
 canvastexture GNDESK 96 72

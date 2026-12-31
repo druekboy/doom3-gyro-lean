@@ -435,8 +435,6 @@ OptionMenu "ZoomAiming" protected
 	Title "Aiming"
 	StaticText "Mouse and gyro", 1
 	Slider "Sensitivity",					"m_sensitivity_x", 0.1, 8, 0.05, 2
-	Option "Look up and down",				"glean_look", "OnOff"
-	Option "Invert up and down",			"invertmouse", "OnOff"
 	StaticText " "
 	StaticText "Controller", 1
 	Option "Controller",					"use_joystick", "OnOff"
