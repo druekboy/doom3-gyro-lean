@@ -102,7 +102,8 @@ extend class DoomStatusBar
 		if (ladyAt == LADY_THIRD) return "T" .. t / 12 % 4;
 		if (ladyAt > 0) return String.Format("%03d", ladyAt);
 		// asleep she is a stone. Nothing of it moves
-		return chain > 0 || ladyHome < 14 ? "W" .. t / 11 % 4 : ladyHome < 22 ? "D0" : ladyHome < 30 ? "D1" : "S";
+		let mo = DoomPlayer(CPlayer.mo);
+		return chain > 0 || ladyHome < 14 || mo && mo.hopDream && mo.hopDreamGone < 12 ? "W" .. t / 11 % 4 : ladyHome < 22 ? "D0" : ladyHome < 30 ? "D1" : "S";
 	}
 	private TextureID LadyHalf(int side, String where, bool golden = false)
 	{

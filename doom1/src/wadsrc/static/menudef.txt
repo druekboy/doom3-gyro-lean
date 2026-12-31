@@ -525,6 +525,8 @@ OptionMenu "ZoomGame" protected
 {
 	Title "Saving and extras"
 	Command "Play the torn first level (being built, Doom only)", "glean_first_level", 0, 1
+	Command "Level one again, with Draco (being built, Doom only)", "glean_first_level 2", 0, 1
+	Command "Back to the glitch: the fight at its end (being built)", "glean_first_level 7", 0, 1
 	Command "Room editor: rearrange the warehouse", "glean_build", 0, 1
 	StaticText " "
 	Option "$MISCMNU_ENABLEAUTOSAVES",		disableautosave,		Autosave

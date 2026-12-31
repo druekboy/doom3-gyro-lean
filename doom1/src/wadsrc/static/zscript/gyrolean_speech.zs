@@ -422,6 +422,8 @@ extend class DoomPlayer
 		// ... and for every so many of the machines that you break
 		SAY_Broke = SAY_Long + 8,
 		SAY_BrokeAll = SAY_Broke + 11, SAY_Hello,
+		// ... and when you come back
+		SAY_YouHere, SAY_YouAgain, SAY_Cheating, SAY_Helping, SAY_Wait,
 		SAY_All
 	}
 	GleanSay hopSaying, hopSaid;	// the one before is still falling
@@ -501,7 +503,12 @@ extend class DoomPlayer
 			"2/Nobody 2/is 3/making 2/you 2/do 2/this. -10 | 2/I 2/would 4nw4/know.",
 			"2h/It's 2h/getting 4ht3/dark 2h/in 2h/here.",
 			"2/That 2/was 2/the 4sw4/LAST 2/one. -20 | 2h/I 3h/wrote 2h/a 3h/line 2h/for 2h/this. -14 | 2h/I 2h/never 2h/thought 2h/anybody 2h/would 3ht3/hear 2h/it.",
-			"3ht6/So... -26 4ht5/hello." };
+			"3ht6/So... -26 4ht5/hello.",
+			"4sw8/You.",
+			"5sw9/Again.",
+			"3/You're 5sw7/CHEATING.",
+			"3/Somebody 3/is | 5sw7/HELPING 3/you.",
+			"3ht6/Wait." };
 		return all[clamp(which, 0, SAY_All - 1)];
 	}
 

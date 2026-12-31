@@ -79,7 +79,7 @@ extend class DoomPlayer
 	{
 		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
 		double worth = hopUltGun is "Fist" ? 35 : min(35, 8 + 0.85 * sqrt(m.SpawnHealth()));
-		UltAdd(worth * (0.4 + 0.1 * hopUltOf));
+		UltAdd(worth * (0.4 + 0.1 * hopUltOf) * (hopScene == SCENE_Back ? 1.8 : 1));		// (in there it feeds you)
 		if (Level.maptime - hopFeedTic > 3) A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 1.2);
 		hopFeedTic = Level.maptime;
 	}

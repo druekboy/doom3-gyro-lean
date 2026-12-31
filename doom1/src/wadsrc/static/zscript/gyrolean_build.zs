@@ -30,6 +30,7 @@ class GleanLayout play
 		let c = WhCab(a);
 		String s = String.Format("%s %.1f %.1f %.2f %.0f %.2f", Called(k), a.pos.x, a.pos.y, a.pos.z, (a.angle % 360 + 360) % 360, a.scale.x);
 		if (c && c.front) s = s .. " front";
+		if (c && c.isGate) s = s .. " gate";
 		if (c && c.wasDark) s = s .. " dark";
 		if (a is "WhDust") s = s .. String.Format(" %d %.2f", a.frame, a.alpha);
 		return s;
@@ -42,7 +43,7 @@ class GleanLayout play
 		{
 			let it = ThinkerIterator.Create(which[i]);
 			Actor a;
-			while (a = Actor(it.Next())) if (!a.bDestroyed) to.Push(a);
+			while (a = Actor(it.Next())) if (!a.bDestroyed && !(a is "WhCab" && WhCab(a).isPlug)) to.Push(a);
 		}
 	}
 
@@ -50,7 +51,7 @@ class GleanLayout play
 	{
 		Array<Actor> all;
 		All_(all);
-		String s = "Doom Zoom warehouse 1\n# kind  x  y  z  angle  size  [front] [dark]\n";
+		String s = "Doom Zoom warehouse 1\n# kind  x  y  z  angle  size  [front] [gate] [dark]\n";
 		for (int i = 0; i < all.Size(); i++) s = s .. Line_(all[i]) .. "\n";
 		return s;
 	}
@@ -67,20 +68,21 @@ class GleanLayout play
 		Vector3 at = (w[1].ToDouble(), w[2].ToDouble(), w[3].ToDouble());
 		double way = w[4].ToDouble(), size = w.Size() > 5 ? clamp(w[5].ToDouble(), 0.2, 4) : 1;
 		if (abs(at.x) > 6000 || abs(at.y) > 2000) return null;
-		bool front, dark;
+		bool front, gate, dark;
 		for (int i = 6; i < w.Size(); i++)
 		{
 			if (w[i] ~== "front") front = true;
+			if (w[i] ~== "gate") gate = true;
 			if (w[i] ~== "dark") dark = true;
 		}
-		return Make(h, k, at, way, size, front, dark, w.Size() > 7 && k == 9 ? w[6].ToInt() : -1, w.Size() > 7 && k == 9 ? w[7].ToDouble() : 0.6);
+		return Make(h, k, at, way, size, front, gate, dark, w.Size() > 7 && k == 9 ? w[6].ToInt() : -1, w.Size() > 7 && k == 9 ? w[7].ToDouble() : 0.6);
 	}
 
-	static Actor Make(GleanHall h, int k, Vector3 at, double way, double size, bool front, bool dark, int look = -1, double seen = 0.6)
+	static Actor Make(GleanHall h, int k, Vector3 at, double way, double size, bool front, bool gate, bool dark, int look = -1, double seen = 0.6)
 	{
 		if (k < MACHINES)
 		{
-			let c = h.Machine(k, at, way, size, front, dark);
+			let c = h.Machine(k, at, way, size, front, gate, dark);
 			return c;
 		}
 		class<Actor> what = k == 8 ? "WhWeb" : "WhDust";
@@ -331,7 +333,7 @@ class GleanBuilder : StaticEventHandler
 		if (held) PutDown(mo);
 		let c = WhCab(like);
 		if (like) kind = GleanLayout.KindOf(like);
-		let a = GleanLayout.Make(h, kind, hit, like ? like.angle : mo.angle + 180, like ? like.scale.x : 1, c ? c.front : false, c ? c.wasDark : false);
+		let a = GleanLayout.Make(h, kind, hit, like ? like.angle : mo.angle + 180, like ? like.scale.x : 1, c ? c.front : false, false, c ? c.wasDark : false);
 		Grab(mo, a, true);
 	}
 

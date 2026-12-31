@@ -410,6 +410,10 @@ warp texture b@ckdrop 0.83445
 cameratexture GNCAM 168 98
 canvastexture GNSCR 192 184
 
+// what Draco lets you see, and the keys that go with it (gyrolean_thought.zs)
+canvastexture GNVIS 168 98
+canvastexture GNPRS 256 64
+
 // ... and the glass in the warehouse: one picture for all of them, three that still play, the wall that is one, Draco's,
 // and the old computer
 canvastexture GNHALL 48 48

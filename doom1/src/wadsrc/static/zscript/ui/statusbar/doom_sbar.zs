@@ -581,7 +581,7 @@ class DoomStatusBar : BaseStatusBar
 	private double ArcadeShown(double frac)
 	{
 		let mo = DoomPlayer(CPlayer.mo);
-		if (!mo || mo.hopArcadeTic <= 0 || mo.InHall() || mo.hopScene == DoomPlayer.SCENE_Rewind) return 0;		// it is stone until the power is yours
+		if (!mo || mo.hopArcadeTic <= 0 || mo.InHall() && mo.hopScene != DoomPlayer.SCENE_Back || mo.hopScene == DoomPlayer.SCENE_Rewind) return 0;		// it is stone until the power is yours
 		double t = (Level.maptime + frac - mo.hopArcadeTic) / 18;
 		return clamp(mo.hopArcade ? t : 1 - t, 0, 1);
 	}

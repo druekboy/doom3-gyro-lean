@@ -66,6 +66,7 @@ extend class DoomPlayer
 	int SwarmHurt(Actor source, int damage)
 	{
 		if (damage >= TELEFRAG_DAMAGE) return damage;
+		if (hopScene == SCENE_Back) return BackHurt(damage);
 		if (!hopDoomed) return hopScene == SCENE_Draco ? 0 : hopTries > 1 ? damage : min(damage, max(0, (health - 12 + 1) / 2));
 		if (source && source == hopBig || hopScene == SCENE_Draco) return max(damage, health + 20);
 		return damage * 2;

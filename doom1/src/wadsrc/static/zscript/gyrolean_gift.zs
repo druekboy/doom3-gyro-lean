@@ -35,6 +35,7 @@ extend class DoomPlayer
 	void SecondThink()
 	{
 		LessonThink();
+		ReturnThink();
 		GiftThink(hopSceneTic - GIFT_AT);
 	}
 

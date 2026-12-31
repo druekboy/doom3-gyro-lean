@@ -111,6 +111,7 @@ class DoomPlayer : PlayerPawn
 	{
 		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
 		int before = hopChain;
+		if (hopScene == SCENE_Back) arrows *= 2;		// (so close to where it comes from)
 		ChainHold();
 		hopCame = 0;
 		if (hopUlt > 0)

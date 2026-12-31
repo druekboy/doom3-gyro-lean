@@ -23,7 +23,8 @@ extend class DoomPlayer
 		SCENE_Second,		// level one again, with everything you can do
 		SCENE_Rewind,		// and how you get there (gyrolean_rewind.zs)
 		SCENE_Hall,			// the warehouse, the first time
-		SCENE_Again			// ... and after every death
+		SCENE_Again,		// ... and after every death
+		SCENE_Back			// and once more, with everything you can do (gyrolean_return.zs)
 	}
 	int hopScene, hopSceneTic;
 	Line hopSceneLine;
@@ -88,6 +89,8 @@ extend class DoomPlayer
 		hopTear = null;
 		GameClear();
 		LessonClear();
+		ReturnClear();
+		hopHoleSung = hopHoleDreamt = false;
 		SayClear();
 		hopSceneLine = null;
 		hopDoor = hopDoorTic = 0;
@@ -103,7 +106,7 @@ extend class DoomPlayer
 	// Doom's marine: he walks, he shoots, and he opens doors
 	clearscope bool Plain() const
 	{
-		return hopScene != SCENE_None && hopScene != SCENE_Second;
+		return hopScene != SCENE_None && hopScene != SCENE_Second && hopScene != SCENE_Back;
 	}
 
 	// all that happens now is the machine's doing, and it has every colour
@@ -142,6 +145,7 @@ extend class DoomPlayer
 	// the switch at the end. true = nothing comes of it
 	bool SceneExit(Line l)
 	{
+		if (HoleHolds(l)) return true;
 		if (!Plain()) return false;
 		if (hopScene == SCENE_Plain)
 		{
@@ -188,6 +192,7 @@ extend class DoomPlayer
 		WayMark();
 		SlowThink();
 		if (hopScene == SCENE_Second) SecondThink();
+		DreamThink();
 		SayThink();
 		if (health <= 0) return;
 		switch (hopScene)
@@ -267,6 +272,13 @@ extend class DoomPlayer
 			if (hopSceneTic == 30)
 			{
 				// the way so far is kept: some time you will have to go back
+				if (hopHole > 0)
+				{
+					let cv = CVar.FindCVar('glean_tutorial');
+					if (cv) cv.SetInt(5);
+					HallGo();
+					break;
+				}
 				WayKeep();
 				Remember(0, 0, false);
 				HallGo();
@@ -286,6 +298,9 @@ extend class DoomPlayer
 			break;
 		case SCENE_Rewind:
 			RewindThink();
+			break;
+		case SCENE_Back:
+			BackThink();
 			break;
 		}
 	}
@@ -579,6 +594,8 @@ extend class DoomPlayer
 	private void BlastStart()
 	{
 		hopBlastAt = pos.xy;
+		let h = GleanTearHandler(StaticEventHandler.Find("GleanTearHandler"));
+		if (h) h.blastAt = pos.xy;
 		A_StartSound("glean/splatter", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
 		A_StartSound("glean/blast", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
 		A_QuakeEx(9, 9, 9, 46, 0, 64, "", QF_SCALEDOWN);
@@ -678,6 +695,7 @@ class GleanTear : Actor
 	Array<Sector> dark;
 	Array<int> were;
 	Array<int> hues;				// their own colour
+	int shuts;						// tics since it began to, 0 = it doesn't
 
 	Default
 	{
@@ -779,6 +797,14 @@ class GleanTear : Actor
 		openUp = clamp((age - 1) / 17., 0, 1) ** 0.7;
 		double w = (age - 21) / 11.;
 		openWide = age < 21 ? 0.03 + 0.02 * (age % 2) : w < 1 ? 1.32 * sin(90 * clamp(w, 0, 1)) : 1 + 0.32 * exp(-(w - 1) * 1.5) * cos((w - 1) * 160);
+		if (shuts > 0)
+		{
+			// it fights that, and then it is a line, and then it isn't
+			shuts++;
+			double s = shuts / 88.;
+			openWide = max(0.02, (1 - s) * (1 + 0.35 * sin(shuts * 31) * s));
+			openUp = s < 0.8 ? 1 : max(0.02, 1 - (s - 0.8) * 5);
+		}
 		LampsThink();
 		if (age == 21)
 		{
@@ -791,12 +817,13 @@ class GleanTear : Actor
 		seen = clamp(seen + (mo.BlastOpen() ? 0.12 : -0.12), 0, 1);
 		double d = Distance2D(mo);
 		close = clamp(1 - (d - 50) / 370, 0, 1);
-		if (mo.hopScene == DoomPlayer.SCENE_Torn && age > 40 && d < 54 && mo.health > 0) Take(mo);
+		if ((mo.hopScene == DoomPlayer.SCENE_Torn || mo.hopScene == DoomPlayer.SCENE_Second && mo.hopHole == 1) && age > 40 && d < 54 && mo.health > 0) Take(mo);
 	}
 
 	// you touch it
 	private void Take(DoomPlayer mo)
 	{
+		mo.hopDream = DoomPlayer.DREAM_None;
 		mo.SceneSet(DoomPlayer.SCENE_Through);
 		mo.A_StartSound("glean/tearin", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
 	}
@@ -841,6 +868,7 @@ class GleanTearHandler : StaticEventHandler
 	// the way through the first level, while the game begins anew
 	Array<double> wayX, wayY, wayZ, wayA;
 	int wayTics;
+	Vector2 blastAt;				// and where you stood when it went off. That stays on the wall, whatever time does
 
 	override void WorldLoaded(WorldEvent e)
 	{
@@ -859,6 +887,11 @@ class GleanTearHandler : StaticEventHandler
 			let cv = CVar.FindCVar('glean_tutorial');
 			if (cv && what == 4) cv.SetInt(0);
 			if (what == 4) GleanBuilder.Get().Begin(mo);
+			else if (what == 5)
+			{
+				if (cv) cv.SetInt(0);
+				mo.BackStart();
+			}
 			else mo.HallStart();
 			return;
 		}
@@ -871,6 +904,8 @@ class GleanTearHandler : StaticEventHandler
 		if (cv) cv.SetInt(0);			// only this once
 		if (!ok || which <= 0 || e.IsReopen) return;
 		if (which == 3 && wayX.Size() > 1) mo.RewindOut(self);
+		else if (which == 6) mo.AfterStart();
+		else if (which == 7) mo.LateStart();
 		else if (which >= 2) mo.SecondStart();
 		else mo.SceneSet(DoomPlayer.SCENE_Plain);
 	}
@@ -881,14 +916,23 @@ class GleanTearHandler : StaticEventHandler
 		if (!mo) return;
 		// died on the way: the same way again
 		let cv = CVar.FindCVar('glean_tutorial');
-		if (cv && mo.health <= 0 && mo.hopScene != DoomPlayer.SCENE_None && !mo.InHall()) cv.SetInt(mo.hopScene == DoomPlayer.SCENE_Second ? 2 : 1);
+		if (cv && mo.health <= 0 && mo.hopScene != DoomPlayer.SCENE_None && !mo.InHall()) cv.SetInt(mo.hopScene != DoomPlayer.SCENE_Second ? 1 : mo.hopHole > 0 ? 7 : 2);		// (at the hole you begin at the hole)
 		mo.SceneClear();
 	}
 
 	override void WorldLinePreActivated(WorldEvent e)
 	{
 		let mo = DoomPlayer(e.Thing);
-		if (!mo || !e.ActivatedLine || e.ActivatedLine.special != Exit_Normal && e.ActivatedLine.special != Exit_Secret) return;
+		if (!mo || !e.ActivatedLine) return;
+		if (mo.hopScene == DoomPlayer.SCENE_Second && mo.hopDoorStep < 2 && e.ActivationType == SPAC_Use && Level.MapName ~== "E1M1" && abs(e.ActivatedLine.v1.p.x - DoomPlayer.DOOR_X) < 1)
+		{
+			// your hand isn't enough for this one
+			e.ShouldActivate = false;
+			mo.A_StartSound("glean/doorthud", CHAN_AUTO, CHANF_DEFAULT, 0.9);
+			mo.A_QuakeEx(1, 1, 1, 5, 0, 64, "", QF_SCALEDOWN);
+			return;
+		}
+		if (e.ActivatedLine.special != Exit_Normal && e.ActivatedLine.special != Exit_Secret) return;
 		if (mo.SceneExit(e.ActivatedLine)) e.ShouldActivate = false;
 	}
 
@@ -903,6 +947,8 @@ class GleanTearHandler : StaticEventHandler
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) DoomPlayer.Clock(mo, e.FracTic);
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Second) GleanGift.Draw(mo, e.FracTic);
+		if (mo && mo.hopDream) GleanDreamer.Draw(mo, e.FracTic);
+		if (mo && mo.hopBackFall > 0) DoomPlayer.DrawFall(mo, e.FracTic);
 		if (mo && (mo.hopSaying || mo.hopSaid)) DoomPlayer.SayDraw(mo, e.FracTic);
 		if (mo && mo.hopHeavy > 0 && mo.hopScene != DoomPlayer.SCENE_Rewind && mo.hopScene != DoomPlayer.SCENE_None && !automapactive) GleanSay.Sinks(mo, e.FracTic);
 	}
@@ -914,8 +960,11 @@ class GleanTearHandler : StaticEventHandler
 		GleanTear t = mo ? mo.hopTear : null;
 		if (mo && mo.hopScreen) mo.hopScreen.Paint();
 		if (mo) GleanPanes.Paint(mo);
+		if (mo) GleanDreamer.Paint(mo);
 		if (mo) mo.SlabPaint();
-		bool blast = mo && !automapactive && (mo.hopScene == DoomPlayer.SCENE_Torn || mo.hopScene == DoomPlayer.SCENE_Through);
+		// (the second time it is all still there: time has run back for you, not for what came out of the hole)
+		bool old = mo && mo.hopScene == DoomPlayer.SCENE_Second && Level.MapName ~== "E1M1" && mo.pos.x > 2600 && mo.pos.y < -4100;
+		bool blast = mo && !automapactive && (mo.hopScene == DoomPlayer.SCENE_Torn || mo.hopScene == DoomPlayer.SCENE_Through && mo.hopHole == 0 || old);
 		PPShader.SetEnabled("gleanblast", blast);
 		if (blast)
 		{
@@ -928,11 +977,12 @@ class GleanTearHandler : StaticEventHandler
 			PPShader.SetUniform1f("gleanblast", "reach", 2);
 			PPShader.SetUniform1f("gleanblast", "power", 6);
 			PPShader.SetUniform1f("gleanblast", "time", (Level.maptime % 35000) / 35.);
-			PPShader.SetUniform3f("gleanblast", "door", (0, 1, mo.hopDoor > 0 || mo.pos.y > DoomPlayer.BLAST_DOOR ? 1 : 99999));
+			PPShader.SetUniform3f("gleanblast", "door", (0, 1, !old && (mo.hopDoor > 0 || mo.pos.y > DoomPlayer.BLAST_DOOR) ? 1 : 99999));
 			let s = Level.PointInSector((DoomPlayer.BLAST_X, -4640));
-			PPShader.SetUniform2f("gleanblast", "lift", (mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? 1 : mo.hopDoorUp, s.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4640))));
-			PPShader.SetUniform3f("gleanblast", "body", (mo.hopBlastAt.x - DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE - mo.hopBlastAt.y, mo.hopScene == DoomPlayer.SCENE_Torn ? mo.hopSceneTic : 999));
-			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE, max(0.01, mo.Splashed())));
+			PPShader.SetUniform2f("gleanblast", "lift", (old ? 0 : mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? 1 : mo.hopDoorUp, s.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4640))));
+			Vector2 stood = old ? (blastAt.x != 0 ? blastAt : (2968., -4760.)) : mo.hopBlastAt;
+			PPShader.SetUniform3f("gleanblast", "body", (stood.x - DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE - stood.y, mo.hopScene == DoomPlayer.SCENE_Torn ? mo.hopSceneTic : 999));
+			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE, old ? DoomPlayer.SPLASH : max(0.01, mo.Splashed())));
 		}
 		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;
 		PPShader.SetEnabled("gleanback", back > 0.005 || glare > 0.002);

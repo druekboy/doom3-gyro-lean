@@ -49,6 +49,7 @@ class GleanGhost : Actor
 	const AFTER = 34;
 	GleanRun run;
 	int at, does, arrows, hopped;
+	bool isLast;					// he has shown it
 	double fade;
 
 	Default
@@ -95,8 +96,13 @@ class GleanGhost : Actor
 			GleanArcade.Bits(pos + (0, 0, 28), 26, 5, 3, 12, 24, 4);
 			A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.4, 1.5);
 		}
-		if (at >= n + AFTER)
+		if (at >= n + AFTER || isLast && at >= n)
 		{
+			if (isLast)
+			{
+				Destroy();
+				return;
+			}
 			at = -BEFORE;
 			k = 0;
 		}
@@ -120,7 +126,8 @@ class GleanGhost : Actor
 		bool low = run.eyes[k] < 32;
 		sprite = GetSpriteIndex(low ? 'PLYC' : 'PLAY');
 		frame = does & GleanRun.RUN_Ground && does & GleanRun.RUN_Walk && !low ? (at / 3) & 3 : 0;
-		alpha = fade * (0.62 + 0.13 * ((Level.maptime / 2) & 1));
+		A_SetRenderStyle(fade * (0.72 + 0.13 * ((Level.maptime / 2) & 1)), STYLE_AddShaded);
+		SetShade(0xffc048);
 		// he is made of their colours, not of his
 		if (Level.maptime % 3 == 0 && fade > 0.5 && does & GleanRun.RUN_Walk)
 		{
@@ -130,7 +137,7 @@ class GleanGhost : Actor
 				m.sprite = sprite;
 				m.frame = frame;
 				m.angle = angle;
-				m.SetShade(GleanArcade.Hue(Level.maptime / 3));
+				m.SetShade(Level.maptime % 2 ? 0xffb030 : 0xffe090);		// (hers are all golden)
 			}
 		}
 	}
@@ -222,7 +229,7 @@ class GleanScreen : Actor
 	}
 
 	// the pad's part, or a key's called
-	private ui static String, String Where(String command, bool pad)
+	ui static String, String Where(String command, bool pad)
 	{
 		static const String keys[] = { "Pad_A", "A", "Pad_B", "B", "Pad_X", "X", "Pad_Y", "Y", "LShoulder", "LB", "RShoulder", "RB", "LTrigger", "LT", "RTrigger", "RT", "LThumb", "LS", "RThumb", "RS", "DPadUp", "DU", "DPadDown", "DD", "DPadLeft", "DL", "DPadRight", "DR" };
 		Array<int> all;
@@ -310,7 +317,7 @@ class GleanScreen : Actor
 		}
 	}
 
-	private static clearscope int Means(String command)
+	static clearscope int Means(String command)
 	{
 		if (command == "+jump") return GleanRun.RUN_Jump;
 		if (command == "+crouch") return GleanRun.RUN_Crouch;
@@ -392,9 +399,8 @@ extend class DoomPlayer
 			hopGhost = GleanGhost.Begin("hop");
 			if (hopGhost)
 			{
-				hopScreen = GleanScreen.Hang(hopGhost, (1096, -3404, 71), 262, 0.38);
-				hopScreen.shows[0] = "+jump";
-				hopScreen.shows[1] = "+crouch";
+				// (what he sees is in her eye: gyrolean_thought.zs)
+				TexMan.SetCameraToTexture(hopGhost, "GNCAM", 90);
 			}
 			hopLesson = 1;
 		}

@@ -287,7 +287,7 @@ class ArcadeSkin : Thinker
 
 	static clearscope String Double(Actor a)
 	{
-		if (!a || a.player || a.bDestroyed) return "";
+		if (!a || a.player || a.bDestroyed || a is "GleanSerpent" || a is "GleanSerpentPart") return "";		// (that one is what it is)
 		if (a.bCorpse && a.bIsMonster) return "FLO";
 		if (a.bIsMonster) return DoubleOf(a.GetClass());
 		if (a.bMissile && a.target && a.target.bIsMonster) return "ORB";
@@ -612,6 +612,7 @@ extend class DoomPlayer
 		static const Sound go[] = { "glean/ult1", "glean/ult2", "glean/ult3", "glean/ult4", "glean/ult5", "glean/ult6" };
 		A_StartSound(go[clamp(n, 1, 6) - 1], CHAN_AUTO, CHANF_DEFAULT, 1.);
 		hopPower = n;
+		BackUlt(n);
 		hopLevelUlts++;
 		ShowNote(5, 1);
 		hopDipping += 8 + 3 * n;

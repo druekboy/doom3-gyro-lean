@@ -453,9 +453,7 @@ open(f'{OUT}/modeldef.txt', 'w').write('// Gyro Lean: made by doom1/warehouse/ge
 # ---- the map: one hall, four walls. What stands in blocks is walled off, and the machines are put along the walls by gyrolean_hall.zs. The
 # roof is two sectors, one for each side of the ridge
 X0, X1 = -1480, 3500
-BL = [(X0+4, -88, -1380, 88), (X0+4, -HALF+4, 2250, -92), (X0+4, 92, 2250, HALF-4), (2254, -HALF+4, 3382, -490), (2254, 490, 3382, HALF-4), (3386, -HALF+4, X1-4, HALF-4), (2738, -46, 2776, 46),
-      (3272, -78, 3384, -46), (3272, 46, 3384, 78), (3350, -44, 3384, 44)]          # the last three: the giant. There is room in its belly
-MINE = ((3272, -78), (3272, 46), (3350, -44), (2738, -46))
+BL = [(X0+4, -88, -1380, 88), (X0+4, -HALF+4, 2250, -92), (X0+4, 92, 2250, 328), (X0+4, 332, 1000, HALF-4), (1580, 332, 2190, 392), (2100, 396, 2190, 417), (2100, 463, 2190, HALF-4), (1580, 508, 2096, HALF-4), (2254, -HALF+4, 3382, -490), (2330, 490, 3382, HALF-4), (3386, -HALF+4, X1-4, HALF-4), (3272, -78, 3384, 78), (2738, -46, 2776, 46)]
 V, Ld, Sd = [], [], []
 def ln(a, b, two, extra='', sec=None):
     i = len(V); V.extend((a, b)); s0 = len(Sd); k = sec if sec is not None else (0, 0) if (a[1]+b[1])/2 < 0 else (1, 1); Sd.append(f'sector = {k[0]};' if two else f'sector = {k[0]}; texturemiddle = "WHWALL";')
@@ -465,11 +463,11 @@ def cut(a, b, *k):          # nothing may cross the ridge
     if a[1]*b[1] < 0: t = a[1]/(a[1]-b[1]); c = (a[0]+(b[0]-a[0])*t, 0); ln(a, c, *k); ln(c, b, *k)
     else: ln(a, b, *k)
 for a, b in (((X0, -HALF), (X0, HALF)), ((X0, HALF), (X1, HALF)), ((X1, HALF), (X1, -HALF)), ((X1, -HALF), (X0, -HALF))): cut(a, b, False)
-ends = sorted([X0, X1, 3272]+[v for x0, y0, x1, y1 in BL if y0 < 0 < y1 for v in (x0, x1)])
+ends = sorted([X0, X1]+[v for x0, y0, x1, y1 in BL if y0 < 0 < y1 for v in (x0, x1)])
 for x0, y0, x1, y1 in BL:
-    for a, b in (((x0, y0), (x0, y1)), ((x0, y1), (x1, y1)), ((x1, y1), (x1, y0)), ((x1, y0), (x0, y0))): cut(a, b, True, ' blocking = true;'+(' id = 90;' if (x0, y0) not in MINE else ''))
+    for a, b in (((x0, y0), (x0, y1)), ((x0, y1), (x1, y1)), ((x1, y1), (x1, y0)), ((x1, y0), (x0, y0))): cut(a, b, True, ' blocking = true;'+(' id = 90;' if (x0, y0) not in ((3272, -78), (2738, -46)) else ''))
 for a, b in zip(ends[:-1], ends[1:]): ln((a, 0), (b, 0), True, '', (0, 1))          # the ridge (its right side looks south)
-cut((3272, -45.9), (3272, 45.9), True, ' blocking = true; id = 91;')          # its glass, until he has come through it
+ln((2146, 417), (2146, 463), True, ' blockmonsters = true; blockprojectiles = true; blocksight = true;')          # nobody follows you in here
 t = 'namespace = "zdoom";\n'+''.join(f'vertex {{ x = {a:.1f}; y = {b:.1f}; }}\n' for a, b in V)+'\n'.join(Ld)+'\n'+''.join(f'sidedef {{ {q} }}\n' for q in Sd)
 for k in (1, -1): t += f'sector {{ heightfloor = 0; heightceiling = {RIDGE}; texturefloor = "WHFLOOR"; textureceiling = "WHROOF"; lightlevel = 104; ceilingplane_a = 0.0; ceilingplane_b = {k*(RIDGE-EAVE)/HALF:.6f}; ceilingplane_c = -1.0; ceilingplane_d = {RIDGE:.1f}; }}\n'
 t += 'thing { x = -1240.0; y = 0.0; angle = 0; type = 1; skill1 = true; skill2 = true; skill3 = true; skill4 = true; skill5 = true; single = true; }\n'
