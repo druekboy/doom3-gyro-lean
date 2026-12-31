@@ -13,7 +13,7 @@ map GLWH "The warehouse"
 
 gameinfo
 {
-	addeventhandlers = "GleanXmasHandler", "GleanChainHandler", "GleanTearHandler", "GleanMoreHandler"
+	addeventhandlers = "GleanXmasHandler", "GleanChainHandler", "GleanTearHandler", "GleanMoreHandler", "GleanBuilder"
 	titlepage = "TITLEPIC"
 	creditpage = "CREDIT"
 	titlemusic = "$MUSIC_DM2TTL"

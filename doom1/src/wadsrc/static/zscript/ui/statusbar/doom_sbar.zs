@@ -55,7 +55,7 @@ class DoomStatusBar : BaseStatusBar
 			BeginStatusBar();
 			hopJolt = ArcadeJolt(TicFrac);
 			let him = DoomPlayer(CPlayer.mo);
-			double gone = him ? him.BarAway(TicFrac) : 0;		// (it sinks while you play at a machine)
+			double gone = GleanBuilder.IsBuilding() ? 1 : him ? him.BarAway(TicFrac) : 0;		// (it sinks while you play at a machine)
 			if (gone > 0) Screen.SetOffset(0, gone * Screen.GetHeight() * 0.34);
 			if (gone >= 1) {}
 			else if (glean_slimbar && screenblocks == 10 && !(automapactive && !viewactive)) DrawCarvedBar();

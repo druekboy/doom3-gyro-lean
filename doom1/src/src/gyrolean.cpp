@@ -9,6 +9,7 @@
 */
 #include <math.h>
 #include <algorithm>
+#include <vector>
 #include <chrono>
 #include <thread>
 #ifdef _WIN32
@@ -553,6 +554,12 @@ static void FirstLevel(int which, const char* map);
 CCMD(glean_first_level)
 {
 	FirstLevel(1, "E1M1");
+}
+
+// the room editor (gyrolean_build.zs): the warehouse, and nobody in it
+CCMD(glean_build)
+{
+	FirstLevel(4, "GLWH");
 }
 
 CCMD(glean_fists)
@@ -1303,6 +1310,55 @@ void GyroLean_Log()
 void GyroLean_LogEnd(int how)
 {
 	if (Logfile) Printf(PRINT_LOG, "Closed. (%d)\n", how);
+}
+
+// What stands in the warehouse is a list in a file next to the game. The editor writes it, and looks whether somebody else has: that way
+// two can work on the same room
+static int64_t layoutSeen = 0;
+static FString LayoutText(bool again)
+{
+	FString text;
+	const FString name = LogName("Warehouse.txt");
+	FILE* f = fopen(name.GetChars(), "rb");
+	if (!f) return text;
+	fseek(f, 0, SEEK_END);
+	const long size = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	if (size > 0 && size < 4000000)
+	{
+		std::vector<char> all(size);
+		const size_t got = fread(all.data(), 1, size, f);
+		// (not when it was written, but what is in it: a copy keeps its old date)
+		int64_t mark = 1469598103934665603LL;
+		for (size_t i = 0; i < got; i++) mark = int64_t((uint64_t(mark) ^ uint8_t(all[i])) * 1099511628211ULL);
+		if (again || mark != layoutSeen) text = FString(all.data(), got);
+		layoutSeen = mark;
+	}
+	fclose(f);
+	return text;
+}
+DEFINE_ACTION_FUNCTION(_DoomPlayer, LayoutRead)
+{
+	PARAM_PROLOGUE;
+	PARAM_BOOL(again);
+	ACTION_RETURN_STRING(LayoutText(again));
+}
+DEFINE_ACTION_FUNCTION(_DoomPlayer, LayoutWrite)
+{
+	PARAM_PROLOGUE;
+	PARAM_STRING(text);
+	const FString name = LogName("Warehouse.txt"), was = LogName("Warehouse (before).txt"), fresh = LogName("Warehouse.new");
+	FILE* f = fopen(fresh.GetChars(), "wb");
+	bool ok = f && fwrite(text.GetChars(), 1, text.Len(), f) == text.Len();
+	if (f && fclose(f)) ok = false;
+	if (ok)
+	{
+		remove(was.GetChars());
+		rename(name.GetChars(), was.GetChars());
+		ok = !rename(fresh.GetChars(), name.GetChars());
+		LayoutText(true);
+	}
+	ACTION_RETURN_BOOL(ok);
 }
 
 bool GyroLean_DeadInHall()

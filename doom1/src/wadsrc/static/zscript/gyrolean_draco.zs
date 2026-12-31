@@ -60,7 +60,7 @@ extend class DoomPlayer
 			hopHall.cloth.pitch = hopHall.cloth.roll = 0;
 			hopHall.cloth.alpha = 1;
 		}
-		for (int i = 0; i < hopHall.gate.Size(); i++) hopHall.gate[i].SetOrigin((2168, GleanHall.GAP_Y + (i ? 61 : -61), 0), false);
+		for (int i = 0; i < hopHall.gate.Size(); i++) hopHall.gate[i].SetOrigin(hopHall.gate[i].home, false);
 	}
 
 	private void Stage(int which)

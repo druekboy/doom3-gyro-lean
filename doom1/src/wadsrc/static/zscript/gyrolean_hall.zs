@@ -7,6 +7,8 @@ class WhCab : Actor
 	enum EGlass { GLASS_Hall, GLASS_Play, GLASS_Dark, GLASS_Game }
 	int glass, pressed;				// what is on it; tics that somebody has been leaning on it from inside
 	bool front, broken, plays;
+	bool isGate, wasDark;			// one of the two before the way behind the rows; its tube is out from the start
+	Vector3 home;
 	double tipTo, tipBy;
 
 	Default
@@ -279,11 +281,22 @@ class GleanHall : Thinker
 
 	private WhCab Cab(double x, double y, double z, double a, bool first, double size)
 	{
-		let c = WhCab(Actor.Spawn("WhCab", (x, y, z), NO_REPLACE));
+		int kind = random[Hall](0, 7);
+		return Machine(kind, (x, y, z), a, size, first, false, random[Hall](0, 9) < (first ? 1 : 4));
+	}
+
+	WhCab Machine(int kind, Vector3 at, double a, double size, bool first, bool isGate, bool dark)
+	{
+		let c = WhCab(Actor.Spawn("WhCab", at, NO_REPLACE));
 		c.angle = a;
-		c.frame = random[Hall](0, 7);
+		c.frame = kind;
 		c.scale = (size, size);
 		c.front = first;
+		c.wasDark = dark;
+		c.isGate = isGate;
+		c.home = at;
+		if (isOpen) c.bSolid = at.z < 1;
+		if (isGate) gate.Push(c);
 		if (first)
 		{
 			c.bShootable = true;
@@ -294,13 +307,13 @@ class GleanHall : Thinker
 			c.bNoInteraction = true;
 			piles.Push(c);
 		}
-		c.Show(random[Hall](0, 9) < (first ? 1 : 4) ? WhCab.GLASS_Dark : WhCab.GLASS_Play);
+		c.Show(dark ? WhCab.GLASS_Dark : WhCab.GLASS_Play);
 		return c;
 	}
 
 	// how high each of the eight is, where the next one stands on it; and how wide. (Its top falls off to the back: what stands there is sunk
 	// in a little, so that there is no light under it)
-	private static double Tall(WhCab c)
+	static clearscope double Tall(WhCab c)
 	{
 		static const double at[] = { 51.5, 56.4, 49.6, 59.2, 53.2, 61.6, 48.3, 54.9 };
 		return at[c.frame] * c.scale.y;
@@ -359,10 +372,75 @@ class GleanHall : Thinker
 		return p;
 	}
 
+	// ---- for the room editor (gyrolean_build.zs)
+	bool isOpen;			// no walls that you can't see: each machine stands in the way itself
+	void OpenUp()
+	{
+		if (isOpen) return;
+		isOpen = true;
+		let it = Level.CreateLineIDIterator(90);
+		int i;
+		while ((i = it.Next()) >= 0) Level.Lines[i].flags &= ~(Line.ML_BLOCKING | Line.ML_BLOCKMONSTERS);
+		let ti = ThinkerIterator.Create("WhCab");
+		WhCab c;
+		while (c = WhCab(ti.Next())) c.bSolid = c.pos.z < 1;
+	}
+
+	// it is a front one now, or it isn't any more
+	void Sort(WhCab c)
+	{
+		int i = front.Find(c), k = piles.Find(c);
+		if (i < front.Size()) front.Delete(i);
+		if (k < piles.Size()) piles.Delete(k);
+		c.bShootable = c.front;
+		if (c.front) front.Push(c);
+		else piles.Push(c);
+	}
+
+	void Gone(Actor a)
+	{
+		let c = WhCab(a);
+		if (c)
+		{
+			int i = front.Find(c);
+			if (i < front.Size()) front.Delete(i);
+			i = piles.Find(c);
+			if (i < piles.Size()) piles.Delete(i);
+			i = hall.Find(c);
+			if (i < hall.Size()) hall.Delete(i);
+			i = gate.Find(c);
+			if (i < gate.Size()) gate.Delete(i);
+		}
+		a.Destroy();
+	}
+
 	static GleanHall Build()
 	{
 		let h = new("GleanHall");
 		SetRandomSeed[Hall](1980);
+		// as somebody has arranged it, if somebody has
+		String list = DoomPlayer.LayoutRead(true);
+		if (list == "")
+		{
+			int lump = Wads.CheckNumForFullName("warehouse.txt");
+			if (lump >= 0) list = Wads.ReadLump(lump);
+		}
+		list.Replace("\r", "");
+		if (list.Left(9) == "Doom Zoom")
+		{
+			Array<String> lines;
+			list.Split(lines, "\n", TOK_SKIPEMPTY);
+			for (int i = 1; i < lines.Size(); i++) GleanLayout.Stand(h, lines[i]);
+			h.OpenUp();
+		}
+		else h.Stock();
+		h.Rest();
+		return h;
+	}
+
+	private void Stock()
+	{
+		let h = self;
 		// the long way in. Just before its end they are lower: there hangs the sign
 		h.Row(-1370, -92, 2130, -92, 90, 4);
 		h.Row(-1370, 92, 2130, 92, 270, 4);
@@ -381,13 +459,28 @@ class GleanHall : Thinker
 		// behind the rows there is a way through, pushed full from both sides; what you see there is mostly their backs
 		h.Row(1584, 392, 2190, 392, 90, 1, true);
 		h.Row(1584, 508, 2096, 508, 270, 1);
-		for (int i = 0; i < 2; i++) h.gate.Push(h.Cab(2168, GAP_Y + (i ? 61 : -61), 0, i ? 70 : 290, false, 1.05));
+		for (int i = 0; i < 2; i++) h.Machine(random[Hall](0, 7), (2168, GAP_Y + (i ? 61 : -61), 0), i ? 70 : 290, 1.05, false, true, false);
 		h.Stack(h.Cab(2170, 548, 0, 184, false, 1.05), 3, 200);
-		for (int i = 0; i < 3; i++) h.Prop("WhScratch", (2236 + i * 26, GAP_Y - 43 + i * 40, 0.4), 80 + i * 17);
 		// and there, a room between them
 		h.Row(1004, 340, 1004, 560, 0, 2);
 		h.Row(1010, 330, 1570, 330, 90, 1);
 		h.Stack(h.Cab(1604, 352, 0, 20, false, 1.05), 3, 200);
+		for (int i = 0; i < 110; i++)
+		{
+			double x = frandom[Hall](-1300, 3300), y = x < 2250 ? frandom[Hall](-84, 84) : frandom[Hall](-480, 480);
+			if (i % 9 == 4) { x = frandom[Hall](1020, 2140); y = frandom[Hall](400, 500); }
+			let d = Actor.Spawn("WhDust", (x, y, 0.1 + i * 0.003), NO_REPLACE);
+			d.frame = i % 3;
+			d.angle = frandom[Hall](0, 360);
+			d.alpha = frandom[Hall](0.25, 0.7);
+		}
+	}
+
+	// what stays where it is
+	private void Rest()
+	{
+		let h = self;
+		for (int i = 0; i < 3; i++) h.Prop("WhScratch", (2236 + i * 26, GAP_Y - 43 + i * 40, 0.4), 80 + i * 17);
 		// the roof
 		for (double x = SIGN_X - 240 * 15; x < 3300; x += 240) h.Prop("WhTruss", (x, 0, 0), 0).frame = x > 2600;
 		h.Prop("WhChain", (SIGN_X, 0, 0), 0);
@@ -412,15 +505,6 @@ class GleanHall : Thinker
 		h.pane.tint = Color(255, 176, 130, 255);
 		let far = h.Prop("WhStar", (DRACO_X + 18, DRACO_Y - 5, 236), 0);
 		far.scale = (1.6, 1.6);
-		for (int i = 0; i < 110; i++)
-		{
-			double x = frandom[Hall](-1300, 3300), y = x < 2250 ? frandom[Hall](-84, 84) : frandom[Hall](-480, 480);
-			if (i % 9 == 4) { x = frandom[Hall](1020, 2140); y = frandom[Hall](400, 500); }
-			let d = Actor.Spawn("WhDust", (x, y, 0.1 + i * 0.003), NO_REPLACE);
-			d.frame = i % 3;
-			d.angle = frandom[Hall](0, 360);
-			d.alpha = frandom[Hall](0.25, 0.7);
-		}
 		for (int i = 0; i < h.front.Size(); i++) if (h.front[i].pos.x > 2200) h.hall.Push(h.front[i]);
 		for (int i = 0; i < 14; i++) h.glows.Push(WhGlow(Actor.Spawn("WhGlow", (0, 0, -900), NO_REPLACE)));
 		h.lamp = WhGlow(Actor.Spawn("WhGlow", (DESK_X - 34, 0, 66), NO_REPLACE));
@@ -429,7 +513,6 @@ class GleanHall : Thinker
 		h.star = WhGlow(Actor.Spawn("WhGlow", (DRACO_X + 52, DRACO_Y - 18, 84), NO_REPLACE));
 		h.spill = WhGlow(Actor.Spawn("WhGlow", (GAP_X - 60, GAP_Y, 24), NO_REPLACE));
 		h.star.tint = h.spill.tint = Color(255, 255, 222, 164);
-		return h;
 	}
 
 	void All(int what, bool alsoDark = true)

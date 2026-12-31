@@ -465,7 +465,7 @@ def cut(a, b, *k):          # nothing may cross the ridge
 for a, b in (((X0, -HALF), (X0, HALF)), ((X0, HALF), (X1, HALF)), ((X1, HALF), (X1, -HALF)), ((X1, -HALF), (X0, -HALF))): cut(a, b, False)
 ends = sorted([X0, X1]+[v for x0, y0, x1, y1 in BL if y0 < 0 < y1 for v in (x0, x1)])
 for x0, y0, x1, y1 in BL:
-    for a, b in (((x0, y0), (x0, y1)), ((x0, y1), (x1, y1)), ((x1, y1), (x1, y0)), ((x1, y0), (x0, y0))): cut(a, b, True, ' blocking = true;')
+    for a, b in (((x0, y0), (x0, y1)), ((x0, y1), (x1, y1)), ((x1, y1), (x1, y0)), ((x1, y0), (x0, y0))): cut(a, b, True, ' blocking = true;'+(' id = 90;' if (x0, y0) not in ((3272, -78), (2738, -46)) else ''))
 for a, b in zip(ends[:-1], ends[1:]): ln((a, 0), (b, 0), True, '', (0, 1))          # the ridge (its right side looks south)
 ln((2146, 417), (2146, 463), True, ' blockmonsters = true; blockprojectiles = true; blocksight = true;')          # nobody follows you in here
 t = 'namespace = "zdoom";\n'+''.join(f'vertex {{ x = {a:.1f}; y = {b:.1f}; }}\n' for a, b in V)+'\n'.join(Ld)+'\n'+''.join(f'sidedef {{ {q} }}\n' for q in Sd)

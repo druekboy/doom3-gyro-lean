@@ -818,7 +818,12 @@ class GleanTearHandler : StaticEventHandler
 		mo.SceneClear();
 		if (Level.MapName ~== "GLWH")
 		{
-			mo.HallStart();
+			// (nobody plays: it is being rebuilt)
+			int what = glean_tutorial;
+			let cv = CVar.FindCVar('glean_tutorial');
+			if (cv && what == 4) cv.SetInt(0);
+			if (what == 4) GleanBuilder.Get().Begin(mo);
+			else mo.HallStart();
 			return;
 		}
 		bool ok;
