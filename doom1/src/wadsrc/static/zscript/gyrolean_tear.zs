@@ -115,6 +115,11 @@ extend class DoomPlayer
 	// before anybody has seen the buttons
 	void SceneButtons()
 	{
+		if (GleanBuilder.IsBuilding())
+		{
+			GleanBuilder.Get().Moves(self);
+			return;
+		}
 		if (!Plain()) return;
 		if (InHall() && hopScene != SCENE_Draco) GameButtons();
 		if (hopScene == SCENE_Draco) CoinButtons();

@@ -30,7 +30,6 @@ class GleanLayout play
 		let c = WhCab(a);
 		String s = String.Format("%s %.1f %.1f %.2f %.0f %.2f", Called(k), a.pos.x, a.pos.y, a.pos.z, (a.angle % 360 + 360) % 360, a.scale.x);
 		if (c && c.front) s = s .. " front";
-		if (c && c.isGate) s = s .. " gate";
 		if (c && c.wasDark) s = s .. " dark";
 		if (a is "WhDust") s = s .. String.Format(" %d %.2f", a.frame, a.alpha);
 		return s;
@@ -43,7 +42,7 @@ class GleanLayout play
 		{
 			let it = ThinkerIterator.Create(which[i]);
 			Actor a;
-			while (a = Actor(it.Next())) if (!a.bDestroyed && !(a is "WhCab" && WhCab(a).isPlug)) to.Push(a);
+			while (a = Actor(it.Next())) if (!a.bDestroyed) to.Push(a);
 		}
 	}
 
@@ -51,7 +50,7 @@ class GleanLayout play
 	{
 		Array<Actor> all;
 		All_(all);
-		String s = "Doom Zoom warehouse 1\n# kind  x  y  z  angle  size  [front] [gate] [dark]\n";
+		String s = "Doom Zoom warehouse 1\n# kind  x  y  z  angle  size  [front] [dark]\n";
 		for (int i = 0; i < all.Size(); i++) s = s .. Line_(all[i]) .. "\n";
 		return s;
 	}
@@ -68,21 +67,20 @@ class GleanLayout play
 		Vector3 at = (w[1].ToDouble(), w[2].ToDouble(), w[3].ToDouble());
 		double way = w[4].ToDouble(), size = w.Size() > 5 ? clamp(w[5].ToDouble(), 0.2, 4) : 1;
 		if (abs(at.x) > 6000 || abs(at.y) > 2000) return null;
-		bool front, gate, dark;
+		bool front, dark;
 		for (int i = 6; i < w.Size(); i++)
 		{
 			if (w[i] ~== "front") front = true;
-			if (w[i] ~== "gate") gate = true;
 			if (w[i] ~== "dark") dark = true;
 		}
-		return Make(h, k, at, way, size, front, gate, dark, w.Size() > 7 && k == 9 ? w[6].ToInt() : -1, w.Size() > 7 && k == 9 ? w[7].ToDouble() : 0.6);
+		return Make(h, k, at, way, size, front, dark, w.Size() > 7 && k == 9 ? w[6].ToInt() : -1, w.Size() > 7 && k == 9 ? w[7].ToDouble() : 0.6);
 	}
 
-	static Actor Make(GleanHall h, int k, Vector3 at, double way, double size, bool front, bool gate, bool dark, int look = -1, double seen = 0.6)
+	static Actor Make(GleanHall h, int k, Vector3 at, double way, double size, bool front, bool dark, int look = -1, double seen = 0.6)
 	{
 		if (k < MACHINES)
 		{
-			let c = h.Machine(k, at, way, size, front, gate, dark);
+			let c = h.Machine(k, at, way, size, front, dark);
 			return c;
 		}
 		class<Actor> what = k == 8 ? "WhWeb" : "WhDust";
@@ -141,7 +139,8 @@ class GleanBuilder : StaticEventHandler
 		mo.player.ReadyWeapon = null;
 		mo.player.PendingWeapon = WP_NOCHANGE;
 		mo.player.SetPsprite(PSP_WEAPON, null);
-		Note_("Fly with your movement keys, look where you want to go. H hides this list.");
+		DoomPlayer.LookFree(true);
+		Note_("Look around freely, up and down too. Space twice: fly or fall. H hides this list.");
 	}
 
 	private void Fly(DoomPlayer mo, bool flies)
@@ -150,11 +149,46 @@ class GleanBuilder : StaticEventHandler
 		mo.bNoGravity = flies;
 		mo.bNoClip = flies;
 		mo.player.cheats = flies ? mo.player.cheats | CF_FLY | CF_NOCLIP : mo.player.cheats & ~(CF_FLY | CF_NOCLIP);
-		if (!flies)
+		mo.vel.z = 0;
+	}
+
+	// Space twice: off the ground, and once more: you fall. In the air space takes you up, for as long as you hold it, and control down.
+	// On the ground it is a jump
+	int upTic;
+	bool upWas;
+	void Moves(DoomPlayer mo)
+	{
+		bool up = !!(mo.player.cmd.buttons & BT_JUMP), down = !!(mo.player.cmd.buttons & BT_CROUCH), fresh = up && !upWas;
+		upWas = up;
+		mo.player.cmd.buttons &= BT_SPEED;
+		mo.player.cmd.upmove = 0;
+		if (fresh)
 		{
-			mo.SetOrigin((mo.pos.xy, mo.floorz), false);
-			mo.vel = (0, 0, 0);
+			if (upTic > 0 && Level.maptime - upTic < 12)
+			{
+				Fly(mo, walks);
+				upTic = 0;
+				Note_(walks ? "You have your weight back. Space twice: fly" : "You fly: space goes up, control goes down. Space twice: fall");
+				mo.A_StartSound(walks ? "glean/cabstick" : "glean/cabbutton", CHAN_AUTO, CHANF_UI, 0.7);
+			}
+			else
+			{
+				upTic = Level.maptime;
+				if (walks && mo.pos.z <= mo.floorz + 0.5) mo.vel.z = 8;
+			}
 		}
+		if (!walks)
+		{
+			double want = up == down ? 0 : up ? 9 : -9;
+			mo.vel.z += (want - mo.vel.z) * 0.35;
+			if (abs(mo.vel.z) < 0.05) mo.vel.z = 0;
+			if (want < 0 && mo.pos.z < mo.floorz + 1) mo.vel.z = 0;
+			return;
+		}
+		// you have come down in the middle of a machine: it lets you out
+		bool stuck = !mo.TestMobjLocation();
+		mo.bNoClip = stuck;
+		mo.player.cheats = stuck ? mo.player.cheats | CF_NOCLIP : mo.player.cheats & ~CF_NOCLIP;
 	}
 
 	private void Deed(Actor who, String was)
@@ -297,7 +331,7 @@ class GleanBuilder : StaticEventHandler
 		if (held) PutDown(mo);
 		let c = WhCab(like);
 		if (like) kind = GleanLayout.KindOf(like);
-		let a = GleanLayout.Make(h, kind, hit, like ? like.angle : mo.angle + 180, like ? like.scale.x : 1, c ? c.front : false, false, c ? c.wasDark : false);
+		let a = GleanLayout.Make(h, kind, hit, like ? like.angle : mo.angle + 180, like ? like.scale.x : 1, c ? c.front : false, c ? c.wasDark : false);
 		Grab(mo, a, true);
 	}
 
@@ -425,6 +459,9 @@ class GleanBuilder : StaticEventHandler
 
 	override void WorldUnloaded(WorldEvent e)
 	{
+		if (isOn) DoomPlayer.LookFree(false);
+		upTic = 0;
+		upWas = false;
 		isOn = isDirty = false;
 		held = aimed = null;
 		deeds.Clear();
@@ -437,7 +474,7 @@ class GleanBuilder : StaticEventHandler
 		if (!isOn) return;
 		let mo = DoomPlayer(players[consoleplayer].mo);
 		if (!mo || !mo.hopHall) return;
-		mo.player.cmd.buttons = mo.player.cmd.buttons & (BT_JUMP | BT_CROUCH | BT_SPEED | BT_USE);
+		mo.player.cmd.buttons = mo.player.cmd.buttons & BT_SPEED;
 		mo.health = mo.player.health = 100;
 		aimed = null;
 		if (held) Carry(mo);
@@ -614,9 +651,9 @@ class GleanBuilder : StaticEventHandler
 		if (Level.maptime < noteTic + 210) Say_(14, 556, note, Font.CR_GOLD);
 		Say_(14, 10, isDirty ? "Room editor   * not saved" : "Room editor", isDirty ? Font.CR_ORANGE : Font.CR_GREEN);
 		if (hidesHelp) return;
-		static const String help[] = { "Left mouse", "grab, put down", "Right mouse", "a new one", "C or middle mouse", "a copy of this one", "Wheel", "turn it", "X or Delete", "throw it away", "Z", "undo", "+  -", "bigger, smaller", "Page up, down", "lift, lower", "T", "screen on or off", "R", "can be played or not", "Q  E", "choose the next new one", "G", "fall into place: on or off", "F", "walk or fly", "F5", "save", "L", "take what is in the file", "H", "hide this" };
-		Screen.Dim(0x000000, 0.62, int(6 * k), int(32 * k), int(372 * k), int(294 * k));
-		for (int i = 0; i < 16; i++)
+		static const String help[] = { "Left mouse", "grab, put down", "Right mouse", "a new one", "C or middle mouse", "a copy of this one", "Wheel", "turn it", "X or Delete", "throw it away", "Z", "undo", "+  -", "bigger, smaller", "Page up, down", "lift, lower", "T", "screen on or off", "R", "can be played or not", "Q  E", "choose the next new one", "G", "fall into place: on or off", "Space twice", "fly, or fall (F too)", "Space, control", "up, down while you fly", "F5", "save", "L", "take what is in the file", "H", "hide this" };
+		Screen.Dim(0x000000, 0.62, int(6 * k), int(32 * k), int(372 * k), int(312 * k));
+		for (int i = 0; i < 17; i++)
 		{
 			Say_(14, 36 + i * 18, help[i * 2], Font.CR_GOLD);
 			Say_(168, 36 + i * 18, help[i * 2 + 1], Font.CR_WHITE);

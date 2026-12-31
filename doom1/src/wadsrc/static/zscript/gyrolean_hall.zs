@@ -7,8 +7,7 @@ class WhCab : Actor
 	enum EGlass { GLASS_Hall, GLASS_Play, GLASS_Dark, GLASS_Game }
 	int glass, pressed;				// what is on it; tics that somebody has been leaning on it from inside
 	bool front, broken, plays;
-	bool isPlug;					// the one that keeps you out, the first time
-	bool isGate, wasDark;			// one of the two before the way behind the rows; its tube is out from the start
+	bool wasDark;					// its tube is out from the start
 	Vector3 home;
 	double tipTo, tipBy;
 
@@ -87,6 +86,7 @@ class WhSheet : WhProp { States { Spawn: WSHT A -1; Stop; } }
 class WhDesk : WhProp { States { Spawn: WDSK A -1; Stop; } }
 class WhScratch : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WSCR A -1; Stop; } }
 class WhStar : WhProp { Default { RenderStyle "Add"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPK A -1; Stop; } }
+class WhHalo : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT +FORCEXYBILLBOARD Scale 1.9; } States { Spawn: WHAL A -1; Stop; } }
 class WhCone : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WCON A -1; Stop; } }
 class WhPaint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WPNT A -1; Stop; } }
 class WhThrough : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT } States { Spawn: WTHR A -1; Stop; } }
@@ -249,27 +249,24 @@ class WhCoin : WhProp
 class GleanHall : Thinker
 {
 	const DESK_X = 2757.;
-	const DRACO_X = 1224.;
-	const DRACO_Y = 438.;
-	const DRACO_WAY = 340.;
-	const GAP_X = 2146.;			// between two machines: the way behind the rows
-	const GAP_Y = 440.;
-	const MOUTH_X = 1580.;			// ... and its other end
 	const SIGN_X = 2236.;
 	const BIG_X = 3362.;
+	const MOUTH_X = 3272.;			// its glass
+	// The one he guards hardest stands behind the one he scares you with: in the belly of the last machine
+	const DRACO_X = 3336.;
+	const DRACO_Y = 0.;
+	const DRACO_WAY = 180.;
 	Array<WhCab> front;				// those you can walk up to
 	Array<WhCab> hall;				// ... around the desk, that somebody can climb out of
 	WhBig big;						// the last machine, and the biggest. He fits into it
 	Array<WhCab> piles;				// the piles behind them
-	Array<WhCab> gate;				// what stands before the corner, left and right of the gap
 	Array<WhGlow> glows;
 	WhDesk desk;
 	WhDraco draco;
 	WhSheet cloth;
 	WhCone cone;
 	WhGlow star, spill, lamp, boss;
-	WhCord cord;					// (nobody mentions it)
-	WhGlint glint[2];
+	WhCord cord;
 	WhPaint paint;
 	WhThrough through;
 	WhSpirit spirit;
@@ -277,16 +274,16 @@ class GleanHall : Thinker
 	WhSignGlow signGlow;
 	int signTic;
 	bool signOn;
-	WhGlow pane, tip;
+	WhGlow pane;
 	int age;
 
 	private WhCab Cab(double x, double y, double z, double a, bool first, double size)
 	{
 		int kind = random[Hall](0, 7);
-		return Machine(kind, (x, y, z), a, size, first, false, random[Hall](0, 9) < (first ? 1 : 4));
+		return Machine(kind, (x, y, z), a, size, first, random[Hall](0, 9) < (first ? 1 : 4));
 	}
 
-	WhCab Machine(int kind, Vector3 at, double a, double size, bool first, bool isGate, bool dark)
+	WhCab Machine(int kind, Vector3 at, double a, double size, bool first, bool dark)
 	{
 		let c = WhCab(Actor.Spawn("WhCab", at, NO_REPLACE));
 		c.angle = a;
@@ -294,10 +291,8 @@ class GleanHall : Thinker
 		c.scale = (size, size);
 		c.front = first;
 		c.wasDark = dark;
-		c.isGate = isGate;
 		c.home = at;
 		if (isOpen) c.bSolid = at.z < 1;
-		if (isGate) gate.Push(c);
 		if (first)
 		{
 			c.bShootable = true;
@@ -409,8 +404,6 @@ class GleanHall : Thinker
 			if (i < piles.Size()) piles.Delete(i);
 			i = hall.Find(c);
 			if (i < hall.Size()) hall.Delete(i);
-			i = gate.Find(c);
-			if (i < gate.Size()) gate.Delete(i);
 		}
 		a.Destroy();
 	}
@@ -450,26 +443,16 @@ class GleanHall : Thinker
 		h.Row(-1380, -88, -1380, 88, 0, 2);
 		// the hall
 		h.Row(2250, -484, 2250, -236, 0, 2);
-		h.Row(2250, 236, 2250, 392, 0, 2);
+		h.Row(2250, 236, 2250, 484, 0, 2);
 		h.Row(2250, -236, 2250, -100, 0, 1, false, 1, 1);
 		h.Row(2250, 100, 2250, 236, 0, 1, false, 1, 1);
 		h.Row(2262, -490, 3380, -490, 90, 2);
-		h.Row(2336, 490, 3380, 490, 270, 2);
+		h.Row(2262, 490, 3380, 490, 270, 2);
 		h.Row(3386, -486, 3386, -88, 180, 2, false, 4, 1);
 		h.Row(3386, 88, 3386, 486, 180, 2, false, 4, 1);
-		// behind the rows there is a way through, pushed full from both sides; what you see there is mostly their backs
-		h.Row(1584, 392, 2190, 392, 90, 1, true);
-		h.Row(1584, 508, 2096, 508, 270, 1);
-		for (int i = 0; i < 2; i++) h.Machine(random[Hall](0, 7), (2168, GAP_Y + (i ? 61 : -61), 0), i ? 70 : 290, 1.05, false, true, false);
-		h.Stack(h.Cab(2170, 548, 0, 184, false, 1.05), 3, 200);
-		// and there, a room between them
-		h.Row(1004, 340, 1004, 560, 0, 2);
-		h.Row(1010, 330, 1570, 330, 90, 1);
-		h.Stack(h.Cab(1604, 352, 0, 20, false, 1.05), 3, 200);
 		for (int i = 0; i < 110; i++)
 		{
 			double x = frandom[Hall](-1300, 3300), y = x < 2250 ? frandom[Hall](-84, 84) : frandom[Hall](-480, 480);
-			if (i % 9 == 4) { x = frandom[Hall](1020, 2140); y = frandom[Hall](400, 500); }
 			let d = Actor.Spawn("WhDust", (x, y, 0.1 + i * 0.003), NO_REPLACE);
 			d.frame = i % 3;
 			d.angle = frandom[Hall](0, 360);
@@ -477,36 +460,29 @@ class GleanHall : Thinker
 		}
 	}
 
-	// The first time there is no way behind the rows: three of them stand there, shoulder to shoulder. When you wake up again, one of them
-	// has been pushed aside, and it has left scratches on the floor. (He says that he hasn't done it)
-	WhCab plug;
-	void ShutGate(bool shut)
+	// The first time its glass is whole, and nobody could guess what is behind it. He comes out of it, you die, and when you wake up again
+	// everything is as it was. Except for the hole: that one stays, and there is light in it
+	bool isHole;
+	void Hole(bool open)
 	{
-		if (!plug)
+		isHole = open;
+		big.frame = open ? 2 : 0;
+		WhProp mine[] = { draco, cloth, cone, paint, through, halo };
+		for (int i = 0; i < 6; i++) if (mine[i]) mine[i].bInvisible = !open;
+		let it = Level.CreateLineIDIterator(91);
+		int i;
+		while ((i = it.Next()) >= 0)
 		{
-			plug = Machine(4, (2168, GAP_Y, 0), 2, 1.08, false, false, true);
-			plug.isPlug = true;
-		}
-		plug.SetOrigin(shut ? (2168., GAP_Y, 0.) : (2214., GAP_Y + 74, 0.), false);
-		plug.angle = shut ? 2 : 236;
-		plug.home = plug.pos;
-		for (int i = 0; i < gate.Size(); i++) gate[i].SetOrigin(gate[i].home + (0, shut ? (gate[i].home.y > GAP_Y ? -26 : 26) : 0, 0), false);
-		for (int i = 0; i < scratches.Size(); i++) scratches[i].bInvisible = shut;
-		for (int i = 0; i < Level.lines.Size(); i++)
-		{
-			let l = Level.lines[i];
-			if (l.v1.p.x != GAP_X || l.v2.p.x != GAP_X || abs(l.v1.p.y - GAP_Y) > 40) continue;
-			if (shut) l.flags |= Line.ML_BLOCKING;
-			else l.flags &= ~Line.ML_BLOCKING;
+			if (open) Level.Lines[i].flags &= ~Line.ML_BLOCKING;
+			else Level.Lines[i].flags |= Line.ML_BLOCKING;
 		}
 	}
-	Array<WhProp> scratches;
+	WhHalo halo;
 
 	// what stays where it is
 	private void Rest()
 	{
 		let h = self;
-		for (int i = 0; i < 3; i++) h.scratches.Push(h.Prop("WhScratch", (2180 + i * 13, GAP_Y + 10 + i * 24, 0.4 + i * 0.1), 62 + i * 9));
 		// the roof
 		for (double x = SIGN_X - 240 * 15; x < 3300; x += 240) h.Prop("WhTruss", (x, 0, 0), 0).frame = x > 2600;
 		h.Prop("WhChain", (SIGN_X, 0, 0), 0);
@@ -519,27 +495,21 @@ class GleanHall : Thinker
 		h.draco = WhDraco(h.Prop("WhDraco", (DRACO_X, DRACO_Y, 0), DRACO_WAY));
 		Actor.Spawn("WhBlock", (DRACO_X, DRACO_Y, 0), NO_REPLACE);
 		h.cloth = WhSheet(h.Prop("WhSheet", (DRACO_X, DRACO_Y, 0), DRACO_WAY));
-		h.cone = WhCone(h.Prop("WhCone", (DRACO_X + 18, DRACO_Y - 5, 0.5), 0));
+		h.cone = WhCone(h.Prop("WhCone", (DRACO_X - 16, DRACO_Y, 0.5), 0));
 		h.paint = WhPaint(h.Prop("WhPaint", (DRACO_X, DRACO_Y, 0), DRACO_WAY));
 		h.through = WhThrough(h.Prop("WhThrough", (DRACO_X, DRACO_Y, 0), DRACO_WAY));
-		h.cord = WhCord(h.Prop("WhCord", (DRACO_X, DRACO_Y, 0), 0));
-		h.Prop("WhSocket", (DRACO_X - 70, 575.4, 0), 270);
-		for (int i = 0; i < 2; i++) h.glint[i] = WhGlint(h.Prop("WhGlint", (DRACO_X + 11.5 + (i ? 1.6 : -1.6), DRACO_Y + 70 + (i ? -0.6 : 0.6), i ? 4.2 : 1.8), 0));
-		h.pane = WhGlow(Actor.Spawn("WhGlow", (DRACO_X + 29, DRACO_Y - 10, 42), NO_REPLACE));
-		h.tip = WhGlow(Actor.Spawn("WhGlow", (DRACO_X + 20, DRACO_Y + 58, 16), NO_REPLACE));
-		h.tip.tint = Color(255, 255, 222, 164);
+		h.pane = WhGlow(Actor.Spawn("WhGlow", (DRACO_X - 29, DRACO_Y, 42), NO_REPLACE));
 		h.pane.tint = Color(255, 176, 130, 255);
-		let far = h.Prop("WhStar", (DRACO_X + 18, DRACO_Y - 5, 236), 0);
-		far.scale = (1.6, 1.6);
+		h.halo = WhHalo(h.Prop("WhHalo", (DRACO_X - 24, DRACO_Y, 70), 0));
 		for (int i = 0; i < h.front.Size(); i++) if (h.front[i].pos.x > 2200) h.hall.Push(h.front[i]);
 		for (int i = 0; i < 14; i++) h.glows.Push(WhGlow(Actor.Spawn("WhGlow", (0, 0, -900), NO_REPLACE)));
 		h.lamp = WhGlow(Actor.Spawn("WhGlow", (DESK_X - 34, 0, 66), NO_REPLACE));
 		h.boss = WhGlow(Actor.Spawn("WhGlow", (0, 0, -900), NO_REPLACE));
 		h.boss.tint = Color(255, 255, 70, 30);
-		h.star = WhGlow(Actor.Spawn("WhGlow", (DRACO_X + 52, DRACO_Y - 18, 84), NO_REPLACE));
-		h.spill = WhGlow(Actor.Spawn("WhGlow", (GAP_X - 60, GAP_Y, 24), NO_REPLACE));
-		h.star.tint = h.spill.tint = Color(255, 255, 222, 164);
-		h.ShutGate(false);
+		h.star = WhGlow(Actor.Spawn("WhGlow", (DRACO_X - 40, DRACO_Y, 84), NO_REPLACE));
+		h.spill = WhGlow(Actor.Spawn("WhGlow", (MOUTH_X - 70, 0, 30), NO_REPLACE));
+		h.star.tint = h.spill.tint = Color(255, 255, 196, 88);
+		h.Hole(false);
 	}
 
 	void All(int what, bool alsoDark = true)
@@ -586,7 +556,7 @@ class GleanHall : Thinker
 		bool on = mo.HallGlow();
 		for (int i = 0; i < glows.Size(); i++) glows[i].flicker = min(0.8, mo.hopCrack * 2.5);
 		// all of them are there, however far. Only those on the floor in the second row and further back, which nobody can see from over there, are not drawn
-		if (age % 9 == 1) for (int i = 0; i < piles.Size(); i++) if (piles[i].pos.z < 1 && piles[i].pos.x > -1400 && piles[i].pos.x < 3440) piles[i].bInvisible = mo.Distance2D(piles[i]) > 800 && gate.Find(piles[i]) == gate.Size();
+		if (age % 9 == 1) for (int i = 0; i < piles.Size(); i++) if (piles[i].pos.z < 1 && piles[i].pos.x > -1400 && piles[i].pos.x < 3440) piles[i].bInvisible = mo.Distance2D(piles[i]) > 800 ;
 		if (age % 5 == 1)
 		{
 			for (int i = 0; i < glows.Size(); i++) glows[i].want = 0;
@@ -634,17 +604,10 @@ class GleanHall : Thinker
 		// the star: it flickers until it is needed
 		double shine = mo.StarLight();
 		star.want = 250 * shine;
-		spill.want = min(1, shine) * (110 + 46 * mo.hopTries) * (mo.hopTries > 1 ? 1 : 0);
+		spill.want = isHole ? min(1, shine) * mo.LightReach() * 0.9 : 0;
+		if (!isHole) star.want = 0;
 		cone.alpha = clamp(shine, 0, 1.3) * 0.85;
-		// two bits of metal at the rim of it
-		for (int i = 0; i < 2; i++) if (glint[i])
-		{
-			double w = max(0, sin(age * 3.1 + i * 50)) ** 12, near_ = mo.Distance2D(glint[i]);
-			glint[i].alpha = cord.frame ? 0 : clamp(shine, 0, 1) * (0.35 + 0.65 * w);
-			double size = (0.22 + 0.4 * w) * (0.45 + min(near_, 400) / 260);
-			glint[i].scale = (size, size);
-		}
-		if (tip) tip.want = 46 * min(1.2, shine + 0.3);
+		halo.alpha = isHole ? clamp(shine, 0, 1.2) * (0.8 + 0.06 * sin(age * 3)) * clamp((mo.Distance2D(halo) - 40) / 320, 0.12, 1) : 0;
 		if (pane) pane.want = mo.hopScene != DoomPlayer.SCENE_Draco ? 0 : mo.hopStage == DoomPlayer.STAGE_See ? 90 * mo.hopWake : 96;
 		if (shine > 0.3 && mo.Distance2D(draco) < 600)
 		{
@@ -751,7 +714,7 @@ extend class DoomPlayer
 		hopPlaying = true;
 		Pane(PANE_Off);
 		hopHall = GleanHall.Build();
-		hopHall.ShutGate(hopTries <= 1);
+		hopHall.Hole(hopTries > 1);
 		hopHall.Bright(158);
 		hopTaped = true;			// no song in here, until they come
 		hopTapeRate = hopTapeGain = 0;
@@ -937,9 +900,19 @@ extend class DoomPlayer
 				static const class<Actor> who[] = { "Zombieman", "Zombieman", "DoomImp", "ShotgunGuy", "DoomImp", "Demon", "LostSoul", "Demon", "DoomImp", "ShotgunGuy", "Demon", "DoomImp" };
 				int from = int(k * 5);
 				if (SwarmCount() < SWARM_MOST) HallCrawl(who[min(11, random[Hall](from, from + 3 + int(k * 3)))], f < 200);
-				hopFightNext = f + int(again ? 80 - 66 * k : 34 - 24 * k);
+				hopFightNext = f + int(again ? 44 - 30 * k : 34 - 24 * k);
 			}
-			if (f > long_ || left == 0) hopFightEnd = f;
+			if (again)
+			{
+				// it doesn't end. Whoever wants to get out has to go through
+				LightThink();
+				if (left < 14 && f % 20 == 0)
+				{
+					let c = hopHall.hall[random[Hall](0, hopHall.hall.Size() - 1)];
+					if (!c.broken) c.Show(WhCab.GLASS_Hall);
+				}
+			}
+			else if (f > long_ || left == 0) hopFightEnd = f;
 			return;
 		}
 		// the last screen goes out
@@ -1156,8 +1129,7 @@ extend class DoomPlayer
 		}
 		hopHall.boss.want = 0;
 		hopHall.All(WhCab.GLASS_Hall);
-		hopHall.big.frame = 0;
-		hopHall.ShutGate(false);
+		hopHall.Hole(true);
 		hopHall.Bright(136);
 		SetOrigin((HALL_START_X, 0, floorz), false);
 		ClearInterpolation();
@@ -1220,7 +1192,7 @@ extend class DoomPlayer
 			}
 			break;
 		case 6:
-			if (pos.x < 2300 || !Quiet(hopTries == 2 ? 200 : 260)) break;		// they wait for you in the hall
+			if (pos.x < 2270 || hopSaying && !hopSaying.Over() || hopSayNext.Size()) break;		// they wait for you in the hall
 			Pane(PANE_Tremble);
 			A_StartSound("glean/press", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NONE, 0.8);
 			hopBeat = 7;
@@ -1228,28 +1200,53 @@ extend class DoomPlayer
 			break;
 		case 7:
 			if (hopSceneTic % 6 == 0) hopHall.hall[random[Hall](0, hopHall.hall.Size() - 1)].pressed = 40;
-			if (Quiet(120)) hopFightNext = 1;
+			if (++hopBeatWait > 34) hopFightNext = 1;
 			if (hopFightNext == 1) HallFight();
 			break;
 		}
 	}
 
-	int hopFound;			// how much of the far corner it has had to talk about, in all your tries
+	// How far her light reaches out of the hole. It is a little more with each time that you come
+	clearscope double LightReach() const { return min(200 + 46 * hopTries, 430); }
+	clearscope bool InHerLight(Actor a) const { return hopHall && hopHall.isHole && (a.pos.xy - (GleanHall.MOUTH_X, 0)).Length() < LightReach() - 40; }
+
+	// nothing of his can stand in it: it comes apart
+	private void LightThink()
+	{
+		let it = BlockThingsIterator.CreateFromPos(GleanHall.MOUTH_X, 0, 0, 200, 460, false);
+		Array<Actor> gone;
+		while (it.Next())
+		{
+			let a = it.thing;
+			if (a && a != self && a.bIsMonster && a.health > 0 && InHerLight(a)) gone.Push(a);
+		}
+		for (int i = 0; i < gone.Size(); i++) if (gone[i])
+		{
+			HallKill(gone[i]);
+			GleanArcade.Flare(gone[i].pos + (0, 0, 30), 2, 70, 9);
+			gone[i].ClearCounters();
+			gone[i].Destroy();
+		}
+	}
+
+	int hopFound;			// how much of what is in there it has had to talk about, in all your tries
 	private void HallSearch()
 	{
 		bool quiet = !hopSayNext.Size() && (!hopSaying || hopSaying.HasRead());
-		bool lanes = pos.y > 330 && pos.x < 2420;
-		if (hopFound == 0 && lanes && quiet) { Say(SAY_Quarter, true); hopFound = 1; hopFoundTic = 0; }
-		else if (hopFound == 1 && quiet && ++hopFoundTic > 90) { Say(SAY_Never, true); hopFound = 2; hopFoundTic = 0; }
-		else if (hopFound == 2 && quiet && ++hopFoundTic > 120) { Say(SAY_Coming, true); hopFound = 3; }
-		if (hopFound >= 1 && hopFound < 10 && pos.x < 2330 && pos.y > 360 && quiet) { Say(SAY_Nothing, true); hopFound = 10; hopFoundTic = 0; }
-		else if (hopFound == 10 && quiet && ++hopFoundTic > 60 && (pos.xy - (2230, GleanHall.GAP_Y)).Length() < 170) { Say(SAY_ComeOut, true); hopFound = 11; }
-		if (hopFound < 12 && pos.x < 2120 && pos.y > 390)
+		// the long way in. There is something golden at the end of it, and he would rather talk about something else
+		if (hopTries > 2 && hopFight <= 0)
 		{
-			Say(SAY_Broken, true);
-			hopFound = 12;
+			if (hopFound < 10 && pos.x > -700 && quiet && hopBeat > 5 && ++hopFoundTic > 60)
+			{
+				static const int line[] = { SAY_Quarter, SAY_Never, SAY_Coming };
+				if (hopFound < 3) Say(line[hopFound], true);
+				hopFound = hopFound < 3 ? hopFound + 1 : 10;
+				hopFoundTic = 0;
+			}
 		}
-		if (pos.x < GleanHall.MOUTH_X - 60 && pos.y > 330) DracoStart();
+		if (hopFound < 11 && hopBeat >= 5 && pos.x > 1300 && hopFight <= 0 && quiet) { Say(SAY_Nothing, true); hopFound = 11; hopFoundTic = 0; }
+		else if (hopFound == 11 && quiet && ++hopFoundTic > 40 && pos.x > 2000 && hopFight <= 0) { Say(SAY_ComeOut, true); hopFound = 12; }
+		if (InHerLight(self)) DracoStart();
 	}
 	int hopFoundTic;
 }

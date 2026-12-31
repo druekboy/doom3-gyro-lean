@@ -62,6 +62,7 @@ GLCVAR(Bool, glean_enabled, true)
 GLCVAR(Float, glean_mouse_yaw, 0.17578125f)
 GLCVAR(Float, glean_mouse_pitch, 0.17578125f)
 GLCVAR(Bool, glean_classic, true)				// no looking up and down, jumping or crouching; Doom aims at heights itself
+bool GyroLean_Looks = false;
 GLCVAR(Bool, glean_slidehop, true)				// jump, land in a slide, jump out of it: see DoomPlayer.MovePlayer
 // Carved status bar in the corners instead of the original one (DoomStatusBar.DrawCarvedBar)
 CUSTOM_CVAR(Bool, glean_slimbar, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
@@ -804,7 +805,7 @@ static void UpdateNeck(const FPad& pad, float dt, bool can)
 	{
 		float r = powf(std::clamp((m - dz) / (1 - dz), 0.f, 1.f), std::clamp<float>(glean_neck_curve, 1.f, 4.f)) / m;
 		tY = x * r * glean_neck_reach_h;
-		tP = glean_classic ? 0 : y * r * glean_neck_reach_v;
+		tP = glean_classic && !GyroLean_Looks ? 0 : y * r * glean_neck_reach_v;
 	}
 	float ad = 1 / (1 + 1 / (2 * (float)PI * dt));
 	gl.sVy += ((tY - gl.fY) / dt - gl.sVy) * ad;
@@ -1026,10 +1027,20 @@ DEFINE_ACTION_FUNCTION(_DoomPlayer, SecondRun)
 }
 
 // through the hole, into the warehouse: no melting, no list of what you have shot
+DEFINE_ACTION_FUNCTION(_DoomPlayer, LookFree)
+{
+	PARAM_PROLOGUE;
+	PARAM_BOOL(on);
+	GyroLean_Looks = on;
+	return 0;
+}
+
 DEFINE_ACTION_FUNCTION(_DoomPlayer, HallGo)
 {
+	PARAM_PROLOGUE;
+	PARAM_STRING(where);
 	NoWipe = 35;
-	primaryLevel->ChangeLevel("GLWH", 0, CHANGELEVEL_NOINTERMISSION, -1);
+	primaryLevel->ChangeLevel(where.GetChars(), 0, CHANGELEVEL_NOINTERMISSION, -1);
 	return 0;
 }
 
@@ -1423,7 +1434,7 @@ bool GyroLean_Event(event_t* ev)
 		const double down = -y, rx = x * cos(rot) + down * sin(rot), ry = down * cos(rot) - x * sin(rot);
 		static double restX = 0, restY = 0;
 		const double unit = 4294967296. / 360;
-		const double yaw = -rx * glean_mouse_yaw * unit + restX, pitch = glean_classic ? 0 : -ry * glean_mouse_pitch * unit + restY;
+		const double yaw = -rx * glean_mouse_yaw * unit + restX, pitch = glean_classic && !GyroLean_Looks ? 0 : -ry * glean_mouse_pitch * unit + restY;
 		const int iy = (int)llround(yaw), ip = (int)llround(pitch);
 		restX = yaw - iy;
 		restY = pitch - ip;

@@ -107,6 +107,7 @@ class DIntermissionController;
 
 EXTERN_CVAR(Bool, glean_classic)
 EXTERN_CVAR(Bool, glean_slidehop)
+extern bool GyroLean_Looks;			// for as long as a room is being built you may look up and down
 
 struct FLevelLocals
 {
@@ -861,6 +862,7 @@ public:
 
 	bool IsFreelookAllowed() const
 	{
+		if (GyroLean_Looks) return true;
 		if (glean_classic)		// Gyro Lean: Doom had none of this
 			return false;
 		if (dmflags & DF_NO_FREELOOK)

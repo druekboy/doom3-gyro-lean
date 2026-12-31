@@ -4,7 +4,8 @@
 extend class DoomPlayer
 {
 	native static void SecondRun(int which);	// level one from the start: 2 = with everything you can do, 3 = the way back
-	native static void HallGo();
+	native static void HallGo(String where = "GLWH");
+	native static void LookFree(bool on);		// for the room editor: Doom has no up and down
 	native static clearscope void DrawCoin(double x, double y, double cell, double radius, double nx, double ny, double nz, double roll, double time, bool dragon = false);
 
 	enum EStage { STAGE_None, STAGE_See, STAGE_Sheet, STAGE_Ask, STAGE_Help, STAGE_Insert, STAGE_One, STAGE_Two, STAGE_In }
@@ -15,8 +16,6 @@ extend class DoomPlayer
 	WhCoin hopCoin;					// the last one that fell; or the one on its way into the slot
 	int hopPurse;					// how many you hold
 	int hopPut;						// tics that it has been on its way into the slot
-	Line hopGap;					// what keeps them out
-	int hopGapWas;
 	double hopFlash;				// the light that takes you back, 0 to 1
 	double hopWake;					// how much of a picture its glass has, before it stays on
 	int hopCatch;					// tic at which it did
@@ -43,7 +42,6 @@ extend class DoomPlayer
 		if (hopCoin) hopCoin.Destroy();
 		hopCoin = null;
 		A_StopSound(CHAN_6);
-		if (hopGap) hopGap.flags = hopGapWas;
 		if (!hopHall) return;
 		hopHall.draco.A_StopSound(CHAN_BODY);
 		hopHall.draco.SetOrigin((GleanHall.DRACO_X, GleanHall.DRACO_Y, 0), false);
@@ -60,7 +58,6 @@ extend class DoomPlayer
 			hopHall.cloth.pitch = hopHall.cloth.roll = 0;
 			hopHall.cloth.alpha = 1;
 		}
-		for (int i = 0; i < hopHall.gate.Size(); i++) hopHall.gate[i].SetOrigin(hopHall.gate[i].home, false);
 	}
 
 	private void Stage(int which)
@@ -87,29 +84,13 @@ extend class DoomPlayer
 		hopHall.All(WhCab.GLASS_Hall);
 		hopHall.Bright(70);
 		Pane(PANE_Over);
-		if (!hopGap) for (int i = 0; i < Level.lines.Size(); i++) if (Level.lines[i].flags & Line.ML_BLOCKMONSTERS)
-		{
-			hopGap = Level.lines[i];
-			hopGapWas = hopGap.flags;
-		}
-		// out here it is quiet: whoever is in the hall has lost you
-		let it = ThinkerIterator.Create("GleanSwarmed", STAT_INVENTORY);
-		Inventory m;
-		Array<Actor> gone;
-		while (m = Inventory(it.Next())) if (m.owner) gone.Push(m.owner);
-		let ti = ThinkerIterator.Create("GleanCrawler");
-		Actor c;
-		while (c = Actor(ti.Next())) gone.Push(c);
-		for (int i = 0; i < gone.Size(); i++) if (gone[i])
-		{
-			gone[i].ClearCounters();
-			gone[i].Destroy();
-		}
+		hopFight = hopFightEnd = 0;
+		Say(SAY_Broken, true);
 		hopBig = null;
 	}
 
 	// Two of three are in. He has shouted, and that didn't help: now he throws whatever he has left, out of every glass there is
-	// around you. It is a lot, and there is nothing behind it
+	// there. It is a lot, and there is nothing behind it
 	const SPILL_AT = 196;
 	int hopPourNext;
 	private void Pour()
@@ -119,7 +100,7 @@ extend class DoomPlayer
 		{
 			Laugh("glean/panic", 62);
 			A_QuakeEx(4, 4, 4, 30, 0, 64, "", QF_SCALEDOWN);
-			for (int i = 0; i < hopHall.front.Size(); i++) if (!hopHall.front[i].broken && hopHall.front[i].Distance2D(self) < 900)
+			for (int i = 0; i < hopHall.front.Size(); i++) if (!hopHall.front[i].broken && hopHall.front[i].Distance2D(self) < 1100)
 			{
 				hopHall.front[i].Show(WhCab.GLASS_Hall);
 				hopHall.front[i].pressed = 30 + random[Hall](0, 40);
@@ -133,7 +114,7 @@ extend class DoomPlayer
 		{
 			let c = hopHall.front[i];
 			double d = Distance2D(c);
-			if (c.broken || d < 90 || d > 620 || c.pos.y < 280 || c.pos.x > 2200 || c.pressed > 0 && t > 80) continue;
+			if (c.broken || c.pos.x < 2300 || d < 90 || d > 760 || c.pressed > 0 && t > 80) continue;
 			ok.Push(c);
 			if (abs(deltaangle(angle, AngleTo(c))) < 50) ok.Push(c);		// sooner where you can see it
 		}
@@ -147,19 +128,22 @@ extend class DoomPlayer
 	// they come again when it is loud in here, right outside the gap; or when you go back to look for them
 	private void DracoCrowd()
 	{
+		// (what was still about when you stepped into the light goes out, one after the other; and nothing else gets in)
+		if (hopSceneTic < 130 && hopSceneTic % 3 == 0) Unmade();
 		bool back = hopStage != STAGE_In, pours = hopStage == STAGE_Two && hopStageTic > SPILL_AT && hopPut <= PUT_WAIT;
 		if (pours)
 		{
 			Pour();
 			return;
 		}
-		if (hopSceneTic % 14 || SwarmCount() >= 12 || back && pos.x < 2190) return;
+		if (back) LightThink();
+		if (hopSceneTic % 14 || SwarmCount() >= 12 || back && (hopSceneTic < 200 || InHerLight(self) || Distance2D(hopHall.draco) < 560)) return;
 		Array<WhCab> ok;
 		for (int i = 0; i < hopHall.front.Size(); i++)
 		{
 			let c = hopHall.front[i];
 			if (c.pressed > 0 || c.broken) continue;
-			if (back ? c.pos.x > 2200 : c.pos.y > 300 && c.pos.x > GleanHall.MOUTH_X && c.pos.x < 1900) ok.Push(c);
+			if (c.pos.x > 2300 && c.Distance2D(self) < 900) ok.Push(c);
 		}
 		if (ok.Size() == 0) return;
 		static const class<Actor> who[] = { "Zombieman", "DoomImp", "Demon", "ShotgunGuy", "DoomImp", "Demon" };
@@ -362,14 +346,8 @@ extend class DoomPlayer
 
 	private void GapOpen()
 	{
-		if (hopGap) hopGap.flags &= ~(Line.ML_BLOCKMONSTERS | Line.ML_BLOCKPROJECTILE | Line.ML_BLOCKSIGHT);
 		hopDoomed = true;
 		A_QuakeEx(5, 5, 5, 30, 0, 64, "", QF_SCALEDOWN);
-		for (int i = 0; i < hopHall.gate.Size(); i++)
-		{
-			hopHall.gate[i].tipTo = -84;
-			hopHall.gate[i].tipBy = -2;
-		}
 		// whoever stood closest is already in
 		let it = ThinkerIterator.Create("GleanSwarmed", STAT_INVENTORY);
 		Inventory m;
@@ -381,7 +359,7 @@ extend class DoomPlayer
 			if (n < 6 && a.radius < 32)
 			{
 				Vector3 was = a.pos;
-				a.SetOrigin((GleanHall.MOUTH_X - 60 - 62 * (n / 2), GleanHall.GAP_Y + (n % 2 ? 34 : -34), a.floorz), false);
+				a.SetOrigin((GleanHall.MOUTH_X - 130 - 62 * (n / 2), n % 2 ? 60 : -60, a.floorz), false);
 				if (!a.TestMobjLocation()) a.SetOrigin(was, false);
 				else
 				{
