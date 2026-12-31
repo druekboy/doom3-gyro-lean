@@ -49,9 +49,19 @@ HardwareShader PostProcess Scene
 HardwareShader PostProcess BeforeBloom
 {
 	Name "gleanblast"
-	Shader "shaders/glean/arcade.fp" 330
+	Shader "shaders/glean/blast.fp" 330
 	Texture DepthOf "*depth"
 	Texture Flames "graphics/glean/GNFRING.png"
+	Texture GrateL "BRNBIGL"
+	Texture GrateC "BRNBIGC"
+	Texture GrateR "BRNBIGR"
+	Texture Lamp "COLUA0"
+	Texture Candles "CBRAA0"
+	Texture Keg "BAR1A0"
+	Uniform float raise
+	Uniform vec3 keg1
+	Uniform vec3 keg2
+	Uniform vec3 keg3
 	Uniform float reach
 	Uniform float radius
 	Uniform float tick

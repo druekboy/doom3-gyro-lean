@@ -52,6 +52,7 @@ def stonework(right):
 def fall(body): near = body | np.roll(body, 1, 0) | np.roll(body, 2, 0); near[:2] = body[:2]; return 1-.50*gaussian_filter(near.astype(float), 1.5)
 def cut_in(o, m, q, right):
     l, fm, _ = stonework(right); body = m & (q != Fr); r = np.zeros_like(o); r[fm, :3] = up(l*fall(body))[fm]; r[fm, 3] = 255; r[body] = o[body]; return r
+def alone(o, m, q): o = o.copy(); o[~(m & (q != Fr))] = 0; return o          # golden she lies on clouds, and they move: only she
 def cut_toon(o, m, q, right, turn):          # in the ult the same stone is of light: violet, and color runs over whatever stands out
     l, fm, t = stonework(right); body = (o[..., 3] > 0) & ~(m & (q == Fr)); body |= m & (q != Fr); ink = (o[..., :3].astype(int).sum(-1) < 50) & ~(m & (q != Fr)); body &= ~(ink & ~grow(m & (q != Fr))); yy, xx = np.indices((H, W)); xx = xx+(280-W if right else 0); h = hue(xx/64.+yy/90.-turn)
     lev = np.floor(np.clip(t, 0, .999)*5)/4; V_ = np.array([(18, 7, 46), (40, 17, 98), (66, 30, 150), (92, 48, 196), (128, 84, 236)], float)[np.clip((t*5).astype(int), 0, 4)]; k = np.clip((t-.62)/.38, 0, 1)[..., None]; c = V_*(1-.75*k)+(h*.75+60)*.75*k; r = np.zeros_like(o); r[fm, :3] = np.clip(c*fall(body)[..., None]**.7, 0, 255)[fm]; r[fm, 3] = 255; e = fm & ~(np.roll(fm, 1, 0) & np.roll(fm, 1, 1) & np.roll(fm, -1, 1)); r[e, :3] = np.clip(h*.85+30, 0, 255)[e]; r[body] = o[body]; return r
@@ -73,9 +74,10 @@ if 's' in WHAT:
 if 'g' in WHAT:         # herself: gold and white. What she lies on stays stone
     from scipy.cluster.vq import kmeans2; ks = [f'{r}E{i}' for r in 'LR' for i in range(6)]+['LE6']+[f'LT{i}' for i in range(4)]; S = {k: small(f'{SRC}/G{k}.png', .9) for k in ks}; I_ = {k: ids(f'{SRC}/{k}_id.png') for k in ks}
     x = np.concatenate([np.clip(c*1.16, 0, 1)[m & (I_[k] != Fr)] for k, (c, m) in S.items()]); np.random.seed(2); sat = x[(x.max(1)-x.min(1)) > .5]; cc, _ = kmeans2(np.vstack([x, sat]), 40, minit='++', iter=25); v = np.concatenate([c.mean(-1)[m & (I_[k] == Fr)] for k, (c, m) in S.items()]); lo, hi = np.percentile(v, 2), np.percentile(v, 98.5)*1.25
+    MORE = {f'L5{i}': f'G5{i}' for i in range(4)} | {f'RC{i}': f'GC{i}' for i in range(4)} | {f'RT{i}': f'GT{i}' for i in range(3)}; S |= {k: small(f'{SRC}/G{k}.png', .9) for k in MORE}; I_ |= {k: ids(f'{SRC}/{k}_id.png') for k in MORE}
     for k, (c, m) in S.items():
         o, _ = stone(c, m, lo, hi, W if k[0] == 'R' else 0); q = I_[k]; z = m & (q != Fr); y = np.clip(c*1.16, 0, 1); g = cc[((y[..., None, :]-cc)**2).sum(-1).argmin(-1)]*255; g = g+(g-g.mean(-1, keepdims=True))*.15; o[z, :3] = np.clip(g, 0, 255)[z]
-        ed = z & (q != Ma) & (q != Bo) & grow(m & (q == Fr)); o[ed, :3] = (o[ed, :3]*.35).astype('uint8'); z = m & grow(q == Ir) & ((q != Bl) if k[:2] == 'LT' else True) & (k[:2] == 'LE' or k == 'LT3'); o[z, :3] = (236, 150, 20); z = m & (q == Bl) & grow(grow(q == Ir)) & (k[:2] != 'LE'); o[z, :3] = (24, 6, 4); z = m & (q == Ir); o[z, :3] = (255, 246, 150); o = cut_in(o, m, q, k[0] == 'R'); save(o, f'GH{k}')
+        ed = z & (q != Ma) & (q != Bo) & grow(m & (q == Fr)); o[ed, :3] = (o[ed, :3]*.35).astype('uint8'); z = m & grow(q == Ir) & ((q != Bl) if k[:2] == 'LT' else True) & (k[:2] == 'LE' or k == 'LT3'); o[z, :3] = (236, 150, 20); z = m & (q == Bl) & grow(grow(q == Ir)) & (k[:2] != 'LE'); o[z, :3] = (24, 6, 4); z = m & (q == Ir); o[z, :3] = (255, 246, 150); save(alone(o, m, q), f'GH{MORE.get(k, k)}')
 if 'w' in WHAT:         # across the open picture, once
     for i in range(8): c, m = small(f'/tmp/reel2/F{i}.png', .9, 132, 132); v = c.mean(-1)[m]; o, _ = stone(c, m, np.percentile(v, 3), np.percentile(v, 98)); save(o, f'GHSW{i}')
 if 'x' in WHAT:
@@ -130,7 +132,8 @@ def round_(golden):
                 e = m & (q == Ir); z = m & (q == Bl) & grow(grow(e)); o[z, :3] = pup; o[e, :3] = eye
                 if not golden and e.any(): pupil(o, e)
                 if z_ is sl:
-                    o = cut_in(o, m, q, r == 1)
+                    if k == 'S' and not golden: p_ = alone(o, m, q); save(asleep(p_, q, *lids) if r == 0 else p_, f'GKP{"LR"[r]}')          # what cracks off her
+                    o = alone(o, m, q) if golden else cut_in(o, m, q, r == 1)
                     if k == 'S' and r == 0: o = asleep(o, q, *lids)
                 part.append(o)
             o = np.concatenate(part if not r else part[::-1], 1); name = f'G{"J" if golden else "K"}{"LR"[r]}{k}'; save(o, name); tot += os.path.getsize(f'{G}/{name}.png'); n += 1

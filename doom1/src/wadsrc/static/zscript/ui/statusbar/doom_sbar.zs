@@ -1101,7 +1101,9 @@ class DoomStatusBar : BaseStatusBar
 		Fill(Color(255, 20, 9, 6), left + 21, 171, 37, 29);
 		let me_ = DoomPlayer(CPlayer.mo);
 		TextureID face = GetMugShot(5), grin = me_ && me_.health > 0 && me_.hopSaying && (me_.hopSaying.laughs || me_.hopCrack > 0.25) ? TexMan.CheckForTexture("STFEVL0", TexMan.Type_Any) : face;
-		DrawTexture(grin.IsValid() ? grin : face, (left + 23, 170), DI_ITEM_OFFSETS);		// it laughs with your face
+		if (grin.IsValid()) face = grin;		// it laughs with your face
+		if (me_ && me_.hopHeavy > 0 && me_.hopScene != DoomPlayer.SCENE_None && me_.hopScene != DoomPlayer.SCENE_Rewind) FaceDrained(me_, face, left + 23, 170);
+		else DrawTexture(face, (left + 23, 170), DI_ITEM_OFFSETS);
 		DrawMeter(left + 66, CPlayer.health, "GleanRed");
 		let armor = BasicArmor(CPlayer.mo.FindInventory("BasicArmor", true));
 		if (armor && armor.SavePercent >= 0.5) DrawMeter(left + 89, armor.Amount, "GleanBlue");

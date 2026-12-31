@@ -84,7 +84,6 @@ extend class DoomPlayer
 		SceneSet(SCENE_Draco);
 		hopDoomed = false;
 		hopTapeRate = 0;
-		hopPoured = 0;
 		Stage(STAGE_See);
 		hopHall.All(WhCab.GLASS_Hall);
 		hopHall.Bright(70);
@@ -113,13 +112,11 @@ extend class DoomPlayer
 	// Two of three are in. He has shouted, and that didn't help: now he throws whatever he has left, out of every glass there is
 	// around you. It is a lot, and there is nothing behind it
 	const SPILL_AT = 196;
-	const POUR_MOST = 2;			// so many at once ...
-	const POUR_ALL = 5;				// ... so many altogether ...
-	const POUR_WAIT = 90;			// ... and so long from one to the next
-	int hopPourNext, hopPoured;
+	const POUR_MOST = 16;			// so many at once
+	int hopPourNext;
 	private void Pour()
 	{
-		int t = hopStageTic - SPILL_AT;
+		int t = hopStage == STAGE_In ? 999 : hopStageTic - SPILL_AT;
 		if (t == 1)
 		{
 			Laugh("glean/panic", 62);
@@ -130,10 +127,9 @@ extend class DoomPlayer
 				hopHall.front[i].pressed = 30 + random[Hall](0, 40);
 			}
 		}
-		// It isn't much: he has nothing left. (There is something better to look at in here)
-		if (t < 40 || hopPoured >= POUR_ALL || Level.maptime < hopPourNext || SwarmCount() >= POUR_MOST) return;
-		hopPourNext = Level.maptime + POUR_WAIT;
-		hopPoured++;
+		// one, and another, and soon there is no counting them. It doesn't help him: see Pulse
+		if (t < 18 || Level.maptime < hopPourNext || SwarmCount() >= POUR_MOST) return;
+		hopPourNext = Level.maptime + max(7, 24 - (t - 18) / 8);
 		Array<WhCab> ok;
 		for (int i = 0; i < hopHall.front.Size(); i++)
 		{
@@ -146,14 +142,19 @@ extend class DoomPlayer
 		if (ok.Size() == 0) return;
 		let c = ok[random[Hall](0, ok.Size() - 1)];
 		c.Show(WhCab.GLASS_Hall);
-		GleanCrawler.Begin(c, "Zombieman").weak = true;
+		static const class<Actor> who[] = { "Zombieman", "DoomImp", "ShotgunGuy", "DoomImp", "Demon", "LostSoul", "Demon", "ShotgunGuy" };
+		GleanCrawler.Begin(c, who[random[Hall](0, 7)]);
 	}
 
 	// they come again when it is loud in here, right outside the gap; or when you go back to look for them
 	private void DracoCrowd()
 	{
-		// with the third coin in there is nobody but you and her
-		if (hopStage == STAGE_In) return;
+		// with the third coin in it is quiet, for as long as nothing happens. And then he sends whoever he can
+		if (hopStage == STAGE_In)
+		{
+			if (!hopOut && hopStageTic > SURGE_AT + 6 && hopStageTic % 11 == 0) Pour();
+			return;
+		}
 		bool pours = hopStage == STAGE_Two && hopStageTic > SPILL_AT && hopPut <= PUT_WAIT;
 		if (pours)
 		{
@@ -461,6 +462,112 @@ extend class DoomPlayer
 		for (int i = 0; i < hopHall.front.Size(); i++) if (hopHall.front[i].Distance2D(hopHall.draco) < 800 && random[HallFx](0, 9) < 5 * hard) hopHall.front[i].pressed = 20;
 	}
 
+	// ---- What is in there doesn't let anybody near it, or near you. Every beat of it is a wall that goes through the room: it throws them back to
+	// where they came from, and most of them don't survive that. You don't have to do anything. Watch
+	const PULSE_FAR = 760.;
+	const PULSE_EVERY = 58;			// so many tics from one to the next, with two coins in it
+	const PULSE_RISES = 30;			// ... and with three
+	int hopPulse;
+	private void PulseThink()
+	{
+		bool two = hopStage == STAGE_Two && hopStageTic > SPILL_AT + 30, three = hopStage == STAGE_In && hopStageTic >= SURGE_AT;
+		if (!two && !three || Level.maptime < hopPulse) return;
+		hopPulse = Level.maptime + (three ? PULSE_RISES : PULSE_EVERY);
+		Pulse(three ? 1 : 0.6);
+	}
+	private void Pulse(double hard)
+	{
+		Vector2 from = hopHall.draco.pos.xy;
+		Shock(0.35 + 0.4 * hard);
+		Lash();
+		hopHall.draco.A_StartSound("glean/pulse", CHAN_AUTO, CHANF_DEFAULT, min(1, 0.7 + 0.3 * hard), 0.3, frandom[HallFx](0.95, 1.05) + (hard < 1 ? 0.1 : 0));
+		hopPulseTic = Level.maptime;
+		hopPulseHard = hard;
+		let it = ThinkerIterator.Create("GleanSwarmed", STAT_INVENTORY);
+		Inventory i;
+		Array<Actor> all;
+		while (i = Inventory(it.Next())) if (i.owner && i.owner.health > 0 && i.owner != hopBig) all.Push(i.owner);
+		int cries = 0;
+		for (int k = 0; k < all.Size(); k++)
+		{
+			let m = all[k];
+			Vector2 off = m.pos.xy - from;
+			double d = max(1, off.Length());
+			if (d > PULSE_FAR * max(1, hard)) continue;
+			double near_ = clamp(1.25 - d / PULSE_FAR, 0.25, 1);
+			m.vel.xy = off / d * (9 + 13 * hard) * near_;
+			m.vel.z += 2 + 4 * near_ * hard;
+			GleanArcade.Bits(m.pos + (0, 0, m.height * 0.5), 3, 4, 3, 8, 16, 4);
+			if (cries++ < 3) m.A_StartSound(m.PainSound, CHAN_VOICE, CHANF_DEFAULT, 0.6, ATTN_NORM, 1.1);
+			m.DamageMobj(hopHall.draco, self, hard > 1.5 ? 4000 : int((34 + 46 * hard) * near_), 'Draco');
+		}
+		// and what they have thrown
+		let ti = ThinkerIterator.Create("Actor", STAT_DEFAULT);
+		Actor a;
+		Array<Actor> gone;
+		while (a = Actor(ti.Next())) if (a.bMissile && a.target && a.target != self && (a.pos.xy - from).Length() < PULSE_FAR) gone.Push(a);
+		for (int k = 0; k < gone.Size(); k++)
+		{
+			GleanArcade.Bits(gone[k].pos, 3, 3, 2, 3, 14, 3);
+			gone[k].Destroy();
+		}
+		// the wall itself: a ring over the floor, and one that stands in the air
+		FSpawnParticleParams p;
+		p.style = STYLE_Add;
+		p.flags = SPF_FULLBRIGHT;
+		p.startalpha = 1;
+		p.lifetime = 26;
+		p.fadestep = 1 / 26.;
+		double fast = 20 + 9 * hard;
+		for (int k = 0; k < 150; k++)
+		{
+			double way = k * 2.4 + frandom[HallFx](-1, 1);
+			p.color1 = k % 4 ? (k % 2 ? 0xffc040 : 0xff9020) : 0xfff4c8;
+			p.size = frandom[HallFx](4, 8) * (0.7 + 0.5 * hard);
+			p.pos = (from + AngleToVector(way, 18), 3 + (k % 3) * (k % 3) * 9 + frandom[HallFx](0, 5));
+			p.vel = (AngleToVector(way, fast * frandom[HallFx](0.97, 1.02)), 0);
+			Level.SpawnParticle(p);
+		}
+	}
+	int hopPulseTic;
+	double hopPulseHard;
+
+	// ---- And while she comes out of the glass he has nobody left but himself. You hear him before you see him: he comes down the aisle,
+	// against every beat of it, and he has nearly got you when time stops
+	const CYBER_X = 1960.;
+	private void CyberComes()
+	{
+		if (hopStage != STAGE_In || !hopOut) return;
+		if (!hopBig)
+		{
+			if (hopStageTic != hopOut + 2) return;
+			let m = Spawn("Cyberdemon", (CYBER_X, GleanHall.GAP_Y + 8, 0), NO_REPLACE);
+			if (!m) return;
+			m.ClearCounters();
+			m.bNoInfighting = m.bInvulnerable = m.bNoPain = true;
+			m.target = self;
+			m.angle = 180;
+			if (m.SeeState) m.SetState(m.SeeState);
+			hopBig = m;
+			m.A_StartSound("glean/roar", CHAN_AUTO, CHANF_DEFAULT, 1, 0.2, 0.75);
+			return;
+		}
+		// (he doesn't look for a way. He comes)
+		int t = hopStageTic - hopOut;
+		double push = Level.maptime - hopPulseTic < 9 ? 7 * (1 - (Level.maptime - hopPulseTic) / 9.) : 0;
+		Vector2 to = (max(DRACO_NEAR, hopBig.pos.x - 6.4 + push), hopBig.pos.y);
+		hopBig.SetOrigin((to, 0), true);
+		hopBig.vel = (0, 0, 0);
+		hopBig.A_SetAngle(hopBig.AngleTo(self), SPF_INTERPOLATE);
+		if (t % 15 == 0)
+		{
+			hopBig.A_StartSound("cyber/hoof", CHAN_BODY, CHANF_DEFAULT, 1, 0.25);
+			A_QuakeEx(3, 3, 3, 9, 0, 64, "", QF_SCALEDOWN);
+		}
+		if (push > 5) GleanArcade.Bits(hopBig.pos + (-30, 0, 60), 6, 5, 5, 30, 18, 5);
+	}
+	const DRACO_NEAR = 1430.;
+
 	// a crooked spark, from it to the floor, the wall, the roof
 	private void Arc()
 	{
@@ -556,6 +663,8 @@ extend class DoomPlayer
 		HallSteps();
 		DracoCrowd();
 		ChargeThink();
+		PulseThink();
+		CyberComes();
 		switch (hopStage)
 		{
 		case STAGE_See:
@@ -685,7 +794,7 @@ extend class DoomPlayer
 			{
 				hopWake = 0.3 + 0.6 * close;
 				hopTick = t + random[HallFx](5, 12) + int(26 * (1 - close) * frandom[HallFx](0.5, 1.4));
-				hopHall.draco.A_StartSound("glean/tubetick", CHAN_BODY, CHANF_DEFAULT, 0.35 + 0.5 * close, 0.6, frandom[HallFx](0.88, 1.1));
+				hopHall.draco.A_StartSound("glean/neon", CHAN_BODY, CHANF_DEFAULT, 0.3 + 0.4 * close, 0.6, frandom[HallFx](0.9, 1.1));
 			}
 		}
 		if (hopHall.through) hopHall.through.alpha = hopWake * 0.6;
@@ -795,7 +904,12 @@ extend class DoomPlayer
 		if (t > 74 && t % 9 == 0) Shock(0.5 + min(0.5, (t - 74) / 160.));
 		if (hopStageBeat < 3) return;
 		int left = hopSaying ? hopSaying.at[2] + 14 - hopSaying.tic : 0;
-		if (!hopOut) hopOut = hopStageTic;
+		if (!hopOut)
+		{
+			// she is out of the glass, and there is not one of them left. Only what he had kept back
+			hopOut = hopStageTic;
+			Pulse(2);
+		}
 		left = max(left, 96 - (hopStageTic - hopOut));		// she takes her time, whatever he shouts
 		if (left == 24)
 		{
@@ -1147,27 +1261,27 @@ class GleanPanes ui
 	{
 		let c = TexMan.GetCanvas("GNDESK");
 		if (!c) return;
-		c.Clear(0, 0, 96, 72, 0xff060608);
+		c.Clear(0, 0, 384, 288, 0xff060608);
 		if (mo.hopDesk == DoomPlayer.DESK_Off && !leaves)
 		{
-			Tube(c, 96, 72, 6, false);		// off
+			Tube(c, 384, 288, 24, false);		// off
 			return;
 		}
 		int t = Level.maptime - mo.hopDeskTic;
-		if (leaves || mo.hopDesk == DoomPlayer.DESK_Demo) GleanDemo.Draw(c, 6, 6, 84, 60, leaves ? Level.maptime + GleanDemo.TITLE : t);
+		if (leaves || mo.hopDesk == DoomPlayer.DESK_Demo) GleanDemo.Draw(c, 24, 24, 336, 240, leaves ? Level.maptime + GleanDemo.TITLE : t);
 		else
 		{
-			let room = Tex("GNCAM");
-			if (room.IsValid()) for (int i = 0; i < 2; i++) c.DrawTexture(room, false, 6, 6, DTA_TopLeft, true, DTA_DestWidthF, 84., DTA_DestHeightF, 60., DTA_Alpha, i ? 0.7 : 1., DTA_LegacyRenderStyle, i ? STYLE_Add : STYLE_Normal);
+			let room = Tex("GNROOM");
+			if (room.IsValid()) for (int i = 0; i < 2; i++) c.DrawTexture(room, false, 24, 24, DTA_TopLeft, true, DTA_DestWidthF, 336., DTA_DestHeightF, 240., DTA_Alpha, i ? 0.7 : 1., DTA_LegacyRenderStyle, i ? STYLE_Add : STYLE_Normal);
 			// it cuts over, and at the end it breaks
 			double bad = mo.hopDesk == DoomPlayer.DESK_Live ? max(0, 1 - t / 9.) : mo.hopDesk == DoomPlayer.DESK_Breaks ? min(0.8, 0.12 + t / 110.) : Level.maptime / 3 * 7919 % 97 < 5 ? 0.12 : 0;
 			for (int i = 0; i < int(bad * 60); i++)
 			{
-				int x = random[PaneUi](4, 80), y = random[PaneUi](6, 65), g = random[PaneUi](30, 220);
-				c.Clear(x, y, x + random[PaneUi](2, 26), y + random[PaneUi](1, 2), Color(255, g, g, g));
+				int x = random[PaneUi](16, 320), y = random[PaneUi](24, 260), g = random[PaneUi](30, 220);
+				c.Clear(x, y, x + random[PaneUi](8, 104), y + random[PaneUi](2, 7), Color(255, g, g, g));
 			}
 		}
-		Tube(c, 96, 72, 6);
+		Tube(c, 384, 288, 24);
 	}
 
 	// dark like all of them. But it asks

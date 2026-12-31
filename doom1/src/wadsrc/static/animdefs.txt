@@ -430,4 +430,5 @@ canvastexture GNBIG 320 200
 canvastexture GNDRACO 192 192
 canvastexture GNSIDE 500 464
 canvastexture GNDOOR 64 72
-canvastexture GNDESK 96 72
+canvastexture GNDESK 384 288
+cameratexture GNROOM 672 480

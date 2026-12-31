@@ -318,8 +318,23 @@ d = Mesh(); W1, W2 = (0, 0, .5, .5), (.5, 0, 1, .5)
 boxm(d, -16, 26, -34, 16, 29, 34, 'w'); [boxm(d, a, 0, b, a+3, 26, b+3, 'w') for a in (-15, 12) for b in (-33, 30)]; boxm(d, 2, 10, -33, 15, 26, -14, 'w')
 boxm(d, -10, 29, -17, 13, 34, 17, 'c'); boxm(d, -9, 34, -15, 14, 59, 15, 'c'); boxm(d, -15.5, 29, -11, -9.5, 30.6, 11, 'k'); boxm(d, -14, 29, 19, -10, 30.5, 22, 'c')
 crt(d, lambda t, s_: (-9.2, 36+20.6*t, 13.2*(1-2*s_)), (-1, 0, 0), 1.3, 1)
-c_ = lambda x, z: (x-34, z); boxm(d, -46, 15, -9, -29, 17, 9, 'w'); boxm(d, -47, 17, -9, -45, 40, 9, 'w'); [boxm(d, a, 0, b, a+2, 15, b+2, 'w') for a in (-46, -31) for b in (-9, 7)]
-d.save(f'{OUT}/models/wh/desk.obj', lambda x, y, z: (x, y, z), dict(w='models/wh/wood.png', c='models/wh/beige.png', k='models/wh/keys.png', glass='GNDESK'))
+# (the chair stands a little way off, so that you can get in between from the side. WhChair in gyrolean_hall.zs is what you bump into)
+CH = -14; boxm(d, CH-46, 15, -9, CH-29, 17, 9, 'w'); boxm(d, CH-47, 17, -9, CH-45, 40, 9, 'w'); [boxm(d, CH+a, 0, b, CH+a+2, 15, b+2, 'w') for a in (-46, -31) for b in (-9, 7)]
+# the mouse has two buttons, and a wire: over the desk, round the corner of the case, and in at its side
+boxm(d, -14, 30.5, 19.2, -11.6, 31.1, 20.4, 'c'); boxm(d, -14, 30.5, 20.6, -11.6, 31.1, 21.8, 'c'); boxm(d, -11.3, 30.5, 19.3, -10.2, 31.3, 21.7, 'c')
+def wire(m, P, r=.38, k=6):
+    P = np.array(P, float); Q = []
+    for i in range(len(P)-1):
+        a, b, c, e = P[max(i-1, 0)], P[i], P[i+1], P[min(i+2, len(P)-1)]
+        for t in np.arange(0, 1, .2): Q.append(.5*(2*b+(c-a)*t+(2*a-5*b+4*c-e)*t*t+(3*b-a-3*c+e)*t**3))
+    Q.append(P[-1]); R_ = []
+    for i, q in enumerate(Q): d_ = Q[min(i+1, len(Q)-1)]-Q[max(i-1, 0)]; d_ /= np.linalg.norm(d_); u = np.cross(d_, (0, 1, 0)); u /= np.linalg.norm(u)+1e-9; v = np.cross(u, d_); R_.append([tuple(q+r*(math.cos(6.2832*j/k)*u+math.sin(6.2832*j/k)*v)) for j in range(k)])
+    for i in range(len(R_)-1):
+        for j in range(k): q = [R_[i][j], R_[i+1][j], R_[i+1][(j+1) % k], R_[i][(j+1) % k]]; t = [(j/k, 0), (j/k, 1), ((j+1)/k, 1), ((j+1)/k, 0)]; m.quad(q, t, 'l'); m.quad(q[::-1], t[::-1], 'l')
+wire(d, [(-10.2, 30, 20.5), (-7.5, 29.6, 20.2), (-4.5, 29.4, 22.6), (-1, 29.4, 25.4), (3, 29.4, 24.2), (5, 29.4, 21.2), (8, 29.5, 20.6), (9.6, 30.6, 19.0), (9.2, 31.2, 16.8)])
+wire(d, [(-9.6, 29.8, 4), (-10.6, 30.4, 6.5), (-10.6, 31, 9), (-9.8, 31.2, 10)])
+d.save(f'{OUT}/models/wh/desk.obj', lambda x, y, z: (x, y, z), dict(w='models/wh/wood.png', c='models/wh/beige.png', k='models/wh/keys.png', l='models/wh/wire.png', glass='GNDESK'))
+w_ = np.full((8, 8, 3), (24, 23, 26)); w_[:, 2:4] = (74, 72, 78); w_[:, 6:] = (12, 11, 13); Image.fromarray(w_.astype(np.uint8)).save(f'{OUT}/models/wh/wire.png')
 yy, xx = np.mgrid[0:64, 0:64]; w_ = np.array((104, 70, 42.))*(.66+.5*noise(64, 64, 9)+.14*np.sin(yy/2.2+noise(64, 64, 14)*9))[..., None]; Image.fromarray(quant(np.clip(w_, 0, 255), 24).astype(np.uint8)).save(f'{OUT}/models/wh/wood.png')
 b_ = np.array((196, 184, 152.))*(.72+.4*noise(64, 64, 11))[..., None]; b_[50:52, 8:56] = (70, 64, 52); b_[44:47, 40:54] = (60, 56, 48); b_[45, 50:52] = (60, 220, 80); b_[:2] *= 1.12; b_[-2:] *= .6; b_[:, :2] *= .8; Image.fromarray(quant(np.clip(b_, 0, 255), 28).astype(np.uint8)).save(f'{OUT}/models/wh/beige.png')
 k_ = np.full((64, 64, 3), (150, 140, 116.)); k_[(yy % 9 > 1) & (xx % 6 > 0) & (yy > 6) & (yy < 58)] = (206, 196, 166); Image.fromarray(k_.astype(np.uint8)).save(f'{OUT}/models/wh/keys.png')

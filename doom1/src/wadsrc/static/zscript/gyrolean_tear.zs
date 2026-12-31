@@ -599,7 +599,16 @@ extend class DoomPlayer
 	{
 		hopBlastAt = pos.xy;
 		let h = GleanTearHandler(StaticEventHandler.Find("GleanTearHandler"));
-		if (h) h.blastAt = pos.xy;
+		if (h)
+		{
+			h.blastAt = pos.xy;
+			// what stood in its way out there, and could be somewhere else later
+			h.kegs = 0;
+			let it = ThinkerIterator.Create("ExplosiveBarrel");
+			Actor b;
+			while (h.kegs < 3 && (b = Actor(it.Next()))) if (b.health > 0 && abs(b.pos.x - BLAST_X) < 330 && b.pos.y > BLAST_DOOR && b.pos.y < -4020) h.keg[h.kegs++] = b.pos.xy;
+			h.kegsSeen = true;
+		}
 		A_StartSound("glean/splatter", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
 		A_StartSound("glean/blast", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
 		A_QuakeEx(9, 9, 9, 46, 0, 64, "", QF_SCALEDOWN);
@@ -872,6 +881,9 @@ class GleanTearHandler : StaticEventHandler
 	// the way through the first level, while the game begins anew
 	Array<double> wayX, wayY, wayZ, wayA;
 	int wayTics;
+	Vector2 keg[3];
+	int kegs;
+	bool kegsSeen;
 	Vector2 blastAt;				// and where you stood when it went off. That stays on the wall, whatever time does
 
 	override void WorldLoaded(WorldEvent e)
@@ -949,12 +961,12 @@ class GleanTearHandler : StaticEventHandler
 	override void RenderOverlay(RenderEvent e)
 	{
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
-		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) DoomPlayer.Clock(mo, e.FracTic);
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Second) GleanGift.Draw(mo, e.FracTic);
+		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) DoomPlayer.DrawRide(mo, e.FracTic);
+		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) DoomPlayer.Clock(mo, e.FracTic);
 		if (mo && mo.hopDream) GleanDreamer.Draw(mo, e.FracTic);
 		if (mo && mo.hopBackFall > 0) DoomPlayer.DrawFall(mo, e.FracTic);
 		if (mo && (mo.hopSaying || mo.hopSaid)) DoomPlayer.SayDraw(mo, e.FracTic);
-		if (mo && mo.hopHeavy > 0 && mo.hopScene != DoomPlayer.SCENE_Rewind && mo.hopScene != DoomPlayer.SCENE_None && !automapactive) GleanSay.Sinks(mo, e.FracTic);
 	}
 
 	override void UiTick()
@@ -967,7 +979,7 @@ class GleanTearHandler : StaticEventHandler
 		if (mo) GleanDreamer.Paint(mo);
 		if (mo) mo.SlabPaint();
 		// (the second time it is all still there: time has run back for you, not for what came out of the hole)
-		bool old = mo && mo.hopScene == DoomPlayer.SCENE_Second && Level.MapName ~== "E1M1" && mo.pos.x > 2600 && mo.pos.y < -4100;
+		bool old = mo && mo.hopScene == DoomPlayer.SCENE_Second && Level.MapName ~== "E1M1" && mo.pos.x > 2600 && mo.pos.y < -3300;
 		bool blast = mo && !automapactive && (mo.hopScene == DoomPlayer.SCENE_Torn || mo.hopScene == DoomPlayer.SCENE_Through && mo.hopHole == 0 || old);
 		PPShader.SetEnabled("gleanblast", blast);
 		if (blast)
@@ -987,6 +999,16 @@ class GleanTearHandler : StaticEventHandler
 			Vector2 stood = old ? (blastAt.x != 0 ? blastAt : (2968., -4760.)) : mo.hopBlastAt;
 			PPShader.SetUniform3f("gleanblast", "body", (stood.x - DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE - stood.y, mo.hopScene == DoomPlayer.SCENE_Torn ? mo.hopSceneTic : 999));
 			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE, old ? DoomPlayer.SPLASH : max(0.01, mo.Splashed())));
+			// the door behind it: what is on it goes up with it. And the barrels
+			s = Level.PointInSector((DoomPlayer.BLAST_X, -4024));
+			PPShader.SetUniform1f("gleanblast", "raise", s.ceilingplane.ZAtPoint((DoomPlayer.BLAST_X, -4024)) - s.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4024)));
+			static const double wasX[] = { 2944, 3184, 2832 };
+			static const double wasY[] = { -4320, -4224, -4240 };
+			for (int i = 0; i < 3; i++)
+			{
+				Vector2 k = kegsSeen ? keg[i] : (wasX[i], wasY[i]);
+				PPShader.SetUniform3f("gleanblast", "keg" .. i + 1, (k.x - DoomPlayer.BLAST_X, k.y - DoomPlayer.BLAST_FACE, !kegsSeen || i < kegs ? 1 : 0));
+			}
 		}
 		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;
 		PPShader.SetEnabled("gleanback", back > 0.005 || glare > 0.002);

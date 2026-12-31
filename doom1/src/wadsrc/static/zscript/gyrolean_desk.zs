@@ -56,7 +56,7 @@ class GleanDemo ui
 		double x, y, way, life;
 		int leg;
 		[x, y, way, leg, life] = Where(t);
-		int bar = 8, high = h - bar, mid = y0 + high / 2;
+		int bar = h * 32 / 200, high = h - bar, mid = y0 + high / 2;
 		bool walks = life > TURN + SHOOT;
 		double dx = cos(way), dy = sin(way);
 		// roof and floor get darker the further away they are
@@ -120,9 +120,31 @@ class GleanDemo ui
 		Gun(c, fires ? "PISGB0" : shot >= 7 && shot < 12 ? "PISGC0" : "PISGA0", x0 + (160 + bx) * k, y0 + high + by * k, k, 0, x0, y0, w, high);
 		let st = Tex("STBAR");
 		if (st.IsValid()) c.DrawTexture(st, false, x0, y0 + high, DTA_TopLeft, true, DTA_DestWidth, w, DTA_DestHeight, bar);
-		c.Clear(x0 + w / 2 - 5, y0 + high, x0 + w / 2 + 4, y0 + h, 0xff141414);
 		let face = Tex(int(t / 40) % 3 == 0 ? "STFST01" : int(t / 40) % 3 == 1 ? "STFST00" : "STFST02");
-		if (face.IsValid()) c.DrawTexture(face, false, x0 + w / 2 - 4, y0 + high, DTA_TopLeft, true, DTA_DestWidth, 7, DTA_DestHeight, bar);
+		Vector2 fz;
+		if (face.IsValid()) fz = TexMan.GetScaledSize(face);
+		if (face.IsValid()) c.DrawTexture(face, false, x0 + 148 * k, y0 + high + 1 * k, DTA_TopLeft, true, DTA_DestWidthF, fz.x * k, DTA_DestHeightF, fz.y * k);
+		// what it says there: he has all he needs
+		Num(c, 50, x0, y0 + high, k, 44);
+		Num(c, 100, x0, y0 + high, k, 90, true);
+		Num(c, 0, x0, y0 + high, k, 221, true);
+	}
+	private static void Num(Canvas c, int n, int x0, double y, double k, double right, bool cent = false)
+	{
+		String s = String.Format("%d", n);
+		double x = right;
+		for (int i = s.Length() - 1; i >= 0; i--)
+		{
+			let t = Tex(String.Format("STTNUM%c", s.ByteAt(i)));
+			if (!t.IsValid()) return;
+			Vector2 z = TexMan.GetScaledSize(t);
+			x -= z.x;
+			c.DrawTexture(t, false, x0 + x * k, y + 3 * k, DTA_TopLeft, true, DTA_DestWidthF, z.x * k, DTA_DestHeightF, z.y * k);
+		}
+		let t = Tex("STTPRCNT");
+		if (!cent || !t.IsValid()) return;
+		Vector2 z = TexMan.GetScaledSize(t);
+		c.DrawTexture(t, false, x0 + right * k, y + 3 * k, DTA_TopLeft, true, DTA_DestWidthF, z.x * k, DTA_DestHeightF, z.y * k);
 	}
 
 	private static void Gun(Canvas c, String called, double x, double y, double k, double up, int x0, int y0, int w, int high)
@@ -151,7 +173,7 @@ extend class DoomPlayer
 			// somebody stands behind you. If you turn round there is nobody
 			if (!hopEye) hopEye = GleanEye(Spawn("GleanEye", pos, NO_REPLACE));
 			DeskEye(true);
-			TexMan.SetCameraToTexture(hopEye, "GNCAM", 74);
+			TexMan.SetCameraToTexture(hopEye, "GNROOM", 74);
 		}
 		else if (what == DESK_Off || what == DESK_Demo)
 		{

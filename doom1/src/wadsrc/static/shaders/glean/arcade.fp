@@ -137,6 +137,9 @@ float onWall(vec3 p, out float tint)
 	return best;
 }
 
+// ---- the big room it came from. It went off in the middle of it, and flew straight: whatever stood in its way kept what is behind it clean.
+// (x, y: from the foot of the last door; the hole is at 426 beyond it, and what flew came out of its lower half)
+
 void main()
 {
 	vec2 res = vec2(textureSize(InputTexture, 0));

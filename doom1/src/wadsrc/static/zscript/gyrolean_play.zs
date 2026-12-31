@@ -595,6 +595,7 @@ extend class DoomPlayer
 		hopLean.pitch = pitch;
 		hopLean.CameraFOV = player.FOV;
 		player.camera = hopLean;
+		bInvisible = true;				// (however close you stand: your own head is not in the way)
 		CabWebs(false);
 		for (int i = 0; i < 5; i++)
 		{
@@ -627,6 +628,7 @@ extend class DoomPlayer
 	{
 		if (hopCab && hopCab.glass == WhCab.GLASS_Game) hopCab.Show(hopScene == SCENE_Hall ? WhCab.GLASS_Play : WhCab.GLASS_Hall);
 		if (player && player.camera == hopLean) player.camera = self;
+		if (hopCab || hopLean) bInvisible = false;
 		if (hopCab) CabWebs(true);
 		if (hopLean) hopLean.Destroy();
 		for (int i = 0; i < 5; i++) if (hopGrip[i]) hopGrip[i].Destroy();

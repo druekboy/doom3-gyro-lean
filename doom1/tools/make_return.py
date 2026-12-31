@@ -39,3 +39,20 @@ t = T(.6); save('spit', .8*filt(noise(t), 'band', (300, 1600))*np.exp(-t/.10)+.8
 t = T(.75); save('wingbeat', filt(noise(t), 'low', 520)*np.sin(np.pi*np.clip(t/.55, 0, 1))**2*1.4+.4*np.sin(glide(t, 60, 32, .2))*np.sin(np.pi*np.clip(t/.5, 0, 1))**2, .85, 1.2)
 # the hole shuts: everything that ever came out of it goes back in, and the last bit clicks
 s = 2.6; t = T(s); x = filt(noise(t), 'band', (200, 2600))*(t/s)**3+.8*crush(square(2*np.pi*np.cumsum(80*2**(4.2*(t/s)**2))/R, .3), 5, 3)*(t/s)**2*.7; x = np.r_[x*np.minimum((s-t)/.012, 1), np.zeros(int(R*1.4))]; lay(x, s+.02, 1.3*np.sin(glide(T(.6), 160, 30, .06))*np.exp(-T(.6)/.14)); lay(x, s+.05, bell(1174.7, 1.2), .35); save('tearshut', room(x, 1.8, .35, 3500), .95, 1.2)
+
+# neon. Glass that jumps: a spark, and the tube rings with it, high and thin; now and then it buzzes for a moment
+for i, f in enumerate((3650, 4180, 4720, 5350)):
+    t = T(.34); x = .55*filt(noise(t), 'high', 5200)*np.exp(-t/.0016)
+    for r_, a, d in ((1, 1., .050), (1.59, .62, .034), (2.27, .34, .020), (.5, .10, .018)): x += a*np.sin(2*np.pi*f*r_*t+i)*np.exp(-t/d)*(1-np.exp(-t/.0004))
+    x += .20*filt(square(2*np.pi*120*t, .12), 'band', (2400, 7500))*np.exp(-np.abs(t-.05-.01*i)/.035); save(f'neon{i+1}', x, .6)
+# all of it catches: what the word sounds like when it opens (it takes 40 tics until it stands)
+s = 4.4; t = T(s); C = 1.14; op = np.where(t < C, (t/C)**2.6, np.exp(-(t-C)/1.05)); x = np.zeros_like(t)
+for f, g in ((55, .8), (110, .9), (164.8, .6), (220, .6), (277.2, .45), (329.6, .4), (440, .3), (659.3, .16)): x += g*sum(saw(2*np.pi*f*(1+d)*t) for d in (-.004, .0015, .005))/3
+x = (.55*filt(x, 'low', 380)*op**.8+filt(x, 'band', (420, 4200))*op*(1+.2*np.sin(2*np.pi*6.1*t)))*.6; lay(x, C, .9*np.sin(glide(T(.8), 110, 41, .08))*np.exp(-T(.8)/.2))
+for i, f in enumerate((1760, 2217.5, 2637, 3520)): lay(x, C+.03*i, bell(f, 1.6), .13)
+x += .10*filt(square(2*np.pi*120*t, .2), 'band', (900, 6000))*np.minimum(t/C, 1)*np.exp(-np.maximum(t-C, 0)/1.6); save('signon', room(x*np.minimum((s-t)/.5, 1), 2., .4, 6500), .92, 1.1)
+# her machine, with two coins in it and with three: a heart that beats through the whole room. A blow, the air that it pushes, gold in it
+s = 1.5; t = T(s); x = 1.5*np.sin(glide(t, 128, 34, .055))*np.exp(-t/.20)+.6*np.sin(glide(t, 64, 27, .1))*np.exp(-t/.34)+.75*filt(noise(t), 'low', 900)*np.exp(-((t-.045)/.05)**2)+.45*filt(noise(t), 'band', (700, 4200))*np.exp(-((t-.10)/.10)**2)
+lay(x, .02, choir(1.1, (146.8, 220, 293.7, 440))*np.exp(-T(1.1)/.20), .55); lay(x, .03, bell(880, .9), .16); lay(x, .06, bell(1318.5, .8), .10); save('pulse', room(x, 1.9, .42, 2600), .97, 1.5)
+# on her back: the wind of all that time, and her body that beats in it
+s = 4.; t = T(3*s); w_ = filt(noise(t), 'band', (160, 900))*(.6+.4*np.sin(2*np.pi*t/s*6))+.5*filt(noise(t), 'band', (900, 3800))*(.55+.45*np.sin(2*np.pi*t/s*6+.8))+.35*np.sin(2*np.pi*55*t)*(.5+.5*np.sin(2*np.pi*t/s*6)); n = int(s*R); f_ = int(.4*R); y = w_[n:2*n].copy(); y[-f_:] = y[-f_:]*np.linspace(1, 0, f_)+w_[n-f_:n]*np.linspace(0, 1, f_); save('ride', y, .75, .9, True)

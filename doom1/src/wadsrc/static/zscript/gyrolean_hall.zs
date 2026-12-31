@@ -84,6 +84,8 @@ class WhBig : WhProp { Default { RenderRadius 200; } States { Spawn: WBIG ABC -1
 class WhDraco : WhProp { States { Spawn: WDRC A -1; Stop; } }
 class WhBlock : Actor { Default { Radius 24; Height 68; +SOLID +NOGRAVITY +NOTONAUTOMAP } States { Spawn: TNT1 A -1; Stop; } }
 class WhSheet : WhProp { States { Spawn: WSHT A -1; Stop; } }
+// the back of the chair at the desk. You don't get through that. From the side you do, and then you sit
+class WhChair : Actor { Default { Radius 3; Height 44; +SOLID +NOGRAVITY +NOTONAUTOMAP +DONTTHRUST } States { Spawn: TNT1 A -1; Stop; } }
 class WhDesk : WhProp { States { Spawn: WDSK A -1; Stop; } }
 class WhScratch : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WSCR A -1; Stop; } }
 class WhStar : WhProp { Default { RenderStyle "Add"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPK A -1; Stop; } }
@@ -374,6 +376,12 @@ class GleanHall : Thinker
 		}
 	}
 
+	Array<WhChair> chair;
+	const CHAIR_X = 60.;			// how far from the desk its back is
+	void ChairMake()
+	{
+		for (int i = -1; i <= 1; i++) chair.Push(WhChair(Actor.Spawn("WhChair", (DESK_X - CHAIR_X, 7 * i, 0), NO_REPLACE)));
+	}
 	private WhProp Prop(class<WhProp> what, Vector3 at, double way)
 	{
 		let p = WhProp(Actor.Spawn(what, at, NO_REPLACE));
@@ -660,6 +668,7 @@ class GleanHall : Thinker
 		far.scale = (1.6, 1.6);
 		for (int i = 0; i < h.front.Size(); i++) if (h.front[i].pos.x > 2200) h.hall.Push(h.front[i]);
 		for (int i = 0; i < 14; i++) h.glows.Push(WhGlow(Actor.Spawn("WhGlow", (0, 0, -900), NO_REPLACE)));
+		h.ChairMake();
 		h.lamp = WhGlow(Actor.Spawn("WhGlow", (DESK_X - 34, 0, 66), NO_REPLACE));
 		h.boss = WhGlow(Actor.Spawn("WhGlow", (0, 0, -900), NO_REPLACE));
 		h.boss.tint = Color(255, 255, 70, 30);
@@ -760,7 +769,7 @@ class GleanHall : Thinker
 				signFor[i] = does == AILS_Dead ? random[HallFx](10, 64) : does == AILS_Jumps ? random[HallFx](7, 20) : does == AILS_Dim ? random[HallFx](14, 50) : random[HallFx](8, 44);
 				if (does == AILS_On || was == AILS_On)
 				{
-					sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, (does == AILS_On ? 0.7 : 0.4) * hear, 0.2, frandom[HallFx](0.6, 1.05));
+					sign.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, (does == AILS_On ? 0.6 : 0.3) * hear, 0.2, frandom[HallFx](0.92, 1.12));
 					if (does == AILS_On && d < 1500 && random[HallFx](0, 1)) SignSparks((SIGN_X - 3, (125 - 35 - 35.6 * i) * 1.3, 150), 3);
 				}
 			}
@@ -799,14 +808,17 @@ class GleanHall : Thinker
 		{
 			signOn = on;
 			signTic = 0;
-			// one old neon sign that comes on. Nothing else
-			sign.A_StartSound(on ? "glean/tubeon" : "glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3, on ? 0.6 : 0.5);
+			// one old neon sign that comes on. The first time it is more than that: all of it opens up
+			sign.A_StartSound(on ? "glean/tubeon" : "glean/neon", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3, on ? 0.6 : 0.9);
+			if (hall && on) sign.A_StartSound("glean/signon", CHAN_AUTO, CHANF_DEFAULT, 0.8, 0.2);
 		}
 		signTic++;
 		int dies = random[HallFx](0, 9), was = sign.frame;
 		if (on) sign.frame = signTic < 40 ? (dies < 4 ? 3 : 1) : signTic % 260 > 240 && dies < 5 ? 2 : 1;
 		else sign.frame = hall ? 0 : signTic < 46 ? (dies < 6 - signTic / 10 ? (dies & 1 ? 2 : 3) : 0) : signTic % 497 > 490 && dies < 4 ? 3 : 0;		// something in it still tries
-		if (!on && signTic >= 46 && was == 0 && sign.frame == 3) sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 0.6, 0.6, 0.7);
+		if (!on && signTic >= 46 && was == 0 && sign.frame == 3) sign.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, 0.5, 0.6);
+		// (every time it jumps on its way there the glass rings)
+		if (on && signTic < 40 && was != 1 && sign.frame == 1) sign.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, 0.45, 0.3, frandom[HallFx](0.95, 1.1));
 		sign.bBright = sign.frame != 0;
 		signGlow.alpha = sign.frame == 1 ? 0.85 + 0.06 * sin(signTic * 31) : sign.frame == 2 ? 0.7 : sign.frame == 3 ? 0.25 : 0;
 	}
@@ -1086,8 +1098,20 @@ extend class DoomPlayer
 		hopBeatWait = 0;
 	}
 
+	// you sit down on it: from the side, between its back and the desk
+	double hopSit;
+	private void SitThink()
+	{
+		bool sits = health > 0 && hopHall && hopHall.desk && abs(pos.y - hopHall.desk.pos.y) < 13 && pos.x < hopHall.desk.pos.x - 30 && pos.x > hopHall.desk.pos.x - GleanHall.CHAIR_X + 6 && pos.z <= floorz;
+		double want = clamp(hopSit + (sits ? 1.3 : -1.6), 0, 9);
+		if (want == hopSit) return;
+		if (hopSit == 0) A_StartSound("glean/doorcreak", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE, 1.7);
+		player.viewheight -= want - hopSit;
+		hopSit = want;
+	}
 	private void HallSteps()
 	{
+		SitThink();
 		double went = (pos.xy - hopStepAt.xy).Length();
 		hopStepAt = pos;
 		if (went > 40 || pos.z > floorz + 1 || hopFight > 0) return;
@@ -1230,6 +1254,10 @@ extend class DoomPlayer
 		if (c) GleanCrawler.Begin(c, who);
 	}
 
+	const FIGHT_LONG = 1080;		// how long they come. It is meant to look as if you could win
+	const FIGHT_WAITS = 420;		// ... and how long you have for the rest of them
+	const AGAIN_AFTER = 80;			// when he is out: so long until the rest of them come, and now there is no end of them
+	const AGAIN_MOST = 26;
 	private void HallFight()
 	{
 		int f = ++hopFight;
@@ -1248,14 +1276,15 @@ extend class DoomPlayer
 		if (hopFightEnd == 0)
 		{
 			if (f % 420 == 300) Laugh("glean/taunt", 52, 0.7, frandom[Hall](0.95, 1.05));
-			int long_ = again ? 2300 : 980;
+			int long_ = again ? 2300 : FIGHT_LONG;
 			if (f >= hopFightNext)
 			{
 				double k = clamp(f / double(long_), 0, 1);
 				static const class<Actor> who[] = { "Zombieman", "Zombieman", "DoomImp", "ShotgunGuy", "DoomImp", "Demon", "LostSoul", "Demon", "DoomImp", "ShotgunGuy", "Demon", "DoomImp" };
 				int from = int(k * 5);
-				if (SwarmCount() < SWARM_MOST) HallCrawl(who[min(11, random[Hall](from, from + 3 + int(k * 3)))], f < 200);
-				hopFightNext = f + int(again ? 80 - 66 * k : 34 - 24 * k);
+				// (the first ones are easy, there is always room to breathe, and nobody comes any more when it is about to be over)
+				if (f <= long_ && SwarmCount() < (again ? 6 + int(8 * k) : 3 + int(4.5 * k))) HallCrawl(who[min(11, random[Hall](from, from + 2 + int(k * 3)))], f < 200);
+				hopFightNext = f + int(again ? 84 - 50 * k : 66 - 28 * k);
 			}
 			if (hopTries == 2)
 			{
@@ -1271,7 +1300,8 @@ extend class DoomPlayer
 				}
 				if (h < GleanHall.HEAVED) return;
 			}
-			if (f > long_ || left == 0) hopFightEnd = f;
+			// you have beaten them. All of them! (or it has waited long enough for you to do it)
+			if ((f > long_ + 60 || left == 0) && (SwarmCount() == 0 || f > long_ + FIGHT_WAITS)) hopFightEnd = f;
 			return;
 		}
 		// the last screen goes out
@@ -1330,6 +1360,25 @@ extend class DoomPlayer
 			if (hopBig) hopHall.boss.SetOrigin(hopBig.pos + (AngleToVector(hopBig.angle, 50), 70), true);
 		}
 		if (hopBigTic > 0 && f - hopBigTic == 60) SwarmFear(false);
+		// and with him come all the others
+		if (hopBigTic > 0 && f - hopBigTic >= AGAIN_AFTER)
+		{
+			if (f - hopBigTic == AGAIN_AFTER)
+			{
+				hopHall.All(WhCab.GLASS_Hall);
+				Pane(PANE_Shout);
+				hopTapeRate = 1;
+				hopTapeGain = 1;
+				hopTapeSpeed = 1.5;
+				A_StartSound("glean/press", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 0.7);
+				for (int i = 0; i < hopHall.hall.Size(); i += 2) hopHall.hall[i].pressed = 20 + random[Hall](0, 40);
+			}
+			if (f % 6 == 0 && SwarmCount() < AGAIN_MOST)
+			{
+				static const class<Actor> crowd[] = { "DoomImp", "Demon", "ShotgunGuy", "LostSoul", "Demon", "DoomImp", "Zombieman", "Cacodemon", "DoomImp", "Demon" };
+				HallCrawl(crowd[random[Hall](0, 9)], random[Hall](0, 1) == 0);
+			}
+		}
 		if (hopBigTic > 0 && (f - hopBigTic > 60 && hopSaying && hopSaying.Over() || f - hopBigTic > 160)) hopDoomed = true;
 	}
 

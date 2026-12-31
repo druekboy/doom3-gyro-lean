@@ -1,6 +1,7 @@
-// Gyro Lean: Draco on your bar. She has always been in that stone: the face that was there before was only on top of her. Without
-// arrows she sleeps, in a ring round your face. With each arrow she comes out further; with six she can't keep still. And when
-// you let it all go, the stone goes too.
+// Doom Zoom: Draco on your bar. Without arrows she is a stone, in a ring round your face, and nothing of it moves. The first arrow breaks her
+// out of it. She is golden then, and as long as you have a single one she stays that way; with each more she comes out further, and with six she
+// can't keep still. What she lies on is no stone either while she is free: what is carved into it are clouds, and they drift. When you have lost
+// all of it she goes home, lies down, and she and her clouds are stone again.
 //
 // She moves like the snake in the old game: one body, always all of it, and only ever forwards, head first. Out at the left edge and in at the
 // right one the other way round; out at the bottom of one half and in at the bottom of the other. One round of hers begins and ends in
@@ -12,8 +13,11 @@ extend class DoomStatusBar
 	const LADY_FIFTH = 58;
 	const LADY_ROUND = 112;			// ... and there she is home again
 	int ladyAt, ladyHome;			// how far she is on her round; how long she has been back
-	int ladyLoud, ladyFlinch, ladyTap, ladyHealth, ladyFree, ladyWhole, ladyBack, ladyChain;
-	bool ladyGold;					// she is, or was when it all went off
+	int ladyLoud, ladyFlinch, ladyTap, ladyHealth, ladyFree, ladyWhole, ladyChain;
+	int ladyOut;					// how long she has been out of the stone; 0 = she is one
+	const LADY_HARD = 36;			// so long after she has come home it takes her
+	const LADY_STONE = 92;			// ... and then it has her
+	const LADY_MIST = 30;			// and so long until all of her stone is cloud
 	double ladyFrac;
 
 	// is it her, or still the thing that lay on her?
@@ -35,32 +39,38 @@ extend class DoomStatusBar
 		if (wild) ladyFree++;
 		else ladyFree = 0;
 		if (ladyFree == 1) LadySound("glean/ladyfreed", 0.8);
-		// six: she is out of the stone. She stays out while your shot winds up; and if you lose them, it closes over her again
+		// the first one: she breaks out. (Also when it has just begun to close over her)
+		if (chain > 0 || wild)
+		{
+			if (ladyOut == 0 || ladyAt == 0 && ladyHome >= LADY_HARD)
+			{
+				ladyOut = 0;
+				if (!wild)
+				{
+					LadySound("glean/stonecrack", 0.28);
+					LadySound("glean/stonefall", 0.22, 1.35);
+					LadySound("glean/ladywakes", 0.35);
+				}
+			}
+			ladyOut = min(ladyOut + 1, 9999);
+		}
+		else if (ladyOut > 0)
+		{
+			ladyOut = min(ladyOut + 1, 9999);
+			if (ladyAt == 0 && ladyHome == LADY_HARD) LadySound("glean/ladyhardens", 0.4);
+			if (ladyAt == 0 && ladyHome >= LADY_STONE) ladyOut = 0;
+		}
+		// six: she turns to you
 		bool whole = !wild && chain >= HOP_MOST;
-		if (!whole && ladyWhole > 0 && !wild)
-		{
-			ladyBack = 14;
-			LadySound("glean/stonecrack", 0.4, 0.8);
-		}
-		else if (ladyBack > 0) ladyBack--;
-		bool there = ladyAt == LADY_FIFTH;
-		ladyWhole = whole && there ? min(ladyWhole + 1, 1000) : 0;
-		ladyGold = ladyWhole > 0 || wild && ladyGold;
-		if (ladyWhole == 1)
-		{
-			LadySound("glean/stonecrack", 0.6);
-			LadySound("glean/stonefall", 0.5, 1.35);
-			LadySound("glean/ladywakes", 0.3, 0.8);
-		}
+		ladyWhole = whole && ladyAt == LADY_FIFTH ? min(ladyWhole + 1, 1000) : 0;
+		if (ladyWhole == 1) LadySound("glean/ladywakes", 0.35, 0.8);
 		if (gift < DoomPlayer.GIFT_REST)
 		{
 			// she is golden until the stone has her; then she sleeps, as she does without arrows
-			ladyAt = ladyWhole = ladyBack = 0;
+			ladyAt = ladyWhole = ladyOut = 0;
 			ladyHome = 99;
-			ladyGold = false;
 			return;
 		}
-		if (ladyChain == 0 && chain == 1 && !wild && ladyAt == 0) LadySound("glean/ladywakes", 0.35);
 		ladyChain = chain;
 		// Where she is going: always to something that lies ahead of her. With fewer arrows she stays where she is; without any she goes home,
 		// and the way home is the rest of the round
@@ -99,32 +109,32 @@ extend class DoomStatusBar
 	private String LadyWhere(int chain)
 	{
 		int t = Level.maptime;
+		if (ladyOut == 0) return "S";
 		if (ladyAt == LADY_THIRD) return "T" .. t / 12 % 4;
 		if (ladyAt > 0) return String.Format("%03d", ladyAt);
-		// asleep she is a stone. Nothing of it moves
-		let mo = DoomPlayer(CPlayer.mo);
-		return chain > 0 || ladyHome < 14 || mo && mo.hopDream && mo.hopDreamGone < 12 ? "W" .. t / 11 % 4 : ladyHome < 22 ? "D0" : ladyHome < 30 ? "D1" : "S";
+		return chain > 0 || ladyHome < 12 ? "W" .. t / 11 % 4 : ladyHome < 20 ? "D0" : ladyHome < 28 ? "D1" : "S";
 	}
+	// golden: only she. In stone: and what she lies on
 	private TextureID LadyHalf(int side, String where, bool golden = false)
 	{
 		let tex = LadyArt((golden ? "GJ" : "GK") .. (side ? "R" : "L") .. where);
-		return tex.IsValid() ? tex : LadyArt(side ? "GHBR" : "GHBL");			// (she isn't on that side)
+		return tex.IsValid() || golden ? tex : LadyArt(side ? "GHBR" : "GHBL");			// (she isn't on that side)
 	}
 	private TextureID LadyLeft(DoomPlayer mo, int chain)
 	{
 		int t = Level.maptime;
-		if (ladyAt != LADY_FIFTH) return LadyHalf(0, LadyWhere(chain));
-		if (!ladyGold) return LadyArt("GHL5" .. t / 12 % 4);
+		if (ladyAt != LADY_FIFTH) return LadyHalf(0, LadyWhere(chain), ladyOut > 0);
+		if (ladyWhole == 0 && !mo.hopArcade) return LadyArt("GHG5" .. t / 12 % 4);
 		// she turns to you, and then she looks at you, and waits. She knows that you will
-		if (ladyWhole > 0 && ladyWhole < 40) return LadyArt("GHLT" .. clamp((ladyWhole - 20) / 5, 0, 3));
+		if (ladyWhole > 0 && ladyWhole < 24) return LadyArt("GHLT" .. clamp((ladyWhole - 4) / 5, 0, 3));
 		return LadyArt(t % 137 < 5 ? "GHLE6" : "GHLE" .. t / 9 % 6);
 	}
 	private TextureID LadyRight(DoomPlayer mo, int chain)
 	{
 		int t = Level.maptime;
-		if (ladyAt != LADY_FIFTH) return LadyHalf(1, LadyWhere(chain));
-		if (ladyTap > 0) return LadyArt("GHRT" .. (ladyTap > 8 ? 0 : ladyTap > 4 ? 1 : 2));
-		return LadyArt(ladyGold ? "GHRE" .. t / 9 % 6 : "GHRC" .. t / 12 % 4);
+		if (ladyAt != LADY_FIFTH) return LadyHalf(1, LadyWhere(chain), ladyOut > 0);
+		if (ladyTap > 0) return LadyArt("GHGT" .. (ladyTap > 8 ? 0 : ladyTap > 4 ? 1 : 2));
+		return LadyArt(ladyWhole > 0 ? "GHRE" .. t / 9 % 6 : "GHGC" .. t / 12 % 4);
 	}
 	private TextureID LadyArt(String called) { return TexMan.CheckForTexture("graphics/glean/" .. called .. ".png", TexMan.Type_Any); }
 
@@ -150,13 +160,53 @@ extend class DoomStatusBar
 
 	private TextureID LadyFlame(String called) { return TexMan.CheckForTexture(called, TexMan.Type_Any); }
 
-	// all of her that is stone
+	// ---- what she lies on. Clouds, and how they become that
+	private TextureID LadyCloud(int side) { return LadyArt((side ? "GNCLR" : "GNCLL") .. Level.maptime / 5 % 8); }
+
+	// a piece of a picture, four by four, where it belongs. off: what the picture has more at its left
+	private void LadyCut(TextureID tex, double x0, double y0, int i, int j, double off = 0, double alpha = 1, int tint = -1)
+	{
+		if (!tex.IsValid() || alpha <= 0) return;
+		int wide, high;
+		[wide, high] = TexMan.GetSize(tex);
+		double sx = i * 4 + off, x = x0 + i * 4, y = y0 + j * 4, w = min(4, wide - sx), h = 4;
+		if (sx < 0 || w <= 0 || j * 4 >= high) return;
+		double sw = w;
+		[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
+		if (tint < 0) Screen.DrawTexture(tex, false, x, y, DTA_TopLeft, true, DTA_DestWidthF, w + 0.5, DTA_DestHeightF, h + 0.5, DTA_SrcX, sx, DTA_SrcY, j * 4., DTA_SrcWidth, sw, DTA_SrcHeight, 4., DTA_Alpha, alpha);
+		else Screen.DrawTexture(tex, false, x, y, DTA_TopLeft, true, DTA_DestWidthF, w + 0.5, DTA_DestHeightF, h + 0.5, DTA_SrcX, sx, DTA_SrcY, j * 4., DTA_SrcWidth, sw, DTA_SrcHeight, 4., DTA_FillColor, tint, DTA_Alpha, alpha, DTA_LegacyRenderStyle, STYLE_AddStencil);
+	}
+
+	// out: how long she has been free. The stone lets go where she is, and it runs on from there
+	private void LadyClouds(int side, double x0, double y0, double out_)
+	{
+		let cloud = LadyCloud(side);
+		if (out_ >= LADY_MIST + 6)
+		{
+			LadyPic(cloud, x0, y0, 0);
+			return;
+		}
+		let stone = LadyArt(side ? "GHBR" : "GHBL");
+		for (int j = 5; j < 18; j++) for (int i = 0; i < 33; i++)
+		{
+			double when = (side ? 9 + (32 - i) * 0.42 : abs(i - 10) * 0.55) + abs(j - 9) * 0.25 + 5 * GleanPage.Dice(i + side * 40, j + 90), k = clamp((out_ - when) / 7, 0, 1);
+			LadyCut(stone, x0, y0, i, j, 0, 1 - k);
+			LadyCut(cloud, x0, y0, i, j, 0, k);
+			if (k > 0 && k < 1) LadyCut(cloud, x0, y0, i, j, 0, 0.7 * sin(180 * k), 0xfff4d8);
+		}
+	}
+	private void LadyShade(TextureID tex, double x, double y)
+	{
+		// she lies on it, she doesn't float
+		LadyPic(tex, x + 0.6, y + 2, 0, 0.26, 0x000000);
+	}
+
 	private void LadyBar(DoomPlayer mo, double left, double right, double shown)
 	{
 		int chain = hopShown, gift = mo.hopScene == DoomPlayer.SCENE_Second ? mo.hopSceneTic - DoomPlayer.GIFT_AT : 9999;
 		double jx = 0, jy = 0, now = Level.maptime + hopFrac;
 		if (ladyFlinch > 0) { jx = (Level.maptime & 1 ? 1 : -1) * ladyFlinch * 0.25; jy = ladyFlinch * 0.22; }
-		else if (CPlayer.health > 0 && CPlayer.health <= 25 && Level.maptime % 34 < 6) jx = Level.maptime & 1 ? 0.7 : -0.7;		// she feels it, too
+		else if (ladyOut > 0 && CPlayer.health > 0 && CPlayer.health <= 25 && Level.maptime % 34 < 6) jx = Level.maptime & 1 ? 0.7 : -0.7;		// she feels it, too
 		let l = LadyLeft(mo, chain), r = LadyRight(mo, chain);
 		double lx = left + jx, rx = right - 128 + jx, y = 128 + jy;
 		if (gift < DoomPlayer.GIFT_LIES)
@@ -169,29 +219,42 @@ extend class DoomStatusBar
 			LadySettles(lx, rx, y, gift + hopFrac);
 			return;
 		}
-		LadyPic(l, lx, y, shown);
-		LadyPic(r, rx, y, shown);
-		if (shown > 0) return;
+		if (ladyOut == 0)
+		{
+			LadyPic(l, lx, y, shown);
+			LadyPic(r, rx, y, shown);
+			return;
+		}
+		if (shown > 0)
+		{
+			LadyPic(LadyCloud(0), lx, y, shown);
+			LadyPic(LadyCloud(1), rx, y, shown);
+			LadyPic(l, lx, y, shown);
+			LadyPic(r, rx, y, shown);
+			return;
+		}
+		if (ladyAt == 0 && chain == 0 && ladyHome >= LADY_HARD)
+		{
+			double t = ladyHome + hopFrac - LADY_HARD;
+			LadyHardens(r, LadyHalf(1, "S"), rx, y, 1, t);
+			LadyHardens(l, LadyHalf(0, "S"), lx, y, 0, t);
+			return;
+		}
+		double t = ladyOut + hopFrac;
+		LadyClouds(0, lx, y, t);
+		LadyClouds(1, rx, y, t);
+		LadyShade(l, lx, y);
+		LadyShade(r, rx, y);
+		LadyPic(l, lx, y, 0);
+		LadyPic(r, rx, y, 0);
+		// it cracks off her
+		if (t < 40)
+		{
+			LadyPeel(LadyArt("GKPL"), LadyArt("GKPL"), lx, y, 140, 72, 0, t, 2, 12);
+			LadyPeel(LadyArt("GKPR"), LadyArt("GKPR"), rx - 10, y, 140, 72, 1, t, 5, 12);
+		}
 		double fed = mo.hopFed > 0 ? 1 - (Level.maptime - mo.hopFed) / 16. : 0;
-		if (ladyWhole > 0 && ladyAt == LADY_FIFTH)
-		{
-			// it cracks off
-			double t = ladyWhole + hopFrac;
-			if (t < 48)
-			{
-				LadyPeel(LadyArt("GHPL"), LadyArt("GHPL"), lx, y, 130, 72, 0, t, 4, 15);
-				LadyPeel(LadyArt("GHPR"), LadyArt("GHPR"), rx, y, 130, 72, 1, t, 9, 15);
-			}
-			if (fed > 0 && fed <= 1) { LadyPic(l, lx, y, 0, fed * 0.25, 0xffb040, true); LadyPic(r, rx, y, 0, fed * 0.25, 0xffb040, true); }
-		}
-		else if (ladyBack > 0)
-		{
-			// it closes over her
-			double still = (ladyBack - hopFrac) / 14.;
-			LadyPic(LadyArt("GHLT0"), lx, y, 0, clamp(still, 0, 1));
-			LadyPic(LadyArt("GHRE0"), rx, y, 0, clamp(still, 0, 1));
-		}
-		else if (fed > 0 && fed <= 1) { LadyPic(l, lx, y, 0, fed * 0.25, 0xff6018, true); LadyPic(r, rx, y, 0, fed * 0.25, 0xff6018, true); }
+		if (fed > 0 && fed <= 1) { LadyPic(l, lx, y, 0, fed * 0.25, 0xffb040, true); LadyPic(r, rx, y, 0, fed * 0.25, 0xffb040, true); }
 	}
 
 	// She goes along the bar, from left to right on both halves, and what sat there comes off where she pushes through. What is
@@ -205,7 +268,7 @@ extend class DoomStatusBar
 			if (head > 0)
 			{
 				SetClipRect(x0 - 2, 128, min(head + 2, 132), 74);
-				LadyPic(LadyArt(side ? "GHBR" : "GHBL"), x0, 128, 0);
+				LadyPic(LadyCloud(side), x0, 128, 0);		// (what she touches is cloud)
 				Screen.ClearClipRect();
 			}
 			let tex = LadyArt(side ? "GNOLDR" : "GNOLDL");
@@ -231,8 +294,13 @@ extend class DoomStatusBar
 		if (t < DoomPlayer.GIFT_COILS)
 		{
 			String l = since < 24 ? "GHLT" .. clamp(int(since / 6), 0, 3) : since > 58 ? "GHLT" .. clamp(int((66 - since) / 2.7), 0, 2) : int(since) % 47 < 4 ? "GHLE6" : "GHLE" .. now / 9 % 6;
-			LadyPic(LadyArt(l), lx, y, 0);
-			LadyPic(LadyArt("GHRE" .. now / 9 % 6), rx, y, 0);
+			let hl = LadyArt(l), hr = LadyArt("GHRE" .. now / 9 % 6);
+			LadyPic(LadyCloud(0), lx, y, 0);
+			LadyPic(LadyCloud(1), rx, y, 0);
+			LadyShade(hl, lx, y);
+			LadyShade(hr, rx, y);
+			LadyPic(hl, lx, y, 0);
+			LadyPic(hr, rx, y, 0);
 			return;
 		}
 		since = t - DoomPlayer.GIFT_COILS;
@@ -242,24 +310,28 @@ extend class DoomStatusBar
 		let gl = LadyHalf(0, l, true), gr = LadyHalf(1, l, true);
 		if (t < DoomPlayer.GIFT_STONE)
 		{
+			LadyPic(LadyCloud(0), lx, y, 0);
+			LadyPic(LadyCloud(1), rx, y, 0);
+			LadyShade(gl, lx, y);
+			LadyShade(gr, rx, y);
 			LadyPic(gl, lx, y, 0);
 			LadyPic(gr, rx, y, 0);
 			return;
 		}
-		LadyPic(LadyHalf(0, l), lx, y, 0);
-		LadyPic(LadyHalf(1, l), rx, y, 0);
-		LadyHardens(gr, rx, y, 1, t - DoomPlayer.GIFT_STONE);
-		LadyHardens(gl, lx, y, 0, t - DoomPlayer.GIFT_STONE);
+		LadyHardens(gr, LadyHalf(1, l), rx, y, 1, t - DoomPlayer.GIFT_STONE);
+		LadyHardens(gl, LadyHalf(0, l), lx, y, 0, t - DoomPlayer.GIFT_STONE);
 	}
 
-	// the gold that is still there, in pieces of four by four; where one has just gone it is hot for a moment
-	private void LadyHardens(TextureID gold, double x0, double y0, int side, double t)
+	// She and her clouds, in pieces of four by four: they go one after the other, along herself, and what has gone is stone. Where it has just
+	// been she is hot for a moment, and only she
+	private void LadyHardens(TextureID gold, TextureID stone, double x0, double y0, int side, double t)
 	{
 		// how it goes over her, along herself: in at the left edge, round your face, and up to her nose
 		static const double hx[] = { 0, 13, 28, 43, 53, 58, 58, 51, 40, 29, 23, 22, 25, 33, 46, 62, 76 };
 		static const double hy[] = { 164, 167, 166, 165, 168, 178, 192, 205, 209, 205, 193, 180, 168, 161, 157, 152, 152 };
-		double off = TexMan.GetSize(gold) == 140 && side ? 10 : 0;
-		for (int j = 1; j < 18; j++) for (int i = 0; i < 32; i++)
+		double off = side ? 10 : 0, goff = side && gold.IsValid() && TexMan.GetSize(gold) == 140 ? 10 : 0, soff = side && TexMan.GetSize(stone) == 140 ? 10 : 0;
+		let cloud = LadyCloud(side);
+		for (int j = 1; j < 18; j++) for (int i = 0; i < 33; i++)
 		{
 			// right: from the end of her, outwards
 			double far = (i - 14) * 0.5;
@@ -277,11 +349,16 @@ extend class DoomStatusBar
 				}
 			}
 			double left = far + 6 * GleanPage.Dice(i + side * 40, j + 50) - t;
+			if (left > 0)
+			{
+				LadyCut(cloud, x0, y0, i, j);
+				LadyCut(gold, x0, y0, i, j, goff);
+				continue;
+			}
+			LadyCut(stone, x0, y0, i, j, soff);
 			if (left < -5) continue;
-			double x = x0 + i * 4, y = y0 + j * 4, w = 4, h = 4;
-			[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
-			if (left > 0) Screen.DrawTexture(gold, false, x, y, DTA_DestWidthF, w + 0.5, DTA_DestHeightF, h + 0.5, DTA_SrcX, i * 4. + off, DTA_SrcY, j * 4., DTA_SrcWidth, 4., DTA_SrcHeight, 4., DTA_TopLeft, true);
-			else Screen.DrawTexture(gold, false, x, y, DTA_DestWidthF, w + 0.5, DTA_DestHeightF, h + 0.5, DTA_SrcX, i * 4. + off, DTA_SrcY, j * 4., DTA_SrcWidth, 4., DTA_SrcHeight, 4., DTA_TopLeft, true, DTA_FillColor, 0xfff0c0, DTA_Alpha, 0.55 * (1 + left / 5), DTA_LegacyRenderStyle, STYLE_AddStencil);
+			LadyCut(cloud, x0, y0, i, j, 0, 1 + left / 5);
+			LadyCut(gold, x0, y0, i, j, goff, 0.6 * (1 + left / 5), 0xfff0c0);
 		}
 	}
 

@@ -451,7 +451,7 @@ extend class DoomPlayer
 			if (c.broken || c.pos.x > 2240 || c.pos.x > pos.x + 340) continue;
 			int want = hopHeld > 1 ? WhCab.GLASS_Play : WhCab.GLASS_Hall;
 			if (c.glass == want || c.glass != WhCab.GLASS_Dark && (c.pos.x < pos.x - 60 || want == WhCab.GLASS_Hall)) continue;
-			if (c.glass == WhCab.GLASS_Dark && c.pos.x > pos.x - 200 && i % 3 == 0) c.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, 0.4, 1.2, 0.8 + 0.1 * (i % 5));
+			if (c.glass == WhCab.GLASS_Dark && c.pos.x > pos.x - 200 && i % 3 == 0) c.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, 0.35, 1.2, 0.85 + 0.06 * (i % 5));
 			c.Show(want);
 		}
 	}

@@ -5,8 +5,8 @@
 extend class DoomPlayer
 {
 	const BACK_RISE = 58;			// time stands still
-	const BACK_LONG = 150;			// the way back through the warehouse
-	const BACK_OUT = 120;			// ... and through the level
+	const BACK_LONG = 175;			// the way back through the warehouse
+	const BACK_OUT = 150;			// ... and through the level
 	const BACK_WAIT = 12;
 	const PATH_EVERY = 4;
 	Array<double> hopWayX, hopWayY, hopWayZ, hopWayA;	// where you have been
@@ -122,6 +122,8 @@ extend class DoomPlayer
 		hopWayTics = from.wayTics;
 		hopLeak = 2600;
 		RewindBegin(true);
+		hopRideLift = 1;
+		A_StartSound("glean/ride", CHAN_6, CHANF_UI | CHANF_LOOPING, 0.8, ATTN_NONE);
 		hopSceneTic = BACK_RISE;
 		hopTapeRate = 2.4;
 		RewindDoors();
@@ -171,7 +173,7 @@ extend class DoomPlayer
 		let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
 		Actor a;
 		Array<Actor> gone;
-		while (a = Actor(it.Next())) if (a != self && (a.bIsMonster && a.health > 0 || a.bMissile || a is "GleanCrawler") && (all || random[Swarm](0, 6) == 0)) gone.Push(a);
+		while (a = Actor(it.Next())) if (a != self && a != hopBig && (a.bIsMonster && a.health > 0 || a.bMissile || a is "GleanCrawler") && (all || random[Swarm](0, 6) == 0)) gone.Push(a);
 		for (int i = 0; i < gone.Size(); i++) if (gone[i])
 		{
 			let m = gone[i];
@@ -211,6 +213,7 @@ extend class DoomPlayer
 				DeskSet(DESK_Demo);
 			}
 			if (t > 40 && t % 3 == 0) RewindFolk(t > 48);
+			RideStarts(t);
 			if (t == BACK_RISE - 16) A_StartSound("glean/backwards", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
 			if (t == BACK_RISE) RewindFolk(true);
 			if (t % 10 == 0) Console.PrintfEx(PRINT_LOG, "  rewind %d", t);
@@ -223,20 +226,8 @@ extend class DoomPlayer
 		int i = clamp(int(at), 0, last), j = min(i + 1, last);
 		double f = at - i;
 		Vector3 to = (hopWayX[i] + (hopWayX[j] - hopWayX[i]) * f, hopWayY[i] + (hopWayY[j] - hopWayY[i]) * f, hopWayZ[i] + (hopWayZ[j] - hopWayZ[i]) * f);
-		// the faster it goes the calmer you look: over a stretch of the way, not one moment of it
-		int wide = clamp(int(step * 5), 1, 60);
-		Vector2 look = (0, 0);
-		for (int k = max(0, i - wide); k <= min(last, i + wide); k++) look += AngleToVector(hopWayA[k], 1. - abs(k - i) / double(wide + 1));
-		if (now >= 1) look = AngleToVector(hopWayA[0]);
 		SetOrigin(to, true);
-		if (look.Length() > 0.001)
-		{
-			double turn = deltaangle(angle, VectorAngle(look.x, look.y));
-			A_SetAngle(angle + (now >= 1 ? turn : clamp(turn * 0.35, -24, 24)), SPF_INTERPOLATE);
-		}
-		player.viewheight = player.mo.ViewHeight;
-		player.viewz = pos.z + player.viewheight;
-		player.bob = 0;
+		RideOn(at, now);
 		// the dead get up again as you go by
 		let it = BlockThingsIterator.Create(self, 420);
 		while (it.Next())
@@ -262,14 +253,22 @@ extend class DoomPlayer
 				h.wayA.Copy(hopFirstA);
 				h.wayTics = hopFirstTics;
 			}
-			if (t == BACK_RISE + BACK_LONG) SecondRun(3);
+			if (t == BACK_RISE + BACK_LONG)
+			{
+				RideEnds();
+				SecondRun(3);
+			}
 			return;
 		}
 		// it drains into you
 		double left = 1 - clamp(k * 1.12, 0, 1);
 		hopLeak = left > 0 ? 40 + 2600 * left ** 3 : 0;
 		if (hopLeak <= 0 && hopArcade) hopArcadeLeft = 0;
-		if (t == BACK_RISE + BACK_OUT + BACK_WAIT) SecondRun(2);
+		if (t == BACK_RISE + BACK_OUT + BACK_WAIT)
+		{
+			RideEnds();
+			SecondRun(2);
+		}
 	}
 
 	// what the clock says: the time you spent in there, running back

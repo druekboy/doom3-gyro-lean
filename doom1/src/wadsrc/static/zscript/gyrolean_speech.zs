@@ -300,39 +300,6 @@ class GleanSay
 		}
 	}
 
-	// It has turned you down. Arrows in its own hand, all over what you look through, that sink: a handful when it happens, some close and some
-	// hardly there, and afterwards one or two now and then, for as long as you push against it
-	const SLOW_SHOWS = 150;
-	ui static void Sinks(DoomPlayer mo, double frac)
-	{
-		GleanPage p;
-		p.Screen_(Level.isFrozen() ? gametic + frac : Level.maptime + frac);
-		double now = Level.maptime + frac - mo.hopSlowTic;
-		// (a net of five by three, and each somewhere in its own mesh: that way no two are on top of each other, and nothing lies on the crosshair)
-		if (now >= 0 && now < SLOW_SHOWS + 60) for (int i = 0; i < 15; i++)
-		{
-			if (i == 7) continue;
-			double x = p.wide * (i % 5 + 0.22 + 0.56 * GleanPage.Dice(i, 141)) / 5, y = 14 + 44 * (i / 5 + 0.75 * GleanPage.Dice(i, 142));
-			One(p, now - 62 * GleanPage.Dice(i, 143), x, y, y + 34, i, 58);
-		}
-		double since = Level.maptime + frac - mo.hopSlowOne;
-		if (since >= 0 && since < 110) for (int i = 0; i < 2; i++)
-		{
-			int d = mo.hopSlowOne % 997 + i * 31;
-			double side = GleanPage.Dice(d, 144) * 0.32 + 0.05, y = 24 + 70 * GleanPage.Dice(d, 145);
-			One(p, since - i * 17, p.wide * (i ? 1 - side : side), y, y + 34, d, 52, 0.75);
-		}
-	}
-	// one of them, from the bits that it is made of to those that it falls apart into
-	private ui static void One(GleanPage p, double since, double x, double from, double to, int seed, double lasts, double much = 1)
-	{
-		if (since < -LEAD || since > lasts + GONE) return;
-		double k = 1.55 + 1.0 * GleanPage.Dice(seed, 146), seen = (0.30 + 0.62 * GleanPage.Dice(seed, 147)) * much;
-		// it doesn't glide: it goes down in steps
-		double f = clamp(since / lasts, 0, 1) * 4, s = f - int(f), step = (int(f) + s * s * s * (s * (s * 6 - 15) + 10)) / 4;
-		Letter(p, 25, x - 3.5 * k, from + (to - from) * step, k, 0, 1.2, since, max(0, since - lasts), seed * 23, since < 5 ? 0.3 : 0.04, seen);
-	}
-
 	// bad: how broken everything is right now, 0 to 1
 	ui void Draw(double frac, double bad)
 	{
