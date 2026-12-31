@@ -41,11 +41,11 @@ def divider(x0, x1):          # what is left of the wall between two windows: fl
 if SIDE == 'L':
     divider(83, 89); divider(-2, 3.8)
     for y in (180.3, 190.3): bar(2.4, y-1.25, 14.6, y+1.25, 2.4, 1.15)
-    beam(-3, 117.6, [(6.5+23.8*i, 1, 1.) for i in range(5)]); pillar(19.6, 5.0, 1); pillar(60.2, 5.1, -1); pillar(111.4, 4.4, 1)
+    beam(-3, 118.8, [(103.5-23.8*i, 1, 1.) for i in range(5)]); pillar(19.6, 5.0, 1); pillar(60.2, 5.1, -1); pillar(112.4, 5.0, 1)
 else:
-    divider(126, 134); beam(9, 134, [(24.5+23.8*i, -1, 1.) for i in range(5)]); pillar(15.3, 5.0, 1); pillar(66.0, 3.7, -1)
+    divider(126, 134); beam(9.2, 134, [(24.5+23.8*i, -1, 1.) for i in range(5)]); pillar(15.6, 5.0, -1); pillar(66.0, 3.7, 1)
 reset(); D.mats(); M_ = skin('stone', .88, spec=.10, noise=3.); O = 0 if SIDE == 'L' else R0; Z = np.where(Z > -5, gaussian_filter(np.where(Z > -5, Z, 0), .5), Z); m = Z > -5
 v = np.stack([(xx+O)*U*AX, -Z*U, (200-yy)*U], -1).reshape(-1, 3); ix = np.arange(m.size).reshape(m.shape); g = m[:-1, :-1] & m[1:, :-1] & m[:-1, 1:] & m[1:, 1:]; f = np.stack([ix[:-1, :-1][g], ix[1:, :-1][g], ix[1:, 1:][g], ix[:-1, 1:][g]], -1)
 us, inv = np.unique(f, return_inverse=True); add('box', v[us], inv.reshape(f.shape), np.broadcast_to(V(.40, .40, .40), (len(us), 3)), M_)
 c = V((65 if SIDE == 'L' else R0+65)*U*AX, 0, (200-164)*U); cc = V((R0+130)*U*AX/2, 0, (200-164)*U); w = 130*U*AX
-lamp(cc+V(-10, -16, 18), cc, 9000, 6, (1, .98, .93)); lamp(cc+V(12, -8, 14), cc, 2600, 5, (.85, .9, 1)); shoot(OUT, c+V(0, -40, 3.), c, w, 1300, 864, 32, ambient=.16, tint=(.7, .75, .75))
+e = 1 if SIDE == 'L' else -1; lamp(cc+V(-10*e, -16, 18), cc, 9000, 6, (1, .98, .93)); lamp(cc+V(12*e, -8, 14), cc, 2600, 5, (.85, .9, 1)); shoot(OUT, c+V(0, -40, 3.), c, w, 1300, 864, 32, ambient=.16, tint=(.7, .75, .75))

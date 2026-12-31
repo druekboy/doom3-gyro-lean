@@ -38,6 +38,10 @@ up = lambda l: RAMP[np.searchsorted(LUM, np.clip(l, 0, LUM.max())).clip(0, len(L
 def stonework(right):
     if right not in FR:
         c, m = small(f'/tmp/hrf/fr{"LR"[right]}.png', .75); l = c.mean(-1); v = l[m]; lo, hi = np.percentile(v, 1.5), np.percentile(v, 99); t = np.clip((l-lo)/(hi-lo), 0, 1); x0 = W if right else 0; FR[right] = (np.clip(16+112*t**1.15+3.2*NOISE[:, x0:x0+W], 9, 150), m, t)
+        if right:          # the pillar at the other side of the gun is the same one, seen in a mirror: dot for dot
+            a, am, at = stonework(False); l, fm, t = (q.copy() for q in FR[True])
+            for x in range(23): l[:, x] = a[:, 127-x]; fm[:, x] = am[:, 127-x]; t[:, x] = at[:, 127-x]
+            FR[True] = (l, fm, t)
     return FR[right]
 def fall(body): near = body | np.roll(body, 1, 0) | np.roll(body, 2, 0); near[:2] = body[:2]; return 1-.50*gaussian_filter(near.astype(float), 1.5)
 def cut_in(o, m, q, right):
