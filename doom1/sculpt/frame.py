@@ -32,13 +32,18 @@ def pillar(c, w, e):
 def beam(x0, x1, L):
     bar(x0, 163.4, x1, 171.4, 3.2, 1.3); bar(x0, 169.9, x1, 171.8, 4.3, .8); bar(x0, 163.2, x1, 164.3, 3.9, .5)
     for x, e, s in L: cloud([(x, 167.2, 3.7*s, e, 90), (x-e*5.6*s, 167.8, 2.8*s, 0, 0), (x+e*4.9*s, 168.0, 2.3*s, 0, 0)], [[(x+e*5.4*s, 168.8, 1.1), (x+e*9*s, 168.6, 1.0), (x+e*12.4*s, 166.8, .75), (x+e*14.2*s, 165.4, .35)]], 1.45)
-def divider(x0, x1): bar(x0, 170, x1, 207, 1.6, .7)                 # what is left of the wall between two windows
+def divider(x0, x1):          # what is left of the wall between two windows: flat, but somebody has worked on it too
+    global Z
+    bar(x0, 170, x1, 207, 2.6, 1.0); w = x1-x0
+    if w < 5: return
+    d = np.minimum(np.minimum(xx-x0-1.55, x1-1.55-xx), np.minimum(yy-174.4, 196.4-yy)); Z = np.where(d > -.35, Z-1.25*np.clip((d+.35)/.7, 0, 1), Z)          # a field cut into it
+    bar(x0-.3, 171.4, x1+.3, 173.2, 3.3, .8); bar(x0-.3, 197.4, x1+.3, 207, 3.3, .9)
 if SIDE == 'L':
     divider(83, 89); divider(-2, 3.8)
-    for y in (180.3, 190.3): bar(3, y-1.2, 14, y+1.2, 1.4, .6)
-    beam(-3, 117.6, ((40, 1, 1.), (80, -1, 1.), (5, -1, .95))); pillar(19.6, 5.0, 1); pillar(60.2, 5.1, -1); pillar(111.4, 4.4, 1)
+    for y in (180.3, 190.3): bar(2.4, y-1.25, 14.6, y+1.25, 2.4, 1.15)
+    beam(-3, 117.6, [(6.5+23.8*i, 1, 1.) for i in range(5)]); pillar(19.6, 5.0, 1); pillar(60.2, 5.1, -1); pillar(111.4, 4.4, 1)
 else:
-    divider(126, 134); beam(9, 134, ((41, 1, 1.), (86, -1, 1.), (117, 1, 1.))); pillar(15.3, 5.0, 1); pillar(66.0, 3.7, -1)
+    divider(126, 134); beam(9, 134, [(24.5+23.8*i, -1, 1.) for i in range(5)]); pillar(15.3, 5.0, 1); pillar(66.0, 3.7, -1)
 reset(); D.mats(); M_ = skin('stone', .88, spec=.10, noise=3.); O = 0 if SIDE == 'L' else R0; Z = np.where(Z > -5, gaussian_filter(np.where(Z > -5, Z, 0), .5), Z); m = Z > -5
 v = np.stack([(xx+O)*U*AX, -Z*U, (200-yy)*U], -1).reshape(-1, 3); ix = np.arange(m.size).reshape(m.shape); g = m[:-1, :-1] & m[1:, :-1] & m[:-1, 1:] & m[1:, 1:]; f = np.stack([ix[:-1, :-1][g], ix[1:, :-1][g], ix[1:, 1:][g], ix[:-1, 1:][g]], -1)
 us, inv = np.unique(f, return_inverse=True); add('box', v[us], inv.reshape(f.shape), np.broadcast_to(V(.40, .40, .40), (len(us), 3)), M_)
