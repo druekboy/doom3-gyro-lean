@@ -1157,6 +1157,13 @@ class DoomStatusBar : BaseStatusBar
 		{
 			String count = Taken(FormatNumber(current.Amount, 1));
 			if (ArcadeShown(hopFrac) < 0.4) DrawString(mHUDFont, count, (right - 86.5 + 7 * count.Length(), 175), DI_TEXT_ALIGN_RIGHT);
+			if (!lady && ArcadeShown(hopFrac) <= 0)
+			{
+				// ... only its fingertips lie on it, the first time you see it
+				SetClipRect(right - 111, 150, 49, 36);
+				LadyPic(LadyArt("GNOLDR"), right - 128, 128, 0);
+				Screen.ClearClipRect();
+			}
 			if (ArcadeShown(hopFrac) < 0.4) DrawImage("GLNAMMO", (right - 102, 192), DI_ITEM_OFFSETS);
 		}
 		double shown = ArcadeShown(hopFrac);

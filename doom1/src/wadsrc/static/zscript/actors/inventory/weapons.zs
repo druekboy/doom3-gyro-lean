@@ -296,7 +296,8 @@ class Weapon : StateProvider
 		}
 		else
 		{
-			if (self is "DoomPlayer") lowerspeed *= 8;		// Gyro Lean: gone in two tics, up in three
+			let him = DoomPlayer(self);
+			if (him && !him.Plain()) lowerspeed *= 8;		// Gyro Lean: gone in two tics, up in three. (Before anything has happened: as slow as ever)
 			psp.y += lowerspeed;
 		}
 		if (psp.y < WEAPONBOTTOM)
@@ -348,7 +349,8 @@ class Weapon : StateProvider
 		{
 			ResetPSprite(psp);
 		}
-		if (self is "DoomPlayer") raisespeed *= 6;
+		let him = DoomPlayer(self);
+		if (him && !him.Plain()) raisespeed *= 6;
 		psp.y -= raisespeed;
 		if (psp.y > WEAPONTOP)
 		{ // Not raised all the way yet

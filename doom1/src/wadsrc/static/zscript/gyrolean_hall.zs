@@ -738,7 +738,7 @@ extend class DoomPlayer
 	// one line after the other. true = the last one is said, and it has been quiet for long enough
 	private bool Quiet(int pause, bool read = true)
 	{
-		if (hopSaying && !hopSaying.Over() || hopSayNext.Size()) return false;
+		if (hopSaying && !hopSaying.Over() || hopSayNext.Size() || Laughing() || hopLaugh) return false;
 		if (hopBeatWait < pause)
 		{
 			hopBeatWait++;
@@ -901,7 +901,7 @@ extend class DoomPlayer
 		}
 		if (hopFightEnd == 0)
 		{
-			if (f % 420 == 300) A_StartSound("glean/taunt", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NONE, frandom[Hall](0.95, 1.05));
+			if (f % 420 == 300) Laugh("glean/taunt", 52, 0.7, frandom[Hall](0.95, 1.05));
 			int long_ = again ? 2300 : 980;
 			if (f >= hopFightNext)
 			{
@@ -927,7 +927,7 @@ extend class DoomPlayer
 		}
 		if (e == 34)
 		{
-			A_StartSound("glean/darklaugh", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+			Laugh("glean/darklaugh", 160);
 		}
 		if (e == 96) Say(SAY_Laugh, true);
 		if (e == 160) SayStop();
@@ -1057,7 +1057,7 @@ extend class DoomPlayer
 			hopDoomed = false;
 			hopBig = null;
 			hopBigTic = 0;
-			A_StartSound("glean/glee", CHAN_AUTO, CHANF_DEFAULT, 0.95, ATTN_NONE);
+			Laugh("glean/glee", 120, 0.95);
 			HallFight();
 			break;
 		}
@@ -1079,7 +1079,8 @@ extend class DoomPlayer
 		{
 			SayStop();
 			Remember(hopTries, hopFound, hopMet);
-			A_StartSound("glean/deathlaugh", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+			LaughClear();
+			Laugh("glean/deathlaugh", DEAD_LAUGHS + 40);
 		}
 		// He laughs until he has no breath left. Then you still lie there, and he gets bored
 		if (t == 78) Say(SAY_Laugh, true);
@@ -1088,7 +1089,7 @@ extend class DoomPlayer
 		if (idle == 350) Say(SAY_Wrong, true);
 		if (idle == 480) Say(SAY_Feel, true);
 		if (idle == 760) Say(SAY_Lost, true);
-		if (idle == 890) A_StartSound("glean/snicker", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
+		if (idle == 890) Laugh("glean/snicker", 46, 0.9);
 	}
 	const DEAD_LAUGHS = 330;
 

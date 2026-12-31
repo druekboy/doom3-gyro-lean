@@ -207,7 +207,7 @@ class GleanSay
 	}
 
 	// One letter. x: its left edge, base: what it stands on, k: a dot of it
-	private ui static void Letter(GleanPage p, int c, double x, double base, double k, int how, double weight, double since, double gone, int seed, double bad)
+	private ui static void Letter(GleanPage p, int c, double x, double base, double k, int how, double weight, double since, double gone, int seed, double bad, double seen_ = 1)
 	{
 		double w = Dots(c) * k, cx = x + w / 2, u = cx / p.wide * 2 - 1, turn = atan(9.4 * 4 * u / p.wide);
 		base += Sag(cx, p.wide);
@@ -228,7 +228,7 @@ class GleanSay
 					by += 0.32 * d * d - GleanPage.Dice(seed, i + 19) * 2 * d;
 					seen = clamp(1 - d / 11, 0, 1);
 				}
-				p.Plain(bit ? "GNBIT1" : "GNBIT0", bx, by, bs, seen * (0.45 + 0.55 * come), bit ? Color(120, 255, 130) : Color(46, 170, 74));
+				p.Plain(bit ? "GNBIT1" : "GNBIT0", bx, by, bs, seen_ * seen * (0.45 + 0.55 * come), bit ? Color(120, 255, 130) : Color(46, 170, 74));
 			}
 			return;
 		}
@@ -264,16 +264,16 @@ class GleanSay
 		x = cx + dx;
 		bool loud = how == 1 || weight >= 3;
 		Color ink = Color(int(120 + 135 * heat + (loud ? 60 * (1 - heat) : 0)), 255, int(150 + 105 * heat + (loud ? 40 * (1 - heat) : 0)));
-		Put(p, glow, x, y, s * 1.12, 0.62, 0, turn, false);
-		Put(p, glow, x, y, s, 0.55 + 0.45 * heat, Color(30, 200, 80), turn, true);
-		Put(p, pic, x + 3.4, y + 2.4, s, 0.15, Color(90, 255, 140), turn, true);			// once more, on the back of the glass
+		Put(p, glow, x, y, s * 1.12, 0.62 * seen_, 0, turn, false);
+		Put(p, glow, x, y, s, (0.55 + 0.45 * heat) * seen_, Color(30, 200, 80), turn, true);
+		Put(p, pic, x + 3.4, y + 2.4, s, 0.15 * seen_, Color(90, 255, 140), turn, true);			// once more, on the back of the glass
 		if (bad > 0.06)
 		{
 			double apart = 0.6 + 3 * bad;
-			Put(p, pic, x - apart, y, s, min(0.8, 0.3 + bad), Color(255, 40, 60), turn, true);
-			Put(p, pic, x + apart, y, s, min(0.8, 0.3 + bad), Color(40, 120, 255), turn, true);
+			Put(p, pic, x - apart, y, s, min(0.8, 0.3 + bad) * seen_, Color(255, 40, 60), turn, true);
+			Put(p, pic, x + apart, y, s, min(0.8, 0.3 + bad) * seen_, Color(40, 120, 255), turn, true);
 		}
-		Put(p, pic, x, y, s, 1, ink, turn, false);
+		Put(p, pic, x, y, s, seen_, ink, turn, false);
 	}
 
 	// two bits on their way: out of the number they were, up to the edge of the bar, along it, and up to where they belong
@@ -300,31 +300,38 @@ class GleanSay
 		}
 	}
 
-	// It has turned you down. Arrows in its own hand, that sink into your bar: three rows of them when it happens, and afterwards one now and
-	// then, for as long as you push against it
-	const SLOW_SHOWS = 128;
+	// It has turned you down. Arrows in its own hand, all over what you look through, that sink: a handful when it happens, some close and some
+	// hardly there, and afterwards one or two now and then, for as long as you push against it
+	const SLOW_SHOWS = 150;
 	ui static void Sinks(DoomPlayer mo, double frac)
 	{
 		GleanPage p;
 		p.Screen_(Level.isFrozen() ? gametic + frac : Level.maptime + frac);
-		double now = Level.maptime + frac - mo.hopSlowTic, right = p.wide - 30;
-		if (now >= 0 && now < SLOW_SHOWS + 40) for (int i = 0; i < 9; i++)
+		double now = Level.maptime + frac - mo.hopSlowTic;
+		// (a net of five by three, and each somewhere in its own mesh: that way no two are on top of each other, and nothing lies on the crosshair)
+		if (now >= 0 && now < SLOW_SHOWS + 60) for (int i = 0; i < 15; i++)
 		{
-			int row = i / 3, col = i % 3;
-			One(p, now - 6 - row * 24 - (col == 1 ? 0 : 5), right - 38 + (col - 1) * 21, 78, 146, col == 1 ? 2.9 : 1.9, 62, i * 23);
+			if (i == 7) continue;
+			double x = p.wide * (i % 5 + 0.22 + 0.56 * GleanPage.Dice(i, 141)) / 5, y = 14 + 44 * (i / 5 + 0.75 * GleanPage.Dice(i, 142));
+			One(p, now - 62 * GleanPage.Dice(i, 143), x, y, y + 34, i, 58);
 		}
 		double since = Level.maptime + frac - mo.hopSlowOne;
-		if (since >= 0 && since < 80) One(p, since, right - 38 + 9 * sin(mo.hopSlowOne * 47), 112, 146, 1.7, 46, mo.hopSlowOne % 97);
+		if (since >= 0 && since < 110) for (int i = 0; i < 2; i++)
+		{
+			int d = mo.hopSlowOne % 997 + i * 31;
+			double side = GleanPage.Dice(d, 144) * 0.32 + 0.05, y = 24 + 70 * GleanPage.Dice(d, 145);
+			One(p, since - i * 17, p.wide * (i ? 1 - side : side), y, y + 34, d, 52, 0.75);
+		}
 	}
 	// one of them, from the bits that it is made of to those that it falls apart into
-	private ui static void One(GleanPage p, double since, double x, double from, double to, double k, double lasts, int seed)
+	private ui static void One(GleanPage p, double since, double x, double from, double to, int seed, double lasts, double much = 1)
 	{
 		if (since < -LEAD || since > lasts + GONE) return;
-		// it doesn't glide: it goes down in steps, and each is heavier than the one before
+		double k = 1.55 + 1.0 * GleanPage.Dice(seed, 146), seen = (0.30 + 0.62 * GleanPage.Dice(seed, 147)) * much;
+		// it doesn't glide: it goes down in steps
 		double f = clamp(since / lasts, 0, 1) * 4, s = f - int(f), step = (int(f) + s * s * s * (s * (s * 6 - 15) + 10)) / 4;
-		Letter(p, 25, x - 3.5 * k, from + (to - from) * step, k, 0, 1.4, since, max(0, since - lasts), seed, Bad_(since));
+		Letter(p, 25, x - 3.5 * k, from + (to - from) * step, k, 0, 1.2, since, max(0, since - lasts), seed * 23, since < 5 ? 0.3 : 0.04, seen);
 	}
-	private ui static double Bad_(double since) { return since < 5 ? 0.3 : 0.04; }
 
 	// bad: how broken everything is right now, 0 to 1
 	ui void Draw(double frac, double bad)
@@ -498,8 +505,48 @@ extend class DoomPlayer
 		return all[clamp(which, 0, SAY_All - 1)];
 	}
 
+	// He has one throat: he laughs, or he speaks. While he laughs no line begins (only the HA HA that belongs to it), and a laugh waits until
+	// what he is saying is said
+	Sound hopLaugh;
+	double hopLaughLoud, hopLaughHigh;
+	int hopLaughLong, hopLaughEnd;
+	clearscope bool Laughing() const { return Level.maptime < hopLaughEnd; }
+	void Laugh(Sound what, int tics, double loud = 1, double high = 1, bool ha = false)
+	{
+		hopLaugh = what;
+		hopLaughLong = tics;
+		hopLaughLoud = loud;
+		hopLaughHigh = high;
+		hopLaughHa = ha;
+		LaughThink();
+	}
+	bool hopLaughHa;
+	private void LaughThink()
+	{
+		if (!hopLaugh || Laughing()) return;
+		if (hopSaying && !hopSaying.laughs)
+		{
+			if (hopSaying.leaves < 0 && hopSaying.tic < hopSaying.said + 34) return;
+			hopSaying.Leave();
+		}
+		A_StartSound(hopLaugh, CHAN_AUTO, CHANF_UI, hopLaughLoud, ATTN_NONE, hopLaughHigh);
+		hopLaughEnd = Level.maptime + hopLaughLong;
+		hopLaugh = "";
+		if (hopLaughHa) Say(SAY_Laugh, true);
+	}
+	void LaughClear()
+	{
+		hopLaugh = "";
+		hopLaughEnd = 0;
+	}
+
 	void Say(int which, bool now = false)
 	{
+		if (which != SAY_Laugh && (Laughing() || hopLaugh))
+		{
+			hopSayNext.Push(which);			// not with his mouth full
+			return;
+		}
 		if (!now && (hopSaying && !hopSaying.HasRead() || hopSayNext.Size()))
 		{
 			hopSayNext.Push(which);			// it finishes what it has to say
@@ -524,6 +571,7 @@ extend class DoomPlayer
 	{
 		hopSaying = hopSaid = null;
 		hopSayNext.Clear();
+		LaughClear();
 		hopSayWhich = -1;
 	}
 
@@ -557,7 +605,8 @@ extend class DoomPlayer
 			hopBah = false;
 			Say(SAY_GoOn, true);
 		}
-		if (hopSayNext.Size() && (!hopSaying || hopSaying.HasRead()))
+		LaughThink();
+		if (hopSayNext.Size() && !Laughing() && !hopLaugh && (!hopSaying || hopSaying.HasRead()))
 		{
 			int next = hopSayNext[0];
 			hopSayNext.Delete(0);

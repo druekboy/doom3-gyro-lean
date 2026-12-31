@@ -66,7 +66,7 @@ def build_old():          # (where the holes are: doom_sbar.zs, DrawCarvedBar)
     for x, dn in ((117.2, 23), (124.6, 15)): rib(x-1.4, 166.4, 1, dn)
     ledge(16, 128, 168.4, R0); spine(66, 131, 165.2, R0); spine(0, 24, 165.2, R0)
     for x, dn in ((10.8, 23), (3.4, 15)): rib(x+1.4, 166.4, -1, dn, R0)
-    bonepost(18.6, 171, 201, 3.0, R0); bonepost(65.4, 171, 201, 3.7, R0); box(R0+127, 170, R0+131, 206, 0, 5, .8); hand(R0+42, 161.5)
+    bonepost(18.6, 171, 201, 3.0, R0); bonepost(65.4, 171, 201, 3.7, R0); box(R0+127, 170, R0+131, 206, 0, 5, .8); hand(R0+42, 164.8)
 if __name__ == '__main__':
     out, spp = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 24; reset(); D.mats()
     for q, (sc, bp) in dict(head=(15, .030), scale=(0, 0), bone=(0, 0)).items(): D.MATS[q] = skin(q, .85, scale=8.5 if q == 'head' else 0, bump=.022, spec=.12, noise=11)

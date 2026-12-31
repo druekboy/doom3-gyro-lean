@@ -99,6 +99,11 @@ extend class DoomPlayer
 
 	void FireBuffer(bool fresh)
 	{
+		if (Plain())
+		{
+			hopFireAsk = 0;		// (nobody waits for you there)
+			return;
+		}
 		if (fresh)
 		{
 			hopFireAsk = PRESS_KEEP;
@@ -175,7 +180,7 @@ extend class DoomPlayer
 	void SwapGun()
 	{
 		let w = player.ReadyWeapon;
-		if (!w) return;
+		if (!w || Plain()) return;		// (Doom's marine finishes what he does with one gun before he takes the next)
 		let psp = player.FindPSprite(PSP_WEAPON);
 		if (!psp || !psp.CurState) return;
 		if (player.PendingWeapon != WP_NOCHANGE && player.PendingWeapon != w && hopSlam <= 0 && hopKicking <= 0 && ShotOut(true))

@@ -117,7 +117,7 @@ extend class DoomPlayer
 		int t = hopStageTic - SPILL_AT;
 		if (t == 1)
 		{
-			A_StartSound("glean/panic", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+			Laugh("glean/panic", 62);
 			A_QuakeEx(4, 4, 4, 30, 0, 64, "", QF_SCALEDOWN);
 			for (int i = 0; i < hopHall.front.Size(); i++) if (!hopHall.front[i].broken && hopHall.front[i].Distance2D(self) < 900)
 			{
@@ -576,7 +576,7 @@ extend class DoomPlayer
 			else if (hopStageBeat == 2 && Quiet(22))
 			{
 				Line_(SAY_Laugh);
-				A_StartSound("glean/snicker", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
+				Laugh("glean/snicker", 46);
 			}
 			else if (hopStageBeat == 3 && ++hopBeatWait > 84) Stage(STAGE_Help);
 			break;
@@ -629,11 +629,30 @@ extend class DoomPlayer
 			}
 			break;
 		case STAGE_In:
+			if (t < 60) Unmade();
 			SurgeThink(t - SURGE_AT);
 			break;
 		}
 	}
 	const HELP_AT = 40;
+
+	// the third one is in: whoever he has thrown at you comes apart, the closest first. You are meant to see what happens now
+	private void Unmade()
+	{
+		let it = ThinkerIterator.Create("GleanSwarmed", STAT_INVENTORY);
+		Inventory m;
+		Actor best;
+		double least = 1e9;
+		while (m = Inventory(it.Next())) if (m.owner && m.owner != self && Distance2D(m.owner) < least)
+		{
+			best = m.owner;
+			least = Distance2D(best);
+		}
+		if (!best) return;
+		if (best.health > 0) HallKill(best);
+		best.ClearCounters();
+		best.Destroy();
+	}
 
 	// Under the cloth it is dead. You come closer, and something in it tries; you go away, and it gives up
 	private void GlassWakes(int t)
@@ -761,7 +780,7 @@ extend class DoomPlayer
 		{
 			Pane(PANE_Shout);
 			hopHall.All(WhCab.GLASS_Hall);
-			A_StartSound("glean/panic", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NONE);
+			Laugh("glean/panic", 44, 0.9);
 			Line_(SAY_Over);
 		}
 		else if (hopStageBeat == 2 && Quiet(35)) Line_(SAY_ISaid);
@@ -846,10 +865,10 @@ class GleanCoinHand : Weapon
 		TNT1 A 1 A_WeaponReady;
 		Loop;
 	Deselect:
-		TNT1 A 1 A_Lower(14);
+		TNT1 A 1 A_Lower(112);
 		Loop;
 	Select:
-		TNT1 A 1 A_Raise(14);
+		TNT1 A 1 A_Raise(84);
 		Loop;
 	Fire:
 		TNT1 A 1 A_Swing(0);

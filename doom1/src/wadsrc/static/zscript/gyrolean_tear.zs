@@ -212,8 +212,9 @@ extend class DoomPlayer
 			DoorShuts();
 			// Nothing. You have time to try the switch again, and again. Then he is in, and he can't believe it himself: he
 			// chuckles, he laughs, and it comes from everywhere
+			if (hopBeat == 0 && hopSceneTic > SPEAKS_AT) Beat(SAY_Going);
 			if (hopSceneTic < QUIET_FOR) break;
-			if (hopSceneTic == QUIET_FOR) A_StartSound("glean/breakin", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+			if (hopSceneTic == QUIET_FOR) Laugh("glean/breakin", 306);
 			if (hopSceneTic > QUIET_FOR + 70 && hopSceneTic % 12 == 0)
 			{
 				double k = 0.2 + 1.3 * ((hopSceneTic - QUIET_FOR - 70) / double(BREAKIN - QUIET_FOR - 70)) ** 2;
@@ -222,7 +223,6 @@ extend class DoomPlayer
 			}
 			switch (hopBeat)
 			{
-			case 0: if (hopSceneTic > QUIET_FOR + 72) Beat(SAY_Going); break;
 			case 1:
 				if (hopSceneTic < BREAKIN) break;
 				// and then, on the other side of the door
@@ -244,8 +244,8 @@ extend class DoomPlayer
 			HallSteps();
 			if (hopTear) SceneSong();
 			BlastThink();
-			if (hopBeat == 0 && hopSceneTic > 46) Beat(SAY_Little);		// into the dust
-			else if (hopBeat == 1 && hopSceneTic > 245)
+			if (hopBeat == 0 && hopSceneTic > 46 && !Laughing()) Beat(SAY_Little);		// into the dust
+			else if (hopBeat == 1 && hopSceneTic > 275)
 			{
 				if (hopTear && !CheckSight(hopTear)) Say(SAY_Silly);
 				hopBeat = 2;
@@ -334,7 +334,8 @@ extend class DoomPlayer
 	}
 
 	// ---- the blow behind the door. All that is on the other side of it is an arcade, and this little room isn't
-	const QUIET_FOR = 160;					// how long nothing happens
+	const SPEAKS_AT = 44;					// the music is dead. Then: a question
+	const QUIET_FOR = 240;					// ... and when you have read it, he laughs
 	const BREAKIN = QUIET_FOR + 268;			// ... and how long he laughs before it comes in after him
 	const BLAST_X = 3008.;
 	const BLAST_DOOR = -4630.;			// E1M1's last door; the level lies north of it
