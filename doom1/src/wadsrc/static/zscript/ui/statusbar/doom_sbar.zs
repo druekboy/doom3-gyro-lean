@@ -1100,8 +1100,15 @@ class DoomStatusBar : BaseStatusBar
 		// face in the jaws, health and armor between the ribs
 		Fill(Color(255, 20, 9, 6), left + 21, 171, 37, 29);
 		let me_ = DoomPlayer(CPlayer.mo);
-		TextureID face = GetMugShot(5), grin = me_ && me_.health > 0 && me_.hopSaying && (me_.hopSaying.laughs || me_.hopCrack > 0.25) ? TexMan.CheckForTexture("STFEVL0", TexMan.Type_Any) : face;
+		TextureID face = GetMugShot(5), grin = me_ && me_.health > 0 && me_.hopSaying && me_.hopSaying.laughs ? TexMan.CheckForTexture("STFEVL0", TexMan.Type_Any) : face;
 		if (grin.IsValid()) face = grin;		// it laughs with your face
+		if (me_ && me_.hopScene != DoomPlayer.SCENE_None)
+		{
+			// whatever the picture does, your face stays where it is
+			double fx, fy, fw, fh;
+			[fx, fy, fw, fh] = StatusbarToRealCoords(left + 21, 171, 37, 29);
+			PPShader.SetUniform4f("gleansick", "face", (fx / Screen.GetWidth(), fy / Screen.GetHeight(), (fx + fw) / Screen.GetWidth(), (fy + fh) / Screen.GetHeight()));
+		}
 		if (me_ && me_.hopHeavy > 0 && me_.hopScene != DoomPlayer.SCENE_None && me_.hopScene != DoomPlayer.SCENE_Rewind) FaceDrained(me_, face, left + 23, 170);
 		else DrawTexture(face, (left + 23, 170), DI_ITEM_OFFSETS);
 		DrawMeter(left + 66, CPlayer.health, "GleanRed");

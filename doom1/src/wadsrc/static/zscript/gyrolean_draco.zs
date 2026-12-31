@@ -1161,7 +1161,7 @@ class GleanPanes ui
 			else if (g) GleanGameShow.Draw(g, mo.hopGame, mo.hopHigh[mo.hopGame.title]);
 		}
 		Hall(mo);
-		Plays(mo, mo.hopPlaying || mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopScene == DoomPlayer.SCENE_Back);
+		Plays(mo, mo.hopPlaying || mo.Visited() || mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopScene == DoomPlayer.SCENE_Back);
 		if (mo.hopHall && mo.hopHall.big && mo.hopHall.big.frame < 2) Big(mo);
 		Draco(mo);
 	}
@@ -1299,7 +1299,7 @@ class GleanPanes ui
 		if (!c) return;
 		c.Clear(0, 0, 320, 200, 0xff040204);
 		int e = mo.hopFightEnd > 0 ? mo.hopFight - mo.hopFightEnd - 176 : -1;
-		if (e < 0)
+		if (e < 0 || mo.hopHall.big.frame == 0)			// (off, or he has left it)
 		{
 			Tube(c, 320, 200, 16, false);
 			return;
@@ -1328,7 +1328,7 @@ class GleanPanes ui
 		}
 		for (int i = -9; i <= 9; i++) c.DrawLine(160 + i * 5, sky, 160 + i * 52, 200, 0xe03a10, 200);
 		let t = Tex(e > 88 ? "GCBIGC" : e / 9 % 2 ? "GCBIGA" : "GCBIGB");
-		if (t.IsValid())
+		if (t.IsValid() && !(mo.hopBigTic > 0 && mo.hopFight - mo.hopBigTic > 14))		// (then he is out here)
 		{
 			// from a dot on the horizon to more than the glass can hold
 			double h = 26 / (1 - 0.93 * (k * k * (3 - 2 * k))), low = sky + 6 + (h - 26) * (0.42 + 0.43 * k * k * k), sway = sin(e * 20) * h * 0.02;

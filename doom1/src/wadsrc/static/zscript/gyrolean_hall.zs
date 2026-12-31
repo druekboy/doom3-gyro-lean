@@ -1283,7 +1283,7 @@ extend class DoomPlayer
 
 	const FIGHT_LONG = 1080;		// how long they come. It is meant to look as if you could win
 	const FIGHT_WAITS = 420;		// ... and how long you have for the rest of them
-	const AGAIN_AFTER = 80;			// when he is out: so long until the rest of them come, and now there is no end of them
+	const AGAIN_AFTER = 120;			// when he is out: so long until the rest of them come, and now there is no end of them
 	const AGAIN_MOST = 26;
 	private void HallFight()
 	{
@@ -1381,12 +1381,12 @@ extend class DoomPlayer
 		}
 		if (hopBigTic > 0)
 		{
-			// for as long as they fall there is light
+			// where he comes out there is light
 			int t = f - hopBigTic;
 			hopHall.Bright(t < 10 ? 190 : t < 100 ? 150 : 104);
 			if (hopBig) hopHall.boss.SetOrigin(hopBig.pos + (AngleToVector(hopBig.angle, 50), 70), true);
 		}
-		if (hopBigTic > 0 && f - hopBigTic == 60) SwarmFear(false);
+		if (hopBigTic > 0 && f - hopBigTic == 100) SwarmFear(false);
 		// and with him come all the others
 		if (hopBigTic > 0 && f - hopBigTic >= AGAIN_AFTER)
 		{
@@ -1423,34 +1423,11 @@ extend class DoomPlayer
 	private void HallCyber()
 	{
 		hopBigTic = hopFight;
-		Vector3 at = (GleanHall.BIG_X - 136, 0, floorz);
+		// (the way all of them come: out of the glass, flat, and then he fills. It only takes him longer)
 		SwarmClear(hopHall.big, 150);
-		let m = Spawn("Cyberdemon", at, NO_REPLACE);
-		if (m)
-		{
-			m.ClearCounters();
-			m.GiveInventory("GleanSwarmed", 1);
-			m.angle = m.AngleTo(self);
-			m.target = self;
-			m.bNoInfighting = true;
-			if (m.SeeState) m.SetState(m.SeeState);
-			hopBig = m;
-		}
-		A_QuakeEx(6, 6, 6, 34, 0, 64, "", QF_SCALEDOWN);
+		GleanCrawler.GiantComes((GleanHall.BIG_X - 62, 0, 84), (GleanHall.BIG_X - 136, 0, floorz));
 		A_StartSound("glean/roar", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 0.7);
-		GleanArcade.Blast(at + (0, 0, 60), 2.4, 50, 3);
-		GleanArcade.Bits(at + (0, 0, 80), 40, 9, 8, 60, 34, 8);
-		hopHall.big.frame = 2;
-		A_StartSound("glean/glassbreak", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 0.55);
-		A_StartSound("glean/topple", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 0.6);
-		for (int i = 0; i < 5; i++) GleanArcade.Bits(at + (frandom[Hall](-10, 30), frandom[Hall](-60, 60), frandom[Hall](30, 190)), 9, 7, 6, 10, 40, 7);
-		// and the rows go over, away from him, one after the other
-		for (int i = 0; i < hopHall.front.Size(); i++)
-		{
-			let c = hopHall.front[i];
-			if (c.pos.x < 3300) continue;
-			GleanTopple.After(c, 6 + int(abs(c.pos.y) / 15));
-		}
+		A_StartSound("glean/press", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 0.6);
 	}
 
 	private void HallSwarmThink()
@@ -1512,6 +1489,7 @@ extend class DoomPlayer
 	{
 		if (!InHall() || hopScene == SCENE_Back) return;
 		int t = hopDeadTic++;
+		VisitThink(t);
 		if (t == 0)
 		{
 			SayStop();
@@ -1545,6 +1523,10 @@ extend class DoomPlayer
 	{
 		hopReturn = false;
 		hopDeadTic = 0;
+		hopVisits.Clear();
+		hopVisited.Clear();
+		hopTurnTic = 0;
+		if (hopEyes > 0) player.FOV = player.DesiredFOV;
 		Array<Actor> gone;
 		let it = ThinkerIterator.Create("Actor", STAT_DEFAULT);
 		Actor a;
@@ -1696,6 +1678,7 @@ class GleanCrawler : Actor
 {
 	const COMES = 26;
 	const FILL = 16;
+	bool giant;				// the last of them
 	class<Actor> who;
 	WhCab from;
 	int age;
@@ -1725,19 +1708,29 @@ class GleanCrawler : Actor
 		return g;
 	}
 
+	static void GiantComes(Vector3 a, Vector3 b)
+	{
+		let g = GleanCrawler(Spawn("GleanCrawler", a, NO_REPLACE));
+		g.who = "Cyberdemon";
+		g.giant = true;
+		g.a = a;
+		g.b = b;
+	}
+
 	override void Tick()
 	{
 		if (isFrozen()) return;
 		age++;
 		if (age < 14) return;
-		int t = age - 14;
+		int t = age - 14, comes = giant ? 52 : GleanCrawler.COMES, fill = giant ? 28 : GleanCrawler.FILL;
 		if (t == 0)
 		{
 			picnum = TexMan.CheckForTexture(String.Format("GC%sA", ArcadeSkin.DoubleOf(who)), TexMan.Type_Any);
 			A_StartSound("glean/crawl", CHAN_AUTO, CHANF_DEFAULT, 0.6, 1, frandom[Hall](0.85, 1.2));
-			GleanArcade.Bits(pos, 8, 3, 3, 8, 20, 4);
+			GleanArcade.Bits(pos, giant ? 30 : 8, giant ? 7 : 3, giant ? 7 : 3, giant ? 40 : 8, giant ? 30 : 20, giant ? 7 : 4);
+			if (giant) A_StartSound("glean/crawl", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 0.55);
 		}
-		double k = clamp(t / double(COMES), 0, 1), e = k * k * (3 - 2 * k), f = clamp((t - COMES) / double(FILL), 0, 1);
+		double k = clamp(t / double(comes), 0, 1), e = k * k * (3 - 2 * k), f = clamp((t - comes) / double(fill), 0, 1);
 		SetOrigin(a + (b - a) * e + (0, 0, sin(180 * k) * 10), true);
 		// flat, and then round, with a bounce
 		double size = 0.35 + 0.65 * e, fat = f < 1 ? 0.10 + 0.9 * (1 - (1 - f) ** 3) + 0.14 * sin(f * 540) * (1 - f) : 1;
@@ -1748,9 +1741,18 @@ class GleanCrawler : Actor
 			scale.x *= frandom[Hall](0.4, 2.2);
 			SetOrigin(pos + (frandom[Hall](-7, 7), frandom[Hall](-7, 7), 0), false);
 		}
-		if (t == COMES)
+		if (t == comes)
 		{
 			if (from) from.Show(WhCab.GLASS_Dark);
+			let him = DoomPlayer(players[consoleplayer].mo);
+			if (giant && him && him.hopHall)
+			{
+				// he has landed, and his machine is empty
+				him.hopHall.big.frame = 0;
+				him.A_StartSound("cyber/hoof", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 0.7);
+				him.A_StartSound("glean/screensoff", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NONE, 0.7);
+				him.A_QuakeEx(6, 6, 6, 26, 0, 64, "", QF_SCALEDOWN);
+			}
 			A_StartSound("glean/tink", CHAN_AUTO, CHANF_DEFAULT, 0.4, 1, 0.7);
 		}
 		if (f < 1) return;
@@ -1763,6 +1765,7 @@ class GleanCrawler : Actor
 			m.angle = m.AngleTo(mo);
 			m.target = mo;
 			m.bNoInfighting = true;
+			if (giant) mo.hopBig = m;
 			if (weak)
 			{
 				m.DamageMultiply = 0.35;

@@ -1,5 +1,5 @@
 // Gyro Lean: the machine that runs all this can't keep up: the picture loses its place in strips and blocks, the bar at
-// the bottom with it. sick: 0 to 1.
+// the bottom with it. sick: 0 to 1. face: where your face is (left, top, right, bottom). That stays where it is.
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
 void main()
@@ -21,5 +21,8 @@ void main()
 	float drop = hash(block * 1.3 + beat);
 	if (drop > 1.0 - 0.05 * sick * sick) c.rgb = drop > 1.0 - 0.012 * sick * sick ? vec3(1.0, 0.18, 0.66) : c.brg * 1.5;
 	c.rgb *= 1.0 - 0.18 * sick * step(0.5, fract(at.y / 2.0));
+	vec2 me = vec2(TexCoord.x, 1.0 - TexCoord.y);
+	vec2 him = vec2(uv.x, 1.0 - uv.y);		// (and it doesn't turn up anywhere else either)
+	if (me.x > face.x && me.x < face.z && me.y > face.y && me.y < face.w || him.x > face.x && him.x < face.z && him.y > face.y && him.y < face.w) c = texture(InputTexture, TexCoord);
 	FragColor = c;
 }

@@ -430,3 +430,103 @@ Graphic "GCMASC", 464, 336
 	Offset 232, 328
 	Patch "graphics/glean/GHMASC.png", 0, 0
 }
+
+// from behind (backs.py)
+Graphic "GCIMPD", 176, 168
+{
+	XScale 2
+	YScale 2
+	Offset 88, 160
+	Patch "graphics/glean/GHIMPD.png", 0, 0
+}
+Graphic "GCIMPE", 176, 168
+{
+	XScale 2
+	YScale 2
+	Offset 88, 160
+	Patch "graphics/glean/GHIMPE.png", 0, 0
+}
+Graphic "GCGRUD", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHGRUD.png", 0, 0
+}
+Graphic "GCGRUE", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHGRUE.png", 0, 0
+}
+Graphic "GCSHOD", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHSHOD.png", 0, 0
+}
+Graphic "GCSHOE", 160, 152
+{
+	XScale 2
+	YScale 2
+	Offset 80, 144
+	Patch "graphics/glean/GHSHOE.png", 0, 0
+}
+Graphic "GCPIGD", 144, 126
+{
+	XScale 2
+	YScale 2
+	Offset 72, 120
+	Patch "graphics/glean/GHPIGD.png", 0, 0
+}
+Graphic "GCPIGE", 144, 126
+{
+	XScale 2
+	YScale 2
+	Offset 72, 120
+	Patch "graphics/glean/GHPIGE.png", 0, 0
+}
+Graphic "GCSOUD", 132, 114
+{
+	XScale 2
+	YScale 2
+	Offset 66, 108
+	Patch "graphics/glean/GHSOUD.png", 0, 0
+}
+Graphic "GCSOUE", 132, 114
+{
+	XScale 2
+	YScale 2
+	Offset 66, 108
+	Patch "graphics/glean/GHSOUE.png", 0, 0
+}
+Graphic "GCEYED", 156, 150
+{
+	XScale 2
+	YScale 2
+	Offset 78, 144
+	Patch "graphics/glean/GHEYED.png", 0, 0
+}
+Graphic "GCEYEE", 156, 150
+{
+	XScale 2
+	YScale 2
+	Offset 78, 144
+	Patch "graphics/glean/GHEYEE.png", 0, 0
+}
+Graphic "GCBIGD", 264, 282
+{
+	XScale 2
+	YScale 2
+	Offset 132, 276
+	Patch "graphics/glean/GHBIGD.png", 0, 0
+}
+Graphic "GCBIGE", 264, 282
+{
+	XScale 2
+	YScale 2
+	Offset 132, 276
+	Patch "graphics/glean/GHBIGE.png", 0, 0
+}

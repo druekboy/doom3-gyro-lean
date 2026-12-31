@@ -1,6 +1,6 @@
 // Doom Zoom: what it does to you when it takes your strength, and where you see it: in your own face. It goes out of you from the forehead down,
-// and up into the thing that sits round your face. What is left is grey, hangs, and can hardly keep its eyes open. When you push against it for
-// long you see that, too: teeth, trembling, sweat.
+// and up into the thing that sits round your face. What is left is pale, hangs, and can hardly keep its eyes open. When you push against it for
+// long you see that, too: teeth, sweat.
 
 extend class DoomStatusBar
 {
@@ -15,7 +15,7 @@ extend class DoomStatusBar
 		return TexMan.CheckForTexture(String.Format("STF%s%d", what, bad), TexMan.Type_Any);
 	}
 
-	// one stretch of a face, from row a to row b, as grey as it is empty
+	// one stretch of a face, from row a to row b, as pale as it is empty
 	private void FacePart(TextureID tex, double x, double y, double from, double to, double at, double tall, double gone, double dark, double shift = 0)
 	{
 		if (to <= from) return;
@@ -25,11 +25,11 @@ extend class DoomStatusBar
 		int g = int(255 * dark);
 		for (int i = 0; i < 2; i++)
 		{
-			// (the grey one over the one that was there: that way it can be anywhere between them)
+			// (the pale one over the one that was there: that way it can be anywhere between them. He is a man, not a stone: he is only tired)
 			double seen = i ? gone : 1;
 			if (seen <= 0) continue;
 			Screen.DrawTexture(tex, false, px, py, DTA_TopLeft, true, DTA_SrcX, 0., DTA_SrcY, from, DTA_SrcWidth, size.x, DTA_SrcHeight, to - from, DTA_DestWidthF, w, DTA_DestHeightF, h + 0.6, DTA_Alpha, seen,
-				DTA_Desaturate, i ? 205 : 0, DTA_Color, i ? Color(255, int(g * 0.72), int(g * 0.86), int(g * 0.74)) : Color(255, g, g, g));
+				DTA_Desaturate, i ? 74 : 0, DTA_Color, i ? Color(255, int(g * 0.87), int(g * 0.86), int(g * 0.87)) : Color(255, g, g, g));
 		}
 	}
 
@@ -37,7 +37,6 @@ extend class DoomStatusBar
 	{
 		int tic = Level.maptime;
 		double t = mo.hopSlowTic >= 0 ? tic + hopFrac - mo.hopSlowTic : 999, push = tic + hopFrac - mo.hopSlowOne, h = clamp(mo.hopHeavy, 0, 1);
-		if (mo.hopSlowTic == -1) t = 0;
 		double done = clamp((t - DRAIN_FROM) / DRAIN_LONG, 0, 1), hang = done * done * (3 - 2 * done) * h;
 		bool strains = push >= 0 && push < 96, hit = t < DRAIN_FROM + DRAIN_LONG * 0.55;
 		TextureID now = face;
@@ -46,13 +45,10 @@ extend class DoomStatusBar
 		if (!now.IsValid()) now = face;
 		if (!now.IsValid()) return;
 		Vector2 z = TexMan.GetScaledSize(now);
-		double high = z.y, jx = 0, jy = 0;
-		if (t < DRAIN_FROM + 6) { jx = (tic & 1 ? 1.5 : -1.5) * (1 - t / 20); jy = -1; }
-		else if (hit) jx = tic / 2 & 1 ? 0.7 : -0.7;
-		else if (strains) jx = tic & 1 ? 0.5 : -0.5;
+		double high = z.y;
 		// it hangs: lower, and it breathes hard
-		double breath = hang * sin((tic + hopFrac) * (strains ? 11 : 5.4)), down = 2.2 * hang + 0.9 * breath, edge_ = high * clamp((t - DRAIN_FROM) / DRAIN_LONG, 0, 1), dark = 1 - 0.22 * hang - (strains ? 0.08 * sin(180 * clamp(push / 96, 0, 1)) : 0);
-		double rx = x + jx, ry = y + jy + down;
+		double breath = hang * sin((tic + hopFrac) * 5.4), down = 2.2 * hang + 0.9 * breath, edge_ = high * clamp((t - DRAIN_FROM) / DRAIN_LONG, 0, 1), dark = 1 - 0.22 * hang - (strains ? 0.08 * sin(180 * clamp(push / 96, 0, 1)) : 0);
+		double rx = x, ry = y + down;		// (it sinks and it breathes. It never shakes)
 
 		double cx, cy, cw, ch;
 		[cx, cy, cw, ch] = StatusbarToRealCoords(x - 2, 171, 37, 29);
@@ -73,7 +69,11 @@ extend class DoomStatusBar
 			FacePart(now, rx, ry, 12, high, 12, high - 12 + 1.4 * hang, 0.80 * h, dark);
 			FacePart(now, rx, ry, 11, 13, 12.4, 1.6 + shut, 0.80 * h, dark * 0.92);
 			// shadows under them
-			for (int i = 0; i < 2; i++) FaceDot(rx + (i ? 20 : 11), ry + 17.6, 5, 1.6, 0x0c1408, 0.30 * hang);
+			for (int i = 0; i < 2; i++)
+			{
+				FaceDot(rx + (i ? 20 : 11), ry + 17.4, 5, 1, 0x301420, 0.42 * hang);
+				FaceDot(rx + (i ? 21 : 12), ry + 18.4, 3, 1, 0x301420, 0.24 * hang);
+			}
 		}
 		Screen.ClearClipRect();
 		// what it takes: it goes up, faster and faster, and in between the horns

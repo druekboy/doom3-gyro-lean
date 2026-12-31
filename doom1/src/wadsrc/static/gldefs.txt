@@ -105,6 +105,7 @@ HardwareShader PostProcess Screen
 {
 	Name "gleansick"
 	Shader "shaders/glean/sick.fp" 330
+	Uniform vec4 face
 	Uniform float sick
 	Uniform float tick
 }

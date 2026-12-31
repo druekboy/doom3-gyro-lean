@@ -270,6 +270,7 @@ class ArcadeSkin : Thinker
 	bool bright, billboard;
 	String kind;			// which double, empty = none
 	bool masked, gone, monster;
+	bool turned;			// you see its back
 	int flash, hue, hitTic, age;
 	int shown;				// what is set right now
 	double far;				// from where the wave begins
@@ -353,7 +354,9 @@ class ArcadeSkin : Thinker
 		{
 			bool hits = monster && who.health > 0 && (who.bSkullFly || who.MissileState && who.InStateSequence(who.CurState, who.MissileState) || who.MeleeState && who.InStateSequence(who.CurState, who.MeleeState));
 			int step = (age / (kind == "ORB" ? 3 : 7)) & 1;
-			who.picnum = TexMan.CheckForTexture(String.Format("GC%s%s", kind, hits ? "C" : step ? "B" : "A"), TexMan.Type_Any);
+			TextureID back;
+			if (turned) back = TexMan.CheckForTexture(String.Format("GC%s%s", kind, step ? "E" : "D"), TexMan.Type_Any);
+			who.picnum = turned && back.IsValid() ? back : TexMan.CheckForTexture(String.Format("GC%s%s", kind, hits ? "C" : step ? "B" : "A"), TexMan.Type_Any);
 		}
 		who.bBright = true;
 		if (now == 2)

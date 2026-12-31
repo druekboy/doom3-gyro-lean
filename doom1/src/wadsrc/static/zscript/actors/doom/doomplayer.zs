@@ -317,6 +317,8 @@ class DoomPlayer : PlayerPawn
 		LegThink();
 		HallDead();
 		if (!hopArcade && hopTube <= 0 && (hopShine || hopTuneLoud > 0)) ArcadeOff();
+		if (VisitHolds()) player.cmd.buttons &= ~BT_USE;
+		else if (hopTurnTic > 0) player.cmd.buttons |= BT_USE;
 		Super.DeathThink();
 	}
 
