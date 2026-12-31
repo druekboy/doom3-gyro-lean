@@ -101,6 +101,7 @@ class WhGlint : WhProp { Default { RenderStyle "Add"; Alpha 0; +BRIGHT +FORCEXYB
 class WhSpirit : WhProp { Default { RenderStyle "Translucent"; +BRIGHT +FORCEXYBILLBOARD } States { Spawn: WSPR ABCDEFGHI -1; Stop; } }
 class WhSign : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE Scale 1.3; } States { Spawn: WSGN ABCDEFGHIJK -1; Stop; } }
 class WhSignGlow : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 2.6; Alpha 0; } States { Spawn: WSGL ABCDEFG -1; Stop; } }
+class WhSignLetter : WhProp { Default { RenderStyle "Add"; +WALLSPRITE +BRIGHT Scale 1.3; Alpha 0; } States { Spawn: WSLT ABCDEF -1; Stop; } }
 class WhSignFloor : WhProp { Default { RenderStyle "Add"; +FLATSPRITE +BRIGHT Scale 4; Alpha 0; } States { Spawn: WSGL ABCDEFG -1; Stop; } }
 class WhDust : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WDUS ABC -1; Stop; } }
 class WhWeb : WhProp { Default { RenderStyle "Translucent"; +WALLSPRITE } States { Spawn: WWEB A -1; Stop; } }
@@ -279,6 +280,8 @@ class GleanHall : Thinker
 	WhSign sign;					// what the place is called
 	WhSignGlow signGlow, signFlare;
 	WhSignFloor signFloor;
+	WhSignLetter signLetter[6];		// as long as nobody is close: each tube by itself, and none of them well
+	int signDoes[6], signFor[6];
 	int signTic, litAt;
 	double signWash, goldWas;
 	bool signOn, signShown;			// (shown: the first time, and you were there)
@@ -720,6 +723,60 @@ class GleanHall : Thinker
 		burst = WhHalo(Prop("WhHalo", (GAP_X + 96, GAP_Y, 52), 0));
 		pool = WhPool(Prop("WhPool", (GAP_X + 250, GAP_Y - 90, 2), 0));
 	}
+	// From far away it is an old sign that somebody should have turned off. A letter comes, buzzes, gives up; another one tries. There are never
+	// more than SIGN_MOST of them, so nobody has ever seen the whole word
+	const SIGN_MOST = 3;
+	enum EAils { AILS_Dead, AILS_Dim, AILS_On, AILS_Jumps }
+	private void SignAiling(DoomPlayer mo, bool ails)
+	{
+		if (!signLetter[0])
+		{
+			if (!ails) return;
+			for (int i = 0; i < 6; i++)
+			{
+				signLetter[i] = WhSignLetter(Prop("WhSignLetter", (SIGN_X - 7 - 0.2 * i, 0, 152), 180));
+				signLetter[i].frame = i;
+				signFor[i] = random[HallFx](0, 40);
+			}
+		}
+		// the power goes: that is the end of it, for a moment. But it has always been a stubborn one
+		int out_ = mo.hopDark ? Level.maptime - mo.hopDarkTic : -1;
+		double d = mo.Distance2D(sign), hear = clamp(1.25 - d / 2200, 0.15, 1);
+		int lit = 0;
+		for (int i = 0; i < 6; i++) if (signDoes[i] != AILS_Dead) lit++;
+		for (int i = 0; i < 6; i++)
+		{
+			let l = signLetter[i];
+			if (!ails || out_ >= 0 && out_ < 24)
+			{
+				signDoes[i] = AILS_Dead;
+				signFor[i] = 4 + random[HallFx](0, 30);
+				l.alpha = 0;
+				continue;
+			}
+			if (--signFor[i] <= 0)
+			{
+				int was = signDoes[i], luck = random[HallFx](0, 99);
+				// (the last A is nearly gone, and the E never gives up)
+				if (i == 5) luck -= 30;
+				if (i == 4) luck += 14;
+				int does = was != AILS_Dead && luck < 55 || lit >= SIGN_MOST && was == AILS_Dead || luck < 24 ? AILS_Dead : luck < 48 ? AILS_Jumps : luck < 66 ? AILS_Dim : AILS_On;
+				if (was == AILS_Dead && does != AILS_Dead) lit++;
+				if (was != AILS_Dead && does == AILS_Dead) lit--;
+				signDoes[i] = does;
+				signFor[i] = does == AILS_Dead ? random[HallFx](10, 64) : does == AILS_Jumps ? random[HallFx](7, 20) : does == AILS_Dim ? random[HallFx](14, 50) : random[HallFx](8, 44);
+				if (does == AILS_On || was == AILS_On)
+				{
+					sign.A_StartSound("glean/tubetick", CHAN_AUTO, CHANF_DEFAULT, (does == AILS_On ? 0.7 : 0.4) * hear, 0.2, frandom[HallFx](0.6, 1.05));
+					if (does == AILS_On && d < 1500 && random[HallFx](0, 1)) SignSparks((SIGN_X - 3, (125 - 35 - 35.6 * i) * 1.3, 150), 3);
+				}
+			}
+			double want = signDoes[i] == AILS_Dead ? 0 : signDoes[i] == AILS_Dim ? 0.22 + 0.10 * sin(age * 97 + i * 50) : signDoes[i] == AILS_On ? 0.92 + 0.08 * sin(age * 151 + i * 70) : random[HallFx](0, 2) ? 0.08 : 0.95;
+			// gas takes a moment to go out, and none at all to jump
+			l.alpha = want > l.alpha ? want : max(want, l.alpha - 0.30);
+		}
+	}
+
 	private void SignThink(DoomPlayer mo)
 	{
 		if (!sign) return;
@@ -732,6 +789,7 @@ class GleanHall : Thinker
 		}
 		bool hall = mo.hopScene == DoomPlayer.SCENE_Hall;
 		if (hall && !signShown && mo.SignDue()) signShown = true;
+		SignAiling(mo, hall && !signShown);
 		bool on = mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopPlaying && !hall || hall && signShown;
 		if (age < 4)
 		{

@@ -44,3 +44,9 @@ save('WSGNE0', behind(), (W//2, H//2))
 def halo(dl, line):
     z = np.zeros((H+2*P, W+2*P, 3)); z[P:-P, P:-P] = np.exp(-(dl/3)**2)[..., None]*np.array(VI)+(np.exp(-(bar/3)**2)[..., None]*np.array(GR) if line else 0); g = sum(np.stack([gaussian_filter(z[..., k], s) for k in range(3)], -1)*w for s, w in ((5, .5), (13, .9), (26, 1.1))); g = np.floor(np.clip(g, 0, 255)/8)*8; o = np.zeros((*g.shape[:2], 4), 'uint8'); o[..., :3] = g; o[..., 3] = 255; return o[::2, ::2]
 for n in range(6): save(f'WSGN{"FGHIJK"[n]}0', sign(range(n+1), False), (W//2, H//2)); o = halo(np.minimum.reduce(D[:n+1]), False); save(f'WSGL{"BCDEFG"[n]}0', o, (o.shape[1]//2, o.shape[0]//2))
+
+# each letter by itself, only its light: what is left of it on bad days
+for n in range(6):
+    z = np.zeros((H+2*P, W+2*P, 3)); z[P:-P, P:-P] = np.exp(-(D[n]/3)**2)[..., None]*np.array(VI); g = sum(np.stack([gaussian_filter(z[..., k], s) for k in range(3)], -1)*w for s, w in ((5, .4), (13, .8), (26, 1.)))
+    q = np.zeros((H, W, 4)); q[..., 3] = 255; tube(q, D[n], True, VI); one = np.zeros_like(g); one[P:-P, P:-P] = np.clip(q[..., :3], 0, 255); o = np.zeros((*g.shape[:2], 4), 'uint8'); o[..., :3] = np.clip(np.floor(one+g*.7), 0, 255)//6*6; o[..., 3] = 255
+    k = np.where(o[..., :3].max(2).max(0) > 0)[0]; j = np.where(o[..., :3].max(2).max(1) > 0)[0]; save(f'WSLT{"ABCDEF"[n]}0', o[j[0]:j[-1]+1, k[0]:k[-1]+1], (o.shape[1]//2-int(k[0]), o.shape[0]//2-int(j[0])))
