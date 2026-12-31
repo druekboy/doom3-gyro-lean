@@ -333,6 +333,7 @@ glean/talkha4 "sounds/glean/talkha4.wav"
 $random glean/talk { glean/talk1 glean/talk2 glean/talk3 glean/talk4 }
 $limit glean/talk 3
 glean/blast "sounds/glean/blast.flac"
+glean/splatter "sounds/glean/splatter.flac"
 glean/hallhum "sounds/glean/hallhum.flac"
 glean/press "sounds/glean/press.flac"
 glean/crawl "sounds/glean/crawl.flac"

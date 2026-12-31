@@ -14,6 +14,129 @@ vec3 hue(float h)
 }
 float light(vec3 c) { return dot(c, vec3(0.35, 0.45, 0.2)); }
 
+// ---- the blow. All the paint comes out of the gap under a door and flies straight, so whatever is in its way keeps it off what
+// is behind: the frame of the door, and you. x: aside of the middle of the door, y: into the room, z: up. How far inside of it
+// a spot is, in units. body: where you stood, and how long ago
+const float FAN = 0.94;
+float shadow(float way, float far, float up)			// 1 = it gets there
+{
+	float d = length(body.xy);
+	if (d < 12.0 || far < d || body.y < 1.0) return 1.0;
+	float off = sin(way - atan(body.x, body.y)) * d;
+	if (cos(way - atan(body.x, body.y)) < 0.0 || abs(off) > min(13.0, d * 0.3)) return 1.0;
+	return 4.0 + (up - 4.0) * d / far > (abs(off) < 5.0 ? 52.0 : 40.0) ? 1.0 : 0.0;		// (a head on shoulders)
+}
+float onFloor(vec2 q, out float tint)
+{
+	tint = 0.0;
+	if (q.y < 24.0 && abs(q.x) < 33.0) return 9.0;
+	q.y = max(q.y, 24.0);
+	float gone = splash.z / 64.0, front = gone * 260.0, d = length(q), way = atan(q.x, q.y), best;
+	// where most of it went: a pool with a torn edge, and what ran round the corner of the frame
+	float t = way * 9.0 + sin(way * 23.0) * 0.4, f = floor(t), fr = fract(t) * 2.0 - 1.0;
+	best = (40.0 + 26.0 * hash(vec2(f, 5.0)) * sqrt(max(0.0, 1.0 - fr * fr))) * gone - d;
+	if (abs(way) > FAN) best = -9.0;
+	best = max(best, (7.0 + 2.5 * sin(q.x * 0.5)) * gone - length(vec2(max(abs(q.x) - 32.0, 0.0) * 0.8, q.y - 24.0)));
+	// the jets: long and thin, coming apart, a fat drop at the end
+	const float STEP = 0.046;
+	float cell = floor(way / STEP);
+	for (int k = -2; k <= 2; k++)
+	{
+		float i = cell + float(k), a = (i + 0.15 + 0.7 * hash(vec2(i, 61.0))) * STEP;
+		if (abs(a) > FAN) continue;
+		float reach_ = 52.0 + 190.0 * pow(hash(vec2(i, 62.0)), 2.4), fat = 0.5 + hash(vec2(i, 63.0));
+		if (shadow(a, 999.0, 0.0) < 0.5) reach_ = min(reach_, length(body.xy) - 9.0);
+		reach_ = min(reach_, front);
+		float side = d * sin(way - a) + 0.5 * sin(d * 0.21 + i), k_ = clamp(d / reach_, 0.0, 1.0);
+		float wide = fat * mix(3.0, 0.75, sqrt(k_));
+		if (k_ > 0.5 && hash(vec2(i, floor(d / (4.0 + 5.0 * fat)))) < (k_ - 0.4) * 0.95) wide = -1.0;
+		best = max(best, min(wide - abs(side), reach_ - d));
+		best = max(best, 0.7 + 1.7 * fat * min(1.0, 90.0 / reach_ + 0.3) - length(vec2(side, (d - reach_) * 0.42)));
+	}
+	// and the spray between them
+	for (int l = 0; l < 2; l++)
+	{
+		float ways = l == 0 ? 0.030 : 0.066, rows = l == 0 ? 0.055 : 0.12, layer = float(l) * 40.0 + 70.0;
+		vec2 c = floor(vec2(way / ways, log(d) / rows));
+		for (int k = -1; k <= 1; k++)
+		{
+			vec2 n = c + vec2(float(k), 0.0);
+			float a = (n.x + 0.2 + 0.6 * hash(n + layer)) * ways, far = exp((n.y + 0.35 + 0.3 * hash(n + layer + 1.0)) * rows);
+			if (abs(a) > FAN + 0.05 || far > front || hash(n + layer + 2.0) > 0.62 * exp(-far / 170.0) || shadow(a, far, 0.0) < 0.5) continue;
+			float r = (l == 0 ? 0.55 + 0.9 * hash(n + layer + 3.0) : 0.8 + 2.3 * pow(hash(n + layer + 3.0), 2.0));
+			float in2 = r - length(vec2(d * sin(way - a), (d - far) / (1.3 + far / 70.0)));
+			if (in2 > best) { best = in2; tint = in2 > 0.0 && hash(n + layer + 4.0) > 0.90 ? hash(n + layer + 5.0) : 0.0; }
+		}
+	}
+	return best;
+}
+// q: x into the room, y up. The gap is at its corner
+float onFrame(vec2 q, float whose, out float tint)
+{
+	tint = 0.0;
+	float gone = splash.z / 64.0, front = gone * gone * 90.0, d = length(q), way = atan(q.y, q.x);
+	float t = way * 4.6 + whose, f = floor(t), fr = fract(t) * 2.0 - 1.0;
+	float best = min(front, 12.0 + 9.0 * hash(vec2(f, 5.0)) * sqrt(max(0.0, 1.0 - fr * fr)) + 1.5 * sin(way * 31.0)) - d;
+	const float STEP = 0.105;
+	float cell = floor(way / STEP);
+	for (int k = -2; k <= 2; k++)
+	{
+		float i = cell + float(k), n = i + whose, a = (i + 0.15 + 0.7 * hash(vec2(n, 81.0))) * STEP;
+		if (a < 0.0 || a > 1.52) continue;
+		float reach_ = min(front, 17.0 + 46.0 * pow(hash(vec2(n, 82.0)), 1.5)), fat = 0.5 + hash(vec2(n, 83.0)), side = d * sin(way - a) + 0.4 * sin(d * 0.3 + n), k_ = clamp(d / reach_, 0.0, 1.0);
+		float wide = fat * mix(2.6, 0.6, sqrt(k_));
+		if (k_ > 0.55 && hash(vec2(n, floor(d / (3.0 + 3.0 * fat)))) < (k_ - 0.4) * 0.9) wide = -1.0;
+		best = max(best, min(wide - abs(side), reach_ - d));
+		best = max(best, 0.7 + 1.1 * fat - length(vec2(side, (d - reach_) * 0.45)));
+	}
+	vec2 c = floor(q / 4.0);
+	for (int j = 0; j < 9; j++)
+	{
+		vec2 n = c + vec2(float(j % 3) - 1.0, float(j / 3) - 1.0), m = (n + 0.15 + 0.7 * vec2(hash(n + whose), hash(n + whose + 1.0))) * 4.0;
+		float far = length(m);
+		if (far > front || hash(n + whose + 2.0) > 0.75 * exp(-far / 42.0)) continue;
+		vec2 v = q - m, go = m / max(far, 1.0);
+		float along = dot(v, go), in2 = 0.45 + 1.1 * hash(n + whose + 3.0) - length(v - go * along * 0.5);
+		if (in2 > best) { best = in2; tint = in2 > 0.0 && hash(n + whose + 7.0) > 0.92 ? hash(n + whose + 8.0) : 0.0; }
+	}
+	return best;
+}
+float onWall(vec3 p, out float tint)
+{
+	tint = 0.0;
+	bool side = abs(p.x) > 94.8;
+	float front = splash.z / 64.0 * 260.0, best = -99.0, on = floor(side ? p.y : p.x) + 0.5, z = floor(p.z) + 0.5, off = side ? (p.x > 0.0 ? 96.0 : -96.0) : 216.0, wall = side ? off : 300.0;
+	for (int l = 0; l < 4; l++)
+	{
+		float size = l == 0 ? 3.4 : l == 1 ? 8.0 : l == 2 ? 19.0 : 42.0, layer = wall + float(l) * 31.0;
+		vec2 c = floor(vec2(on, z) / size);
+		for (int j = 0; j < (l == 2 ? 12 : 9); j++)
+		{
+			vec2 n = c + vec2(float(j % 3) - 1.0, float(j / 3) - 1.0), m = (n + 0.15 + 0.7 * vec2(hash(n + layer), hash(n + layer + 1.0))) * size;
+			if (m.y < 1.0) continue;
+			vec2 at_ = side ? vec2(off, m.x) : vec2(m.x, off);
+			float far = length(at_), way = atan(at_.x, at_.y);
+			float many = (l == 0 ? 0.80 : l == 1 ? 0.80 : l == 2 ? 0.75 : 0.62) * exp(-max(m.y - 12.0, 0.0) / (l < 2 ? 40.0 : 28.0)) * smoothstep(FAN, FAN - 0.10, abs(way));
+			if (far > front || hash(n + layer + 2.0) > many || shadow(way, far, m.y) < 0.5) continue;
+			float size_ = hash(n + layer + 3.0), r = l == 0 ? 0.45 + 0.5 * size_ : l == 1 ? 0.6 + 1.4 * size_ : l == 2 ? 1.8 + 4.4 * pow(size_, 1.6) : 4.5 + 6.0 * size_;
+			// it hits: round, with a torn rim, and longer the way it was going
+			vec2 v = vec2(on, z) - m, go = normalize(vec2(side ? at_.y / 96.0 : at_.x / 216.0, 0.25));
+			float along = dot(v, go), ang = atan(v.y, v.x);
+			float in2 = r * (1.0 + 0.20 * sin(ang * 5.0 + layer + n.x) + 0.16 * sin(ang * 9.0 + n.y * 3.0)) - length(v - go * along * (along > 0.0 ? 0.42 : 0.0));
+			// and runs
+			float heavy = r > 2.0 ? min(r - 1.4, 5.0) * (4.0 + 7.0 * hash(n + layer + 4.0)) : 0.0, run = heavy * (1.0 - exp(-max(body.z - 12.0, 0.0) / 60.0));
+			for (int e = 0; e < (l < 2 ? 0 : 3); e++)
+			{
+				float x_ = floor((hash(n + layer + 5.0 + float(e)) - 0.5) * r * 1.2 + m.x) + 0.5, len = run * (e == 0 ? 1.0 : e == 1 ? 0.62 : 0.35);
+				if (len < 1.0 || z > m.y) continue;
+				in2 = max(in2, min(0.9 - abs(on - x_) * (z < m.y - len + 2.0 ? 0.55 : 1.0), z - (m.y - len)));
+			}
+			if (in2 > best) { best = in2; tint = in2 > 0.0 && l < 2 && hash(n + layer + 7.0) > 0.92 ? hash(n + layer + 8.0) : 0.0; }
+		}
+	}
+	return best;
+}
+
 void main()
 {
 	vec2 res = vec2(textureSize(InputTexture, 0));
@@ -23,7 +146,7 @@ void main()
 	// where the wave is: from the gun, low in the middle, in blocks of eight
 	vec2 block = floor(at / 8.0), from = vec2(grid.x * 0.5, grid.y * 0.12) / 8.0;
 	float far = length(block - from) / (length(grid) / 8.0) + hash(block) * 0.12;
-	float edge = reach * 1.15 - far, spill = 0.0;
+	float edge = reach * 1.15 - far, coat = 0.0;
 	vec4 plain = texture(InputTexture, TexCoord);
 	if (edge < 0.0)
 	{
@@ -42,6 +165,14 @@ void main()
 		cube = exp2(floor(log2(cube) + 0.5));
 		vec3 q = floor((w + vec3(eye.xy, 0.0) + 0.01) / cube);
 		vec2 mid = (q.xy + 0.5) * cube - eye.xy;
+		if (splash.z > 0.0)
+		{
+			// (seen from the foot of the door, with the camera of this very frame: it lies still while everything shakes)
+			vec2 on = (uv - camPart.zw) / camPart.xy * 2.0 - 1.0;
+			w = camPos - vec3(splash.xy, lift.y) + (camAhead + camSide * on.x + camUp * on.y) * deep;
+			q = floor((w + 0.01) / cube);
+			mid = (q.xy + 0.5) * cube;
+		}
 		float away = length(vec3(mid, max(0.0, abs((q.z + 0.5) * cube - 28.0) - 34.0) * 0.8));
 		// it licks outwards, never the same twice
 		float way = atan(mid.y, mid.x), beat = floor(tick / 2.0);
@@ -89,42 +220,59 @@ void main()
 		{
 			// everything on that side of a door. Its edge crackles along the doorstep
 			float along = dot(mid, vec2(-door.y, door.x));
-			if (splash.z > 0.0 && abs(w.x - splash.x) < 33.0 && w.y - splash.y > -1.0 && w.y - splash.y < 19.0) in_ = dot(w.xy, door.xy) > door.z ? 99.0 : -99.0;		// the doorway itself: clean, all round
-			else if (splash.z > 0.0 && door.z - splash.y < 3.0 && w.y - splash.y > 14.0) in_ = 99.0;
-			else in_ = dot(mid, door.xy) - door.z - (splash.z > 0.0 ? 17.0 : 0.0) + sin(along * 0.11 + tick * 0.23) * 4.0 + sin(along * 0.31 - tick * 0.41) * 2.0 + (hash(q.xy + q.z * 7.0 + beat) - 0.5) * cube * 1.6;
+			if (splash.z > 0.0 && dot(w.xy, door.xy) > door.z + (abs(abs(w.x) - 32.0) < 0.8 || w.z < 1.6 ? -0.8 : 0.6)) in_ = 99.0;		// all there is behind the door's face, however little of it you see yet
+			else in_ = dot(mid, door.xy) - door.z - (splash.z > 0.0 ? mix(61.0, 17.0, lift.x) : 0.0) + sin(along * 0.11 + tick * 0.23) * 4.0 + sin(along * 0.31 - tick * 0.41) * 2.0 + (hash(q.xy + q.z * 7.0 + beat) - 0.5) * cube * 1.6;
 		}
-		if (splash.z > 0.0 && w.z < 1.6)
+		float foot_ = w.z, wall = -w.y;
+		if (splash.z > 0.0 && foot_ >= 1.6 && foot_ < 72.0 && wall > -0.2 && wall < 23.7 && abs(abs(w.x) - 32.0) < 1.0)
 		{
-			// what the blow has pushed through under the door: one floor from out there to in here, no seam under the door. It ends in
-			// a few round fingers and two or three drops, with one lit edge, and it stays
-			vec2 t_ = (floor(w.xy / 2.0) + 0.5) * 2.0 - splash.xy;
-			float into = -t_.y, side = max(abs(t_.x) - 24.0, 0.0);
-			if (w.y - splash.y > -0.5 && abs(w.x - splash.x) < 33.0) in_ = 99.0;
-			else if (w.y < splash.y)
+			// the two walls beside it have it worst: nothing between them and the gap
+			float tint = 0.0, near_ = onFrame(vec2(floor(wall) + 0.5, floor(foot_) + 0.5), w.x > 0.0 ? 50.0 : 0.0, tint);
+			if (near_ > 0.0)
 			{
-				float d = length(vec2(side, into)), th = atan(side * sign(t_.x), into + 10.0) * 4.4 + t_.x * 0.045;
-				float f = floor(th), fr = fract(th) * 2.0 - 1.0, long_ = hash(vec2(f, 5.0));
-				float near_ = splash.z * (0.40 + (0.22 + 0.38 * long_) * sqrt(max(0.0, 1.0 - fr * fr))) - d;
-				for (int k = 0; k < 6; k++)
+				if (tint > 0.0) { FragColor = vec4(hue(floor(tint * 97.0)) * (near_ < 1.0 ? 0.80 : 1.0), plain.a); return; }
+				if (near_ < 1.0 && hash(vec2(floor(wall), floor(foot_))) > 0.70)
 				{
-					float n = float(k), way_ = (n - 2.5) * 0.42 + 0.25 * (hash(vec2(n, 31.0)) - 0.5), far_ = splash.z * (0.98 + 0.22 * hash(vec2(n, 33.0)));
-					near_ = max(near_, 1.6 + 2.6 * hash(vec2(n, 35.0)) - length(t_ - vec2(sin(way_) * (far_ + 24.0), -cos(way_) * far_)));
-				}
-				if (near_ > 0.0 && near_ < 2.0)
-				{
-					FragColor = vec4(mix(vec3(0.62, 0.40, 1.0), hue(floor(way * 1.5 + tick * 0.03)), 0.30) + 0.18, plain.a);
+					FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(foot_ * 0.15 + tick * 0.03)), 0.26) + 0.08, plain.a);
 					return;
 				}
-				if (near_ > 0.0) in_ = 99.0;
-				else
-				{
-					FragColor = vec4(plain.rgb * (1.0 + vec3(0.55, 0.30, 0.95) * exp(near_ / 14.0)), plain.a);
-					return;
-				}
-				spill = 0.30 * exp(-d / 16.0);
+				in_ = 99.0;
+				coat = 1.0;
+			}
+			else
+			{
+				FragColor = vec4(plain.rgb * (1.0 + vec3(0.55, 0.30, 0.95) * 0.7 * exp(near_ / 5.0)), plain.a);
+				return;
 			}
 		}
-		float band = splash.z > 0.0 && w.z < 1.6 ? 3.0 : 5.0 + radius * 0.03;
+		if (splash.z > 0.0 && w.y < 0.2 && wall < 217.5 && abs(w.x) < 97.5)
+		{
+			// and everything else in this room that it could fly to
+			vec3 p = vec3(w.x, wall, foot_);
+			bool low = foot_ < 1.6, steel = low && abs(abs(p.x) - 32.0) < 0.6 && wall < 23.7;
+			float tint = 0.0, near_ = -99.0;
+			if (low) near_ = onFloor(floor(p.xy) + 0.5, tint);
+			else if (foot_ < 86.0 && (abs(p.x) > 94.8 || wall > 214.8)) near_ = onWall(p, tint);
+			else if (wall > 24.6) near_ = -100.0;
+			if (near_ > 0.0)
+			{
+				float at_ = floor(p.x) * 0.13 + floor(p.y) * 0.17 + floor(p.z) * 0.11;
+				if (tint > 0.0) { FragColor = vec4(hue(floor(tint * 97.0)) * (near_ < 1.0 ? 0.80 : 1.0), plain.a); return; }
+				if (near_ < 1.0 && wall > 24.0 && hash(floor(p.xy) + floor(p.z) * 3.0) > 0.74)
+				{
+					FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(at_ + tick * 0.03)), 0.26) + (hash(floor(p.yx) + 9.0) > 0.86 ? 0.35 : 0.04), plain.a);
+					return;
+				}
+				in_ = 99.0;
+				if (!low || steel) coat = 1.0;
+			}
+			else if (low || near_ > -90.0)
+			{
+				FragColor = vec4(plain.rgb * (1.0 + vec3(0.55, 0.30, 0.95) * (low ? 0.8 * exp(near_ / 9.0) : 0.5 * exp(near_ / 4.0))), plain.a);
+				return;
+			}
+		}
+		float band = splash.z > 0.0 && foot_ < 1.6 ? 3.0 : 5.0 + radius * 0.03;
 		if (in_ < 0.0)
 		{
 			// sparks that have jumped over, and its light on what is still Doom's
@@ -157,6 +305,7 @@ void main()
 	vec2 q = mod(at, 4.0);
 	float bayer = mod(q.x * 2.0 + q.y * 3.0 + floor(q.x * 0.5) * 5.0 + floor(q.y * 0.5) * 7.0, 16.0) / 16.0 - 0.47;
 	float s = clamp(floor(lift * 6.0 + bayer * 0.8 + 0.5) / 6.0, 0.0, 1.0);
+	if (coat > 0.0) s = 0.47 + (s - 0.5) * 0.12;			// wet: its own colour, whatever is under it
 	vec3 night = s < 0.17 ? mix(vec3(0.05, 0.03, 0.16), vec3(0.11, 0.05, 0.31), s * 6.0)
 		: s < 0.5 ? mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0)
 		: s < 0.8 ? mix(vec3(0.31, 0.12, 0.62), vec3(0.16, 0.46, 0.86), (s - 0.5) * 3.33)
@@ -170,8 +319,8 @@ void main()
 	// ... and what is one of its own: creatures are drawn not quite solid, 248 of 255
 	float a = texture(InputTexture, uv).a;
 	if (a > 0.935 && a < 0.985) pure = 1.0;
+	if (coat > 0.0) { night = mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0); pure = 0.0; }
 	vec3 made = mix(night, c, pure);
-	made += hue(floor(tick / 7.0) + floor(at.x / 24.0)) * spill;
 	if (mod(at.y, 2.0) > 0.5) made *= 0.93;
 	FragColor = vec4(made, plain.a);
 }

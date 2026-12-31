@@ -54,17 +54,16 @@ def bone(c, a, b, ra, rb):          # one link of a finger, and its two knobs
         for g in (-1, 1): e = q+n*g*r_*.62; E(c, e[0], e[1], e[2]-.4, r_*.66, r_*.66, r_*.7, k=.03)
 def hand(cx, y):          # bones that hold on: the back of it lies on the beam, the fingers come over the edge and down to your number
     for i, x in enumerate((-16.2, -5.6, 5.2, 15.8)):
-        h = (2.4, 0, .4, 2.8)[i]; p0, p1, p2, p3 = (cx+x*.74, y+2.5+h, 3.5), (cx+x*.96, y-6.8+h, -4.6), (cx+x*1.03, y+1.2+h, -9.6), (cx+x*1.05, y+8.4+h, -9.4)
+        h = (2.4, 0, .4, 2.8)[i]; p0, p1, p2, p3 = (cx+x*.94, y-2.6+h, 6.5), (cx+x*.97, y-7.4+h, -3.2), (cx+x*1.03, y+.6+h, -10.4), (cx+x*1.05, y+8.2+h, -9.2)
         c = Clay(); bone(c, p0, p1, 2.5, 3.0); put(c, 'hand', .02, .47); c = Clay(); bone(c, (p1[0], p1[1]+.8, p1[2]-1.4), p2, 2.8, 2.35); put(c, 'hand', .02, .5); c = Clay(); bone(c, (p2[0], p2[1]+1., p2[2]-.6), p3, 2.2, 1.8); put(c, 'hand', .02, .47)
         q = Clay(); P(q, [(p3[0], p3[1]-.6, p3[2], 1.9), (p3[0]+x*.01, p3[1]+3.6, p3[2]-1.2, 1.5), (p3[0], p3[1]+8., p3[2]+.2, .15)], .03, 6); put(q, 'claw_', .017, .64)
-    c = Clay(); E(c, cx, y+.6, 4, 19, 3.6, 4.4); put(c, 'hand', .025, .4)
 def ledge(x0, x1, y, off=0): c = Clay(); q = [(off+x, y+.4*math.sin(x*.7+off), 3.5, 2.6+.25*math.sin(x*.9)) for x in np.linspace(x0, x1, max(3, int((x1-x0)/9)))]; P(c, q, .08); put(c, 'stone_', .035, .36)
 def build_old():          # (where the holes are: doom_sbar.zs, DrawCarvedBar)
     demon(39.5, 160.5); ledge(60, 112, 168.4); spine(66, 128, 165.2)
     box(-1, 169, 4, 206, 0, 5, .8); box(14, 169, 19, 206, 0, 5, .8); box(-1, 166.4, 17, 171, -1, 6, 1.2); [box(3, y-1.2, 15, y+1.2, 0, 5, .5) for y in (180.3, 190.3)]
     bonepost(61.6, 171, 201, 4.2); bonepost(86, 171, 201, 3.1); bonepost(108.8, 171, 201, 3.0)
     for x, dn in ((117.2, 23), (124.6, 15)): rib(x-1.4, 166.4, 1, dn)
-    ledge(16, 128, 168.4, R0); spine(66, 131, 165.2, R0); spine(0, 24, 165.2, R0)
+    ledge(16, 128, 168.4, R0); spine(-6.25, 132.85, 165.2, R0, 10.7)          # (its thorns stand between the fingers)
     for x, dn in ((10.8, 23), (3.4, 15)): rib(x+1.4, 166.4, -1, dn, R0)
     bonepost(18.6, 171, 201, 3.0, R0); bonepost(65.4, 171, 201, 3.7, R0); box(R0+127, 170, R0+131, 206, 0, 5, .8); hand(R0+42, 164.8)
 if __name__ == '__main__':

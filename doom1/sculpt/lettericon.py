@@ -1,14 +1,14 @@
-"""Doom Zoom: the icon. A letter D, cut out of something dark and violet, as thick as a brick. lettericon.py font.ttf out.png [height]"""
-import sys; sys.path.insert(0, '/home/claude/uz/sculpt'); from clay import *
-FONT, OUT = sys.argv[1:3]; reset()
-c = bpy.data.curves.new('d', 'FONT'); c.body = 'D'; c.font = bpy.data.fonts.load(FONT); c.size = 10; c.extrude = 1.0; c.bevel_depth = .34; c.bevel_resolution = 1; c.resolution_u = 24; o = bpy.data.objects.new('d', c); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.update()
-dg = bpy.context.evaluated_depsgraph_get(); m = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); bpy.data.objects.remove(o); o = bpy.data.objects.new('D', m); bpy.context.scene.collection.objects.link(o)
-v = np.array([p.co[:] for p in m.vertices]); lo, hi = v.min(0), v.max(0); k = 10/max(hi[1]-lo[1], (hi[0]-lo[0])*1.02); v = (v-(lo+hi)/2)*k; m.vertices.foreach_set('co', v.astype(np.float32).ravel()); o.rotation_euler = (math.radians(90), 0, 0)
-a = m.color_attributes.new('col', 'FLOAT_COLOR', 'POINT'); n = len(m.vertices); q = np.ones((n, 4), np.float32); q[:, :3] = (.105, .022, .24); a.data.foreach_set('color', q.ravel())
-mat = skin('v', .34, scale=0, bump=.0, spec=.75, noise=2.2); m.materials.clear(); m.materials.append(mat)
-for p in m.polygons: p.use_smooth = False
-# turned a little, so that you see how thick it is: from the right and from below
+"""Doom Zoom: the icon. A letter D, cut with a chisel: from both sides up to a ridge. lettericon.py font.ttf out.png"""
+import sys; sys.path.insert(0, '/home/claude/uz/sculpt'); from clay import *; from PIL import Image, ImageDraw, ImageFont; from scipy.ndimage import distance_transform_edt, gaussian_filter
+FONT, OUT = sys.argv[1:3]; reset(); N = 300
+f = ImageFont.truetype(FONT, 330); im = Image.new('L', (520, 520)); ImageDraw.Draw(im).text((90, 40), 'D', 255, font=f); a = np.asarray(im) > 128; ys, xs = np.nonzero(a); a = a[ys.min():ys.max()+1, xs.min():xs.max()+1]; H, W = a.shape; a = np.pad(a, 6)[::-1]
+d = distance_transform_edt(a)-distance_transform_edt(~a); d = gaussian_filter(d, .7); K = 10/max(H, W); d = d*K
+rim, top = .55, 1.75                                          # a little step straight up at the edge, and then the slope up to the ridge
+h = rim+np.minimum(np.maximum(d, 0)*.98, top); T = 1.7; zs = np.arange(-T-.12, rim+top+.2, .045)
+F_ = np.minimum(np.minimum(d[..., None], h[..., None]-zs), zs+T); v, fc, _, _ = marching_cubes(np.pad(F_, 1, constant_values=-.2).astype(np.float32), 0.)
+v = np.stack([(v[:, 1]-a.shape[1]/2)*K, (v[:, 0]-a.shape[0]/2)*K, zs[0]+(v[:, 2]-1)*.045], -1)
+mat = skin('v', .30, scale=0, bump=.0, spec=.25, noise=0); o = add('D', v, fc, np.broadcast_to(V(.105, .022, .24), (len(v), 3)), mat, False)
+# turned a little, so that you see how thick it is
 o.rotation_euler = (math.radians(90-9), 0, math.radians(-13)); w = 11.9; t = V(.30, 0, -.12)
-lamp((-7, -14, 13), (0, 0, 0), 2600, 3.5, (1, .96, 1)); lamp((9, -9, -7), (0, 0, 0), 500, 4, (.62, .40, 1)); lamp((-2, 6, 12), (0, 0, 2), 1500, 3, (.8, .6, 1))
-# one long lamp whose picture runs across its face
-shoot(OUT, t+V(0, -40, 0), t, w, 768, 768, 48, ambient=.10, tint=(.5, .4, .9))
+lamp((-15, -8, 9), (0, 0, 0), 5200, 4, (1, .96, 1)); lamp((12, -9, 2), (0, 0, 0), 260, 5, (.62, .40, 1)); lamp((-3, 7, 14), (0, 0, 2), 1500, 3, (.8, .6, 1))
+shoot(OUT, t+V(0, -40, 0), t, w, 768, 768, 32, ambient=.10, tint=(.5, .4, .9))

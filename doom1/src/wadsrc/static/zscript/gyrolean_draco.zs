@@ -398,7 +398,7 @@ extend class DoomPlayer
 	private clearscope double Starred() const
 	{
 		if (hopScene == SCENE_Rewind) return 1.6;
-		if (!InHall()) return 0;
+		if (!InHall() || hopTries <= 1 && hopScene != SCENE_Draco) return 0;		// (the first time there is nothing to see)
 		int t = hopStageTic;
 		double base = 0.35 + 0.1 * min(hopTries, 5), bad = (Level.maptime / 3 * 7919 % 97) < 26 ? 0.35 : (Level.maptime / 5 * 131 % 11) < 2 ? 0.7 : 1;
 		if (hopScene != SCENE_Draco || hopStage < STAGE_Help) return base * bad;

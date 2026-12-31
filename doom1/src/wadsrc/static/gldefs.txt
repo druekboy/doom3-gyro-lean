@@ -36,6 +36,13 @@ HardwareShader PostProcess Scene
 	Uniform float power
 	Uniform vec3 door
 	Uniform vec3 splash
+	Uniform vec2 lift
+	Uniform vec3 body
+	Uniform vec3 camPos
+	Uniform vec3 camAhead
+	Uniform vec3 camSide
+	Uniform vec3 camUp
+	Uniform vec4 camPart
 }
 
 // the same, behind your gun: what the tear has done to everything outside the door
@@ -55,6 +62,13 @@ HardwareShader PostProcess BeforeBloom
 	Uniform float power
 	Uniform vec3 door
 	Uniform vec3 splash
+	Uniform vec2 lift
+	Uniform vec3 body
+	Uniform vec3 camPos
+	Uniform vec3 camAhead
+	Uniform vec3 camSide
+	Uniform vec3 camUp
+	Uniform vec4 camPart
 }
 
 HardwareShader PostProcess Scene

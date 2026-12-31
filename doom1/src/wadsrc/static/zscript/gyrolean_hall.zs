@@ -7,6 +7,7 @@ class WhCab : Actor
 	enum EGlass { GLASS_Hall, GLASS_Play, GLASS_Dark, GLASS_Game }
 	int glass, pressed;				// what is on it; tics that somebody has been leaning on it from inside
 	bool front, broken, plays;
+	bool isPlug;					// the one that keeps you out, the first time
 	bool isGate, wasDark;			// one of the two before the way behind the rows; its tube is out from the start
 	Vector3 home;
 	double tipTo, tipBy;
@@ -476,11 +477,36 @@ class GleanHall : Thinker
 		}
 	}
 
+	// The first time there is no way behind the rows: three of them stand there, shoulder to shoulder. When you wake up again, one of them
+	// has been pushed aside, and it has left scratches on the floor. (He says that he hasn't done it)
+	WhCab plug;
+	void ShutGate(bool shut)
+	{
+		if (!plug)
+		{
+			plug = Machine(4, (2168, GAP_Y, 0), 2, 1.08, false, false, true);
+			plug.isPlug = true;
+		}
+		plug.SetOrigin(shut ? (2168., GAP_Y, 0.) : (2214., GAP_Y + 74, 0.), false);
+		plug.angle = shut ? 2 : 236;
+		plug.home = plug.pos;
+		for (int i = 0; i < gate.Size(); i++) gate[i].SetOrigin(gate[i].home + (0, shut ? (gate[i].home.y > GAP_Y ? -26 : 26) : 0, 0), false);
+		for (int i = 0; i < scratches.Size(); i++) scratches[i].bInvisible = shut;
+		for (int i = 0; i < Level.lines.Size(); i++)
+		{
+			let l = Level.lines[i];
+			if (l.v1.p.x != GAP_X || l.v2.p.x != GAP_X || abs(l.v1.p.y - GAP_Y) > 40) continue;
+			if (shut) l.flags |= Line.ML_BLOCKING;
+			else l.flags &= ~Line.ML_BLOCKING;
+		}
+	}
+	Array<WhProp> scratches;
+
 	// what stays where it is
 	private void Rest()
 	{
 		let h = self;
-		for (int i = 0; i < 3; i++) h.Prop("WhScratch", (2236 + i * 26, GAP_Y - 43 + i * 40, 0.4), 80 + i * 17);
+		for (int i = 0; i < 3; i++) h.scratches.Push(h.Prop("WhScratch", (2180 + i * 13, GAP_Y + 10 + i * 24, 0.4 + i * 0.1), 62 + i * 9));
 		// the roof
 		for (double x = SIGN_X - 240 * 15; x < 3300; x += 240) h.Prop("WhTruss", (x, 0, 0), 0).frame = x > 2600;
 		h.Prop("WhChain", (SIGN_X, 0, 0), 0);
@@ -513,6 +539,7 @@ class GleanHall : Thinker
 		h.star = WhGlow(Actor.Spawn("WhGlow", (DRACO_X + 52, DRACO_Y - 18, 84), NO_REPLACE));
 		h.spill = WhGlow(Actor.Spawn("WhGlow", (GAP_X - 60, GAP_Y, 24), NO_REPLACE));
 		h.star.tint = h.spill.tint = Color(255, 255, 222, 164);
+		h.ShutGate(false);
 	}
 
 	void All(int what, bool alsoDark = true)
@@ -724,6 +751,7 @@ extend class DoomPlayer
 		hopPlaying = true;
 		Pane(PANE_Off);
 		hopHall = GleanHall.Build();
+		hopHall.ShutGate(hopTries <= 1);
 		hopHall.Bright(158);
 		hopTaped = true;			// no song in here, until they come
 		hopTapeRate = hopTapeGain = 0;
@@ -1129,6 +1157,7 @@ extend class DoomPlayer
 		hopHall.boss.want = 0;
 		hopHall.All(WhCab.GLASS_Hall);
 		hopHall.big.frame = 0;
+		hopHall.ShutGate(false);
 		hopHall.Bright(136);
 		SetOrigin((HALL_START_X, 0, floorz), false);
 		ClearInterpolation();

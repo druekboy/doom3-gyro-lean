@@ -91,6 +91,7 @@ extend class DoomPlayer
 		SayClear();
 		hopSceneLine = null;
 		hopDoor = hopDoorTic = 0;
+		hopDoorUp = 0;
 		hopSlab = null;
 		hopDoorFlags.Clear();
 		hopLockLine.Clear();
@@ -415,6 +416,7 @@ extend class DoomPlayer
 	const DOOR_HANG = 7.;
 	const DOOR_TILT = 6.5;
 	WhDoor hopSlab;						// what hangs there. The real one is open, and its lines let nothing through
+	double hopDoorUp;					// how far it is open: so much of the light out there gets in
 	Array<int> hopDoorFlags;
 	TextureID hopDoorFace;
 	int hopDoorLeft, hopDoorHigh;		// where on its picture it begins
@@ -455,6 +457,7 @@ extend class DoomPlayer
 		let s = Level.PointInSector((BLAST_X, -4640));
 		hopSlab.SetOrigin((BLAST_X + aside, -4640, s.floorplane.ZAtPoint((BLAST_X, -4640)) + 36 + high), true);
 		hopSlab.roll = tilt;
+		hopDoorUp = clamp((high - DOOR_HANG) / 60, 0, 1);
 	}
 	ui void SlabPaint()
 	{
@@ -567,8 +570,11 @@ extend class DoomPlayer
 	}
 	bool hopDoorPress;
 
+	Vector2 hopBlastAt;					// where you stood: there is none of it behind you
 	private void BlastStart()
 	{
+		hopBlastAt = pos.xy;
+		A_StartSound("glean/splatter", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
 		A_StartSound("glean/blast", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
 		A_QuakeEx(9, 9, 9, 46, 0, 64, "", QF_SCALEDOWN);
 		vel.z += 5;
@@ -576,10 +582,34 @@ extend class DoomPlayer
 		A_SetBlend(0xffe0b0, 0.35, 14);
 	}
 
+	// what flies past you before it is on the walls
+	private void SplashFly(int many)
+	{
+		FSpawnParticleParams p;
+		p.style = STYLE_Normal;
+		p.flags = SPF_FULLBRIGHT | SPF_ROLL;
+		p.startalpha = 1;
+		p.color1 = 0xffffff;
+		p.accel = (0, 0, -0.55);
+		for (int i = 0; i < many; i++)
+		{
+			double way = frandom[Tear](-50, 50), fast = frandom[Tear](13, 36), far = frandom[Tear](60, 210);
+			p.texture = TexMan.CheckForTexture(String.Format("GNB%dA0", random[Tear](0, 9) ? 5 : random[Tear](0, 4)), TexMan.Type_Any);
+			p.pos = (BLAST_X + frandom[Tear](-14, 14), BLAST_FACE - 3, floorz + frandom[Tear](1, 6));
+			p.lifetime = int(clamp(far / fast, 3, 16));
+			p.vel = (sin(way) * fast, -cos(way) * fast, 0.275 * p.lifetime + frandom[Tear](0, 22) / p.lifetime);
+			p.size = frandom[Tear](1.6, 5.5);
+			p.startroll = frandom[Tear](0, 360);
+			p.rollvel = frandom[Tear](-20, 20);
+			Level.SpawnParticle(p);
+		}
+	}
+
 	private void BlastThink()
 	{
 		int t = hopSceneTic;
 		DoorBreaks(t);
+		if (t >= 2 && t < 9) SplashFly(t < 5 ? 34 : 14);
 		FSpawnParticleParams p;
 		p.style = STYLE_Normal;
 		if (t < 70 && pos.y < BLAST_DOOR)
@@ -893,8 +923,11 @@ class GleanTearHandler : StaticEventHandler
 			PPShader.SetUniform1f("gleanblast", "reach", 2);
 			PPShader.SetUniform1f("gleanblast", "power", 6);
 			PPShader.SetUniform1f("gleanblast", "time", (Level.maptime % 35000) / 35.);
-			PPShader.SetUniform3f("gleanblast", "door", (0, 1, mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? DoomPlayer.BLAST_FACE + 1.5 - mo.pos.y : mo.hopDoor > 0 ? DoomPlayer.BLAST_DOOR + 26 - mo.pos.y : 99999));
-			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X - mo.pos.x, DoomPlayer.BLAST_FACE - mo.pos.y, mo.Splashed()));
+			PPShader.SetUniform3f("gleanblast", "door", (0, 1, mo.hopDoor > 0 || mo.pos.y > DoomPlayer.BLAST_DOOR ? 1 : 99999));
+			let s = Level.PointInSector((DoomPlayer.BLAST_X, -4640));
+			PPShader.SetUniform2f("gleanblast", "lift", (mo.hopDoor == 3 || mo.pos.y > DoomPlayer.BLAST_DOOR ? 1 : mo.hopDoorUp, s.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4640))));
+			PPShader.SetUniform3f("gleanblast", "body", (mo.hopBlastAt.x - DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE - mo.hopBlastAt.y, mo.hopScene == DoomPlayer.SCENE_Torn ? mo.hopSceneTic : 999));
+			PPShader.SetUniform3f("gleanblast", "splash", (DoomPlayer.BLAST_X, DoomPlayer.BLAST_FACE, max(0.01, mo.Splashed())));
 		}
 		double back = mo ? mo.BackForce(0) : 0, glare = mo ? mo.BackLight(0) : 0;
 		PPShader.SetEnabled("gleanback", back > 0.005 || glare > 0.002);

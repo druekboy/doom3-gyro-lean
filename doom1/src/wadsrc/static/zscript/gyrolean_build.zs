@@ -43,7 +43,7 @@ class GleanLayout play
 		{
 			let it = ThinkerIterator.Create(which[i]);
 			Actor a;
-			while (a = Actor(it.Next())) if (!a.bDestroyed) to.Push(a);
+			while (a = Actor(it.Next())) if (!a.bDestroyed && !(a is "WhCab" && WhCab(a).isPlug)) to.Push(a);
 		}
 	}
 
