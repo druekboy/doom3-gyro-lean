@@ -285,7 +285,7 @@ extend class DoomPlayer
 	const BLAST_X = 3008.;
 	const BLAST_DOOR = -4630.;			// E1M1's last door; the level lies north of it
 	const BLAST_FACE = -4648.;			// its side towards you
-	const SPLASH = 150.;
+	const SPLASH = 104.;
 	// how far it has come in under the door
 	clearscope double Splashed() const
 	{
