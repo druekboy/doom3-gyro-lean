@@ -156,6 +156,27 @@ extend class DoomStatusBar
 		else Screen.DrawTexture(tex, false, x, y, DTA_DestWidthF, w, DTA_DestHeightF, h, DTA_Alpha, alpha, DTA_FillColor, tint, DTA_LegacyRenderStyle, add ? STYLE_AddStencil : STYLE_Stencil);
 	}
 
+	// ---- her third eye: where on your screen her forehead is, in 200ths of its height (gyrolean_thought.zs opens it)
+	Vector2 ladyBrow;
+	int ladyBrowTic;				// when she was last seen at all
+	bool ladyBrowHolds;				// she lies still, or nearly
+	private void LadyBrows(DoomPlayer mo, int chain, double lx, double y)
+	{
+		Vector2 at = (54.5, 24.5);
+		ladyBrowHolds = true;
+		if (mo.hopArcade) at = (99, 14);
+		else if (ladyOut == 0) at = (54.5, 24.5);
+		else if (ladyAt == LADY_THIRD) at = (65, 20);
+		else if (ladyAt == LADY_FIFTH) at = ladyWhole >= 24 ? (92, 11.5) : ladyWhole > 3 ? (95, 14) : (98, 18);
+		else if (ladyAt > 0) ladyBrowHolds = false;
+		else if (chain > 0 || ladyHome < 12) at = (54, 15.5);
+		else if (ladyHome < 20) at = (54, 19.5);
+		double rx, ry, w, h, k = 200. / Screen.GetHeight();
+		[rx, ry, w, h] = StatusbarToRealCoords(lx + at.x, y + at.y, 1, 1);
+		if (ladyBrowHolds) ladyBrow = ladyBrowTic < gametic - 3 ? (rx, ry) * k : ladyBrow + ((rx, ry) * k - ladyBrow) * 0.3;
+		ladyBrowTic = gametic;
+	}
+
 	private TextureID LadyFlame(String called) { return TexMan.CheckForTexture(called, TexMan.Type_Any); }
 
 	// ---- what she lies on
@@ -189,6 +210,7 @@ extend class DoomStatusBar
 		else if (ladyOut > 0 && CPlayer.health > 0 && CPlayer.health <= 25 && Level.maptime % 34 < 6) jx = Level.maptime & 1 ? 0.7 : -0.7;		// she feels it, too
 		let l = LadyLeft(mo, chain), r = LadyRight(mo, chain);
 		double lx = left + jx, rx = right - 128 + jx, y = 128 + jy;
+		LadyBrows(mo, chain, lx, y);
 		if (gift < DoomPlayer.GIFT_LIES)
 		{
 			LadyComes(left, right, gift + hopFrac);
@@ -439,6 +461,7 @@ extend class DoomStatusBar
 	private void LadyArcade(DoomPlayer mo, double left, double right, double cover)
 	{
 		int n = Level.maptime / 5 % 8;
+		LadyBrows(mo, HOP_MOST, left, 128);
 		let l = ArcadeArt("GHXL" .. n), r = ArcadeArt("GHXR" .. n);
 		double now = Level.maptime + hopFrac, free = ladyFree + hopFrac, burst = mo.hopArcade ? clamp(1 - (free - 18) / 24, 0, 1) : 0;
 		if (cover >= 1)

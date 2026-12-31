@@ -1,5 +1,5 @@
-// Doom Zoom: Draco teaches. She has no voice and she writes nothing. For a moment it gets quiet around you, something golden runs up from the
-// stone on your bar, and in the middle of your head an eye opens that isn't yours. It looks at you. Then its pupil gets wide, and in it you
+// Doom Zoom: Draco teaches. She has no voice and she writes nothing. For a moment it gets quiet around you, on her
+// forehead a third eye opens, and out of it comes what it sees: it rises, on a thread of light, and stands before you. It looks at you. Then its pupil gets wide, and in it you
 // see what hasn't happened yet: you, doing it. A few words are simply there, all at once, the way a thought is.
 // (Dracea types, letter by letter, green, on your glass, and breaks it. Nothing of hers ever breaks anything.)
 
@@ -52,7 +52,9 @@ extend class DoomPlayer
 	{
 		if (hopDream == DREAM_None) return;
 		hopDreamTic++;
-		if (hopDreamGone > 0 && ++hopDreamGone > 26) hopDream = DREAM_None;
+		if (hopDreamTic == EYE_GOES) A_StartSound("glean/lightdraws", CHAN_AUTO, CHANF_UI, 0.35, ATTN_NONE, 1.25);
+		if (hopDreamGone == 8) A_StartSound("glean/lightlets", CHAN_AUTO, CHANF_UI, 0.3, ATTN_NONE, 1.3);
+		if (hopDreamGone > 0 && ++hopDreamGone > 32) hopDream = DREAM_None;
 		if (health <= 0) hopDream = DREAM_None;
 	}
 	// the world steps back while she speaks, and then it comes again
@@ -62,6 +64,7 @@ extend class DoomPlayer
 		double t = hopDreamTic, k = clamp(t / 16, 0, 1) * (1 - 0.72 * clamp((t - 60) / 50, 0, 1));
 		return hopDreamGone > 0 ? k * clamp(1 - hopDreamGone / 14., 0, 1) : k;
 	}
+	const EYE_GOES = 11;			// so long it is only on her forehead
 	const DREAM_LOOP = 88;			// how long one of her pictures runs
 	const DREAM_WIDE = 52;			// from this tic on you see all of it
 	clearscope int DreamAt() const { return hopDreamTic < DREAM_WIDE - 14 ? 0 : (hopDreamTic - DREAM_WIDE + 14) % DREAM_LOOP; }
@@ -260,20 +263,35 @@ struct GleanDreamer ui
 		double t = mo.hopDreamTic + (Level.isFrozen() ? 0 : frac), gone = mo.hopDreamGone > 0 ? mo.hopDreamGone + frac : 0, x = p.wide / 2;
 		// when you have seen it once she steps back, so that you can see what you do
 		double back = Ease((t - DoomPlayer.DREAM_WIDE - DoomPlayer.DREAM_LOOP) / 26), y = 43 - 13 * back + 0.8 * sin(p.time * 3), s = 0.56 - 0.18 * back;
-		Thread(p, t, gone, x, y, s);
+		// her third eye. What you see comes out of it, and goes home into it
+		let bar = DoomStatusBar(StatusBar);
+		Vector2 brow = (52, 158);
+		bool hers = bar && bar.ladyBrowTic >= gametic - 3;
+		if (hers) brow = bar.ladyBrow;
+		double way = Ease((t - DoomPlayer.EYE_GOES) / 15);
+		if (gone > 0) way *= 1 - Ease((gone - 8) / 14);
+		Vector2 mid = (brow.x + (x - brow.x) * 0.12, y + (brow.y - y) * 0.12), end = (x, y);
+		Vector2 at = brow * (1 - way) * (1 - way) + mid * 2 * way * (1 - way) + end * way * way;
+		x = at.x;
+		y = at.y;
+		s *= 0.10 + 0.90 * way * way;
+		Thread(p, brow, (x - 116 * s, y), t, gone);
+		if (hers) Third(p, brow, t, gone, bar.ladyBrowHolds);
 		// it opens, looks at you, blinks once, and lets you in
-		double o = Ease((t - 14) / 12);
+		double o = Ease((t - 6) / 12);
 		if (t > 33 && t < 39) o *= abs(t - 36) / 3;
-		if (gone > 0) o *= 1 - Ease((gone - (mo.hopDreamGood ? 4 : 0)) / 9);
+		if (gone > 0) o *= 1 - 0.75 * Ease((gone - (mo.hopDreamGood ? 4 : 0)) / 9);
 		static const double open[] = { 0.03, 0.28, 0.60, 0.86, 1. };
 		int n = o < 0.12 ? 0 : o < 0.44 ? 1 : o < 0.73 ? 2 : o < 0.93 ? 3 : 4;
-		double seen = clamp((t - 11) / 5, 0, 1) * (gone > 0 ? clamp(1 - (gone - 12) / 8, 0, 1) : 1), wide = Ease((t - 40) / 13);
+		double seen = clamp((t - DoomPlayer.EYE_GOES + 2) / 3, 0, 1) * (gone > 0 ? clamp(1 - (gone - 19) / 4, 0, 1) : 1), wide = Ease((t - 40) / 13) * (gone > 0 ? 1 - Ease((gone - 5) / 5) : 1);
 		if (seen <= 0) { Words(p, mo, t, gone, x, y, s); return; }
 		if (gone > 0 && mo.hopDreamGood && gone < 10) { double r = 60 + gone * 12; p.Plain("GNRING", x - r, y - r * 0.6, r / 28, 0.5 * (1 - gone / 10), Color(255, 200, 80), true, 0.6); }
 		Inside(p, x, y, s, open[n], wide, seen, t);
 		p.Plain(String.Format("GNEL%d", n), x - 115 * s, y - 65 * s, s, seen);
 		// its light on your glass
-		p.Plain("GNES1", x - 115, y - 80, 10, 0.10 * seen * o, Color(255, 190, 90), true, 0.7);
+		p.Plain("GNES1", x - 115, y - 80, 10, 0.10 * seen * o * way, Color(255, 190, 90), true, 0.7);
+		// (on its way it is mostly light)
+		if (way < 1) { double g = 0.5 + 2.6 * way; p.Plain("GNES1", x - 11.5 * g, y - 11.5 * g, g, seen * (1 - way) * 0.9, 0xffffff, true); }
 		Words(p, mo, t, gone, x, y, s);
 		if (t < DoomPlayer.DREAM_WIDE - 8 || gone > 6) return;
 		let k = Tex("GNPRS");
@@ -321,19 +339,52 @@ struct GleanDreamer ui
 		}
 	}
 
-	// from the stone on your bar up to it: a few stars, one after the other, and they stay
-	private static void Thread(GleanPage p, double t, double gone, double x, double y, double s)
+	// On her forehead, small, and the same as the big one. As long as she shows you something it stays open, and glows
+	private static void Third(GleanPage p, Vector2 at, double t, double gone, bool holds)
 	{
-		int many = 22;
-		for (int i = 0; i < many; i++)
+		double o = Ease(t / 9) * (gone > 0 ? 1 - Ease((gone - 21) / 9) : 1) * (holds ? 1 : 0.5), s = 0.057, breath = 0.86 + 0.14 * sin(p.time * 6);
+		if (o <= 0) return;
+		// it flares when something comes out, and when it comes home
+		double flare = max(0, 1 - abs(t - DoomPlayer.EYE_GOES - 2) / 9) + (gone > 0 ? max(0, 1 - abs(gone - 21) / 6) : 0);
+		double g = 1.5 + 0.9 * flare;
+		p.Plain("GNES1", at.x - 11.5 * g, at.y - 11.5 * g, g, o * breath * (0.42 + 0.5 * flare), Color(255, 210, 120), true);
+		if (holds)
 		{
-			double k = i / double(many - 1), at = t - 1 - i * 0.62;
-			if (at < 0) break;
-			double sx = 52 + (x - 118 * s - 52) * k + 9 * sin(k * 200 + p.time * 2.2) * sin(180 * k), sy = 158 + (y - 158) * (k ** 0.7) + 3 * sin(k * 420 + p.time * 3) * sin(180 * k);
-			double lit = at < 6 ? 1 : 0.30 + 0.22 * sin(p.time * 9 - i * 40), size = at < 6 ? 0.55 + 0.35 * (1 - at / 6) : 0.36;
-			if (t > 70) lit *= max(0.35, 1 - (t - 70) / 60);
-			if (gone > 0) lit *= clamp(1 - (gone - (1 - k) * 10) / 8, 0, 1);
-			p.Plain("GNES1", sx - 11.5 * size, sy - 11.5 * size, size, clamp(lit, 0, 1), 0xffffff, true);
+			static const double open[] = { 0.03, 0.28, 0.60, 0.86, 1. };
+			int n = o < 0.12 ? 0 : o < 0.44 ? 1 : o < 0.73 ? 2 : o < 0.93 ? 3 : 4;
+			Inside(p, at.x, at.y, s, open[n], 0, o, p.time);
+			p.Plain(String.Format("GNEL%d", n), at.x - 115 * s, at.y - 65 * s, s, o);
+			p.Plain(String.Format("GNEL%d", n), at.x - 115 * s, at.y - 65 * s, s, o * 0.7 * breath, 0xffffff, true);
+		}
+		// light stands out from it, thin as hairs
+		for (int i = 0; i < 9; i++)
+		{
+			double a = -180 + 22.5 * i + 5 * sin(p.time * 2.3 + i * 77), far = (7 + 5 * GleanPage.Dice(i, 191) + 3 * sin(p.time * 5 + i * 130)) * (1 + 1.2 * flare) * o;
+			for (int n = 0; n < 12; n++)
+			{
+				double d = 5 + far * n / 12, q = 0.09;
+				p.Plain("GNPHO", at.x + cos(a) * d * 1.15 - 8 * q, at.y + sin(a) * d * 0.9 - 8 * q, q, 0.55 * o * breath * (1 - n / 12.), 0xffffff, true);
+			}
+		}
+	}
+
+	// from there to the big one: light, hardly thicker than what it is made of, and now and then something runs along it
+	private static void Thread(GleanPage p, Vector2 from, Vector2 to, double t, double gone)
+	{
+		double come = clamp((t - DoomPlayer.EYE_GOES + 1) / 5, 0, 1);
+		if (gone > 0) come *= clamp(1 - (gone - 14) / 8, 0, 1);
+		if (come <= 0) return;
+		if (t > 90) come *= max(0.45, 1 - (t - 90) / 60);
+		Vector2 mid = (from.x + (to.x - from.x) * 0.06, to.y + (from.y - to.y) * 0.22);
+		int many = 40 + int((to - from).Length() * 0.9);
+		for (int line = 0; line < 2; line++) for (int i = 0; i <= many; i++)
+		{
+			double k = i / double(many), sway = (line ? 2.2 : -1.6) * sin(k * 260 + p.time * (line ? 2.1 : -1.7)) * sin(180 * k);
+			Vector2 at = from * (1 - k) * (1 - k) + mid * 2 * k * (1 - k) + to * k * k + (sway, sway * 0.6);
+			double run = (k * 2 - p.time * 0.028 + line * 0.5) % 1.;
+			if (run < 0) run += 1;
+			double hot = run > 0.94 ? (run - 0.94) / 0.06 : 0, q = 0.075 + 0.11 * hot;
+			p.Plain("GNPHO", at.x - 8 * q, at.y - 8 * q, q, come * ((line ? 0.20 : 0.40) + 0.6 * hot), 0xffffff, true);
 		}
 	}
 
