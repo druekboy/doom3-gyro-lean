@@ -132,7 +132,7 @@ extend class DoomPlayer
 		if (!Plain()) return;
 		if (InHall() && hopScene != SCENE_Draco) GameButtons();
 		if (hopScene == SCENE_Draco) CoinButtons();
-		else if (hopPurse == 0 && !(player.ReadyWeapon is "GleanCoinHand") && FindInventory("GleanCoinHand")) TakeInventory("GleanCoinHand", 1);
+		else if (hopPurse == 0 && hopCoinDown == 0 && !(player.ReadyWeapon is "GleanCoinHand") && FindInventory("GleanCoinHand")) TakeInventory("GleanCoinHand", 1);
 		player.cmd.buttons &= ~(BT_JUMP | BT_CROUCH | BT_ALTATTACK | BT_USER1 | BT_USER2);
 		if (hopScene == SCENE_Through || hopScene == SCENE_Rewind)
 		{
@@ -957,7 +957,10 @@ class GleanTearHandler : StaticEventHandler
 	override void RenderUnderlay(RenderEvent e)
 	{
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
-		if (mo && mo.hopScene == DoomPlayer.SCENE_Draco) DoomPlayer.DrawHeld(mo, e.FracTic);
+		if (mo && mo.hopScene == DoomPlayer.SCENE_Draco) {
+			DoomPlayer.DrawHeld(mo, e.FracTic);
+			DoomPlayer.DrawDrop(mo, e.FracTic);
+		}
 	}
 
 	override void RenderOverlay(RenderEvent e)

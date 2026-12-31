@@ -511,6 +511,8 @@ extend class DoomPlayer
 	GleanEye hopLean;
 	int hopLeanTic, hopGamed, hopHigh[8];	// since when; how long, in all
 	bool hopLeaning, hopUseWas, hopFireWas;
+	bool hopCabHis;					// it isn't yours any more. You can press what you like
+	int hopCabGlass, hopCabHurt;
 	int hopNotice, hopNoticeTic;	// somebody has seen it
 	WhHeld hopGrip[5];				// the stick and the four buttons that are yours
 	double hopPush[6], hopPushed[6];	// where they should be, and where they are: the stick (left, ahead), the buttons
@@ -555,12 +557,8 @@ extend class DoomPlayer
 			if (!c || c.glass == WhCab.GLASS_Dark) return;
 			player.cmd.buttons &= ~BT_USE;
 			if (hopScene == SCENE_Hall && hopPlaying && c.glass == WhCab.GLASS_Play) GameStart(c);
-			else
-			{
-				// they are his now
-				c.pressed = 14;
-				c.A_StartSound("glean/gnope", CHAN_AUTO, CHANF_DEFAULT, 0.6, 0.6);
-			}
+			// they are his now. You step up to it, as always; you press, and it clicks. That is all that happens
+			else if (hopScene != SCENE_Back) GameStart(c, true);
 			return;
 		}
 		double steer = clamp(player.cmd.sidemove / 6000. - player.cmd.yaw / 420., -1, 1);
@@ -578,12 +576,15 @@ extend class DoomPlayer
 		player.cmd.yaw = player.cmd.pitch = 0;
 		if (!hopLeaning) return;
 		if (away && hopLeanTic > PLAY_IN) GameLeave();
-		else if (hopLeanTic >= PLAY_IN) hopGame.Step(self, steer, fire, pressFire);
+		else if (hopLeanTic >= PLAY_IN && !hopCabHis) hopGame.Step(self, steer, fire, pressFire);
 	}
 
-	private void GameStart(WhCab c)
+	private void GameStart(WhCab c, bool his = false)
 	{
 		hopCab = c;
+		hopCabHis = his;
+		hopCabGlass = c.glass;
+		hopCabHurt = health;
 		hopGame = GleanGame.Make(c.frame % 8);
 		c.Show(WhCab.GLASS_Game);
 		hopLeaning = true;
@@ -604,7 +605,7 @@ extend class DoomPlayer
 			hopGrip[i].Belongs(c, i);
 		}
 		for (int i = 0; i < 6; i++) hopPush[i] = hopPushed[i] = 0;
-		A_StartSound("glean/coinin", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE, 1.2);
+		if (!his) A_StartSound("glean/coinin", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE, 1.2);
 	}
 
 	// you wipe the cobwebs out of your face
@@ -620,6 +621,7 @@ extend class DoomPlayer
 		if (!hopLeaning) return;
 		hopLeaning = false;
 		hopLeanTic = PLAY_IN;
+		if (hopCabHis) return;
 		int k = hopGame.title;
 		hopHigh[k] = max(hopHigh[k], hopGame.score);
 	}
@@ -627,7 +629,7 @@ extend class DoomPlayer
 	// no matter what: you stand there again
 	void GameClear()
 	{
-		if (hopCab && hopCab.glass == WhCab.GLASS_Game) hopCab.Show(hopScene == SCENE_Hall ? WhCab.GLASS_Play : WhCab.GLASS_Hall);
+		if (hopCab && hopCab.glass == WhCab.GLASS_Game) hopCab.Show(hopCabHis ? hopCabGlass : hopScene == SCENE_Hall ? WhCab.GLASS_Play : WhCab.GLASS_Hall);
 		if (player && player.camera == hopLean) player.camera = self;
 		if (hopCab || hopLean) bInvisible = false;
 		if (hopCab) CabWebs(true);
@@ -636,7 +638,7 @@ extend class DoomPlayer
 		hopLean = null;
 		hopCab = null;
 		hopGame = null;
-		hopLeaning = false;
+		hopLeaning = hopCabHis = false;
 	}
 
 	GleanGame hopShows[8];
@@ -649,7 +651,15 @@ extend class DoomPlayer
 		}
 		Notice();
 		if (!hopCab) return;
-		if (hopScene != SCENE_Hall || health <= 0 || !hopLean)
+		// (whoever hurts you has your attention; and when it goes dark, or somebody wants out of it, you let go)
+		if (hopCabHis && (hopCab.glass == WhCab.GLASS_Hall || hopCab.glass == WhCab.GLASS_Play))
+		{
+			// (all of them have just been told what to show)
+			hopCabGlass = hopCab.glass;
+			hopCab.Show(WhCab.GLASS_Game);
+		}
+		if (hopCabHis && (health < hopCabHurt || hopCab.glass != WhCab.GLASS_Game)) GameLeave();
+		if (hopScene != SCENE_Hall && !hopCabHis || !InHall() || hopScene == SCENE_Draco || hopScene == SCENE_Back || health <= 0 || !hopLean)
 		{
 			GameClear();
 			return;
@@ -657,9 +667,9 @@ extend class DoomPlayer
 		if (hopLeaning)
 		{
 			hopLeanTic++;
-			hopGamed++;
+			if (!hopCabHis) hopGamed++;
 			// the plug
-			if (!hopPlaying && !hopGame.isOff)
+			if (!hopCabHis && !hopPlaying && !hopGame.isOff)
 			{
 				hopGame.isOff = true;
 				hopGame.tic = 0;
@@ -717,13 +727,13 @@ extend class DoomPlayer
 	{
 		if (hopNotice == 0)
 		{
-			if (!hopCab || !hopLeaning || hopLeanTic < 90 || hopSaying && !hopSaying.Over()) return;
+			if (!hopCab || hopCabHis || !hopLeaning || hopLeanTic < 90 || hopSaying && !hopSaying.Over()) return;
 			hopNotice = 1;
 			hopNoticeTic = 0;
 			Say(SAY_Dots, true);
 			return;
 		}
-		if (hopNotice >= 3 && hopCab && hopLeaning && hopLeanTic > PLAY_LONG && !hopLongSaid[hopGame.title] && !hopSayNext.Size() && (!hopSaying || hopSaying.HasRead()))
+		if (hopNotice >= 3 && hopCab && !hopCabHis && hopLeaning && hopLeanTic > PLAY_LONG && !hopLongSaid[hopGame.title] && !hopSayNext.Size() && (!hopSaying || hopSaying.HasRead()))
 		{
 			hopLongSaid[hopGame.title] = true;
 			Say(SAY_Long + hopGame.title);
@@ -736,7 +746,7 @@ extend class DoomPlayer
 	}
 
 	// it has the next thing to say, and doesn't
-	private bool GameHolds() { return hopCab && hopLeanTic < PLAY_HOLD || hopNotice > 0 && hopNotice < 3 || hopNotice == 3 && hopSaying && hopSayWhich == SAY_Dots && !hopSaying.Over(); }
+	private bool GameHolds() { return hopCab && !hopCabHis && hopLeanTic < PLAY_HOLD || hopNotice > 0 && hopNotice < 3 || hopNotice == 3 && hopSaying && hopSayWhich == SAY_Dots && !hopSaying.Over(); }
 }
 
 // what is yours of the machine you play at: a stick, and four buttons. They stand where the machine has a hole for them

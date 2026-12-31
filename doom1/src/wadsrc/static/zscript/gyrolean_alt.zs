@@ -1027,7 +1027,7 @@ class GleanThrown : Thinker
 			if (b) b.vel = (frandom[Splat](-5, 5) - way.x * 4, frandom[Splat](-5, 5) - way.y * 4, frandom[Splat](1, 6));
 		}
 		if (blood) for (int i = 0; i < 12; i++)
-			who.A_SprayDecal(glean_xmas ? "GleanSnowSplat" : "BloodSplat", 96, (0, 0, who.default.height * frandom[Splat](0.3, 1.2)), (way.xy, 0) + (frandom[Splat](-0.9, 0.9), frandom[Splat](-0.9, 0.9), frandom[Splat](-0.3, 0.5)));
+			who.A_SprayDecal(GleanXmasHandler.On() ? "GleanSnowSplat" : "BloodSplat", 96, (0, 0, who.default.height * frandom[Splat](0.3, 1.2)), (way.xy, 0) + (frandom[Splat](-0.9, 0.9), frandom[Splat](-0.9, 0.9), frandom[Splat](-0.3, 0.5)));
 		who.A_StartSound(blood ? "misc/gibbed" : "weapons/rocklx", CHAN_BODY, CHANF_DEFAULT, 1., ATTN_NORM, blood ? 1. : 1.5);
 		bool alive = who.health > 0;
 		if (alive) who.DamageMobj(by, by, int((20 + 3 * speed) * force), 'Melee');

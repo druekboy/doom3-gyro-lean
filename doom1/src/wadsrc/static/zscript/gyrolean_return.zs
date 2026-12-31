@@ -73,7 +73,7 @@ extend class DoomPlayer
 				if (hopGhost) hopGhost.isLast = true;
 			}
 			Dream(DREAM_Door);
-			hopDoorSign = GleanSign(Spawn("GleanSign", (DOOR_X - 2, DOOR_Y, s.floorplane.ZAtPoint((DOOR_X, DOOR_Y)) + 42), NO_REPLACE));
+			hopDoorSign = GleanSign(Spawn("GleanSign", (DOOR_X - 2, DOOR_Y, s.floorplane.ZAtPoint((DOOR_X, DOOR_Y)) + 36), NO_REPLACE));
 			hopDoorSign.angle = 180;
 			hopDoorSign.bWallSprite = true;
 			hopDoorSign.want = 1;
@@ -117,7 +117,7 @@ extend class DoomPlayer
 			{
 				Dream(DREAM_Barrel);
 				hopBarrelSign = GleanSign(Spawn("GleanSign", hopBarrel.pos + (0, 0, 20), NO_REPLACE));
-				hopBarrelSign.scale = (0.056, 0.056);
+				hopBarrelSign.scale = (0.084, 0.084);
 				hopBarrelSign.A_StartSound("glean/lightdraws", CHAN_AUTO, CHANF_DEFAULT, 0.7, 0.5, 1.2);
 				hopBarrelSign.want = 1;
 			}

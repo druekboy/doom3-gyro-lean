@@ -6,9 +6,10 @@ extend class DoomPlayer
 {
 	const RIDE_UP = 20;				// she comes up under you, so many tics after it has burst out
 	const RIDE_TAKES = 30.;			// ... and it takes that long
-	const RIDE_HIGH = 17.;			// so much higher than on your own feet
+	const RIDE_WIDE = 34.;			// so many degrees more you see at full speed: everything at the edges flies
+	const RIDE_HIGH = 13.;			// so much higher than on your own feet
 	const RIDE_AHEAD = 90.;			// so far ahead of you is what she looks at
-	double hopRideLift, hopRideLean, hopRideTurn;
+	double hopRideLift, hopRideLean, hopRideTurn, hopRideWide;
 
 	// how far she is under you, 0 to 1
 	clearscope double Rides(double frac) const
@@ -54,6 +55,9 @@ extend class DoomPlayer
 		player.deltaviewheight = 0;
 		player.viewz = pos.z + player.viewheight;
 		player.bob = 0;
+		double want = RIDE_WIDE * hopRideLift * (0.35 + 0.65 * min(1, BackForce(0) * 1.2));
+		hopRideWide += (want - hopRideWide) * 0.14;
+		player.FOV = min(player.DesiredFOV + hopRideWide, 145);
 	}
 
 	private void RideStarts(int t)
@@ -110,7 +114,7 @@ extend class DoomPlayer
 
 	void RideEnds()
 	{
-		hopRideLift = hopRideLean = hopRideTurn = 0;
+		hopRideLift = hopRideLean = hopRideTurn = hopRideWide = 0;
 		A_SetRoll(0);
 		A_StopSound(CHAN_6);
 	}
@@ -125,7 +129,7 @@ extend class DoomPlayer
 		let tex = TexMan.CheckForTexture(String.Format("graphics/glean/GNRID%c%d.png", lean > 0.30 ? 82 : lean < -0.30 ? 76 : 77, beat), TexMan.Type_Any);
 		if (!tex.IsValid()) return;
 		double W = Screen.GetWidth(), H = Screen.GetHeight(), k = max(W / 427, H / 240) * (1.02 + 0.02 * sin(t * 13)), w_ = 427 * k, h_ = 240 * k;
-		double x = (W - w_) / 2 + lean * 16 * k + 2 * k * sin(t * 9), y = H - h_ + (1 - up) * 190 * k + (4 + 2.5 * sin(t * 14)) * k;
+		double x = (W - w_) / 2 + lean * 16 * k + 2 * k * sin(t * 9), y = H - h_ + (1 - up) * 150 * k + (4 + 2.5 * sin(t * 14)) * k;
 		Vector2 size = TexMan.GetScaledSize(tex);
 		double top = (240 - size.y) * k;
 		// the light that comes off her, in all colours, streams back
@@ -139,7 +143,7 @@ extend class DoomPlayer
 		for (int i = 0; i < 40; i++)
 		{
 			double life = 9 + 10 * GleanPage.Dice(i, 161), a = (t * (0.7 + fast) + i * 7) % life, q = a / life, way = 360 * GleanPage.Dice(i + int((t * (0.7 + fast) + i * 7) / life) * 40, 162), r = (12 + 190 * q * q) * k, s = max(1, (0.7 + 2.4 * q) * k);
-			double px = W / 2 + lean * 14 * k + cos(way) * r * 1.3, py = H * 0.62 + sin(way) * r * 0.8;
+			double px = W / 2 + lean * 14 * k + cos(way) * r * 1.3, py = H * 0.72 + sin(way) * r * 0.8;
 			Color c = i % 3 ? Color(255, 255, 200, 70) : Color(255, 255, 244, 200);
 			Screen.Dim(c, 0.8 * up * min(1, a / 3), int(px), int(py), int(s), int(s));
 		}

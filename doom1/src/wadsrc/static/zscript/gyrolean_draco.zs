@@ -32,7 +32,7 @@ extend class DoomPlayer
 	{
 		hopStage = hopStageTic = hopStageBeat = hopPut = 0;
 		hopFlash = hopWake = hopRock = 0;
-		hopCatch = hopTick = hopRocked = hopLash = hopOut = 0;
+		hopCatch = hopTick = hopRocked = hopLash = hopOut = hopCoinDown = hopCaught = 0;
 		hopKnight = hopKnightStep = 0;
 		if (hopPurse > 0)
 		{
@@ -201,8 +201,73 @@ extend class DoomPlayer
 	clearscope bool AimsSlot() const { return hopHall && hopHall.draco && Distance2D(hopHall.draco) < 330 && abs(deltaangle(angle, AngleTo(hopHall.draco))) < max(7, atan2(26, Distance2D(hopHall.draco))); }
 	private bool Wants() const { return hopStage == STAGE_Insert && hopCoins.Size() == 0 || hopStage == STAGE_One && hopStageTic > 40 || hopStage == STAGE_Two && hopStageTic > 40; }
 	clearscope bool AtSlot() const { return hopHall && hopHall.draco && Distance2D(hopHall.draco) < 92 && abs(deltaangle(angle, AngleTo(hopHall.draco))) < 50; }
+	// When you stand right under the light you don't see it fall. So it falls past your eyes: in at the top of the screen, and into your hand
+	const DROP_LONG = 17;
+	int hopCoinDown, hopCaught;
+	private void CoinHeld()
+	{
+		if (!(player.ReadyWeapon is "GleanCoinHand")) hopGunWas = player.ReadyWeapon;
+		if (!FindInventory("GleanCoinHand")) GiveInventory("GleanCoinHand", 1);
+		SetInventory("GleanCoinShot", hopPurse);
+		if (hopPut == 0) player.PendingWeapon = Weapon(FindInventory("GleanCoinHand"));
+	}
+	private void CoinDrops()
+	{
+		if (hopCoinDown > 0)
+		{
+			if (Level.maptime - hopCoinDown < DROP_LONG) return;
+			hopCoinDown = 0;
+			hopCaught = Level.maptime;
+			hopPurse++;
+			hopToss = 0;
+			A_StartSound("glean/cointake", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 0.94 + 0.06 * hopPurse);
+			CoinHeld();
+			return;
+		}
+		for (int i = 0; i < hopCoins.Size(); i++)
+		{
+			let c = hopCoins[i];
+			if (!c || c.by || c.how != 0 || c.vel.z > 0 || Distance2D(c) > 46 || c.pos.z > player.viewz + 62 || c.pos.z < player.viewz - 10) continue;
+			if (hopCoin == c) hopCoin = null;
+			c.Destroy();
+			hopCoins.Delete(i);
+			hopCoinDown = Level.maptime;
+			// (what you hold has to be out of the way until it is there)
+			CoinHeld();
+			return;
+		}
+	}
+	ui static void DrawDrop(DoomPlayer mo, double frac)
+	{
+		// (it is there before what you held is away: it waits)
+		bool waits = mo.hopCoinDown <= 0 && mo.hopCaught > 0 && Level.maptime - mo.hopCaught < 40 && mo.hopPurse > 0 && !(mo.player.ReadyWeapon is "GleanCoinHand");
+		if (mo.hopCoinDown <= 0 && !waits) return;
+		double t = waits ? DROP_LONG : Level.maptime - mo.hopCoinDown + frac, q = clamp(t / DROP_LONG, 0, 1);
+		GleanPage p;
+		p.Screen_(Level.maptime + frac);
+		double x = p.wide * 0.5, y = -34 + 180 * (0.25 * q + 0.75 * q * q);
+		// the light it comes from: it is above you
+		if (!waits) for (int i = 0; i < 14; i++)
+		{
+			double wide = 13 + 34 * i / 14., deep = 200 * (1 - i / 17.);
+			Screen.Dim(0xffdf90, 0.030 * sin(180 * min(1, q * 0.8 + 0.12)), int(p.ox + (x - wide) * p.k), int(p.oy), int(2 * wide * p.k), int(deep * p.k));
+		}
+		// and what it leaves behind it in the air
+		if (!waits) for (int i = 0; i < 16; i++)
+		{
+			double far = y - 6 - i * (3 + 7 * q), aside = (GleanPage.Dice(i, mo.hopCoinDown % 97) - 0.5) * (14 + i);
+			if (far < 0) continue;
+			double k = (i < 5 ? 2 : 1) * p.k;
+			Screen.Dim(i < 4 ? 0xfffbe0 : 0xffd050, 0.9 - i * 0.05, int(p.ox + (x + aside) * p.k), int(p.oy + far * p.k), int(k), int(k * 2));
+		}
+		double caught = Level.maptime - mo.hopCaught + frac;
+		if (waits) y += 17 * exp(-caught / 6) * sin(caught * 24 + 14);
+		double turn = waits ? 0 : (DROP_LONG - t) * 47, nx = waits ? 0.1 : 0.25 * sin(t * 21), nod = sin(turn) + 0.16, nz = max(0.05, abs(cos(turn))), l = sqrt(nx * nx + nod * nod + nz * nz);
+		DrawCoin(p.ox + x * p.k, p.oy + y * p.k, p.k * 0.5, 41 * (1.25 - 0.25 * q), nx / l, nod / l, nz / l, 0, p.time, true);
+	}
 	private bool CoinDeal(int slow, bool may)
 	{
+		CoinDrops();
 		for (int i = hopCoins.Size() - 1; i >= 0; i--)
 		{
 			let c = hopCoins[i];
@@ -218,10 +283,7 @@ extend class DoomPlayer
 			hopPurse++;
 			hopToss = 0;
 			A_StartSound("glean/cointake", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE, 0.94 + 0.06 * hopPurse);
-			if (!(player.ReadyWeapon is "GleanCoinHand")) hopGunWas = player.ReadyWeapon;
-			if (!FindInventory("GleanCoinHand")) GiveInventory("GleanCoinHand", 1);
-			SetInventory("GleanCoinShot", hopPurse);
-			if (hopPut == 0) player.PendingWeapon = Weapon(FindInventory("GleanCoinHand"));
+			CoinHeld();
 		}
 		// You may take a gun again: the coin is in your pocket. Before the machine it is out again by itself; and nothing goes
 		// in there that you have not seen in your hand
@@ -933,7 +995,7 @@ extend class DoomPlayer
 		if (!psp || mo.hopPurse <= 0 || !(mo.player.ReadyWeapon is "GleanCoinHand")) return;
 		GleanPage p;
 		p.Screen_(Level.maptime + frac);
-		double down = psp.oldy + (psp.y - psp.oldy) * frac - 32, since = Level.maptime - mo.hopCoinTic + frac, step = min(mo.vel.xy.Length(), 12) * 0.5;
+		double down = mo.hopCaught > 0 && Level.maptime - mo.hopCaught < 40 ? 0 : psp.oldy + (psp.y - psp.oldy) * frac - 32, since = Level.maptime - mo.hopCoinTic + frac, step = min(mo.vel.xy.Length(), 12) * 0.5;
 		let gun = mo.player.ReadyWeapon;
 		bool swing = gun.InStateSequence(psp.CurState, gun.FindState("Fire"));
 		if (gun.InStateSequence(psp.CurState, gun.FindState("Put")) || swing && mo.hopSwing >= 9) return;		// it is on its way
@@ -943,6 +1005,8 @@ extend class DoomPlayer
 		double x = p.wide * 0.5 + sin(p.time * 9) * step, y = 146 + down * 0.8 + 2.4 * sin(p.time * 4.2) + abs(cos(p.time * 9)) * step * 0.6 + 12 * w, big = 1 + 0.22 * w;
 		double t = mo.hopToss ? Level.maptime - mo.hopToss + frac : 99, h = t < 28 ? 4 * (t / 28) * (1 - t / 28) : 0, turn = t < 28 ? t / 28 * 360 * 5 : 0;
 		y -= 92 * h;
+		double caught = Level.maptime - mo.hopCaught + frac;
+		if (mo.hopCaught > 0 && caught < 24) y += 17 * exp(-caught / 6) * sin(caught * 24 + 14);			// it has a weight
 		// round and round, slower while its face is to you; and it nods
 		double a = p.time * 4.4, yaw = a - 26 * sin(2 * a), nod = 0.16 + 0.10 * sin(p.time * 2.3) + sin(turn), nx = sin(yaw) * (1 - 0.7 * w), nz = cos(yaw) * (t < 28 ? cos(turn) : 1);
 		if (nz < 0) { nx = -nx; nz = -nz; }
@@ -1093,7 +1157,8 @@ class GleanPanes ui
 		if (mo.hopGame)
 		{
 			let g = TexMan.GetCanvas("GNGAME");
-			if (g) GleanGameShow.Draw(g, mo.hopGame, mo.hopHigh[mo.hopGame.title]);
+			if (g && mo.hopCabHis) Hall(mo, g);
+			else if (g) GleanGameShow.Draw(g, mo.hopGame, mo.hopHigh[mo.hopGame.title]);
 		}
 		Hall(mo);
 		Plays(mo, mo.hopPlaying || mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopScene == DoomPlayer.SCENE_Back);
@@ -1101,9 +1166,9 @@ class GleanPanes ui
 		Draco(mo);
 	}
 
-	private static void Hall(DoomPlayer mo)
+	private static void Hall(DoomPlayer mo, Canvas on = null)
 	{
-		let c = TexMan.GetCanvas("GNHALL");
+		let c = on ? on : TexMan.GetCanvas("GNHALL");
 		if (!c) return;
 		int t = Level.maptime - mo.hopPaneTic;
 		c.Clear(0, 0, SIDE, SIDE, 0xff140609);

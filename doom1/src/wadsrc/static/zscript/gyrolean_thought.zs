@@ -419,7 +419,7 @@ class GleanSign : Actor
 		Height 1;
 		RenderStyle "Add";
 		Alpha 0;
-		Scale 0.1329;
+		Scale 0.115;
 		+NOGRAVITY
 		+NOINTERACTION
 		+NOBLOCKMAP
@@ -449,11 +449,11 @@ class GleanSign : Actor
 	void Bursts()
 	{
 		// (the boot, in dots of 192: thread.py, OUT)
-		static const double bx[] = { 66, 88, 112, 112, 114, 120, 138, 160, 175, 177, 176, 128, 122, 108, 103, 54, 52, 58, 64, 67, 66 };
-		static const double by[] = { 18, 14, 20, 52, 84, 102, 112, 121, 136, 152, 160, 161, 154, 154, 161, 161, 146, 124, 92, 54, 18 };
+		static const double bx[] = { 62, 108, 108, 112, 128, 152, 168, 170, 62, 62 };
+		static const double by[] = { 26, 26, 78, 94, 102, 110, 128, 164, 164, 26 };
 		Vector2 aside = AngleToVector(angle + 90), out_ = AngleToVector(angle + 180);
-		double k = scale.x * 448 / 192;
-		for (int i = 0; i < 20; i++)
+		double k = scale.x * 224 / 192;
+		for (int i = 0; i < 9; i++)
 		{
 			int many = int((bx[i + 1] - bx[i], by[i + 1] - by[i]).Length() * 1.5) + 2;
 			for (int n = 0; n < many; n++)

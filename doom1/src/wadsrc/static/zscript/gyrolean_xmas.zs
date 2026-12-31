@@ -148,7 +148,10 @@ class GleanXmasHandler : StaticEventHandler
 	static bool On()
 	{
 		let cv = CVar.FindCVar('glean_xmas');
-		return cv && cv.GetBool() && !multiplayer;
+		if (!cv || !cv.GetBool() || multiplayer) return false;
+		// (not where Doom Zoom's own story is being built: its levels, and the warehouse)
+		let mo = DoomPlayer(players[consoleplayer].mo);
+		return !(mo && (mo.hopScene != DoomPlayer.SCENE_None || mo.Level.MapName.Left(2) ~== "GL"));
 	}
 
 	void Keep(Actor deco)

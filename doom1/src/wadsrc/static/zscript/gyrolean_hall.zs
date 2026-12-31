@@ -84,7 +84,7 @@ class WhBig : WhProp { Default { RenderRadius 200; } States { Spawn: WBIG ABC -1
 class WhDraco : WhProp { States { Spawn: WDRC A -1; Stop; } }
 class WhBlock : Actor { Default { Radius 24; Height 68; +SOLID +NOGRAVITY +NOTONAUTOMAP } States { Spawn: TNT1 A -1; Stop; } }
 class WhSheet : WhProp { States { Spawn: WSHT A -1; Stop; } }
-// the back of the chair at the desk. You don't get through that. From the side you do, and then you sit
+// the back of the chair at the desk. You don't get through that. From the side you do
 class WhChair : Actor { Default { Radius 3; Height 44; +SOLID +NOGRAVITY +NOTONAUTOMAP +DONTTHRUST } States { Spawn: TNT1 A -1; Stop; } }
 class WhDesk : WhProp { States { Spawn: WDSK A -1; Stop; } }
 class WhScratch : WhProp { Default { RenderStyle "Translucent"; +FLATSPRITE } States { Spawn: WSCR A -1; Stop; } }
@@ -1135,19 +1135,10 @@ extend class DoomPlayer
 	}
 
 	// you sit down on it: from the side, between its back and the desk
-	double hopSit;
-	private void SitThink()
-	{
-		bool sits = health > 0 && hopHall && hopHall.desk && abs(pos.y - hopHall.desk.pos.y) < 13 && pos.x < hopHall.desk.pos.x - 30 && pos.x > hopHall.desk.pos.x - GleanHall.CHAIR_X + 6 && pos.z <= floorz;
-		double want = clamp(hopSit + (sits ? 1.3 : -1.6), 0, 9);
-		if (want == hopSit) return;
-		if (hopSit == 0) A_StartSound("glean/doorcreak", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NONE, 1.7);
-		player.viewheight -= want - hopSit;
-		hopSit = want;
-	}
+	double hopSit;			// (only in old saves: you don't sit down, you have the screen before your eyes as you stand)
 	private void HallSteps()
 	{
-		SitThink();
+		if (hopSit > 0) hopSit = 0;
 		double went = (pos.xy - hopStepAt.xy).Length();
 		hopStepAt = pos;
 		if (went > 40 || pos.z > floorz + 1 || hopFight > 0) return;
