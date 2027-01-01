@@ -10,11 +10,12 @@ THICK = dict(index=(9.6, 8.4, 7.2), middle=(9.8, 8.6, 7.4), ring=(9.2, 8.0, 6.9)
 # the knuckles: not in a row. The middle one stands highest, the little one is furthest back and folds in the most
 KNUCK = dict(index=(28.5, 30, 31.), middle=(30., 25, 10.), ring=(28.5, 18, -11.), little=(25.5, 9, -30.))          # how far from the grip, where round it, how high
 LIMIT = dict(near=92, middle=108, far=75)
-def finger(nm, slack=0.):
+def finger(nm):
+    slack = SLACK[nm]*LOOSE
     L, r = BONE[nm][0], THICK[nm]; d, a, z = KNUCK[nm]; a = math.radians(a); P = [V(d*math.cos(a), d*math.sin(a), z)]; way = None; bends = []
-    drop = -.05 if nm == 'index' else -.02          # they don't run level: all of them point at the root of the thumb
+    drop = (-.05 if nm == 'index' else -.02)-.03*slack          # they don't run level: all of them point at the root of the thumb
     for k in range(3):
-        p = P[-1]; c = GRIP+r[k]*(.93 if k else .98); q = p[:2]; dist = np.linalg.norm(q); base = math.atan2(-q[1], -q[0]); off = math.asin(min(1, c/max(dist, c))); w = base-off          # the line that just touches the grip, going round to the left
+        p = P[-1]; c = GRIP+slack*(k > 0)+r[k]*(.93 if k else .98); q = p[:2]; dist = np.linalg.norm(q); base = math.atan2(-q[1], -q[0]); off = math.asin(min(1, c/max(dist, c))); w = base-off          # the line that just touches the grip, going round to the left
         u = V(math.cos(w), math.sin(w), drop*(k+1)*.5); u = un(u)
         if way is not None: bends.append(math.degrees(math.acos(np.clip(u@way, -1, 1))))
         way = u; P.append(p+u*L[k])
@@ -24,7 +25,8 @@ THUMB = [V(13, -50, 15), V(-1, -33, 46), V(-27, -20, 38), V(-33, 1.5, 28)]; TTH 
 for k, l in enumerate((46.2, 31.6, 21.7)): THUMB[k+1] = THUMB[k]+un(THUMB[k+1]-THUMB[k])*l
 WRIST = V(23, -62, -3.)
 def palm(nm): i = NAMES.index(nm); return V(20+2.5*i, -45+1.0*i, 12-8.5*i)
-ARM = un(V(.13, -.63, -.76))          # the forearm: the grip lies across the palm, not square to it
+BEND = float(os.environ.get('BEND', 139.5)); ROLL = math.radians(float(os.environ.get('ROLL', 0))); LOOSE = float(os.environ.get('LOOSE', 0)); SLACK = dict(index=0., middle=.8, ring=2.6, little=5.)
+ARM = un(V(.13, -.63, 0))*math.sin(math.radians(BEND))+V(0, 0, math.cos(math.radians(BEND)))          # the forearm: the grip lies across the palm, not square to it
 # ---------------------------------------------------------------- what it is made of
 def steel(nm, rough=.30, bev=.9, noise=.35):
     m = skin(nm, rough, spec=.8, noise=noise); n, l = m.node_tree.nodes, m.node_tree.links; b = n['Principled BSDF']; b.inputs['Metallic'].default_value = .82
@@ -40,7 +42,7 @@ class Hand:
     """where it is: T turns it, o puts it, s makes it big (units for a millimetre)"""
     def __init__(s, T=np.eye(3), o=(0, 0, 0), size=1/40.): s.T, s.o, s.s = np.array(T), np.array(o, float), size; s.mat = {}
     def W(s, v): return (s.T@(np.asarray(v, float)*s.s).T).T+s.o
-    def X(s, v): v = np.asarray(v, float); return s.W(np.stack([-v[..., 1], v[..., 0], v[..., 2]], -1))          # the sword's own: the edge looks the way the knuckles do, in one plane with the forearm
+    def X(s, v): v = np.asarray(v, float); c, n = math.cos(ROLL), math.sin(ROLL); return s.W(np.stack([-v[..., 1]*c-v[..., 0]*n, v[..., 0]*c-v[..., 1]*n, v[..., 2]], -1))          # the sword's own: the edge looks the way the knuckles do, in one plane with the forearm
     def m(s, nm, f): s.mat.setdefault(nm, f()); return s.mat[nm]
     def hard(s, nm, v, f, col, mat): v = np.array(v, float); add(nm, s.W(v), np.array(f), tone(v, *col) if isinstance(col, tuple) else np.tile(lin(col), (len(v), 1)), mat, False)
     def soft(s, c, h, nm, col, mat): v, f, _ = c.mesh(h); add(nm, s.W(v), f, tone(v, *col) if isinstance(col, tuple) else np.tile(lin(col), (len(v), 1)), mat)
@@ -142,8 +144,8 @@ class Hand:
                 for sg in (-1, 1):
                     for u, d in zip(us[::sg] if sg > 0 else us, dy[::sg] if sg > 0 else dy): z = float(lo(u)*(1-t)+hi(u)*t); w = float(W_(z))*big; row.append((u*w+off[0], sg*d*min(1, w/10)+off[1], z_+z))
                 ring.append(row)
-            r = np.array(ring); k = r.shape[1]; v = r.reshape(-1, 3); n = len(ring); f = [(a*k+j, a*k+(j+1) % k, (a+1)*k+(j+1) % k, (a+1)*k+j) for a in range(n-1) for j in range(k)]+[(e*k+j, e*k+j+1, e*k+k-2-j, e*k+k-1-j) for e in (0, n-1) for j in range(k//2-1)]
-            col = tone(v, 'e2e6ec', 'a2a8b0', '77583c', f=.03, hard=1.1); q = (np.abs(np.tile(np.r_[us, us[::-1]], n)) < .2)[:, None]; add('blade', s.X(v), np.array(f), np.where(q, col*.32, col), m, False)
+            r = np.array(ring); k = r.shape[1]; v = r.reshape(-1, 3); n = len(ring); f = [(a*k+j, a*k+(j+1) % k, (a+1)*k+(j+1) % k, (a+1)*k+j) for a in range(n-1) for j in range(k)]; ends = [(e*k+j, e*k+j+1, e*k+k-2-j, e*k+k-1-j)[::1 if e else -1] for e in (0, n-1) for j in range(k//2-1)]
+            col = tone(v, 'e2e6ec', 'a2a8b0', '77583c', f=.03, hard=1.1); q = (np.abs(np.tile(np.r_[us, us[::-1]], n)) < .2)[:, None]; add('blade', s.X(v), np.array(f), np.where(q, col*.32, col), m, False); add('broken', s.X(v), np.array(ends), np.tile(lin('b4b9c2'), (len(v), 1)), s.m('broken', lambda: skin('broken', .55, spec=.5, noise=.5)), False)
         L = dict(cracks=[], edge=[[], []])
         for i in range(1, have+1): L['cracks'].append([(float(u*W_(J[i](u))), -6.5, z_+float(J[i](u))+1.5) for u in np.linspace(-1, 1, 9)])
         top = have; end = lambda u: float(J[top+1](u))
@@ -169,7 +171,7 @@ def eyes(path, w, h, fov, samples=30, ambient=.4):
 if __name__ == '__main__':
     OUT, WHAT, VIEW = sys.argv[1:4]; reset()
     if VIEW.startswith('eye'):
-        n = int(VIEW[3:]); Q = [float(q) for q in os.environ.get('POSE', '96 396 -112 -.16 .36 .92 .8 -.6 .0').split()]; at = V(*Q[:3])/40; B_ = un(V(*Q[3:6])); N_ = V(*Q[6:9]); N_ = un(N_-B_*(N_@B_)); h = Hand(stand(B_, -.76*B_+.65*N_), at); small = int(os.environ.get('SMALL', 1))
+        n = int(VIEW[3:]); Q = [float(q) for q in os.environ.get('POSE', '96 396 -112 -.16 .36 .92 .8 -.6 .0').split()]; at = V(*Q[:3])/40; B_ = un(V(*Q[3:6])); N_ = V(*Q[6:9]); N_ = un(N_-B_*(N_@B_)); h = Hand(stand(B_, math.cos(math.radians(BEND))*B_+math.sin(math.radians(BEND))*N_), at); small = int(os.environ.get('SMALL', 1))
         if WHAT == 'bones': h.bones()
         else: h.armor()
         h.grip(); L = h.blade(n); o = V(0, 9, 0); [lamp(tuple(V(*p)+o), tuple(o), e*float(os.environ.get('LIGHT', 1)), z, c) for p, e, z, c in (((-7, -11, 9), 1500, 3, (1, .95, .88)), ((9, -8, 5), 1000, 3, (.72, .82, 1)), ((-5, -10, -4), 300, 3, (1, .7, .5)), ((-9, 5, 8), 1100, 5, (.9, .92, 1)))]
