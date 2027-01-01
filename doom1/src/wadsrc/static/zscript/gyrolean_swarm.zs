@@ -37,9 +37,57 @@ extend class DoomPlayer
 		}
 	}
 
+	// ---- The second time he is sure of himself. They have hardly begun to come, and he takes everything out of your pockets: it flies into his
+	// machines. All you have left are your hands. From here on nobody in here drops anything either, until you are out again
+	const STRIP_AT = 100;			// so long after the first of them
+	const STRIP_LONG = 34;
+	int hopStrip;					// tics into it, 0: not yet
+	int hopStripOf[4];
+	static clearscope class<Ammo> StripKind(int i)
+	{
+		static const class<Ammo> kind[] = { "Clip", "Shell", "RocketAmmo", "Cell" };
+		return kind[i];
+	}
+	// (who dies in here leaves nothing behind: GleanGame asks for everything that falls)
+	bool NothingFalls() const { return hopScene == SCENE_Again && hopTries > 1 || InHall() && hopStrip > 0; }
+	private void StripThink()
+	{
+		int t = ++hopStrip;
+		if (t > STRIP_LONG + 2) return;
+		int all;
+		if (t == 1) for (int i = 0; i < 4; i++) hopStripOf[i] = CountInv(StripKind(i));
+		for (int i = 0; i < 4; i++) all += hopStripOf[i];
+		if (t == 1 && all > 0)
+		{
+			A_StartSound("glean/ammotaken", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+			A_QuakeEx(1.5, 1.5, 1.5, STRIP_LONG, 0, 64, "", 0);
+		}
+		// you see it run out
+		for (int i = 0; i < 4; i++)
+		{
+			let a = FindInventory(StripKind(i));
+			if (a) a.Amount = min(a.Amount, int(hopStripOf[i] * clamp(1 - t / double(STRIP_LONG), 0, 1)));
+		}
+		if (all > 0 && t < STRIP_LONG - 4)
+		{
+			for (int k = 0; k < 2; k++)
+			{
+				int i = (t + k) % 4;
+				for (int n = 0; n < 4 && hopStripOf[i] == 0; n++) i = (i + 1) % 4;
+				GleanTaken.Goes(self, HallDoor(true), i);
+			}
+		}
+		if (t < STRIP_LONG) return;
+		// (and whatever else there is)
+		for (let it = Inv; it; it = it.Inv) if (it is "Ammo" && !(it is "GleanCoinShot")) it.Amount = 0;
+		let gun = player.ReadyWeapon;
+		if (t == STRIP_LONG && !(gun is "Fist") && !(gun is "GleanCoinHand")) player.PendingWeapon = Weapon(FindInventory("Fist"));
+		if (t == STRIP_LONG + 2) Laugh("glean/taunt", 52, 0.8, 1.05);
+	}
+
 	// ---- Draco breaks through, in the middle of it
 	const SAVE_AT = 24;				// so little is left of you, then she comes
-	const SAVE_LATEST = 800;		// ... or so many tics after it has begun, if you are that good
+	const SAVE_LATEST = STRIP_AT + 350;	// ... or so many tics after it has begun: ten seconds with nothing but your fists
 	const SAVE_HEALTH = 60;			// what you have afterwards, at least
 	void HelpStart()
 	{
@@ -153,5 +201,49 @@ class GleanSwarmed : Inventory
 		Inventory.MaxAmount 1;
 		+INVENTORY.UNDROPPABLE
 		+INVENTORY.UNTOSSABLE
+	}
+}
+
+// one of the things he takes: out of your pockets, round in the air, and into the glass
+class GleanTaken : Actor
+{
+	WhCab to;
+	Vector3 from;
+	int t, lasts;
+	double aside, high;
+	Default { Radius 1; Height 1; +NOBLOCKMAP +NOGRAVITY +NOINTERACTION +NOTONAUTOMAP +DONTSPLASH +BRIGHT }
+	States
+	{
+	Spawn: CLIP A -1; Stop;
+	Looks: SHEL A 0; ROCK A 0; CELL A 0; AMMO A 0; SBOX A 0; Stop;
+	}
+	static void Goes(DoomPlayer mo, WhCab c, int kind)
+	{
+		static const Name small[] = { 'CLIP', 'SHEL', 'ROCK', 'CELL' };
+		static const Name boxed[] = { 'AMMO', 'SBOX', 'ROCK', 'CELL' };
+		Vector2 look = Actor.AngleToVector(mo.angle), side = (look.y, -look.x);
+		let a = GleanTaken(Spawn("GleanTaken", (mo.pos.xy + look * 46 + side * frandom[Hall](-20, 20), mo.pos.z + frandom[Hall](12, 28)), NO_REPLACE));
+		if (!a) return;
+		a.sprite = GetSpriteIndex(random[Hall](0, 4) ? small[kind] : boxed[kind]);
+		a.to = c;
+		a.from = a.pos;
+		a.lasts = random[Hall](20, 30);
+		a.aside = frandom[Hall](-90, 90);
+		a.high = frandom[Hall](20, 60);
+	}
+	override void Tick()
+	{
+		if (Level.isFrozen()) return;
+		t++;
+		Vector3 goal = to ? (to.pos.xy + AngleToVector(to.angle, 20), to.pos.z + 46) : from + (0, 0, 200);
+		double k = min(1, t / double(lasts)), e = k * (0.3 + 0.7 * k), bow = sin(k * 180);
+		Vector2 go = goal.xy - from.xy, side = go.Length() > 1 ? (go.y, -go.x).Unit() : (0, 0);
+		SetOrigin(from + (goal - from) * e + (side * aside * bow, high * bow), true);
+		A_SetScale((0.45 + 0.35 * min(1, k * 3)) * (1 - 0.75 * max(0, k - 0.75) * 4));
+		if (t % 2 == 0) GleanArcade.Bits(pos, 1, 1, 1, 2, 12, 3, t / 2 % 2 ? 5 : 3);
+		if (k < 1) return;
+		GleanArcade.Bits(goal, 4, 4, 4, 4, 14, 4, 3);
+		if (to) to.pressed = max(to.pressed, 8);
+		Destroy();
 	}
 }

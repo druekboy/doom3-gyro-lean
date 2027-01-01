@@ -24,6 +24,8 @@ island(-1080, -160, -960, 160, 56, 'FLAT23', 'STONE3')
 for x in (-1700, -1440): island(x-10, -640, x+10, 560, 440, 'FLAT23', 'STONE2')
 island(-1690, 620, -1450, 820, 250, 'FLAT20', 'STONE2')
 island(-1400, -700, -1180, -560, 120, 'FLAT20', 'STONE2')
+# edges to throw yourself off, left and right in turn, in the lane behind the long walls
+for x0, x1, y0, y1 in ((-1890, -1850, -600, -360), (-1752, -1712, -420, -60), (-1890, -1850, -120, 240), (-1752, -1712, 180, 540)): island(x0, y0, x1, y1, 440, 'FLAT23', 'STONE3')
 # the switches
 for i in range(8): x = -700+200*i; island(x-32, -872, x+32, -852, 96, 'FLAT23', 'STARTAN3', 224, 'SW1STRTN', 11+i)
 t = 'namespace = "zdoom";\n'+''.join(f'vertex {{ x = {a:.1f}; y = {b:.1f}; }}\n' for a, b in V)+''.join(f'linedef {{ {l} }}\n' for l in Ld)+''.join(f'sidedef {{ {s} }}\n' for s in Sd)+''.join(f'sector {{ {s} }}\n' for s in Se)

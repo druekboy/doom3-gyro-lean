@@ -90,6 +90,7 @@ extend class DoomPlayer
 	{
 		SceneSet(SCENE_None);
 		hopHeavy = 0;
+		hopStrip = 0;
 		hopSlowTic = hopSlowOne = -999;
 		hopSlowPush = 0;
 		ViewBobSpeed = default.ViewBobSpeed;

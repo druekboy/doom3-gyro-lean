@@ -465,11 +465,13 @@ OptionMenu "ZoomMovement" protected
 	StaticText " "
 	StaticText "Walls", 1
 	Option "Wall running",					glean_wallrun,		OnOff
-	Slider "How long a wall holds you (seconds)", glean_wall_time,	0.25, 4, 0.25, 2
+	Slider "Full speed and height for (seconds)", glean_wall_time,	0.25, 4, 0.25, 2
 	Slider "How fast you slip down after that", glean_wall_slip,	0, 6, 0.25, 2
-	Slider "How quickly you lose speed then",	glean_wall_drag,	0, 0.4, 0.02, 2
+	Slider "How quickly you lose speed then",	glean_wall_fade,	0, 0.1, 0.005, 3
 	Slider "Bounce: how high",				glean_wall_jump,	0.5, 2, 0.05, 2
 	Slider "Bounce: how far off the wall",	glean_wall_push,	0, 2.5, 0.1, 1
+	Slider "Corner hop: how far",			glean_corner_push,	0, 2.5, 0.1, 1
+	Slider "Corner hop: time to hit it (x the skill's)", glean_corner_time, 0.5, 3, 0.1, 1
 	StaticText " "
 	Slider "Leaning tilts the view",		glean_viewroll,		0, 1, 0.1, 1
 	Slider "$DSPLYMNU_MOVEBOB",				movebob,			0, 1.0, 0.05, 2

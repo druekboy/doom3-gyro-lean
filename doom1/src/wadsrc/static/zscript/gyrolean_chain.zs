@@ -157,6 +157,8 @@ class GleanChainHandler : StaticEventHandler
 			}
 		}
 		if (e.Thing && e.Thing.bMissile && !(e.Thing is "GleanXmasDeco")) shots.Push(e.Thing);
+		// in his hall, once he has taken everything from you, they leave nothing behind (gyrolean_swarm.zs)
+		if (mo && e.Thing && e.Thing.bDropped && (e.Thing is "Ammo" || e.Thing is "Weapon") && !Inventory(e.Thing).owner && mo.NothingFalls()) e.Thing.Destroy();
 	}
 
 	override void WorldTick()

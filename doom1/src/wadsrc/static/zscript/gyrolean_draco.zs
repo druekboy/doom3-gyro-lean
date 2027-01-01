@@ -374,7 +374,7 @@ extend class DoomPlayer
 	{
 		SetInventory("GleanCoinShot", hopPurse);
 		if (hopPurse > 0) return;
-		if (player.ReadyWeapon is "GleanCoinHand" || player.PendingWeapon is "GleanCoinHand") player.PendingWeapon = hopGunWas ? hopGunWas : Weapon(FindInventory("Pistol"));
+		if (player.ReadyWeapon is "GleanCoinHand" || player.PendingWeapon is "GleanCoinHand") player.PendingWeapon = hopGunWas ? hopGunWas : Weapon(FindInventory(CountInv("Clip") > 0 ? "Pistol" : "Fist"));
 	}
 
 	// or it comes back with the next one
@@ -717,6 +717,7 @@ extend class DoomPlayer
 	private void DracoThink()
 	{
 		int t = ++hopStageTic;
+		if (hopTries > 1 && hopStrip < STRIP_LONG + 2) StripThink();			// (you were quicker than he was: then he does it now)
 		HallSteps();
 		DracoCrowd();
 		ChargeThink();

@@ -1293,6 +1293,7 @@ extend class DoomPlayer
 		int f = ++hopFight;
 		bool again = hopTries > 1;
 		int left = hopHall.Lit();
+		if (again && f >= STRIP_AT && hopFightEnd == 0) StripThink();
 		// every one of them costs the hall a screen
 		if (hopFightEnd == 0) hopHall.Bright(int(30 + 82. * left / max(1, hopHall.hall.Size())));
 		if (f == 1)
@@ -1525,7 +1526,7 @@ extend class DoomPlayer
 	private void HallAgain()
 	{
 		hopReturn = false;
-		hopDeadTic = 0;
+		hopDeadTic = hopStrip = 0;
 		hopVisits.Clear();
 		hopVisited.Clear();
 		hopTurnTic = 0;
