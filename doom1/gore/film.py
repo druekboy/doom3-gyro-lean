@@ -8,7 +8,9 @@ def sprite(f):          # Doom's pixels and Doom's colors (as in eyeshot.py)
     bl = np.stack([G(c[..., n]*al, .9)/np.maximum(G(al, .9), .02) for n in range(3)], -1); c = np.clip((np.clip(c+(c-bl)*1.15, 0, 1)-.035)*1.13, 0, 1)**1.05; m = al > .5; e = m & ~(np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)); e[0] = e[-1] = False; c[e] *= .5
     yy, xx = np.nonzero(m); bay = np.array([[0, 2], [3, 1]])/4-.375; x = np.clip(c[m]+bay[yy % 2, xx % 2][:, None]*.028, 0, 1)*255; d = (((x[:, None]-PAL[None])*np.sqrt(LUM))**2).sum(-1)+1.2*((x*LUM).sum(1)[:, None]-(PAL*LUM).sum(1)[None])**2; o = np.zeros((200, 427, 4), np.uint8); o[m] = np.c_[PAL[d.argmin(1)], np.full(m.sum(), 255)]; return Image.fromarray(o).resize((W, H), Image.NEAREST)
 GUN = {}
-def gun(n): GUN[n] = GUN.get(n) or sprite(f'{PIC}/{n}.png'); return GUN[n]
+def gun(n):
+    if n == 'none': return Image.new('RGBA', (W, H))
+    GUN[n] = GUN.get(n) or sprite(f'{PIC}/{n}.png'); return GUN[n]
 # --- him
 S = {k: body('TROO'+k+'1') for k in 'ABCDH'}; a, l, foot = S['A']; WA = foot-35; xs_ = np.nonzero(a[foot-24, :, 3])[0]; run_ = max(np.split(xs_, np.nonzero(np.diff(xs_) > 1)[0]+1), key=len); U, D, ARMS = gore.chest(a, WA, (run_[0]-1, run_[-1]+1)); L_, R_, top, bot = down(a, l)
 CUT = a.copy()
@@ -60,12 +62,16 @@ def tic(p, n=1, stop=False, shake=0., bob=(0, 0), ease=.45):
         dx, dy = view['x']+rng.normal(0, 1)*shake, view['y']+rng.normal(0, 1)*shake; z = 1.07; r = math.radians(view['r']); c, s = math.cos(r)/z, math.sin(r)/z; im = im.transform((W, H), Image.AFFINE, (c, s, 640-c*(640+dx)-s*(360+dy), -s, c, 360+s*(640+dx)-c*(360+dy)), Image.BILINEAR)
         g = gun(p); im.paste(g, (int(bob[0]*(i % 2*2-1)), int(bob[1]*(i % 2))), g); im.paste(hud, (0, 0), hudm); d = ImageDraw.Draw(im); w = d.textlength(label, font=F); d.text((640-w/2, 40), label, (255, 214, 120), font=F, stroke_width=3, stroke_fill=(0, 0, 0)); frames.append((im, p))
 def say(n, v=1., rate=1.): snd.append((len(frames), n, v, rate))
-def slash(way, hit=None):
-    sg = 1 if way == 'L' else -1; to(8*sg, 0, -.4*sg)          # (the view goes a little the other way first)
-    for p, n in ([('L2', 5)] if way == 'L' else [('T1', 3), ('T2', 4)]): tic(p, n)
-    say('cut1' if way == 'L' else 'cut2', .8, .82 if way == 'L' else .88); to(-30*sg, 5, 1.5*sg); tic(way+'3', 1, ease=.6); tic(way+'4', 1, ease=.6)
-    if hit: hit(); tic(way+'4', 1); tic(way+'4', 3, stop=True, shake=3)
-    tic(way+'5', 2, ease=.6); to(); tic(way+'6', 7 if way == 'L' else 5, ease=.22)
+def slash(way, hit=None, first=False):          # quick through, out of sight, and the time goes into getting it back: caught, rolled over, set going the other way
+    sg = 1 if way == 'L' else -1; to(10*sg, 0, -.5*sg)
+    for p, n in ([('L1', 2), ('L2', 2)] if first else [('BX', 3), ('L2', 3)] if way == 'L' else [('T0', 2), ('T1', 3), ('T2', 2), ('R2', 2)]): tic(p, n, ease=.3)
+    say('cut1' if way == 'L' else 'cut2', .8, .95 if way == 'L' else 1.); to(-38*sg, 4, 1.8*sg)
+    for p in (('L3', 'L4', 'L5', 'L6') if way == 'L' else ('R3', 'R4', 'R5', 'R6')):
+        if hit and p in ('L4', 'R5'): hit(); tic(p, 1, ease=.6); tic(p, 2, stop=True, shake=3)
+        else: tic(p, 1, ease=.6)
+    to(-14*sg, 0, .5*sg)
+    if way == 'L': tic('LX', 1, ease=.3)
+    tic('none', 2, ease=.3); to()
 def hurt():
     q = imps[0]; q.st, q.t = 'pain', 0; q.px = -14; say('DSCLAW', .9, .9); say('DSPOPAIN', .6); k, y = q.at(); blood.burst(26, q.x, y-36*k*1.2, -7, -6, 5, 4)
 def cut():
@@ -73,8 +79,8 @@ def cut():
 def cleave():
     q = imps[-1]; q.st, q.t = 'split', 0; say('DSCLAW', 1., .65); say('DSSLOP', 1., .9); say('DSBGDTH1', .6, .92); k, y = q.at()
     for i in range(6): blood.burst(20, q.x, y-(12+7*i)*k*1.2, 0, -6, 7, 5)
-label = ''; tic('rest', 46); label = 'Tapping left click'; tic('L1', 2); slash('L', hurt); slash('R', cut); slash('L'); slash('R'); tic('L1', 4); label = ''; imps.append(Imp(330)); tic('rest', 44)
-label = 'Holding left click'; to(0, 6); tic('O1', 4); tic('O2', 13); say('swordup', .35, 1.1); to(0, 15); tic('O4', 17, bob=(2, 2)); label = 'Letting go'; say('cut3', 1., .68); tic('O3', 2); to(0, -34); tic('S1', 1, ease=.7); tic('S2', 1, ease=.7); cleave(); tic('S2', 1); tic('S2', 5, stop=True, shake=5); tic('S3', 1, ease=.7); say('thud.wav', .7, .8); tic('S4', 3, shake=4); to(); tic('S4', 13, ease=.16); tic('U1', 6); label = ''; tic('rest', 40)
+label = ''; tic('rest', 46); label = 'Tapping left click'; slash('L', hurt, True); slash('R', cut); slash('L'); slash('R'); tic('BX', 3); tic('L1', 3); label = ''; imps.append(Imp(330)); tic('rest', 44)
+label = 'Holding left click'; to(0, 6); tic('O1', 4); tic('O2', 13); say('swordup', .35, 1.1); to(0, 15); tic('O4', 17, bob=(2, 2)); label = 'Letting go'; say('cut3', 1., .68); tic('O3', 2); to(0, -34); tic('S1', 1, ease=.7); tic('S2', 1, ease=.7); cleave(); tic('S2', 1); tic('S2', 5, stop=True, shake=5); tic('S3', 1, ease=.7); say('thud.wav', .7, .8); tic('S4', 1, shake=4); tic('S5', 3, shake=3); to(); tic('S5', 11, ease=.16); tic('U1', 6); label = ''; tic('rest', 40)
 # --- its sound
 def load(n):
     if n.startswith('DS'): a_, s_ = wad.X[n]; _, r, c = struct.unpack('<HHI', wad.D[a_:a_+8]); x = (np.frombuffer(wad.D[a_+8:a_+8+c], np.uint8).astype(float)-128)/128; return x, r

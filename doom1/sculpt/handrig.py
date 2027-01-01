@@ -94,7 +94,7 @@ class Hand:
             c.cone(tuple(palm(nm)), tuple(P[0]), 10., 10.5, 5.)
         c.egg((17, -32, 4), (11, 20, 24), (0, 0, 8), k=6).egg((15, -40, -16), (12, 15, 16), k=6).egg((7, -40, 22), (12, 15, 14), (20, 0, 20), k=6)          # the ball of the thumb, the heel
         for k in range(3): c.cone(tuple(THUMB[k]), tuple(THUMB[k+1]-(THUMB[k+1]-THUMB[k])*(0 if k < 2 else .25)), TTH[k]*.95, (TTH[1]*.95, TTH[2]*.95, TTH[2]*.8)[k], 2.)
-        c.cone(tuple(WRIST+V(0, 12, 0)), tuple(WRIST+ARM*2), 15, 14, 4); s.soft(c, .9, 'hide', HC, hide); c = Clay(); c.egg(tuple(WRIST), (22, 22, 22)).cone(tuple(WRIST), tuple(WRIST+ARM*40), 21, 22, 3); s.soft(c, .9, 'v9', ('6c7076', '3a3d42', None), s.m('mail', lambda: steel('mail', .5, .5, 1.)))
+        c.cone(tuple(WRIST+V(0, 12, 0)), tuple(WRIST+ARM*2), 15, 14, 4); s.soft(c, .9, 'hide', HC, hide); c = Clay(); c.egg(tuple(WRIST), (25, 25, 25)).cone(tuple(WRIST), tuple(WRIST+ARM*40), 25, 28, 3); s.soft(c, .9, 'v9', ('6c7076', '3a3d42', None), s.m('mail', lambda: steel('mail', .5, .5, 1.)))
         out = lambda p: un(V(p[0], p[1], 0))
         # two plates and a cap to each finger bone: the long one is the longest, and where it bends there is a gap with leather in it
         for nm in NAMES:
@@ -127,10 +127,11 @@ class Hand:
             else: s.plate('t', a+t*L*.20, a+t*L*.80, up, r*1.06, r*1.06, 2.2, point=4. if k == 2 else 0)
             if k: s.cap('tc', a+up*r*.62, up, t, r*.90, r*.62)
         # wrist and cuff
-        for i in range(3): s.ring(f'w{i}', WRIST+ARM*(-9+9.5*i), ARM, 27.5+1.2*i, 29.+1.4*i, 13.5, 10)
-        R = s.ring('cuff', WRIST+ARM*20, ARM, 28, 45, 76, 10, ridge=1.10); [s.rivet(p, 1.7) for p in R]
-        g = s.m('gold', lambda: steel('gold', .28, .8)); s.ring('rim', WRIST+ARM*92, ARM, 45.5, 47.5, 7, 10, ridge=1.10, mat=g, col=GO)
-        for i in range(2): s.ring(f'v{i}', WRIST+ARM*(84+92*i), ARM, 33+4*i, 39+4*i, 96, 10, ridge=1.08)
+        # a strong man's arm in it: it swells from the wrist on, over the muscle, and goes in again at the elbow
+        for i in range(3): s.ring(f'w{i}', WRIST+ARM*(-9+9.5*i), ARM, 29.5+2.2*i, 32.+2.4*i, 13.5, 10)
+        R = s.ring('cuff', WRIST+ARM*20, ARM, 34, 56, 76, 10, ridge=1.10); [s.rivet(p, 1.9) for p in R]
+        g = s.m('gold', lambda: steel('gold', .28, .8)); s.ring('rim', WRIST+ARM*92, ARM, 56.5, 59, 8, 10, ridge=1.10, mat=g, col=GO)
+        for i, (r0, r1) in enumerate(((49, 57), (58, 53))): s.ring(f'v{i}', WRIST+ARM*(84+92*i), ARM, r0, r1, 96, 10, ridge=1.08)
 
     # the blade: a stump, and six pieces. So many of them are back; and the lines that hold them (for her light)
     def blade(s, have=0, stump=132., part=66., wide=29., grow=1.0):

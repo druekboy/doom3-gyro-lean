@@ -6,15 +6,14 @@ LEVEL, LOOK = -205., math.radians(float(os.environ.get('LOOK', 18)))          # 
 def level(x, y, phi, way):          # a hand on that level, a blade that lies in it, pointing to phi (0: right, 90: ahead, 180: left), the edge ahead of it. way 1: to the left, -1: back
     f = math.radians(phi); return ((x, y, LEVEL), (math.cos(f), math.sin(f), 0), (-math.sin(f)*way, math.cos(f)*way, 0), 'ik', 1)
 K = V(200, 130, -360)          # the elbow
+def chop(y, z, over, wrist, side=22.):          # the fist on the middle line; the blade so far over from straight up; the wrist so much open, and bent up a little: that is what takes the arm off to the right
+    o, w, x = (math.radians(v) for v in (over, wrist, side)); B, E = V(0, math.sin(o), math.cos(o)), V(0, math.cos(o), -math.sin(o)); F = math.cos(x)*(math.cos(w)*B-math.sin(w)*E)+math.sin(x)*V(1, 0, 0)
+    return (0, y, z), tuple(B), tuple(E), tuple(V(0, y, z)+F*330), 1
 POSE = dict(
     rest=((45, 400, -165), (.30, .10, .95), (-.5, .85, 0)),
-    # sideways: all of it in one level, where the bullets go
-    L1=((125, 385, -235), (.62, .16, .77), (-.4, .9, -.3), 'ik'), L2=((195, 365, -212), (.84, .48, .25), (-.50, .84, -.1), 'ik'),
-    L3=level(95, 390, 38, 1), L4=level(-35, 400, 52, 1), L5=level(-140, 385, 70, 1), L6=((-175, 370, -205), (-.34, .60, .72), (-.80, -.55, .1), 'ik'),
-    T1=((-180, 370, -190), (-.56, .46, .69), None, 'ik'), T2=level(-155, 365, 172, -1),
-    R3=level(-55, 385, 168, -1), R4=level(50, 390, 163, -1), R5=level(145, 375, 154, -1), R6=level(215, 355, 144, -1),
-    O1=((62, 372, -100), (.12, -.08, .98), (-.3, 1, .1), (130, 250, -330)), O2=((85, 345, 5), (.10, -.34, .93), (0, .93, .34), (185, 265, -240), 1), O4=((105, 330, 50), (.10, -.52, .85), (0, .85, .52), (205, 255, -195), 1), O3=((0, 325, 55), (0, -.55, .83), (0, .83, .55), (8, 235, -190), 1),
-    S1=((0, 385, 10), (0, .22, .97), (0, .97, -.22), (0, 230, -230), 1), S2=((0, 395, -95), (0, .66, .75), (0, .75, -.66), (0, 210, -275), 1), S3=((0, 390, -165), (0, .84, .54), (0, .54, -.84), (0, 195, -310), 1), S4=((0, 380, -205), (0, .92, .39), (0, .39, -.92), (0, 190, -335), 1),
+    L1=((120, 385, -120), (.60, .0, .80), (-.4, .9, -.3)),
+    O1=((62, 372, -100), (.12, -.08, .98), (-.3, 1, .1), (130, 250, -330)), O2=((85, 345, 5), (.10, -.34, .93), (0, .93, .34), (185, 265, -240), 1), O4=((105, 330, 50), (.10, -.52, .85), (0, .85, .52), (205, 255, -195), 1), O3=chop(325, 62, -33, 118),
+    S1=chop(385, 15, 13, 138), S2=chop(400, -85, 40, 148), S3=chop(395, -160, 54, 150), S4=chop(385, -215, 64, 150), S5=chop(370, -262, 62, 150),          # straight down the middle, the elbow to the right of it; at the end the fist is out of the picture and the blade is not
     U1=((25, 405, -180), (.12, .62, .78), (-.3, .7, -.6)),
 )
 p_ = un(V(.13, -.63, 0)); z_ = V(0, 0, 1); base = np.stack([p_, z_, np.cross(p_, z_)], 1)
@@ -40,7 +39,39 @@ def bend(f):          # from how it was built to f (in the hand's own directions
     if n < 1e-6: return R, b, 0
     ax /= n; k = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]]); t = abs(x); return (np.eye(3)+math.sin(t)*k+(1-math.cos(t))*(k@k))@R, b, math.degrees(x)
 TURN = {}
+TR = json.load(open('/home/claude/uz/sculpt/trace.json')); DEEP = float(os.environ.get('DEEP', 350)); TG, TH = math.tan(math.radians(39)), math.tan(math.radians(33))
+def rays(a, b): a, b = un(a), un(b); v = np.cross(a, b); c = a@b; k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3)+k+k@k/(1+c)
+def traced(nm):          # one of his own poses (trace.py): in the same place in the picture, and seen from the same side
+    q = TR[ALSO.get(nm, nm)]; x, y = SHIFT.get(nm, q['at']); mine = V((x-.5)*2*TG, 1, (.5-y)*2*TG*9/16); R = rays(q['P'], mine); T = R@np.array(q['T']); return mine/np.linalg.norm(mine)*DEEP/40, T, *bend(T.T@(R@np.array(q['F'])))
+# out of the picture with it on both sides: what he can't stop. And a little further in where he had it half out of his film
+ALSO = dict(LX='L7', RX='R5', BX='L2', T0='T1'); SHIFT = dict(LX=(-.09, .70), RX=(1.02, .70), BX=(.99, .69), T0=(.03, .63), T1=(.085, .615), T2=(.145, .625), R2=(.235, .695))
+# --- sideways. What his films say: the wrist stays as it is, all the way. So the hand and the forearm are one piece here (STIFF: the one angle between the blade and the arm),
+# and what moves is the shoulder, the elbow, and the forearm round its own axis. While it cuts, the blade is level with the ground: from that, and from where
+# the fist is, follows where the elbow is and where the blade points; nothing else is left to choose
+STIFF = math.radians(float(os.environ.get('STIFF', 128))); CUT, TILT = float(os.environ.get('CUT', -135)), math.radians(float(os.environ.get('TILT', 8)))
+def solid(P, F, rho):          # rho: how far the forearm is rolled. 0: the blade straight up from it
+    u = un(V(0, 0, 1)-F*F[2]); v = np.cross(F, u); B = math.cos(STIFF)*F+math.sin(STIFF)*(math.cos(rho)*u+math.sin(rho)*v); N = (F-math.cos(STIFF)*B)/math.sin(STIFF); return np.stack([N, B, np.cross(N, B)], 1)@base.T, B
+def evenly(F):          # the two rolls at which the blade is level: palm up, palm down
+    u = un(V(0, 0, 1)-F*F[2]); c = -math.cos(STIFF)*F[2]/(math.sin(STIFF)*u[2]); r = math.acos(float(np.clip(c, -1, 1))); return r
+def reach(P, low, want):          # which way the forearm goes from there, with the elbow as far from the shoulder as it is
+    best = None
+    for d in np.arange(-112, 15, .5):
+        q = math.radians(d); F = V(math.cos(q)*math.cos(low), math.sin(q)*math.cos(low), -math.sin(low)); T, _ = solid(P, F, 0); E = P+F*(FORE+62); off = abs(np.linalg.norm(E-SHOULDER)-UPPER); c = abs(d-want)
+        if best is None or c < best[0]-.01: best = (c, F, d, off)
+    return best
+RIG = dict(          # the fist (right, ahead); the roll: 1 palm up, -1 palm down, and between them over the top; which way the forearm comes (-90: straight from behind, 0: from the right)
+    L2=((188, 350), 1, -106), L3=((66, 392), 1, -98), L4=((-40, 400), 1, -88), L5=((-128, 385), 1, -76), L6=((-205, 350), 1, -64), LX=((-275, 290), 1, -46),
+    T0=((-262, 318), .45, -46), T1=((-226, 335), 0., -50), T2=((-205, 348), -.55, -54), R2=((-172, 362), -1, -58),
+    R3=((-108, 385), -1, -62), R4=((-20, 402), -1, -66), R5=((95, 392), -1, -72), R6=((200, 350), -1, -78), RX=((300, 290), -1, -84), BX=((232, 322), .5, -96),
+)
+LOW = math.radians(float(os.environ.get('LOW', 18)))
+def rigid(nm):
+    (x, y), r, want, *lo = RIG[nm]; P = V(x, y, CUT); _, F, d, c = reach(P, math.radians(lo[0]) if lo else LOW, want); T, B = solid(P, F, r*evenly(F)*SIDE); c_, s_ = math.cos(TILT), math.sin(TILT); Q = np.array([[1, 0, 0], [0, c_, -s_], [0, s_, c_]])
+    print(f'{nm}: blade {math.degrees(math.atan2(B[1], B[0])):.0f} round, {math.degrees(math.asin(B[2])):.0f} up; forearm {d:.0f}; shoulder off by {c:.0f}', flush=True); return Q@P/40, Q@T, *bend(T.T@F)
+SIDE = float(os.environ.get('SIDE', -1))
 def place(nm):
+    if nm in RIG: return rigid(nm)
+    if (nm in TR or nm in ALSO) and nm not in POSE: return traced(nm)
     P, B, E = POSE[nm][:3]; ik = len(POSE[nm]) > 3 and POSE[nm][3] == 'ik'; free = E is None; el = V(*POSE[nm][3]) if len(POSE[nm]) > 3 and not ik else K; B = un(V(*B)); E = V(-.3, .2, .9) if free and ik else -un(el-V(*P)) if free else V(*E); N = un(-(E-B*(E@B))); T = np.stack([N, B, np.cross(N, B)], 1)@base.T; c = None
     if ik: c, el, b, x, sh, g = elbow(T, P, free); T = T@rz(math.radians(g)); TURN[nm] = -math.radians(g); print(f'{nm}: grip {g}, wrist {b:.0f} sideways, {x:.0f} up or down; elbow {el.round()}; shoulder moved {np.linalg.norm(sh-SHOULDER):.0f}; strain {c:.0f}', flush=True)
     F = T.T@un(el-V(*P)-T@WRIST)
@@ -48,7 +79,7 @@ def place(nm):
     return (V(*P)/40, T)+((np.eye(3), 128., 0.) if nm == 'rest' else bend(F))
 def four(R, t): m = np.eye(4); m[:3, :3] = R; m[:3, 3] = t; return mathutils.Matrix(m.tolist())
 if __name__ == '__main__':
-    OUT, W_, S_ = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]); names = sys.argv[4:] or list(POSE); reset(); h = Hand(np.eye(3), V(0, 0, 0)); h.armor(); h.grip(); h.blade(0); obs = [o for o in bpy.data.objects if o.type == 'MESH']
+    OUT, W_, S_ = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]); names = sys.argv[4:] or [*POSE, *RIG]; reset(); h = Hand(np.eye(3), V(0, 0, 0)); h.armor(); h.grip(); h.blade(0); obs = [o for o in bpy.data.objects if o.type == 'MESH']
     isarm = lambda o: o.name.split('.')[0] in ('w0', 'w1', 'w2', 'cuff', 'rim', 'v0', 'v1', 'v9', 'rivet'); w = WRIST/40; o = V(0, 9, 0); k = float(os.environ.get('LIGHT', .62))
     [lamp(tuple(V(*p)+o), tuple(o), e*k, z, c) for p, e, z, c in (((-7, -11, 9), 1500, 3, (1, .95, .88)), ((9, -8, 5), 1000, 3, (.72, .82, 1)), ((-5, -10, -4), 300, 3, (1, .7, .5)), ((-9, 5, 8), 1100, 5, (.9, .92, 1)))]
     LA = [q for q in bpy.data.objects if q.type == 'LIGHT']
@@ -56,7 +87,7 @@ if __name__ == '__main__':
     first = True; z = math.atan2(p_[0], -p_[1])-ROLL; c_, s_ = math.cos(z), math.sin(z); Z_ = np.array([[c_, -s_, 0], [s_, c_, 0], [0, 0, 1]]); thick = np.array([math.cos(ROLL), math.sin(ROLL), 0]); FAT = np.eye(3)+.45*np.outer(thick, thick)          # turned in the grip until the edge is where the arm goes; seen from straight behind it is a little thicker than it was
     for nm in names:
         t, T, R, b, x = place(nm); print(nm, round(b), round(x), flush=True)
-        for ob in obs: ob.matrix_world = four(T@R, t+T@(w-R@w)) if isarm(ob) else four(T@rz(TURN.get(nm, 0))@Z_@(FAT if nm not in TURN and ob.name[:5] in ('blade', 'broke') else np.eye(3)), t) if (len(POSE[nm]) > 4 or nm in TURN) and ob.name[:5] in ('blade', 'broke', 'guard') else four(T, t)
-        for la in LA: la.data.energy = la['e']*(.6 if POSE[nm][0][0] < -50 else .8 if nm[0] in 'R' else 1.)
+        for ob in obs: ob.matrix_world = four(T@R, t+T@(w-R@w)) if isarm(ob) else four(T@rz(TURN.get(nm, 0))@Z_@(FAT if ob.name[:5] in ('blade', 'broke') else np.eye(3)), t) if len(POSE.get(nm, ())) > 4 and ob.name[:5] in ('blade', 'broke', 'guard') else four(T, t)
+        for la in LA: la.data.energy = la['e']*(.6 if t[0]*40 < -50 else .8 if nm in RIG else 1.)
         if first: eyes(f'{OUT}/{nm}.png', W_, W_*9//16, 78., S_); first = False; bpy.context.scene.render.use_persistent_data = True
         else: bpy.context.scene.render.filepath = f'{OUT}/{nm}.png'; bpy.ops.render.render(write_still=True)
