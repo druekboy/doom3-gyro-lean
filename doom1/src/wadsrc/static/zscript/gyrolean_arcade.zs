@@ -470,7 +470,8 @@ extend class DoomPlayer
 		hopWardTic = Level.maptime;
 		Actor from = inflictor && inflictor != source ? inflictor : source;
 		double way = from ? AngleTo(from) : self.angle;
-		if (source && source != self && hopParryTic < hopWindTic && hopWind <= ParryWindow(hopWindOf)) Parry(inflictor, source, way);
+		// (only steel does that)
+		if (source && source != self && SwordUp() && hopParryTic < hopWindTic && hopWind <= ParryWindow(hopWindOf)) Parry(inflictor, source, way);
 		else
 		{
 			GleanArcade.Bits(pos + (AngleToVector(way, radius + 14), height * 0.7), 5, 4, 4, 3, 16, 4);

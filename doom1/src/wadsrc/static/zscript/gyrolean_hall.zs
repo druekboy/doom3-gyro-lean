@@ -81,7 +81,7 @@ class WhCab : Actor
 
 class WhProp : Actor { Default { Radius 1; Height 1; +NOGRAVITY +NOINTERACTION +NOBLOCKMAP +NOTONAUTOMAP } }
 class WhBig : WhProp { Default { RenderRadius 200; } States { Spawn: WBIG ABC -1; Stop; } }		// dark, on, and burst
-class WhDraco : WhProp { States { Spawn: WDRC A -1; Stop; } }
+class WhDraco : WhProp { States { Spawn: WDRC AB -1; Stop; } }			// (B: what is left of it)
 class WhBlock : Actor { Default { Radius 24; Height 68; +SOLID +NOGRAVITY +NOTONAUTOMAP } States { Spawn: TNT1 A -1; Stop; } }
 class WhSheet : WhProp { States { Spawn: WSHT A -1; Stop; } }
 // the back of the chair at the desk. You don't get through that. From the side you do

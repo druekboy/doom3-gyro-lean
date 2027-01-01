@@ -345,9 +345,58 @@ extend class DoomPlayer
 			let p = hopHall.heap[i];
 			if (p && p.c && p.turn >= 0 && p.c.pos.x > 2280 && p.c.pos.x < 2480 && p.c.pos.y > 230 && p.c.pos.y < 458) p.c.SetOrigin(p.c.pos + (14, -236, 0), false);
 		}
+		StillBurst();
 		StillCrowd();
 		StillHold();
 		hopHall.Bright(206);
+	}
+
+	// ---- she has burst it from the inside, and in the middle of that it stops: every piece where it is. And what the knight had in his hand
+	WhFallen hopFallenSword;
+	const SWORD_X = 1350.;
+	const SWORD_Y = 446.;
+	private void StillBurst()
+	{
+		let box = hopHall.draco;
+		box.frame = 1;
+		if (hopHall.paint) hopHall.paint.alpha = hopHall.through.alpha = 0;
+		if (hopHall.cloth) hopHall.cloth.alpha = 0;
+		A_StartSound("glean/blast", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE, 0.8);
+		for (int i = 0; i < 74; i++)
+		{
+			double a = frandom[Burst](0, 360), up = frandom[Burst](-10, 78), far = 12 + 96 * frandom[Burst](0, 1) ** 1.3;
+			Vector3 off = (AngleToVector(a, cos(up) * far), sin(up) * far), at = box.pos + (0, 0, 40) + off;
+			if (at.z < 3) at.z = 3;
+			if (at.z > ceilingz - 8) at.z = ceilingz - 8;
+			let p = WhPiece(Spawn("WhPiece", at, NO_REPLACE));
+			if (!p) continue;
+			p.frame = i < 30 ? random[Burst](0, 4) : random[Burst](5, 7);
+			p.go = off.Unit() * frandom[Burst](1.5, 5) + (0, 0, 2);
+			p.turn = frandom[Burst](-26, 26);
+			p.roll = frandom[Burst](0, 360);
+			double size = (i < 30 ? 0.62 : 0.5) * frandom[Burst](0.7, 1.25);
+			p.scale = (size, size);
+			p.bXFlip = random[Burst](0, 1);
+		}
+		hopFallenSword = WhFallen(Spawn("WhFallen", (SWORD_X - 14, SWORD_Y + 12, 54), NO_REPLACE));
+		hopFallenSword.roll = -128;
+	}
+	// she is with you, and lets go of them
+	private void StillFalls(int t)
+	{
+		if (t == 0)
+		{
+			let it = ThinkerIterator.Create("WhPiece");
+			WhPiece p;
+			while (p = WhPiece(it.Next())) p.falls = 1 + random[Burst](0, 12);
+			A_StartSound("glean/piecesfall", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
+		}
+		if (t == 10) for (int i = 0; i < 26; i++)
+		{
+			let d = Spawn("GleanDust", hopHall.draco.pos + (frandom[Burst](-60, 60), frandom[Burst](-60, 60), 2), ALLOW_REPLACE);
+			if (d) d.vel = (frandom[Burst](-1, 1), frandom[Burst](-1, 1), frandom[Burst](0.2, 1));
+		}
+		if (t == 20 && hopFallenSword) hopFallenSword.falls = 1;
 	}
 
 	// ---- who is there when it stops. (It is white before your eyes while they take their places)
@@ -451,6 +500,18 @@ extend class DoomPlayer
 		Actor a;
 		while (a = Actor(it.Next())) if (a != self && (a.bIsMonster && a.health > 0 || a.bMissile) && held.Find(a) == held.Size()) GleanHeld.On(a);
 	}
+	// nobody comes now. (Somebody was still on his way out of a machine)
+	private void StillSweep()
+	{
+		Array<Actor> gone;
+		let it = ThinkerIterator.Create("GleanSwarmed", STAT_INVENTORY);
+		Inventory m;
+		while (m = Inventory(it.Next())) if (m.owner && m.owner != hopBig && m.owner.health > 0 && m.owner.tics != -1) gone.Push(m.owner);
+		let ci = ThinkerIterator.Create("GleanCrawler");
+		Actor c;
+		while (c = Actor(ci.Next())) gone.Push(c);
+		for (int i = 0; i < gone.Size(); i++) if (gone[i]) { gone[i].ClearCounters(); gone[i].Destroy(); }
+	}
 	private void StillFree()
 	{
 		let hi = ThinkerIterator.Create("GleanHeld");
@@ -531,6 +592,7 @@ extend class DoomPlayer
 	{
 		if (health <= 0) return;
 		int t = ++hopStillTic;
+		if (StillHolds() && Level.maptime % 3 == 0) StillSweep();
 		if (hopStillPart != STILL_Out) hopFlash = max(0, hopFlash - 0.045);
 		// her song: it comes from nowhere, and it is always a little further away than you think
 		double loud = hopStillPart == STILL_Freeze ? clamp((t - 30) / 120., 0, 1) * 0.8 : hopStillPart <= STILL_Trial ? 0.8 : hopStillPart == STILL_Ult ? 0.5 : 0;
@@ -571,14 +633,16 @@ extend class DoomPlayer
 				hopGrewTic = Level.maptime;
 				A_StartSound("glean/arrowswake", CHAN_AUTO, CHANF_UI, 0.35, ATTN_NONE, 0.6);
 			}
+			if (hopGift >= GIFT_LIES - 30) StillFalls(hopGift - GIFT_LIES + 30);
 			if (hopGift < GIFT_LIES + 44) break;
 			StillPart(STILL_Trial);
-			Dream(DREAM_Duck);
+			hopStillStep = -1;
 			break;
 		case STILL_Trial:
 			StillTrial(t);
 			break;
 		case STILL_Ult:
+			SwordTake();			// (this is for it, and for nothing else)
 			if (t == 6) Level.MakeAutoSave();			// (if they get you, it is from here again)
 			if (t == 14)
 			{
@@ -637,6 +701,29 @@ extend class DoomPlayer
 	}
 	private void StillTrial(int t)
 	{
+		if (hopStillStep == -1)
+		{
+			// the first thing she shows you is what you will need
+			Vector3 at = (SWORD_X, SWORD_Y, floorz + 9);
+			if (hopFallenSword) at = hopFallenSword.pos + (0, 0, 7);
+			if (hopFallenSword && t > 8)
+			{
+				EyeThread(at, clamp((t - 8) / 18., 0, 1));
+				if (t % 3 == 0) GleanRay.Photon(Level, at + (frandom[Burst](-16, 16), frandom[Burst](-16, 16), frandom[Burst](-4, 4)), frandom[Burst](0.8, 2), 24, 0.9, (0, 0, 0.35));
+			}
+			if (hopFallenSword && Distance2D(hopFallenSword) > 44 && t < 1400) return;
+			// your hand goes in, and it closes
+			hopSword = true;
+			A_StartSound("glean/swordup", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+			for (int i = 0; i < 40; i++) GleanRay.Lets(Level, at + (frandom[Burst](-16, 16), frandom[Burst](-16, 16), 0), (0, 0, 1.5), 1);
+			if (hopFallenSword) hopFallenSword.Destroy();
+			player.BonusCount = 6;
+			SwordTake();
+			hopStillStep = 0;
+			hopStillTic = -46;			// (look at it for a moment)
+			return;
+		}
+		if (t == 0) Dream(DREAM_Duck);
 		// no word of it: her light goes ahead, the way you are to go
 		if (hopStillStep == 0 && t > 20) ThreadWay((1628, 450, floorz + 30), (1704, 450, floorz - 8), (1772, 450, floorz + 16), clamp((t - 20) / 34., 0, 1));
 		if (hopStillStep == 1 && t > 30 && pos.x < FALLEN_X - 10) ThreadWay((1838, 450, floorz + 12), (FALLEN_X + 6, 450, floorz + 112), (1950, 450, floorz + 12), clamp((t - 30) / 34., 0, 1));
@@ -815,7 +902,9 @@ extend class DoomPlayer
 		if (hopStillStep >= 4) return;
 		// he has missed you. He turns round, and comes after you, over everything
 		double go = 8.4;
-		Vector2 at = hopBig.pos.xy, to = (GleanHall.GAP_X + 128, GleanHall.GAP_Y - 8), off = to - at;
+		// (through the door first, and then to where you can see him)
+		Vector2 at = hopBig.pos.xy, to = (GleanHall.GAP_X + 90, GleanHall.GAP_Y - 8), off = to - at;
+		if (at.x > GleanHall.GAP_X + 70) { to = (GleanHall.GAP_X + 400, GleanHall.GAP_Y - 110); off = to - at; }
 		hopBig.vel = (0, 0, 0);
 		if (off.Length() > go && Distance2D(hopBig) > 84)		// (and he doesn't walk into you)
 		{
@@ -841,7 +930,6 @@ extend class DoomPlayer
 			return;
 		}
 		hopBig.bInvulnerable = hopBig.bNoPain = false;
-		hopBig.health = min(hopBig.health, 2000);			// (you have a shotgun, and it is your first)
 		if (!hopBig.FindInventory("GleanSwarmed")) hopBig.GiveInventory("GleanSwarmed", 1);
 		hopBig.target = self;
 		hopBig.A_StartSound("glean/roar", CHAN_AUTO, CHANF_DEFAULT, 1, 0.1, 0.85);

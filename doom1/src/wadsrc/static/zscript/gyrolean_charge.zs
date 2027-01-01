@@ -40,6 +40,7 @@ extend class DoomPlayer
 	bool UltWaits()
 	{
 		if (!UltOn()) return false;
+		if (SwordUp() && FinalWaits()) return true;
 		if (hopBeam > 0 && hopBeam <= BEAM_CHARGE) return true;
 		if ((hopMount != 0 && hopMount != MOUNT_UP) || hopSlam > 0) return true;
 		let psp = player.FindPSprite(PSP_WEAPON);
@@ -181,6 +182,7 @@ extend class DoomPlayer
 				SpendChain();
 			}
 			if (player.ReadyWeapon != hopGun || player.PendingWeapon != WP_NOCHANGE) hopCharge = 0;
+			SwordThink();
 			UltThink();
 			WindThink();
 		}

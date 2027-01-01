@@ -49,6 +49,7 @@ extend class DoomPlayer
 		hopHall.draco.A_StopSound(CHAN_BODY);
 		hopHall.draco.SetOrigin((GleanHall.DRACO_X, GleanHall.DRACO_Y, 0), false);
 		hopHall.draco.roll = 0;
+		hopHall.draco.frame = 0;
 		if (hopHall.spirit) hopHall.spirit.Destroy();
 		if (hopHall.cord)
 		{

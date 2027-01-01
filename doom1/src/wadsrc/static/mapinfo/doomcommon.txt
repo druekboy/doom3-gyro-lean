@@ -11,9 +11,19 @@ map GLWH "The warehouse"
 	lightmode = 3
 }
 
+map GLRANGE "Practice range"
+{
+	levelnum = 998
+	cluster = 1
+	music = "$MUSIC_E1M1"
+	sky1 = "SKY1"
+	noautosavehint
+	allowrespawn
+}
+
 gameinfo
 {
-	addeventhandlers = "GleanXmasHandler", "GleanChainHandler", "GleanTearHandler", "GleanMoreHandler", "GleanBuilder"
+	addeventhandlers = "GleanXmasHandler", "GleanChainHandler", "GleanTearHandler", "GleanMoreHandler", "GleanBuilder", "GleanRange"
 	titlepage = "TITLEPIC"
 	creditpage = "CREDIT"
 	titlemusic = "$MUSIC_DM2TTL"

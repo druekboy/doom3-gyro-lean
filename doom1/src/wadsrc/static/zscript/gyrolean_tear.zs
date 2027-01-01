@@ -962,6 +962,7 @@ class GleanTearHandler : StaticEventHandler
 	override void RenderUnderlay(RenderEvent e)
 	{
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
+		if (mo) DoomPlayer.SwordDraw(mo, e.FracTic);
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Draco) {
 			DoomPlayer.DrawHeld(mo, e.FracTic);
 			DoomPlayer.DrawDrop(mo, e.FracTic);

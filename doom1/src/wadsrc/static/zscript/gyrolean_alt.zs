@@ -1396,6 +1396,7 @@ extend class DoomPlayer
 	void FistThink()
 	{
 		if (hopDash > 0 && --hopDash == 0 && player.ReadyWeapon is "Fist") A_StartSound("glean/kept", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 1.5);
+		if (HasSword()) { handSlam = false; return; }
 		bool slam = hopSlam > 0 && health > 0 && player.ReadyWeapon is "Fist";
 		if (slam && !handSlam) player.SetPsprite(PSP_WEAPON, player.ReadyWeapon.FindState("Hands"));
 		if (slam || handSlam) for (int h = 0; h < 2; h++) ShowHand(h, slam);

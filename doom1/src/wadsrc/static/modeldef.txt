@@ -683,6 +683,15 @@ Model "WhDraco" {
  USEACTORROLL
  FrameIndex WDRC A 0 0
 }
+Model "WhDraco" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "stump.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WDRC B 0 0
+}
 Model "WhSheet" {
  Path "models/wh"
  Scale 1 1 1

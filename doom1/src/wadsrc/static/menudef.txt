@@ -90,6 +90,7 @@ LISTMENU "MainMenu"
 		{
 			PatchItem "M_RDTHIS","r", "ReadThisMenu", 0
 		}
+		GleanRange "Practice range", "p"
 		PatchItem "M_QUITG", "q", "QuitMenu", 0
 	}
 
@@ -528,6 +529,7 @@ OptionMenu "ZoomGame" protected
 	Command "Level one again, with Draco (being built, Doom only)", "glean_first_level 2", 0, 1
 	Command "Back to the glitch: the fight at its end (being built)", "glean_first_level 7", 0, 1
 	Command "Room editor: rearrange the warehouse", "glean_build", 0, 1
+	Command "Practice range: every weapon, and nothing can kill you", "map GLRANGE", 0, 1
 	StaticText " "
 	Option "$MISCMNU_ENABLEAUTOSAVES",		disableautosave,		Autosave
 	Option "$MISCMNU_RESTARTONDEATH",		cl_restartondeath,		OnOff
