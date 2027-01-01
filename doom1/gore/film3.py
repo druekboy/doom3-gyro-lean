@@ -49,8 +49,8 @@ class Imp:
 # --- a yard under the sky, seen from every height (taken in the game), and who is in it
 import json
 EYES = json.load(open('/tmp/yard/eyes.json')); SEEN = {}
-def yard(e):
-    p = min(EYES, key=lambda q: abs(q[0]-e)); SEEN[p[1]] = SEEN.get(p[1]) or Image.open(p[1]).convert('RGB').resize((W, H)); return SEEN[p[1]]
+def one(p): SEEN[p] = SEEN.get(p) or Image.open(p).convert('RGB').resize((W, H)); return SEEN[p]
+def yard(e): return one(min(EYES, key=lambda q: abs(q[0]-e))[1])
 XD = [body(f'TROO{c}0') for c in 'NOPQRSTU']
 class Him:
     def __init__(s, side, d): s.side, s.d, s.z, s.st, s.t, s.deg, s.vz, s.vd, s.land = side, d, 0., 'walk', rng.integers(0, 9), 0., 0., 0., 0
@@ -93,17 +93,20 @@ def air():
 air.t = 0
 def fall():
     global eye; me['z'] = max(0., me['z']-21); eye = me['z']+36; h = men[0]; h.z = max(0., me['z']-12); h.d += (70-h.d)*.5; h.deg += (88-h.deg)*.5
-def hang():          # neither of them falls while he holds it
-    global eye; hang.t += 1; me['z'] += (TOP-me['z'])*.25-.12; eye = me['z']+41+1.2*math.sin(hang.t*.18); h = men[0]; h.z += (me['z']+3-h.z)*.2; h.deg += (0-h.deg)*.16; h.deg = 0 if h.deg < 2 else h.deg; h.d += (92-h.d)*.2; h.side += (0-h.side)*.10
-hang.t = 0; TOP = 92.
+HIGH = []
+LOWEST, TOP, HOLD = 74., 114., 38
+def hang():          # while he holds it both of them go on rising, slowly, and it runs out at the top: that much further is the way down
+    global eye; hang.t += 1; u = min(1, hang.t/HOLD); want = LOWEST+(TOP-LOWEST)*math.sin(u*math.pi/2)**1.25; me['z'] += (want-me['z'])*.35; eye = me['z']+41; HIGH.append(round(me['z'])); h = men[0]; h.z += (me['z']+3-h.z)*.3; h.deg += (0-h.deg)*.16; h.deg = 0 if h.deg < 2 else h.deg; h.d += (92-h.d)*.2; h.side += (0-h.side)*.10
+    if hang.t % 2 == 0: blood.p.append([640+h.side*640/h.d+rng.normal(0, 16), 520., 0., 2., 4, RED[4], 900.])          # it runs off him, and stays behind
+hang.t = 0
 def drop():
-    global eye; me['z'] = max(0., me['z']-drop.v); drop.v = min(30, drop.v+4); eye = me['z']+37; h = men[0]; h.z = max(0., h.z-drop.v-3)
+    global eye; me['z'] = max(0., me['z']-drop.v); drop.v = min(34, drop.v+5); eye = me['z']+37; h = men[0]; h.z = max(0., h.z-drop.v-3)
 drop.v = 9
 def rise():
     global eye; eye = min(41., eye+1.2)
 label = ''; tic('rest', 30); label = 'Crouch and hold left click'; men += [Him(-150, 420), Him(170, 470)]; men[1].goal, men[2].goal = 150., 165.; to(0, 4); tic('V0', 16, move=down_, bob=(1, 1))
 label = 'Letting go'; to(0, 26); say('cut3', 1., .85); tic('V1', 1, ease=.6); h = men[0]; h.st = 'up'; h.t = 0; h.deg = 8; say('DSCLAW', 1., .8); say('DSPOPAIN', .7); blood.burst(46, 640, 420, 0, -13, 5, 6); tic('V2', 1); tic('V2', 3, stop=True, shake=4)
-me['v'] = 14.; say('cut2', .6, .7)
+me['v'] = 12.; say('cut2', .6, .7)
 for p, n in (('V3', 1), ('V4', 1), ('V5', 2), ('V6', 3)): tic(p, n, move=air, ease=.5)
 h.side = 46.; label = 'Holding left click in the air'; to(0, 0)
 tic('W0', 2, move=air); h.st, h.t = 'hang', 0; tic('W1', 2, move=hang); say('swordup', .35, 1.1); tic('W2', 2, move=hang); to(0, 8); tic('O4', 30, move=hang, bob=(1, 1)); label = 'Letting go, dead center'
@@ -114,8 +117,8 @@ while me['z'] > 0: tic('S5', 1, move=drop, shake=2)
 eye = 26.; say('DSBAREXP', .8, .8); say('DSSLOP', 1., .8); say('thud.wav', 1., .7)
 for q, sg in ((men[1], -1), (men[2], 1)): q.st, q.t, q.vz, q.vd = 'back', 0, 9., 15.; q.side *= 1.15
 say('DSPOPAIN', .6, .9); blood.burst(90, 640, 660, 0, -12, 13, 6); EARTH = [gore.pal[i] for i in (72, 74, 76, 78, 144, 148)]
-for i in range(170): a_ = rng.uniform(0, math.pi); dirt.p.append([640+math.cos(a_)*60, 690, math.cos(a_)*rng.uniform(10, 38), -rng.uniform(4, 24), rng.integers(4, 11), EARTH[rng.integers(0, 6)], rng.uniform(690, 740)])
-to(0, -40); tic('S5', 1, ease=.9); tic('S5', 4, stop=True, shake=11); to(0, -14); tic('S5', 12, shake=3, move=rise); to(); tic('U1', 6, move=rise); label = ''; tic('rest', 36, move=rise)
+for i in range(230): a_ = rng.uniform(0, math.pi); dirt.p.append([640+math.cos(a_)*60, 690, math.cos(a_)*rng.uniform(10, 38), -rng.uniform(6, 30), rng.integers(4, 12), EARTH[rng.integers(0, 6)], rng.uniform(690, 740)])
+to(0, -40); tic('S5', 1, ease=.9); tic('S5', 5, stop=True, shake=14); to(0, -14); tic('S5', 12, shake=3, move=rise); to(); tic('U1', 6, move=rise); label = ''; tic('rest', 36, move=rise)
 # --- its sound
 def load(n):
     if n.startswith('DS'): a_, s_ = wad.X[n]; _, r, c = struct.unpack('<HHI', wad.D[a_:a_+8]); x = (np.frombuffer(wad.D[a_+8:a_+8+c], np.uint8).astype(float)-128)/128; return x, r
@@ -129,3 +132,4 @@ for im, _ in frames[first:last]:
     im = im.copy(); ImageDraw.Draw(im).text((24, 24), 'Quarter speed', (200, 200, 205), font=F, stroke_width=3, stroke_fill=(0, 0, 0)); b = im.tobytes(); [p.stdin.write(b) for _ in range(slow)]
 p.stdin.close(); p.wait(); print(n0, n0/T, 'tics, s')
 idx = [i for i in range(44, n0-24) if frames[i][1] != frames[i-1][1] or i % 3 == 0][:54]; C = 6; o = Image.new('RGB', (C*400, (len(idx)+C-1)//C*225)); [o.paste(frames[i][0].resize((400, 225)), (j % C*400, j//C*225)) for j, i in enumerate(idx)]; o.save('/tmp/mk/a.png')
+print('heights', HIGH)
