@@ -94,7 +94,7 @@ class Hand:
             c.cone(tuple(palm(nm)), tuple(P[0]), 10., 10.5, 5.)
         c.egg((17, -32, 4), (11, 20, 24), (0, 0, 8), k=6).egg((15, -40, -16), (12, 15, 16), k=6).egg((7, -40, 22), (12, 15, 14), (20, 0, 20), k=6)          # the ball of the thumb, the heel
         for k in range(3): c.cone(tuple(THUMB[k]), tuple(THUMB[k+1]-(THUMB[k+1]-THUMB[k])*(0 if k < 2 else .25)), TTH[k]*.95, (TTH[1]*.95, TTH[2]*.95, TTH[2]*.8)[k], 2.)
-        c.cone(tuple(WRIST+V(0, 12, 0)), tuple(WRIST+ARM*40), 19, 21, 5); s.soft(c, .9, 'hide', HC, hide)
+        c.cone(tuple(WRIST+V(0, 12, 0)), tuple(WRIST+ARM*2), 15, 14, 4); s.soft(c, .9, 'hide', HC, hide); c = Clay(); c.egg(tuple(WRIST), (22, 22, 22)).cone(tuple(WRIST), tuple(WRIST+ARM*40), 21, 22, 3); s.soft(c, .9, 'v9', ('6c7076', '3a3d42', None), s.m('mail', lambda: steel('mail', .5, .5, 1.)))
         out = lambda p: un(V(p[0], p[1], 0))
         # two plates and a cap to each finger bone: the long one is the longest, and where it bends there is a gap with leather in it
         for nm in NAMES:
