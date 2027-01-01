@@ -366,7 +366,6 @@ extend class DoomPlayer
 	const BACK_BETWEEN = 7;			// ... and with him, after each third that he has lost
 	enum EBack { BACK_Runs, BACK_Swarm, BACK_Dark, BACK_Dragon, BACK_Won }
 	int hopBack, hopBackTic, hopBackNext, hopBackKills, hopBackSaid, hopBackAdds, hopBackFall, hopBackFalls;
-	int hopBackSafe;				// nothing hurts you before that
 	bool hopBackUlt;				// she has told you
 	GleanSerpent hopDragon;
 
@@ -642,8 +641,7 @@ extend class DoomPlayer
 	const FALL_LONG = 84;
 	int BackHurt(int damage)
 	{
-		if (hopBackFall > 0 || Level.maptime < hopBackSafe || hopBack == BACK_Won || hopBack == BACK_Dark) return 0;
-		if (hopScene == SCENE_Still) damage = min(damage, 65);		// (one rocket isn't the end)
+		if (hopBackFall > 0 || hopBack == BACK_Won || hopBack == BACK_Dark) return 0;
 		if (damage < health) return damage;
 		hopBackFall = 1;
 		hopBackFalls++;
@@ -682,19 +680,6 @@ extend class DoomPlayer
 			ClearInterpolation();
 			angle = 0;
 			hopBackNext = hopBackTic + 40;
-			if (hopScene == SCENE_Still)
-			{
-				// (you see him before he sees you)
-				hopBackSafe = Level.maptime + 80;
-				if (hopBig && hopBig.health > 0 && hopStillStep >= 4)
-				{
-					hopBig.SetOrigin((GleanHall.GAP_X + 128, GleanHall.GAP_Y - 8, 0), false);
-					hopBig.vel = (0, 0, 0);
-					hopBig.angle = hopBig.AngleTo(self);
-					if (hopBig.SeeState) hopBig.SetState(hopBig.SeeState);
-				}
-				if (hopBig) angle = AngleTo(hopBig);
-			}
 		}
 		if (t < FALL_LONG) return;
 		hopBackFall = 0;

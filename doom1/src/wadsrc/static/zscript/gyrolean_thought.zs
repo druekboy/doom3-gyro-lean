@@ -19,9 +19,6 @@ extend class DoomPlayer
 		case DREAM_Barrel: return "Everything can fly.";
 		case DREAM_Hole: return "He remembers you. So do I.";
 		case DREAM_Ult: return "All six. Now let me out.";
-		case DREAM_Duck: return "Bend, and let it pass.";
-		case DREAM_Jump: return "What has fallen can't hold you.";
-		case DREAM_Kick: return "Nothing in your way is stronger than you.";
 		}
 		return "";
 	}
@@ -470,8 +467,9 @@ struct GleanDreamer ui
 	static void Words(GleanPage p, DoomPlayer mo, double t, double gone, double x, double y0, double s)
 	{
 		double come = clamp((t - 44) / 16, 0, 1), leave = gone > 0 ? clamp(1 - gone / 14, 0, 1) : t > 330 ? clamp(1 - (t - 330) / 50, 0, 1) : 1;
-		if (come <= 0 || leave <= 0) return;
+		if (come <= 0 || leave <= 0 || mo.hopScene == DoomPlayer.SCENE_Still) return;		// (the first time she only shows you)
 		String say = DoomPlayer.DreamWords(mo.hopDream);
+		if (say.Length() == 0) return;
 		double size = 0.20 + 0.39 * s, w = Wide(say) * size, y = y0 + 59 * s;
 		for (int i = 2; i >= 1; i--)
 		{

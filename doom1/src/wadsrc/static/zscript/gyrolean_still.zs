@@ -327,7 +327,7 @@ extend class DoomPlayer
 		hopDoomed = false;
 		hopTapeRate = 0;
 		hopThemeLoud = 0;
-		hopBackKills = hopBackSaid = hopBackFall = hopBackTic = hopBackNext = hopBackSafe = 0;
+		hopBackKills = hopBackSaid = hopBackFall = hopBackTic = hopBackNext = 0;
 		hopFallen.Clear(); hopBars.Clear(); hopVolley.Clear(); hopLater.Clear(); hopLaterWay.Clear(); hopLaterHard.Clear();
 		A_StopSound(CHAN_6);
 		A_StopSound(CHAN_7);
@@ -529,6 +529,7 @@ extend class DoomPlayer
 
 	void StillThink()
 	{
+		if (health <= 0) return;
 		int t = ++hopStillTic;
 		if (hopStillPart != STILL_Out) hopFlash = max(0, hopFlash - 0.045);
 		// her song: it comes from nowhere, and it is always a little further away than you think
@@ -578,6 +579,7 @@ extend class DoomPlayer
 			StillTrial(t);
 			break;
 		case STILL_Ult:
+			if (t == 6) Level.MakeAutoSave();			// (if they get you, it is from here again)
 			if (t == 14)
 			{
 				hopAsleep = false;
@@ -635,6 +637,9 @@ extend class DoomPlayer
 	}
 	private void StillTrial(int t)
 	{
+		// no word of it: her light goes ahead, the way you are to go
+		if (hopStillStep == 0 && t > 20) ThreadWay((1628, 450, floorz + 30), (1704, 450, floorz - 8), (1772, 450, floorz + 16), clamp((t - 20) / 34., 0, 1));
+		if (hopStillStep == 1 && t > 30 && pos.x < FALLEN_X - 10) ThreadWay((1838, 450, floorz + 12), (FALLEN_X + 6, 450, floorz + 112), (1950, 450, floorz + 12), clamp((t - 30) / 34., 0, 1));
 		if (hopStillStep == 0)
 		{
 			// it is a wall of them, and there is room under it
@@ -714,6 +719,43 @@ extend class DoomPlayer
 			if (k > much) continue;
 			Vector3 at = from * (1 - k) * (1 - k) + mid * 2 * k * (1 - k) + to * k * k;
 			GleanRay.Photon(Level, at, clamp((at - eye).Length() * 0.028, 0.5, 4.6), 2);
+		}
+	}
+
+	// on from there: a way in the air, and a point to it. What runs along it runs the way you are to go
+	private void ThreadWay(Vector3 a, Vector3 b, Vector3 c, double much)
+	{
+		EyeThread(a, clamp(much * 2, 0, 1));
+		double on = clamp(much * 2 - 1, 0, 1), long_ = (b - a).Length() + (c - b).Length(), t = Level.maptime;
+		if (on <= 0) return;
+		Vector3 eye = (pos.xy, player.viewz);
+		for (int i = 0; i < 3; i++)
+		{
+			double k = 0;
+			while (k < on)
+			{
+				Vector3 at = a * (1 - k) * (1 - k) + b * 2 * k * (1 - k) + c * k * k;
+				double turn = k * 540 - t * 8 + 120 * i, wide = 1.3 * sin(180 * min(1, k + 0.15));
+				at += (0, cos(turn) * wide, sin(turn) * wide);
+				double d = (at - eye).Length();
+				GleanRay.Photon(Level, at, clamp(d * 0.0125, 0.3, 3.2), 2, i ? 0.6 : 1);
+				k += clamp(d * 0.0030, 0.12, 1.2) / long_;
+			}
+		}
+		for (int i = 0; i < 4; i++)
+		{
+			double k = (t / 26. + i / 4.) % 1.;
+			if (k > on) continue;
+			Vector3 at = a * (1 - k) * (1 - k) + b * 2 * k * (1 - k) + c * k * k;
+			GleanRay.Photon(Level, at, clamp((at - eye).Length() * 0.045, 0.9, 7), 2);
+		}
+		if (on < 1) return;
+		// the point
+		Vector3 back = (b - c).Unit();
+		for (int side = -1; side <= 1; side += 2) for (double k = 0; k < 15; k += 0.55)
+		{
+			Vector3 at = c + back * k * 0.8 + (0, side * k * 0.62, 0);
+			GleanRay.Photon(Level, at, clamp((at - eye).Length() * 0.0145, 0.3, 3.4), 2, 1);
 		}
 	}
 
@@ -809,11 +851,7 @@ extend class DoomPlayer
 
 	private void StillFight(int t)
 	{
-		if (hopBackFall > 0)
-		{
-			BackFallThink();
-			return;
-		}
+		hopBackFall = 0;
 		hopBackTic++;
 		StillBig(t);
 		StillGlass();

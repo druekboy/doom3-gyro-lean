@@ -132,7 +132,7 @@ extend class DoomPlayer
 	{
 		if (damage >= TELEFRAG_DAMAGE) return damage;
 		if (hopScene == SCENE_Back) return BackHurt(damage);
-		if (hopScene == SCENE_Still) return hopStillPart == STILL_Fight ? BackHurt(max(1, int(damage * 0.6))) : 0;
+		if (hopScene == SCENE_Still) return hopStillPart == STILL_Fight ? clamp(int(damage * 0.6), 1, 65) : 0;		// (one rocket isn't the end. Two are)
 		// the second time somebody is watching. As soon as it is about to be over she begins, and until she is through you hold on by a thread
 		if (hopScene == SCENE_Again && hopTries == 2 && hopHall && hopHall.heave < GleanHall.HEAVED)
 		{
