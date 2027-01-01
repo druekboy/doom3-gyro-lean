@@ -54,6 +54,25 @@ def across(a, cy, r=.30, half=None, mid=0):
                 yy = cy+2+q
                 if f is U and not half or f[yy, x, 3]: f[yy, x] = (*RED[5 if q % 3 else 3], 255)
     return near(U), near(D)
+def chest(a, cy, torso):
+    """where the bullets go: his chest, and both arms with it. What is above, what is below, and the two arms"""
+    m = rows(a); X_ = np.arange(a.shape[1])[None]; Y_ = np.arange(a.shape[0])[:, None]; x0, x1 = torso; U, D = a.copy(), a.copy(); U[cy:] = 0; D[:cy] = 0; low = Y_ >= cy; ho = Y_ < cy+24; arms = []
+    for side in (X_ < x0, X_ > x1): w = low&side&ho; A_ = a.copy(); A_[~w] = 0; D[w] = 0; arms.append(A_)
+    def open_(f, r0, r1, up):
+        c, hw = (r0+r1)/2, (r1-r0)/2+.5; hh = max(1., min(hw*.30, 3.2))
+        for y in range(int(-hh-1), int(hh+2)):
+            for x in range(int(r0), int(r1)+1):
+                e = ((x-c)/hw)**2+(y/hh)**2
+                if e > 1: continue
+                q = RED[6] if e > .74 else BONE[1] if hw < 5 and e < .22 else BONE[2] if hw >= 5 and .30 < e < .52 and (x+y) % 3 == 0 else PINK[3] if hw >= 5 and abs(abs(x-c)-hw*.42) < hw*.24 and abs(y) < hh*.6 else [RED[3], RED[4], RED[5], RED[2]][rng.integers(0, 4)]; f[cy+y-up, x] = (*shade(q, .66 if up else 1.).astype(np.uint8), 255)
+        for j in range(int(hw)):
+            x = int(rng.integers(int(r0), int(r1)+1))
+            for q in range(rng.integers(2, 9)):
+                if up or f[cy+2+q, x, 3]: f[cy+2+q-up, x] = (*RED[5 if q % 3 else 3], 255)
+    xs = np.nonzero(m[cy])[0]; l_ = xs[xs < x0-0]; r_ = xs[xs > x1+0]; open_(D, x0, x1, 0); open_(U, x0, x1, 1)
+    for k, e in ((0, l_), (1, r_)):
+        if len(e) > 1: open_(arms[k], e[0], e[-1], 0); open_(U, e[0], e[-1], 1)
+    return near(U), near(D), [near(q) for q in arms]
 def spray(n, x, y, sx, sy, up=0):
     a = np.zeros((140, 160, 4), np.uint8)
     for i in range(n):

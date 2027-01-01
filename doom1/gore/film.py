@@ -10,7 +10,7 @@ def sprite(f):          # Doom's pixels and Doom's colors (as in eyeshot.py)
 GUN = {}
 def gun(n): GUN[n] = GUN.get(n) or sprite(f'{PIC}/{n}.png'); return GUN[n]
 # --- him
-S = {k: body('TROO'+k+'1') for k in 'ABCDH'}; a, l, foot = S['A']; WA = foot-24; U, D = across(a, WA); L_, R_, top, bot = down(a, l)
+S = {k: body('TROO'+k+'1') for k in 'ABCDH'}; a, l, foot = S['A']; WA = foot-35; xs_ = np.nonzero(a[foot-24, :, 3])[0]; run_ = max(np.split(xs_, np.nonzero(np.diff(xs_) > 1)[0]+1), key=len); U, D, ARMS = gore.chest(a, WA, (run_[0]-1, run_[-1]+1)); L_, R_, top, bot = down(a, l)
 CUT = a.copy()
 for y_ in range(top, bot+1): CUT[y_, l-(y_ % 5 == 0):l+1+(y_ % 3 == 0)] = (*RED[3+y_ % 3], 255)
 class Blood:
@@ -32,9 +32,11 @@ class Imp:
             f = 'ABCD'[(t//4) % 4] if s.d > s.goal else 'A'; q, c, h = S[f]; draw(im, q, c, h, x, y, k, light=li); s.d = max(s.goal, s.d-4.5)
         elif s.st == 'pain': q, c, h = S['H']; draw(im, q, c, h, x, y, k, light=li); s.d = min(s.d+1.2, 104) if t < 7 else s.d
         elif s.st == 'waist':
-            if t < 8: draw(im, D, l, foot, x, y, k, light=li)
-            else: u = min(1, (t-8)/9); draw(im, D, l, foot, x, y, k, deg=-22*u, flat=1-.72*u*u, light=li)
-            u = min(t, 17); yy = y-(foot-WA)*k*1.2-7*u+1.15*u*u; yy = min(yy, y-14); land = t >= 17; draw(im, U, l, WA-6, x+9.5*u, yy, k, deg=-min(5.6*u, 95), flat=.62 if land else 1, light=li)
+            if t < 9: draw(im, D, l, foot, x, y, k, light=li)
+            else: u = min(1, (t-9)/9); draw(im, D, l, foot, x, y, k, deg=-20*u, flat=1-.72*u*u, light=li)
+            for j, sg in ((0, -1), (1, 1)):          # his arms just drop
+                u = min(t, 15); draw(im, ARMS[j], l+sg*16, WA+9, x+sg*(16*k+1.6*u), min(y-(foot-WA-9)*k*1.2-2*u+1.3*u*u, y-10), k, deg=-sg*min(5*u, 78), light=li)
+            u = min(t, 19); yy = min(y-(foot-WA)*k*1.2-8*u+1.1*u*u, y-16); land = t >= 19; draw(im, U, l, WA-6, x+8*u, yy, k, deg=-min(5.2*u, 98), flat=.7 if land else 1, light=li)
         elif s.st == 'split':
             if t < 3:          # the line that it left, first
                 draw(im, CUT, l, foot, x, y, k, light=li)
@@ -65,9 +67,9 @@ def slash(way, hit=None):
     if hit: hit(); tic(way+'4', 1); tic(way+'4', 3, stop=True, shake=3)
     tic(way+'5', 2, ease=.6); to(); tic(way+'6', 7 if way == 'L' else 5, ease=.22)
 def hurt():
-    q = imps[0]; q.st, q.t = 'pain', 0; q.px = -14; say('DSCLAW', .9, .9); say('DSPOPAIN', .6); k, y = q.at(); blood.burst(26, q.x, y-30*k*1.2, -7, -6, 5, 4)
+    q = imps[0]; q.st, q.t = 'pain', 0; q.px = -14; say('DSCLAW', .9, .9); say('DSPOPAIN', .6); k, y = q.at(); blood.burst(26, q.x, y-36*k*1.2, -7, -6, 5, 4)
 def cut():
-    q = imps[0]; q.st, q.t = 'waist', 0; say('DSCLAW', .9, .8); say('DSSLOP', .9); say('DSBGDTH1', .6); k, y = q.at(); blood.burst(70, q.x, y-26*k*1.2, 6, -8, 7, 5)
+    q = imps[0]; q.st, q.t = 'waist', 0; say('DSCLAW', .9, .8); say('DSSLOP', .9); say('DSBGDTH1', .6); k, y = q.at(); blood.burst(70, q.x, y-36*k*1.2, 6, -8, 7, 5)
 def cleave():
     q = imps[-1]; q.st, q.t = 'split', 0; say('DSCLAW', 1., .65); say('DSSLOP', 1., .9); say('DSBGDTH1', .6, .92); k, y = q.at()
     for i in range(6): blood.burst(20, q.x, y-(12+7*i)*k*1.2, 0, -6, 7, 5)
