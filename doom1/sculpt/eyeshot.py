@@ -2,7 +2,7 @@
 import sys, json, numpy as np; from PIL import Image; from scipy.ndimage import gaussian_filter as G
 R, B, OUT = sys.argv[1:4]; PAL = np.load(sys.argv[4]).astype(float); rng = np.random.default_rng(4); W_, H_ = 1280, 720; LUM = np.array([.3, .59, .11])
 a = np.asarray(Image.open(R).convert('RGBA'), float)/255; a[..., :3] *= a[..., 3:]; q = np.stack([np.asarray(Image.fromarray(a[..., c].astype(np.float32)).resize((427, 200), Image.BOX)) for c in range(4)], -1); al = q[..., 3]; c = q[..., :3]/np.maximum(al, .02)[..., None]
-bl = np.stack([G(c[..., n]*al, .9)/np.maximum(G(al, .9), .02) for n in range(3)], -1); c = np.clip((np.clip(c+(c-bl)*1.15, 0, 1)-.035)*1.13, 0, 1)**1.05; m = al > .5; e = m & ~(np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)); e[0] = e[-1] = False; c[e] *= .5
+bl = np.stack([G(c[..., n]*al, .9)/np.maximum(G(al, .9), .02) for n in range(3)], -1); c = np.clip((np.clip(c+(c-bl)*1.15, 0, 1)-.035)*1.13, 0, 1)**1.05; m = al > .5;
 yy, xx = np.nonzero(m); bay = np.array([[0, 2], [3, 1]])/4-.375; x = np.clip(c[m]+bay[yy % 2, xx % 2][:, None]*.028, 0, 1)*255; d = (((x[:, None]-PAL[None])*np.sqrt(LUM))**2).sum(-1)+1.2*((x*LUM).sum(1)[:, None]-(PAL*LUM).sum(1)[None])**2; art = np.zeros((200, 427, 4), np.uint8); art[m] = np.c_[PAL[d.argmin(1)], np.full(m.sum(), 255)]
 big = Image.fromarray(art).resize((W_, H_), Image.NEAREST); J = json.load(open(R[:-3]+'json')); J = {k: ([np.array(p)*(W_, H_) for p in v] if k in ('cracks', 'edge') else np.array(v)*(W_, H_)) for k, v in J.items()}
 thin, hot = np.zeros((H_, W_)), np.zeros((H_, W_))

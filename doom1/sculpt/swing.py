@@ -74,7 +74,11 @@ def rigid(nm):
     (x, y), r, want, *lo = RIG[nm]; P = V(x, y, CUT); _, F, d, c = reach(P, math.radians(lo[0]) if lo else LOW, want); T, B = solid(P, F, r*evenly(F)*SIDE); c_, s_ = math.cos(TILT), math.sin(TILT); Q = np.array([[1, 0, 0], [0, c_, -s_], [0, s_, c_]])
     print(f'{nm}: blade {math.degrees(math.atan2(B[1], B[0])):.0f} round, {math.degrees(math.asin(B[2])):.0f} up; forearm {d:.0f}; shoulder off by {c:.0f}', flush=True); return Q@P/40, Q@T, *bend(T.T@F)
 SIDE = float(os.environ.get('SIDE', -1))
+MIX = dict(W0=('V6', 'O4', .30, 25), W1=('V6', 'O4', .58, 18), W2=('V6', 'O4', .84, 6))          # from one to the other: how far, and how much higher on the way
+def turned(A, B, k): q = mathutils.Matrix(A.tolist()).to_quaternion().slerp(mathutils.Matrix(B.tolist()).to_quaternion(), k); return np.array(q.to_matrix())
 def place(nm):
+    if nm in MIX:
+        a, b, k, hi = MIX[nm]; A_, B_ = place(a), place(b); return A_[0]*(1-k)+B_[0]*k+V(0, 0, hi/40), turned(A_[1], B_[1], k), turned(A_[2], B_[2], k), A_[3]*(1-k)+B_[3]*k, A_[4]*(1-k)+B_[4]*k
     if nm in RIG: return rigid(nm)
     if (nm in TR or nm in ALSO) and nm not in POSE: return traced(nm)
     P, B, E = POSE[nm][:3]; ik = len(POSE[nm]) > 3 and POSE[nm][3] == 'ik'; free = E is None; el = V(*POSE[nm][3]) if len(POSE[nm]) > 3 and not ik else K; B = un(V(*B)); E = V(-.3, .2, .9) if free and ik else -un(el-V(*P)) if free else V(*E); N = un(-(E-B*(E@B))); T = np.stack([N, B, np.cross(N, B)], 1)@base.T; c = None
@@ -84,7 +88,7 @@ def place(nm):
     return (V(*P)/40, T)+((np.eye(3), 128., 0.) if nm == 'rest' else bend(F))
 def four(R, t): m = np.eye(4); m[:3, :3] = R; m[:3, 3] = t; return mathutils.Matrix(m.tolist())
 if __name__ == '__main__':
-    OUT, W_, S_ = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]); names = sys.argv[4:] or [*POSE, *RIG]; reset(); h = Hand(np.eye(3), V(0, 0, 0)); h.armor(); h.grip(); h.blade(0); obs = [o for o in bpy.data.objects if o.type == 'MESH']
+    OUT, W_, S_ = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]); names = sys.argv[4:] or [*POSE, *RIG, *MIX]; reset(); h = Hand(np.eye(3), V(0, 0, 0)); h.armor(); h.grip(); h.blade(0); obs = [o for o in bpy.data.objects if o.type == 'MESH']
     up_ = Hand(np.eye(3), V(0, 0, 0)); up_.mat = h.mat; c = Clay(); c.egg((0, 0, 0), (60, 60, 58)).cone((0, 0, 0), (0, 0, 300), 58, 76, 20); up_.soft(c, 2.2, 'upper', 'aab0b8', h.m('steel', lambda: steel('steel'))); UP = bpy.data.objects['upper']
     isarm = lambda o: o.name.split('.')[0] in ('w0', 'w1', 'w2', 'cuff', 'rim', 'v0', 'v1', 'v9', 'rivet'); w = WRIST/40; o = V(0, 9, 0); k = float(os.environ.get('LIGHT', .62))
     [lamp(tuple(V(*p)+o), tuple(o), e*k, z, c) for p, e, z, c in (((-7, -11, 9), 1500, 3, (1, .95, .88)), ((9, -8, 5), 1000, 3, (.72, .82, 1)), ((-5, -10, -4), 300, 3, (1, .7, .5)), ((-9, 5, 8), 1100, 5, (.9, .92, 1)))]
@@ -93,8 +97,8 @@ if __name__ == '__main__':
     first = True; z = math.atan2(p_[0], -p_[1])-ROLL; c_, s_ = math.cos(z), math.sin(z); Z_ = np.array([[c_, -s_, 0], [s_, c_, 0], [0, 0, 1]]); thick = np.array([math.cos(ROLL), math.sin(ROLL), 0]); FAT = np.eye(3)+.45*np.outer(thick, thick)          # turned in the grip until the edge is where the arm goes; seen from straight behind it is a little thicker than it was
     for nm in names:
         t, T, R, b, x = place(nm); print(nm, round(b), round(x), flush=True)
-        for ob in obs: ob.matrix_world = four(T@R, t+T@(w-R@w)) if isarm(ob) else four(T@rz(TURN.get(nm, 0))@Z_@(FAT if ob.name[:5] in ('blade', 'broke') else np.eye(3)), t) if len(POSE.get(nm, ())) > 4 and ob.name[:5] in ('blade', 'broke', 'guard') else four(T, t)
-        UP.hide_render = nm not in ('V3', 'V4', 'V5', 'V6', 'D2', 'D3')
+        for ob in obs: ob.matrix_world = four(T@R, t+T@(w-R@w)) if isarm(ob) else four(T@rz(TURN.get(nm, 0))@Z_@(FAT if ob.name[:5] in ('blade', 'broke') else np.eye(3)), t) if (len(POSE.get(nm, ())) > 4 or nm in MIX) and ob.name[:5] in ('blade', 'broke', 'guard') else four(T, t)
+        UP.hide_render = nm not in ('W0', 'W1', 'W2', 'O4', 'V3', 'V4', 'V5', 'V6', 'D2', 'D3')
         if not UP.hide_render:
             a_ = T@(R@(ARM*270/40)+w-R@w)+t; d_ = un(V(185, -10, -262)/40-a_); e1 = un(np.cross(d_, V(.3, 1, .2))); UP.matrix_world = four(np.stack([e1, np.cross(d_, e1), d_], 1), a_)
         for la in LA: la.data.energy = la['e']*(.6 if t[0]*40 < -50 else .8 if nm in RIG else 1.)
