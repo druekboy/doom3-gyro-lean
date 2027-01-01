@@ -12,6 +12,8 @@ def chop(y, z, over, wrist, side=22.):          # the fist on the middle line; t
 def lift(y, z, over, wrist, side=22., x0=0., lean=0.):          # the same from below, the edge up; and with the point straight down
     o, w, x = (math.radians(v) for v in (over, wrist, side)); B, E = V(lean, math.sin(o), math.cos(o)), V(0, -math.cos(o), math.sin(o)); B = un(B); F = math.cos(x)*(math.cos(w)*B-math.sin(w)*E)+math.sin(x)*V(1, 0, 0)
     return (x0, y, z), tuple(B), tuple(E), tuple(V(x0, y, z)+F*330), 1
+def point(at, B, n, wrist, far=330):          # the blade where it is told to point, n: which way the arm lies from it
+    B = un(V(*B)); N = un(V(*n)-B*(V(*n)@B)); w = math.radians(wrist); F = math.cos(w)*B+math.sin(w)*N; return at, tuple(B), tuple(-N), tuple(V(*at)+F*far), 1
 POSE = dict(
     rest=((45, 400, -165), (.30, .10, .95), (-.5, .85, 0)),
     L1=((120, 385, -120), (.60, .0, .80), (-.4, .9, -.3)),
@@ -19,6 +21,8 @@ POSE = dict(
     S1=chop(385, 15, 13, 138), S2=chop(400, -85, 40, 148), S3=chop(395, -160, 54, 150), S4=chop(385, -215, 64, 150), S5=chop(370, -262, 62, 150),          # straight down the middle, the elbow to the right of it; at the end the fist is out of the picture and the blade is not
     V0=((8, 350, -98), (.80, .52, -.30), None, (150, 120, -250)), V1=lift(375, -130, 112, 132, 22, 22), V2=lift(405, -150, 82, 140), V3=lift(425, -80, 52, 145), V4=lift(405, 15, 26, 145), V5=lift(365, 92, 2, 140), V6=lift(335, 168, -14, 135),          # up through the middle, out at the top
     D0=lift(345, 128, 150, 132, 26), D1=lift(345, 62, 170, 130, 28), D2=lift(410, -130, 172, 118, 52), D3=lift(410, -205, 172, 118, 56),          # the point straight down, and into it
+    Q1=point((58, 372, -160), (-.20, .90, .38), (.8, .1, -.55), 139), Q2=point((44, 335, -168), (-.13, .94, .30), (.8, .0, -.5), 128), Q3=point((26, 298, -158), (-.06, .97, .20), (.8, .0, -.45), 116),          # the stab: the wrist tips over, the arm draws back
+    Y1=point((8, 400, -130), (-.01, .99, .12), (.85, .0, -.4), 135), Y2=point((0, 505, -118), (0, .995, .10), (.85, .0, -.35), 150), Y3=point((0, 470, -122), (0, .995, .10), (.85, .0, -.35), 146),          # and out
     U1=((25, 405, -180), (.12, .62, .78), (-.3, .7, -.6)),
 )
 p_ = un(V(.13, -.63, 0)); z_ = V(0, 0, 1); base = np.stack([p_, z_, np.cross(p_, z_)], 1)
