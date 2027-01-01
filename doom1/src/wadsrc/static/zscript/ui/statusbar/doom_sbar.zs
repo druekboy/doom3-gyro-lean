@@ -596,7 +596,7 @@ class DoomStatusBar : BaseStatusBar
 				if (me.hopUlt > 0 && i == filled - 1)
 				{
 					// this one burns down right now
-					double left = ((me.hopUlt - 1) % DoomPlayer.ULT_ARROW + 1 - frac) / DoomPlayer.ULT_ARROW;
+					double left = ((me.hopUlt - 1) % DoomPlayer.ULT_ARROW + 1 - (me.hopUltStill ? 0 : frac)) / DoomPlayer.ULT_ARROW;
 					DrawHopArrow(ax, y, hue, max(lit, Level.maptime % 4 < 2 ? 0.35 : 0.1), here, false, wide, tall, left, 0, turn);
 					double at = y + 18 * (1 - left);
 					for (int k = 0; k < 3; k++) Fill(ArcadeColor(i + k), int(ax + 4 + (Level.maptime * 5 + k * 4) % 11), int(at - (Level.maptime * 2 + k * 3) % 6), 1, 1);

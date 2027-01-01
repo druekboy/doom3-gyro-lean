@@ -40,6 +40,17 @@ extend class DoomPlayer
 
 	clearscope bool HasSword() const { return hopOwnSword || hopSword && hopScene != SCENE_None || hopScene == SCENE_None && GleanRange.On(); }
 	clearscope bool SwordUp() const { return player && player.ReadyWeapon is "Fist" && HasSword(); }
+	// what leaves the blade takes an arrow with it: a second of the ult. (A kill brings one back, as ever.) With the last one it is over
+	private bool SwPays()
+	{
+		if (!UltOn() || hopUlt <= 10 || FinalWaits()) return false;
+		hopAltOf = clamp((hopUlt + ULT_ARROW - 1) / ULT_ARROW - 1, 0, 5);
+		hopAltTic = Level.maptime;
+		hopUlt = max(4, hopUlt - ULT_ARROW);
+		hopChain = (hopUlt + ULT_ARROW - 1) / ULT_ARROW;
+		AltLeak();
+		return true;
+	}
 	// so many pieces of it are back
 	clearscope int SwordLong() const
 	{
@@ -410,7 +421,7 @@ extend class DoomPlayer
 			{
 				swPic = r[t];
 				if (t == 2 || t == 3) SwSlash(false, t == 2, 1 + 1.5 * swCharge);
-				if (t == 3 && n > 0)
+				if (t == 3 && n > 0 && SwPays())
 				{
 					A_StartSound("glean/finalgoes", CHAN_AUTO, CHANF_DEFAULT, 0.3 + 0.05 * n, ATTN_NORM, 1.75 - 0.05 * n);
 					GleanSlash.Small(self, n, swCharge, swHit);
@@ -560,7 +571,7 @@ extend class DoomPlayer
 			{
 				SwJab();
 				// whole and alight: the fire goes on where the steel ends
-				if (n >= 6 && hopUlt > 0 && hopUltGun is "Fist")
+				if (n >= 6 && SwPays())
 				{
 					SpawnPlayerMissile("GleanBladeBall");
 					A_StartSound("glean/bladeball", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, frandom[Sword](0.95, 1.05));

@@ -12,7 +12,7 @@ extend class DoomPlayer
 	Weapon hopUltGun;
 	int hopUltOf;					// arrows that went into it
 	double hopUltAge, hopUltRest;	// how long it has been burning
-	bool hopUltWeak;
+	bool hopUltWeak, hopUltStill;	// (and: the clock stands)
 	int hopFeedTic;					// a kill has just fed it
 	const ULT_ARROW = 35;
 	const ULT_MORE = 17;
@@ -40,7 +40,7 @@ extend class DoomPlayer
 	bool UltWaits()
 	{
 		if (!UltOn()) return false;
-		if (SwordUp() && FinalWaits()) return true;
+		if (SwordUp() && (FinalWaits() || swMove == MV_Side || swMove == MV_Sweep && swTic < 4)) return true;		// (held back for the long one: until it has gone off)
 		if (hopBeam > 0 && hopBeam <= BEAM_CHARGE) return true;
 		if ((hopMount != 0 && hopMount != MOUNT_UP) || hopSlam > 0) return true;
 		let psp = player.FindPSprite(PSP_WEAPON);
@@ -50,7 +50,8 @@ extend class DoomPlayer
 
 	void UltThink()
 	{
-		if (hopUlt <= 0 || UltWaits()) return;
+		hopUltStill = hopUlt > 0 && UltWaits();
+		if (hopUlt <= 0 || hopUltStill) return;
 		hopUltAge++;
 		hopUltRest += UltBurn();
 		int burnt = int(hopUltRest);
