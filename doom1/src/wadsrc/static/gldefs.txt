@@ -101,6 +101,17 @@ HardwareShader PostProcess BeforeBloom
 	Uniform float time
 }
 
+// her fire on your sword, behind your hand
+HardwareShader PostProcess BeforeBloom
+{
+	Name "gleanfire"
+	Shader "shaders/glean/fire.fp" 330
+	Uniform vec4 blade
+	Uniform vec4 how
+	Uniform vec4 jetA
+	Uniform vec4 jetB
+}
+
 HardwareShader PostProcess Screen
 {
 	Name "gleansick"

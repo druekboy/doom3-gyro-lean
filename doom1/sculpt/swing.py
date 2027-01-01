@@ -21,8 +21,8 @@ POSE = dict(
     S1=chop(385, 15, 13, 138), S2=chop(400, -85, 40, 148), S3=chop(395, -160, 54, 150), S4=chop(385, -215, 64, 150), S5=chop(370, -262, 62, 150),          # straight down the middle, the elbow to the right of it; at the end the fist is out of the picture and the blade is not
     V0=((8, 350, -98), (.80, .52, -.30), None, (150, 120, -250)), V1=lift(375, -130, 112, 132, 22, 22), V2=lift(405, -150, 82, 140), V3=lift(425, -80, 52, 145), V4=lift(405, 15, 26, 145), V5=lift(365, 92, 2, 140), V6=lift(335, 168, -14, 135),          # up through the middle, out at the top
     D0=lift(345, 128, 150, 132, 26), D1=lift(345, 62, 170, 130, 28), D2=lift(410, -130, 172, 118, 52), D3=lift(410, -205, 172, 118, 56),          # the point straight down, and into it
-    Q1=point((58, 372, -160), (-.20, .90, .38), (.8, .1, -.55), 139), Q2=point((44, 335, -168), (-.13, .94, .30), (.8, .0, -.5), 128), Q3=point((26, 298, -158), (-.06, .97, .20), (.8, .0, -.45), 116),          # the stab: the wrist tips over, the arm draws back
-    Y1=point((8, 400, -130), (-.01, .99, .12), (.85, .0, -.4), 135), Y2=point((0, 505, -118), (0, .995, .10), (.85, .0, -.35), 150), Y3=point((0, 470, -122), (0, .995, .10), (.85, .0, -.35), 146),          # and out
+    Q1=point((58, 372, -160), (-.20, .90, .38), (.8, .1, -.55), 139), Q2=point((26, 322, -148), (-.05, .95, .36), (.9, .0, -.42), 124), Q3=point((4, 292, -122), (-.004, .96, .30), (.9, .0, -.42), 118),          # the stab: the wrist tips over, the arm draws back
+    Y1=point((3, 372, -116), (-.003, .965, .25), (.9, .0, -.42), 126), Y2=point((0, 462, -100), (0, .98, .185), (.9, .0, -.42), 142), Y3=point((0, 425, -106), (0, .975, .205), (.9, .0, -.42), 138),          # and out
     H1=point((175, 330, -165), (.50, -.50, .70), (.2, -.9, -.3), 112), H2=point((6, 470, -70), (.44, -.66, .60), (.3, -.85, -.35), 112), H3=point((48, 410, -135), (.40, -.30, .86), (.3, -.8, -.1), 116),          # the hilt, into his face
     G0=point((78, 392, -168), (-.16, .80, .57), (.7, .1, -.6), 142),          # whole again: held before him, so that he can see it
     K1=((52, 395, -200), (.22, .30, .93), (-.8, .5, 0)), K2=((40, 470, -165), (.08, .52, .85), (-.92, .30, 0)), K3=((30, 530, -112), (-.02, .66, .75), (-.97, .20, 0)), K4=((32, 515, -146), (.01, .58, .81), (-.95, .25, 0)),          # held up high, and she sets fire to it
@@ -50,7 +50,7 @@ def bend(f):          # from how it was built to f (in the hand's own directions
     b = math.degrees(math.atan2(f@p_, f@z_)) % 360; b = 188. if b > 250 else float(np.clip(b, 112, 188)); R = about(b); q = np.cross(p_, z_); x = math.asin(float(np.clip(un(f)@q, -1, 1))); x = float(np.clip(x, -1., 1.)); a0 = arm(b); a1 = a0*math.cos(x)+q*math.sin(x); ax = np.cross(a0, a1); n = np.linalg.norm(ax)
     if n < 1e-6: return R, b, 0
     ax /= n; k = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]]); t = abs(x); return (np.eye(3)+math.sin(t)*k+(1-math.cos(t))*(k@k))@R, b, math.degrees(x)
-TURN = {}
+TURN = {k: math.radians(-27) for k in ('Q2', 'Q3', 'Y1', 'Y2', 'Y3')}          # (the guard level, when he aims along it)
 TR = json.load(open('/home/claude/uz/sculpt/trace.json')); DEEP = float(os.environ.get('DEEP', 350)); TG, TH = math.tan(math.radians(39)), math.tan(math.radians(33))
 def rays(a, b): a, b = un(a), un(b); v = np.cross(a, b); c = a@b; k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3)+k+k@k/(1+c)
 def traced(nm):          # one of his own poses (trace.py): in the same place in the picture, and seen from the same side

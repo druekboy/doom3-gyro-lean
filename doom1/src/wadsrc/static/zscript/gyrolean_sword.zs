@@ -1400,34 +1400,39 @@ extend class DoomPlayer
 		return (Screen.GetWidth() / 2. + (p.x - 160) * Screen.GetHeight() / 240., (p.y - 32) * Screen.GetHeight() / 200.), true;
 	}
 	// ---- her fire
-	ui static double Toss(int a, int b) { double v = sin(a * 127.1 + b * 311.7) * 437.5453; return v - floor(v); }
-	// one flame at a place on your screen, in big dots, and every colour runs through them. size: in 200ths of its height
-	ui static void Lick(int kind, double old, Vector2 at, double size, int hue)
+	// her fire, in big dots behind your hand (shaders/glean/fire.fp): on the steel until it breaks, and the breath that lights it
+	ui static void FireSet(DoomPlayer mo, double frac)
 	{
-		if (old < 0 || old >= 1 || size <= 0) return;
-		double s = size * Screen.GetHeight() / 200.;
-		let t = TexMan.CheckForTexture(String.Format("graphics/glean/GFLA%d%d.png", kind % 3, clamp(int(old * 8), 0, 7)), TexMan.Type_Any);
-		Screen.DrawTexture(t, false, at.x - s / 2, at.y - s / 2, DTA_TopLeft, true, DTA_DestWidthF, s, DTA_DestHeightF, s, DTA_TranslationIndex, Steel(hue), DTA_FlipX, (kind & 1) != 0);
-	}
-	// it burns: from the hilt up to "upto" (0 to 1), and how high the flames are
-	private ui static void BladeBurns(DoomPlayer mo, double frac, double now, double upto, double much)
-	{
-		if (upto <= 0 || much <= 0) return;
-		double u = Screen.GetHeight() / 200.;
-		int n = mo.SwordLong();
-		for (int i = 0; i < 22; i++)
+		bool on = mo && mo.SwordUp() && mo.health > 0 && mo.hopWind <= 0 && mo.SwordLong() > 0 && players[consoleplayer].camera == mo && !(mo.player.cheats & CF_CHASECAM) && !automapactive;
+		Vector2 a, b;
+		bool one, two;
+		int n = on ? mo.SwordLong() : 0;
+		double lit = on ? Level.maptime + frac - mo.hopLitTic : 0, over = LitOver(n), up = on ? clamp((lit - LIT_AT - 2) / max(1, (over - LIT_AT) * 0.7), 0, 1) : 0;
+		if (on) [a, one] = BladeAt(mo, 0, frac);
+		if (on) [b, two] = BladeAt(mo, n, frac);
+		on = on && one && two && lit >= LIT_AT;
+		PPShader.SetEnabled("gleanfire", on);
+		if (!on) return;
+		double px = Screen.GetHeight() / 120.;
+		a /= px;
+		b /= px;
+		// (it starts at the guard, and that is further back than the first crack)
+		a -= (b - a) * (3. / n);
+		// (on every second tic: drawn fire is)
+		double t = Level.maptime / 2 * 2 % 8400 + 300, wide = (7.2 + 0.4 * n) * (mo.hopFinal > 0 ? 1.25 : 1);
+		// what moves leaves it behind
+		double lean = clamp(mo.swViewX * -0.05, -3, 3);
+		PPShader.SetUniform4f("gleanfire", "blade", (a.x, a.y, b.x, b.y));
+		PPShader.SetUniform4f("gleanfire", "how", (wide, up, t, lean));
+		let bar = DoomStatusBar(StatusBar);
+		bool jet = mo.hopFinal <= 0 && lit < over + 5;
+		if (jet)
 		{
-			double life = 7 + 4 * Toss(i, 3), t = now + 40 + Toss(i, 1) * life, old = (t % life) / life;
-			int which = int(t / life);
-			double v = (Toss(i, which) * 0.94 + i / 22. * 0.06);
-			if (v > upto) continue;
-			Vector2 at;
-			bool there;
-			[at, there] = BladeAt(mo, v * n - 0.25, frac);
-			if (!there) continue;
-			at += ((Toss(which, i + 7) - 0.5) * 7 * u, -old * old * 15 * much * u);
-			Lick(i + which, 0.16 + old * 0.84, at, (5 + 11 * much * (0.5 + 0.5 * Toss(i, which + 9))) * (0.55 + 0.45 * sin(old * 180)) * 1.2, int(now * 0.4 + 24 - old * 5 + v * 8));
+			Vector2 from = bar && bar.ladyMouthTic >= gametic - 12 ? bar.ladyMouth / px : (Screen.GetWidth() * 0.06 / px, 125), to = a + (b - a) * up * 0.92;
+			PPShader.SetUniform4f("gleanfire", "jetA", (from.x, from.y, from.x + (to.x - from.x) * 0.55, from.y + (to.y - from.y) * 0.15 + 8));
+			PPShader.SetUniform4f("gleanfire", "jetB", (to.x, to.y, clamp((lit - LIT_AT + 1) / 4, 0.02, 1.15), clamp((lit - over) / 5, 0, 1)));
 		}
+		else PPShader.SetUniform4f("gleanfire", "jetB", (0, 0, 0, 0));
 	}
 	// the way it has just come, in big pixels: from the last picture to this one
 	private ui static void SwordSweep(DoomPlayer mo, int n, Vector2 off, Vector2 mid, double sx, double sy, double now)
@@ -1479,12 +1484,6 @@ extend class DoomPlayer
 		}
 		SwordSweep(mo, n, off, mid, sx, sy, now);
 		double fresh = clamp(1 - (now - mo.hopWhole) / 14., 0, 1);
-		// she has set fire to it, and it burns until it breaks
-		if (mo.hopWind <= 0)
-		{
-			double t = now - mo.hopLitTic - LIT_AT - 3, all = LitOver(mo.hopUltOf) - LIT_AT - 3;
-			BladeBurns(mo, frac, now, clamp(t / max(1, all * 0.6), 0, 1), mo.hopFinal > 0 ? 1.1 : clamp(1.3 - t / 50, 0.5, 1));
-		}
 		for (int c = 0; c < n; c++)
 		{
 			double lit = 0.75 + 0.25 * sin(now * 13 + c * 80), grow = mo.hopWind > 0 && c == n - 1 ? clamp((now - mo.hopLockTic) / 5., 0, 1) : 1;
@@ -2244,17 +2243,14 @@ class GleanBladeBall : Actor
 	}
 	States
 	{
-	Spawn: GFBD ABCD 2 Bright; Loop;
+	Spawn: GFBD ABCDEFGH 2 Bright; Loop;
 	Death: TNT1 A 1 Bright Bursts(); Stop;
-	// (the other two it is made of)
-	Looks: GFBB A 0; GFBC A 0; Stop;
 	}
 	override void Tick()
 	{
 		Super.Tick();
 		if (bDestroyed || isFrozen() || !bMissile) return;
 		int age = GetAge();
-		A_SetTranslation(DoomPlayer.SteelName((age * 2) % 12));
 		A_SetScale(age < 2 ? 0.6 : 1.5);			// (not in front of your own eyes)
 		if (age < 3) return;
 		for (int i = 0; i < 4; i++) GleanBladeFlame.At(pos - vel * (0.3 + i / 4.) + (frandom[Sword](-4, 4), frandom[Sword](-4, 4), frandom[Sword](-3, 5)), vel * 0.18 + (0, 0, 0.7), frandom[Sword](0.9, 1.6), age * 5 + i * 3);
@@ -2272,7 +2268,11 @@ class GleanBladeFlame : Actor
 {
 	int hue;
 	Default { Radius 1; Height 1; +NOBLOCKMAP +NOGRAVITY +NOINTERACTION +NOTONAUTOMAP +DONTSPLASH +BRIGHT }
-	States { Spawn: GFBA CDEFGH 2 Bright; Stop; }
+	States
+	{
+	Spawn: GFBA ABCDEFGH 2 Bright; Stop;
+	Looks: GFBB A 0; GFBC A 0; Stop;
+	}
 	static void At(Vector3 where, Vector3 go, double size, int hue)
 	{
 		let f = GleanBladeFlame(Actor.Spawn("GleanBladeFlame", where, NO_REPLACE));
@@ -2283,15 +2283,12 @@ class GleanBladeFlame : Actor
 		f.bXFlip = (hue & 1) != 0;
 		static const Name looks[] = { 'GFBA', 'GFBB', 'GFBC' };
 		f.sprite = Actor.GetSpriteIndex(looks[((hue % 3) + 3) % 3]);
-		f.A_SetTranslation(DoomPlayer.SteelName(((hue % 12) + 12) % 12));
 	}
 	override void Tick()
 	{
 		let was = sprite;
 		Super.Tick();
-		if (bDestroyed) return;
-		sprite = was;
-		if (isFrozen()) return;
-		A_SetTranslation(DoomPlayer.SteelName(((hue + GetAge() / 2) % 12 + 12) % 12));
+		if (!bDestroyed) sprite = was;
 	}
+
 }

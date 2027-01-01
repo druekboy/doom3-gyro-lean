@@ -963,6 +963,7 @@ class GleanTearHandler : StaticEventHandler
 	{
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
 		if (mo) DoomPlayer.SwordDraw(mo, e.FracTic);
+		DoomPlayer.FireSet(mo, e.FracTic);
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Draco) {
 			DoomPlayer.DrawHeld(mo, e.FracTic);
 			DoomPlayer.DrawDrop(mo, e.FracTic);
@@ -983,6 +984,7 @@ class GleanTearHandler : StaticEventHandler
 	override void UiTick()
 	{
 		let mo = gamestate == GS_LEVEL ? DoomPlayer(players[consoleplayer].mo) : null;
+		DoomPlayer.FireSet(mo, 0);			// (the sword has just moved, and the next picture is drawn before RenderUnderlay can say so)
 		double sick = mo ? mo.SceneSick() : 0;
 		GleanTear t = mo ? mo.hopTear : null;
 		if (mo && mo.hopScreen) mo.hopScreen.Paint();

@@ -156,6 +156,12 @@ void main()
 		FragColor = plain;
 		return;
 	}
+	// (her fire on your sword: nothing in here changes it, or stands before it. See fire.fp)
+	if (plain.a > 0.948 && plain.a < 0.962)
+	{
+		FragColor = vec4(plain.rgb * (mod(at.y, 2.0) > 0.5 ? 0.95 : 1.0), 1.0);
+		return;
+	}
 	if (radius > 0.0)
 	{
 		// The leak: where this point of the picture is in the world, seen from your feet, in cubes of ten units

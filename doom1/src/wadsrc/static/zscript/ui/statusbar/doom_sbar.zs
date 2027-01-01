@@ -70,8 +70,6 @@ class DoomStatusBar : BaseStatusBar
 		if (!automapactive || viewactive)
 		{
 			DrawHopArrows(TicFrac);
-			let he = DoomPlayer(CPlayer.mo);
-			if (he && he.hopFinal <= 0 && he.UltOn() && he.SwordUp() && he.hopWind <= 0) LadyFire(he, Level.maptime + TicFrac, Level.maptime + TicFrac - he.hopLitTic, he.hopUltOf, DoomPlayer.LIT_AT, DoomPlayer.LitOver(he.hopUltOf));
 			DrawSlide();
 			DrawArcadeCalls(TicFrac);
 			let me_ = DoomPlayer(CPlayer.mo);
@@ -297,31 +295,7 @@ class DoomStatusBar : BaseStatusBar
 	// Draco, over all of your screen: out of her mouth, up, and along the blade from the hilt to the point
 	Vector2 ladyMouth;
 	int ladyMouthTic;
-	private void LadyFire(DoomPlayer me, double now, double t, int n, int begins, int over)
-	{
-		if (t < begins || t > over + 12) return;
-		double high = Screen.GetHeight(), u = high / 200., all = max(3, over - begins - 2), much = 0.85 + 0.06 * n;
-		// (no bar: then she is somewhere down there)
-		Vector2 from = ladyMouthTic >= gametic - 12 ? ladyMouth : (Screen.GetWidth() * 0.06, high * 1.04);
-		for (int j = 0; j < int(all * 6.5); j++)
-		{
-			double born = begins + j / 6.5, life = 9 + 3 * DoomPlayer.Toss(j, 1), age = t - born;
-			if (age < 0 || age >= life) continue;
-			double along = clamp((born - begins) / (all * 0.72), 0, 1), v = clamp(along + (DoomPlayer.Toss(j, 2) - 0.6) * 0.34, 0, 1);
-			Vector2 to;
-			bool there;
-			[to, there] = DoomPlayer.BladeAt(me, v * n, hopFrac);
-			if (!there) to = (Screen.GetWidth() * 0.52, high * 0.5);
-			Vector2 go = to - from, bend = from + (go.x * 0.45, go.y * 0.15);
-			double p = min(1, age / 4.6), after = max(0, age - 4.6);
-			p = p * (1.45 - 0.45 * p);
-			Vector2 a = from + (bend - from) * p, b = bend + (to - bend) * p, at = a + (b - a) * p;
-			double wide = (2.5 + 6 * p) * u;
-			at += ((DoomPlayer.Toss(j, 4) - 0.5) * wide * 2 + after * (DoomPlayer.Toss(j, 6) - 0.4) * 3 * u, (DoomPlayer.Toss(j, 5) - 0.5) * wide * 2 - after * 3.4 * u);
-			// (the colours run up the jet)
-			DoomPlayer.Lick(j, 0.20 + 0.16 * p + 0.64 * age / life, at, (14 + 20 * p) * (0.7 + 0.6 * DoomPlayer.Toss(j, 8)) * much, int(floor(now * 0.5 - p * 7 + DoomPlayer.Toss(j, 9) * 1.6)));
-		}
-	}
+
 
 	// the arrows go down into the gun
 	private void DrawWind(DoomPlayer me, double x0, double now, double frac)
