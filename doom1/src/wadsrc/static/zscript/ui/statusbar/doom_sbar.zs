@@ -73,7 +73,7 @@ class DoomStatusBar : BaseStatusBar
 			DrawSlide();
 			DrawArcadeCalls(TicFrac);
 			let me_ = DoomPlayer(CPlayer.mo);
-			if (me_ && me_.hopScene == DoomPlayer.SCENE_Second) { BeginStatusBar(true); LadyFlight(me_); }
+			if (me_ && (me_.hopScene == DoomPlayer.SCENE_Second || me_.hopScene == DoomPlayer.SCENE_Still)) { BeginStatusBar(true); LadyFlight(me_); }
 		}
 	}
 
@@ -378,7 +378,7 @@ class DoomStatusBar : BaseStatusBar
 			bool full = hopShown == HOP_MOST;
 			int filled = min(me.hopChain, hopShown);
 			// the rhythm is gone: they tremble, harder and harder, before the first one goes
-			bool loose = me.hopGrace > 0 && me.ChainLoose();
+			bool loose = me.hopGrace > 0 && me.ChainLoose() || me.StillShakes();
 			double x = 160 - hopShown * HOP_STEP / 2. + clamp(1 - (now - me.hopGrewTic) / 5, 0, 1) * (full ? 0 : HOP_STEP / 2);
 			bool fading = me.hopFadeOf > 0 && !(me.hopUlt > 0 && me.hopChain >= me.hopHeld);
 			if (fading)
@@ -540,13 +540,13 @@ class DoomStatusBar : BaseStatusBar
 			BeginStatusBar(true);
 			DrawHopArrow(151 + (Level.maptime & 1 ? 1.5 : -1.5), HOP_TOP, 0, 0, 1 - (now - me.hopNoTic) / 14, true);
 		}
-		if (me.hopScene == DoomPlayer.SCENE_Second && hopShown < 1)
+		if ((me.hopScene == DoomPlayer.SCENE_Second || me.hopScene == DoomPlayer.SCENE_Still && me.hopGift >= 0) && hopShown < 1)
 		{
 			// the places for them, burnt in one by one, and then you have to fill them
 			BeginStatusBar(true);
 			for (int i = 0; i < HOP_MOST; i++)
 			{
-				double since = me.hopSceneTic + frac - DoomPlayer.GiftBurn(i), seen = clamp((me.hopSceneTic < DoomPlayer.GIFT_AT ? 0 : DoomPlayer.GiftBurn(5) + 260 - me.hopSceneTic - frac) / 40., 0, 1);
+				double clock = me.GiftClock() + DoomPlayer.GIFT_AT + frac, since = clock - DoomPlayer.GiftBurn(i), seen = clamp((clock < DoomPlayer.GIFT_AT ? 0 : DoomPlayer.GiftBurn(5) + 260 - clock) / 40., 0, 1);
 				if (since < 0 || seen <= 0) continue;
 				double x = 160 - 3 * HOP_STEP + i * HOP_STEP - (i - 2.5), hot = clamp(1 - since / 16, 0, 1), shake = since < 4 ? 2.5 - since * 0.6 : 0;
 				DrawHopArrow(x, HOP_TOP, i, 0, seen, true, 1 + 0.25 * hot * hot, 1 + 0.25 * hot * hot);
@@ -581,7 +581,7 @@ class DoomStatusBar : BaseStatusBar
 	private double ArcadeShown(double frac)
 	{
 		let mo = DoomPlayer(CPlayer.mo);
-		if (!mo || mo.hopArcadeTic <= 0 || mo.InHall() && mo.hopScene != DoomPlayer.SCENE_Back || mo.hopScene == DoomPlayer.SCENE_Rewind) return 0;		// it is stone until the power is yours
+		if (!mo || mo.hopArcadeTic <= 0 || mo.InHall() && mo.hopScene != DoomPlayer.SCENE_Back && mo.hopScene != DoomPlayer.SCENE_Still || mo.hopScene == DoomPlayer.SCENE_Rewind) return 0;		// it is stone until the power is yours
 		double t = (Level.maptime + frac - mo.hopArcadeTic) / 18;
 		return clamp(mo.hopArcade ? t : 1 - t, 0, 1);
 	}

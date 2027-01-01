@@ -160,3 +160,7 @@ brightmap texture "models/wh/litba.png"
 {
 	map "models/wh/glowa.png"
 }
+brightmap texture "models/wh/cut.png"
+{
+	map "models/wh/glowa.png"
+}

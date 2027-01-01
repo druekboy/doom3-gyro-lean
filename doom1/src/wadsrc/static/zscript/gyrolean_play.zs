@@ -558,7 +558,7 @@ extend class DoomPlayer
 			player.cmd.buttons &= ~BT_USE;
 			if (hopScene == SCENE_Hall && hopPlaying && c.glass == WhCab.GLASS_Play) GameStart(c);
 			// they are his now. You step up to it, as always; you press, and it clicks. That is all that happens
-			else if (hopScene != SCENE_Back) GameStart(c, true);
+			else if (hopScene != SCENE_Back && hopScene != SCENE_Still) GameStart(c, true);
 			return;
 		}
 		double steer = clamp(player.cmd.sidemove / 6000. - player.cmd.yaw / 420., -1, 1);
@@ -644,7 +644,7 @@ extend class DoomPlayer
 	GleanGame hopShows[8];
 	private void GameThink()
 	{
-		if (hopPlaying || hopScene == SCENE_Rewind) for (int i = 0; i < 8; i++)
+		if (hopPlaying || hopScene == SCENE_Rewind || hopScene == SCENE_Still && !StillHolds()) for (int i = 0; i < 8; i++)
 		{
 			if (!hopShows[i]) hopShows[i] = GleanGame.Show(i);
 			hopShows[i].Alone();
@@ -659,7 +659,7 @@ extend class DoomPlayer
 			hopCab.Show(WhCab.GLASS_Game);
 		}
 		if (hopCabHis && (health < hopCabHurt || hopCab.glass != WhCab.GLASS_Game)) GameLeave();
-		if (hopScene != SCENE_Hall && !hopCabHis || !InHall() || hopScene == SCENE_Draco || hopScene == SCENE_Back || health <= 0 || !hopLean)
+		if (hopScene != SCENE_Hall && !hopCabHis || !InHall() || hopScene == SCENE_Draco || hopScene == SCENE_Back || hopScene == SCENE_Still || health <= 0 || !hopLean)
 		{
 			GameClear();
 			return;

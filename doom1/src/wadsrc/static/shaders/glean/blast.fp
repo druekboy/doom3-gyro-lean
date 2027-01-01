@@ -336,6 +336,8 @@ void main()
 				float yaw = atan(v.x, -v.y), up = atan(v.z, length(v.xy)), one = floor(yaw * 58.0), two = low ? 0.0 : floor(up * 34.0);
 				left = home * (1.0 + 0.10 * sin(yaw * 5.0 + 1.0)) + 74.0 * pow(hash(vec2(one, two + 7.0)), 2.0) + 20.0 * hash(vec2(floor(yaw * 170.0), two)) - length(v);
 				if (left < 0.0) { FragColor = plain; return; }
+				// (and then something has fallen out of it: that isn't painted)
+				if (home < 125.0 && !low && length(v.xy) < 31.0) { FragColor = plain; return; }
 			}
 			float near_ = flung(p, low, top, thing, tint);
 			if (left < 60.0) near_ = min(near_, near_ - 5.0 + left * 0.10);			// (thinner towards the end of it)

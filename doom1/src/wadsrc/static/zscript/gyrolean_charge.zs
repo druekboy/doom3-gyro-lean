@@ -79,7 +79,7 @@ extend class DoomPlayer
 	{
 		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
 		double worth = hopUltGun is "Fist" ? 35 : min(35, 8 + 0.85 * sqrt(m.SpawnHealth()));
-		UltAdd(worth * (0.4 + 0.1 * hopUltOf) * (hopScene == SCENE_Back ? 1.8 : 1));		// (in there it feeds you)
+		UltAdd(worth * (0.4 + 0.1 * hopUltOf) * (hopScene == SCENE_Back || hopScene == SCENE_Still ? 1.8 : 1));		// (in there it feeds you)
 		if (Level.maptime - hopFeedTic > 3) A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 1.2);
 		hopFeedTic = Level.maptime;
 	}
@@ -132,6 +132,7 @@ extend class DoomPlayer
 		int kind = UltKind(w);
 		hopSpent = n;
 		hopSpentTic = Level.maptime;
+		StillSpent();
 		if (kind == ULT_Time)
 		{
 			hopUlt = ULT_ARROW * n;
@@ -202,6 +203,7 @@ extend class DoomPlayer
 		KickLock();
 		Super.PlayerThink();
 		KickUnlock();
+		if (hopScene == SCENE_Still) StillOver();
 		FireBufferDone();
 		MeleeThink();
 		BeamThink();

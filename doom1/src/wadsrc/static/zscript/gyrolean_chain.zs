@@ -208,7 +208,9 @@ class GleanChainHandler : StaticEventHandler
 		// before it, after it, and when it is taken away from you
 		double hush = mo ? mo.Hush(1) : 0, hang = mo && mo.hopHangOf > 0 ? clamp(1.7 * mo.hopHang / mo.hopHangOf, 0, 1) : 0, stage = mo ? mo.TubeStage(0) : -1;
 		double dreams = mo ? mo.DreamHush() : 0;
-		double dim = max(0.55 * hush, 0.24 * hang, stage >= 4 ? 0.52 : 0, 0.42 * dreams), grey = max(0.9 * hush, 0.5 * hang, stage >= 4 ? 0.7 : 0, 0.6 * dreams);
+		double still = mo ? mo.StillHush() : 0;			// (pale, but not dark: nobody is in a hurry in there)
+		if (still > 0) dreams *= 0.45;
+		double dim = max(0.55 * hush, 0.24 * hang, stage >= 4 ? 0.52 : 0, 0.42 * dreams, 0.16 * still), grey = max(0.9 * hush, 0.5 * hang, stage >= 4 ? 0.7 : 0, 0.6 * dreams, 0.62 * still);
 		PPShader.SetEnabled("gleanhush", dim > 0.005 && !automapactive);
 		if (dim > 0.005)
 		{

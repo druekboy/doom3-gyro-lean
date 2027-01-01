@@ -67,7 +67,7 @@ extend class DoomPlayer
 	clearscope double BackLight(double frac) const
 	{
 		double t = hopSceneTic + frac;
-		if (hopScene == SCENE_Draco) return hopFlash * hopFlash;
+		if (hopScene == SCENE_Draco || hopScene == SCENE_Still) return hopFlash * hopFlash;
 		if (hopScene == SCENE_Rewind)
 		{
 			if (hopBackOut) return t < BACK_RISE + 14 ? 1 - (t - BACK_RISE) / 14 : t > BACK_RISE + BACK_OUT - 8 ? min(1, (t - BACK_RISE - BACK_OUT + 8) / 10) : 0;

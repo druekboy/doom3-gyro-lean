@@ -28,6 +28,7 @@ extend class DoomPlayer
 	// With arrows behind it, it also stops whatever way you had forward.
 	void Kick(double back, double up, int arrows = 0)
 	{
+		if (StillHolds()) return;			// (that, too, would have to wait)
 		Vector2 way = AngleToVector(angle);
 		hopBoost = 12;
 		if (arrows > 0)

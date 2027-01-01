@@ -375,8 +375,8 @@ class ArcadeSkin : Thinker
 			return;
 		}
 		if (Level.isFrozen()) return;
-		age++;
 		let mo = DoomPlayer(players[consoleplayer].mo);
+		if (!mo || !mo.StillHolds()) age++;
 		bool world = mo && mo.hopArcade;
 		// the wave has come back past it, or it has left the leak
 		if ((masked || gone) && (glean_leak ? !mo || !mo.InLeak(who, 20) : !world && (!mo || Level.maptime - mo.hopArcadeTic > far / 110.)))

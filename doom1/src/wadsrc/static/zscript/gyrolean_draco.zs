@@ -978,7 +978,7 @@ extend class DoomPlayer
 		if (left < 0)
 		{
 			if (hopHall.spirit) hopHall.spirit.Destroy();
-			RewindStart();
+			StillStart();
 		}
 	}
 
@@ -1155,7 +1155,7 @@ class GleanPanes ui
 			else if (g) GleanGameShow.Draw(g, mo.hopGame, mo.hopHigh[mo.hopGame.title]);
 		}
 		Hall(mo);
-		Plays(mo, mo.hopPlaying || mo.Visited() || mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopScene == DoomPlayer.SCENE_Back);
+		Plays(mo, mo.hopPlaying || mo.Visited() || mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopScene == DoomPlayer.SCENE_Back || mo.hopScene == DoomPlayer.SCENE_Still);
 		if (mo.hopHall && mo.hopHall.big && mo.hopHall.big.frame < 2) Big(mo);
 		Draco(mo);
 	}

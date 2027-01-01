@@ -24,7 +24,8 @@ extend class DoomPlayer
 		SCENE_Rewind,		// and how you get there (gyrolean_rewind.zs)
 		SCENE_Hall,			// the warehouse, the first time
 		SCENE_Again,		// ... and after every death
-		SCENE_Back			// and once more, with everything you can do (gyrolean_return.zs)
+		SCENE_Back,			// and once more, with everything you can do (gyrolean_return.zs)
+		SCENE_Still			// three coins are in: time stands still, and then you fight (gyrolean_still.zs)
 	}
 	int hopScene, hopSceneTic;
 	Line hopSceneLine;
@@ -112,7 +113,7 @@ extend class DoomPlayer
 	// Doom's marine: he walks, he shoots, and he opens doors
 	clearscope bool Plain() const
 	{
-		return hopScene != SCENE_None && hopScene != SCENE_Second && hopScene != SCENE_Back;
+		return hopScene != SCENE_None && hopScene != SCENE_Second && hopScene != SCENE_Back && hopScene != SCENE_Still;
 	}
 
 	// all that happens now is the machine's doing, and it has every colour
@@ -129,6 +130,7 @@ extend class DoomPlayer
 			GleanBuilder.Get().Moves(self);
 			return;
 		}
+		if (hopScene == SCENE_Still) { StillButtons(); return; }
 		if (!Plain()) return;
 		if (InHall() && hopScene != SCENE_Draco) GameButtons();
 		if (hopScene == SCENE_Draco) CoinButtons();
@@ -198,7 +200,7 @@ extend class DoomPlayer
 		SlowThink();
 		if (hopScene == SCENE_Second) SecondThink();
 		DreamThink();
-		SayThink();
+		if (!(hopScene == SCENE_Still && hopStillPart == STILL_Freeze)) SayThink();		// (he has been stopped in the middle of a word)
 		if (health <= 0) return;
 		switch (hopScene)
 		{
@@ -307,6 +309,9 @@ extend class DoomPlayer
 			break;
 		case SCENE_Back:
 			BackThink();
+			break;
+		case SCENE_Still:
+			StillThink();
 			break;
 		}
 	}

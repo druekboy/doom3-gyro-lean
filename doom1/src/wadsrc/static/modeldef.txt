@@ -1323,3 +1323,22 @@ Model "WhTube" {
  FrameIndex WSTG B 0 0
 }
 // the sign, end
+Model "WhHalf" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "half.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WHLF A 0 0
+}
+
+Model "WhHalfGlass" {
+ Path "models/wh"
+ Scale 1 1 1
+ AngleOffset 180
+ Model 0 "halfcur.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex WCUR A 0 0
+}

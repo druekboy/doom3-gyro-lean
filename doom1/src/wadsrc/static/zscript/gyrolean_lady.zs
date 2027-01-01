@@ -17,18 +17,19 @@ extend class DoomStatusBar
 	const LADY_HARD = 36;			// so long after she has come home it takes her
 	const LADY_STONE = 92;			// ... and then it has her
 	double ladyFrac;
+	bool ladyGiven;
 
 	// is it her, or still the thing that lay on her?
 	private bool Lady(DoomPlayer mo)
 	{
-		return mo && !mo.Plain() && (mo.hopScene != DoomPlayer.SCENE_Second || mo.hopSceneTic >= DoomPlayer.GIFT_AT);
+		return mo && !mo.Plain() && mo.GiftClock() >= 0;
 	}
 
 	private void LadySound(Sound what, double loud, double high = 1) { CPlayer.mo.A_StartSound(what, CHAN_AUTO, CHANF_DEFAULT, loud, ATTN_NONE, high); }
 
 	private void LadyTick(DoomPlayer mo, int chain)
 	{
-		int gift = mo.hopScene == DoomPlayer.SCENE_Second ? mo.hopSceneTic - DoomPlayer.GIFT_AT : 9999;
+		int gift = mo.GiftClock();
 		if (ladyLoud > 0) ladyLoud--;
 		if (ladyFlinch > 0) ladyFlinch--;
 		if (CPlayer.health < ladyHealth) ladyFlinch = 9;
@@ -69,6 +70,16 @@ extend class DoomStatusBar
 			ladyHome = 99;
 			return;
 		}
+		// (in there she has never lain down: she is out, and looks at you)
+		if (mo.hopScene == DoomPlayer.SCENE_Still && mo.hopGift >= DoomPlayer.GIFT_LIES && !ladyGiven)
+		{
+			ladyGiven = true;
+			ladyAt = LADY_FIFTH;
+			ladyOut = ladyWhole = 60;
+			ladyHome = 0;
+			return;
+		}
+		if (mo.hopScene != DoomPlayer.SCENE_Still) ladyGiven = false;
 		ladyChain = chain;
 		// Where she is going: always to something that lies ahead of her. With fewer arrows she stays where she is; without any she goes home,
 		// and the way home is the rest of the round
@@ -122,6 +133,9 @@ extend class DoomStatusBar
 	{
 		int t = Level.maptime;
 		if (ladyAt != LADY_FIFTH) return LadyHalf(0, LadyWhere(chain), ladyOut > 0);
+		// it shuts, and behind it is where she has come from. She turns her head, once; then she is with you again
+		int shuts = mo.hopHole == 3 && mo.hopScene == DoomPlayer.SCENE_Second ? mo.hopHoleTic : 0;
+		if (shuts > 14 && shuts < 176) return LadyArt(shuts < 20 ? "GHLT2" : shuts < 26 ? "GHLT1" : shuts > 170 ? "GHLT2" : shuts > 164 ? "GHLT1" : "GHG5" .. t / 12 % 4);
 		if (ladyWhole == 0 && !mo.hopArcade) return LadyArt("GHG5" .. t / 12 % 4);
 		// she turns to you, and then she looks at you, and waits. She knows that you will
 		if (ladyWhole > 0 && ladyWhole < 24) return LadyArt("GHLT" .. clamp((ladyWhole - 4) / 5, 0, 3));
@@ -204,7 +218,7 @@ extend class DoomStatusBar
 
 	private void LadyBar(DoomPlayer mo, double left, double right, double shown)
 	{
-		int chain = hopShown, gift = mo.hopScene == DoomPlayer.SCENE_Second ? mo.hopSceneTic - DoomPlayer.GIFT_AT : 9999;
+		int chain = hopShown, gift = mo.GiftClock();
 		double jx = 0, jy = 0, now = Level.maptime + hopFrac;
 		if (ladyFlinch > 0) { jx = (Level.maptime & 1 ? 1 : -1) * ladyFlinch * 0.25; jy = ladyFlinch * 0.22; }
 		else if (ladyOut > 0 && CPlayer.health > 0 && CPlayer.health <= 25 && Level.maptime % 34 < 6) jx = Level.maptime & 1 ? 0.7 : -0.7;		// she feels it, too
@@ -400,7 +414,7 @@ extend class DoomStatusBar
 	// Golden, from the left, across the places of your arrows, round, and down: a picture for every tic, as wide as the screen
 	private void LadyFlight(DoomPlayer mo)
 	{
-		double t = mo.hopSceneTic + hopFrac - DoomPlayer.GIFT_AT;
+		double t = mo.GiftClock() + hopFrac;
 		if (t < 0 || t > DoomPlayer.GIFT_LIES + 40) return;
 		double rx, ry, unit, uh;
 		[rx, ry, unit, uh] = StatusbarToRealCoords(0, 0, 320, 200);

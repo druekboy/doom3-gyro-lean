@@ -8,6 +8,54 @@ class WhHeap : Thinker
 	Vector3 on, off;				// where it stood; where it ends up
 	double onWay, onLean, offWay, offTip, offLean, spin;
 	int flies, late, long_;
+	int slides;						// it goes down the hall, after you
+	double fast, turns;
+	static WhHeap Loose(WhCab c)
+	{
+		let h = new("WhHeap");
+		h.c = c;
+		h.turn = -1;
+		h.on = h.off = c.pos;
+		return h;
+	}
+	void Slide(int wait)
+	{
+		if (!c) return;
+		slides = 1;
+		late = wait;
+		flies = 0;
+		fast = 0.6;
+		turns = frandom[HallFx](-1, 1);
+		c.bSolid = false;
+	}
+	// first it only creeps. Then it turns over, and then there is no holding it
+	private void GoesDown()
+	{
+		if (late > 0)
+		{
+			if (--late == 0 && random[HallFx](0, 2) == 0) c.A_StartSound("glean/drag", CHAN_AUTO, CHANF_DEFAULT, 0.7, 0.4, frandom[HallFx](0.8, 1.1));
+			return;
+		}
+		slides++;
+		fast = min(38, fast * 1.045 + 0.10);
+		Vector2 to = c.pos.x > 2290 ? (2160., on.y * 0.12) - c.pos.xy : (-100., (on.y * 0.12 - c.pos.y) * 0.3);
+		double over = clamp((slides - 24) / 30., 0, 1);
+		Vector2 at = c.pos.xy + to.Unit() * fast;
+		// (close past you, never through you)
+		let mo = players[consoleplayer].mo;
+		if (mo)
+		{
+			Vector2 away = at - mo.pos.xy;
+			double far = away.Length();
+			if (far < 92 && far > 1) at += away / far * min(92 - far, fast + 14);
+		}
+		c.SetOrigin((at, 17 * over + abs(sin(slides * 13 + on.x)) * 16 * over), true);
+		c.A_SetAngle(c.angle + turns * 0.35 * fast, SPF_INTERPOLATE);
+		c.A_SetRoll(c.roll + (1.2 + turns) * 0.42 * fast * over, SPF_INTERPOLATE);
+		c.A_SetPitch(c.pitch + turns * 0.25 * fast * over, SPF_INTERPOLATE);
+		if (over >= 1 && random[HallFx](0, 50) == 0) c.A_StartSound("glean/topple", CHAN_AUTO, CHANF_DEFAULT, 0.5, 0.6, frandom[HallFx](0.8, 1.2));
+		if (c.pos.x < -1300) slides = 0;
+	}
 
 	private void Pose(double way, double tip, double lean, bool smooth)
 	{
@@ -49,8 +97,9 @@ class WhHeap : Thinker
 
 	override void Tick()
 	{
-		if (flies <= 0 || Level.isFrozen()) return;
+		if (flies <= 0 && slides <= 0 || Level.isFrozen()) return;
 		if (!c) { Destroy(); return; }
+		if (slides > 0) { GoesDown(); return; }
 		if (late > 0) { late--; return; }
 		int t = flies++;
 		double k = clamp(t / double(long_), 0, 1), up = 4 * k * (1 - k) * (24 + (off.xy - on.xy).Length() * 0.24);

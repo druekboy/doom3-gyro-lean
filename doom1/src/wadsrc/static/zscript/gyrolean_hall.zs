@@ -1027,7 +1027,7 @@ extend class DoomPlayer
 	double hopSteps;
 	Vector3 hopStepAt;
 
-	clearscope bool InHall() const { return hopScene == SCENE_Swarm || hopScene == SCENE_Draco || hopScene == SCENE_Hall || hopScene == SCENE_Again || hopScene == SCENE_Back; }
+	clearscope bool InHall() const { return hopScene == SCENE_Swarm || hopScene == SCENE_Draco || hopScene == SCENE_Hall || hopScene == SCENE_Again || hopScene == SCENE_Back || hopScene == SCENE_Still; }
 
 	void Pane(int what, int n = 0)
 	{
@@ -1420,7 +1420,7 @@ extend class DoomPlayer
 		GleanArcade.Blast(m.pos + (0, 0, m.default.height * 0.5), size * 0.8, int(16 * size), random[Hall](0, 5));
 		m.A_StartSound(String.Format("glean/burst%d", random[Hall](1, 4)), CHAN_AUTO, CHANF_DEFAULT, 0.7, 0.8);
 		if (k) k.gone = true;
-		if (hopScene == SCENE_Back) BackKilled(m);
+		if (hopScene == SCENE_Back || hopScene == SCENE_Still) BackKilled(m);
 	}
 
 	private void HallCyber()
@@ -1490,7 +1490,7 @@ extend class DoomPlayer
 	bool hopReturn;				// just loaded
 	private void HallDead()
 	{
-		if (!InHall() || hopScene == SCENE_Back) return;
+		if (!InHall() || hopScene == SCENE_Back || hopScene == SCENE_Still) return;
 		int t = hopDeadTic++;
 		VisitThink(t);
 		if (t == 0)
@@ -1515,7 +1515,7 @@ extend class DoomPlayer
 	void HallBack()
 	{
 		int deaths = Memory() / 1000;
-		if (!InHall() || hopScene == SCENE_Back || health <= 0 || deaths < hopTries) return;
+		if (!InHall() || hopScene == SCENE_Back || hopScene == SCENE_Still || health <= 0 || deaths < hopTries) return;
 		hopTries = deaths + 1;
 		hopFound = max(hopFound, Memory() / 10 % 100);
 		hopMet = hopMet || Memory() % 10;

@@ -33,11 +33,11 @@ class Ray:
         if run is not None and s.n > 700:
             for m in range(max(1, s.n//1500)):          # photons
                 k = int(((run+m/max(1, s.n//1500)+s.t[0]*3.7) % 1)*(s.n-1)); splat(hot, s.p[k:k+1], V(20*s.b*s.f[k])); t = np.arange(max(0, k-140), k); splat(hot, s.p[t], np.linspace(0, .42, len(t))*s.b*s.f[k])
-# a sign for a boot, no picture of one: you see it from the corner of your eye, and you know
-OUT = [(62, 26), (108, 26), (108, 92), (146, 108), (170, 134), (170, 164), (62, 164)]
-o = curve([(62, 26), (108, 26), (108, 78), (112, 94), (128, 102), (152, 110), (168, 128), (170, 164), (62, 164)], True, (0, 1, 7, 8)); R = [Ray(o, 0, .74, 1.7)]
-R += [Ray(curve([(62, 146), (170, 146)]), .58, .84, 1.1)]
-R += [Ray(curve([(46, y), (46-n, y)]), .78+.05*k, .92+.04*k, 1.25, .5) for k, (y, n) in enumerate(((62, 30), (95, 38), (128, 30)))]          # and it has just come
+# what it leaves on a door: the print of his sole. Her line comes down from above (gyrolean_still.zs draws the way to it), runs round it once, and
+# then the treads are there. OUT is what flies apart when he has done it (the same points are in gyrolean_thought.zs)
+OUT = [(84, 20), (64, 27), (55, 52), (57, 78), (67, 100), (70, 116), (114, 116), (118, 100), (126, 74), (126, 48), (115, 27), (99, 19), (84, 20)]; HEEL = [(69, 127), (115, 127), (117, 154), (110, 173), (93, 178), (76, 173), (68, 152), (69, 127)]
+R = [Ray(curve(OUT), 0, .50, 1.55), Ray(curve(HEEL, corners=(0, 1, 7)), .46, .74, 1.45)]
+R += [Ray(curve([(91.5-w, y+6), (91.5, y-4), (91.5+w, y+6)], corners=(0, 1, 2)), .62+.045*k, .74+.045*k, 1.0) for k, (y, w) in enumerate(((39, 22), (55, 29), (71, 29), (87, 24), (102, 18), (141, 16), (158, 15)))]
 def frame(now, run=None):
     thin = np.zeros((N, N)); hot = np.zeros((N, N)); [r.draw(thin, hot, now, run) for r in R]; g = thin+hot
     return 1-np.exp(-(1.9*gaussian_filter(thin, .55)+.9*gaussian_filter(hot, .6)+1.6*gaussian_filter(g, 2.2)+1.9*gaussian_filter(g, 6.)))

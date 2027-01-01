@@ -596,3 +596,15 @@ glean/slotpush "sounds/glean/slotpush.wav"
 glean/slotroll "sounds/glean/slotroll.flac"
 glean/lightdraws "sounds/glean/lightdraws.ogg"
 glean/lightlets "sounds/glean/lightlets.ogg"
+
+// time stands still (doom1/tools/make_still.py)
+glean/draco "sounds/glean/draco.ogg"
+glean/timestops "sounds/glean/timestops.ogg"
+glean/timegoes "sounds/glean/timegoes.ogg"
+glean/hangs1 "sounds/glean/hangs1.ogg"
+glean/hangs2 "sounds/glean/hangs2.ogg"
+glean/hangs3 "sounds/glean/hangs3.ogg"
+$random glean/hangs { glean/hangs1 glean/hangs2 glean/hangs3 }
+$limit glean/hangs 4
+glean/tilts "sounds/glean/tilts.ogg"
+glean/arrowswake "sounds/glean/arrowswake.ogg"

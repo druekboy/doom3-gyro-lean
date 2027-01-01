@@ -334,6 +334,7 @@ extend class DoomPlayer
 
 	void Strike(Actor m, double way, double force)
 	{
+		if (StillStrike(m, way, force)) return;
 		if (hopStruck.Find(m) != hopStruck.Size()) return;
 		hopStruck.Push(m);
 		A_StartSound("glean/thud", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NORM, frandom[Kick](0.92, 1.08));
@@ -355,6 +356,7 @@ extend class DoomPlayer
 
 	void MeleeHit(double reach, double wide, double force)
 	{
+		StillKick(reach);
 		Array<Actor> who;
 		let it = BlockThingsIterator.Create(self, reach + 80);
 		while (it.Next())

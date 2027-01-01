@@ -80,6 +80,7 @@ extend class DoomPlayer
 			hopDoorSign.A_StartSound("glean/lightdraws", CHAN_AUTO, CHANF_DEFAULT, 0.8, 0.5);
 			BarrelSet();
 		}
+		if (hopDream == DREAM_Door && hopDoorSign) EyeThread(hopDoorSign.pos + (-1, 0, 72 * 0.115), clamp((hopDreamTic - 12) / 16., 0, 1));
 		if (pos.x < DOOR_X + 40 && s.ceilingplane.ZAtPoint((DOOR_X + 8, DOOR_Y)) - s.floorplane.ZAtPoint((DOOR_X + 8, DOOR_Y)) < 14) return;
 		hopDoorStep = 2;
 		DreamEnd(DREAM_Door, true);
@@ -227,9 +228,10 @@ extend class DoomPlayer
 	const HOME_FROM = 34;
 	const HOME_TAKES = 78.;
 	const HOME_FAR = 560.;
+	const HOME_STAYS = 118.;		// that near to where it was there will always be some of it
 	clearscope double PaintHome() const
 	{
-		return hopHole != 3 ? 9999 : HOME_FAR * (1 - clamp((hopHoleTic - HOME_FROM) / HOME_TAKES, 0, 1) ** 1.5);
+		return hopHole != 3 ? 9999 : HOME_STAYS + (HOME_FAR - HOME_STAYS) * (1 - clamp((hopHoleTic - HOME_FROM) / HOME_TAKES, 0, 1) ** 1.5);
 	}
 	private void PaintLets()
 	{
@@ -298,6 +300,8 @@ extend class DoomPlayer
 			A_QuakeEx(4, 4, 5, 18, 0, 64, "", QF_SCALEDOWN);
 			hopTear.Destroy();
 			TapeClear();
+			// not everything was through. One of them stood in it
+			WhHalf.Falls((3008, -4222, floorz + 46), (3012, -4226, floorz + 13), 262);
 		}
 	}
 
@@ -317,6 +321,9 @@ extend class DoomPlayer
 		}
 		hopHole = 3;
 		hopHoleTic = 0;
+		// you have come flying, and she hasn't gone back to sleep
+		hopChain = hopHeld = HOP_MOST;
+		hopKeep = 260;
 		SetOrigin((3008, -4330, 0), false);
 		SetZ(floorz);
 		ClearInterpolation();
@@ -359,6 +366,7 @@ extend class DoomPlayer
 	const BACK_BETWEEN = 7;			// ... and with him, after each third that he has lost
 	enum EBack { BACK_Runs, BACK_Swarm, BACK_Dark, BACK_Dragon, BACK_Won }
 	int hopBack, hopBackTic, hopBackNext, hopBackKills, hopBackSaid, hopBackAdds, hopBackFall, hopBackFalls;
+	int hopBackSafe;				// nothing hurts you before that
 	bool hopBackUlt;				// she has told you
 	GleanSerpent hopDragon;
 
@@ -558,7 +566,7 @@ extend class DoomPlayer
 		let it = ThinkerIterator.Create("GleanSwarmed", STAT_INVENTORY);
 		Inventory m;
 		Array<Actor> gone;
-		while (m = Inventory(it.Next())) if (m.owner && m.owner.health > 0) gone.Push(m.owner);
+		while (m = Inventory(it.Next())) if (m.owner && m.owner.health > 0 && !(hopScene == SCENE_Still && m.owner == hopBig)) gone.Push(m.owner);
 		let ti = ThinkerIterator.Create("GleanCrawler");
 		Actor c;
 		while (c = Actor(ti.Next())) gone.Push(c);
@@ -634,7 +642,8 @@ extend class DoomPlayer
 	const FALL_LONG = 84;
 	int BackHurt(int damage)
 	{
-		if (hopBackFall > 0 || hopBack == BACK_Won || hopBack == BACK_Dark) return 0;
+		if (hopBackFall > 0 || Level.maptime < hopBackSafe || hopBack == BACK_Won || hopBack == BACK_Dark) return 0;
+		if (hopScene == SCENE_Still) damage = min(damage, 65);		// (one rocket isn't the end)
 		if (damage < health) return damage;
 		hopBackFall = 1;
 		hopBackFalls++;
@@ -649,7 +658,8 @@ extend class DoomPlayer
 		player.vel = (0, 0);
 		if (t == 2)
 		{
-			RewindHold();
+			if (hopScene == SCENE_Still) StillHold();
+			else RewindHold();
 			ChainBreak();
 			A_StartSound("glean/unplug", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE);
 			A_StartSound("glean/starlight", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE);
@@ -662,6 +672,7 @@ extend class DoomPlayer
 			// the step you are in begins again
 			A_SetBlend(0xffe0a0, 0.9, 26);
 			A_StartSound("glean/reborn", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE, 1.2);
+			if (hopScene == SCENE_Still) StillFree();
 			BackGone();
 			player.health = health = 100;
 			Arms();
@@ -671,6 +682,19 @@ extend class DoomPlayer
 			ClearInterpolation();
 			angle = 0;
 			hopBackNext = hopBackTic + 40;
+			if (hopScene == SCENE_Still)
+			{
+				// (you see him before he sees you)
+				hopBackSafe = Level.maptime + 80;
+				if (hopBig && hopBig.health > 0 && hopStillStep >= 4)
+				{
+					hopBig.SetOrigin((GleanHall.GAP_X + 128, GleanHall.GAP_Y - 8, 0), false);
+					hopBig.vel = (0, 0, 0);
+					hopBig.angle = hopBig.AngleTo(self);
+					if (hopBig.SeeState) hopBig.SetState(hopBig.SeeState);
+				}
+				if (hopBig) angle = AngleTo(hopBig);
+			}
 		}
 		if (t < FALL_LONG) return;
 		hopBackFall = 0;

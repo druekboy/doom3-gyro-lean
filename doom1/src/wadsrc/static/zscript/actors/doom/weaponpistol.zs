@@ -112,6 +112,8 @@ extend class StateProvider
 
 		FTranslatedLineTarget t;
 		if (arrows > 0) pufftype = "ArcadeBulletPuff";
+		let still = DoomPlayer(self);
+		if (still && still.StillPellet(ang, pitch, damage, arrows, pufftype)) return;		// (it hangs there: gyrolean_still.zs)
 		LineAttack(ang, PLAYERMISSILERANGE, pitch, damage, 'Hitscan', pufftype, 0, t);
 		if (arrows > 0)
 		{

@@ -5,7 +5,7 @@
 
 extend class DoomPlayer
 {
-	enum EDream { DREAM_None, DREAM_Hop, DREAM_Door, DREAM_Barrel, DREAM_Hole, DREAM_Ult }
+	enum EDream { DREAM_None, DREAM_Hop, DREAM_Door, DREAM_Barrel, DREAM_Hole, DREAM_Ult, DREAM_Duck, DREAM_Jump, DREAM_Kick }
 	int hopDream, hopDreamTic, hopDreamGone;	// what she shows you, since when; tics that it has been going, 0 = it stays
 	bool hopDreamGood;
 
@@ -19,6 +19,9 @@ extend class DoomPlayer
 		case DREAM_Barrel: return "Everything can fly.";
 		case DREAM_Hole: return "He remembers you. So do I.";
 		case DREAM_Ult: return "All six. Now let me out.";
+		case DREAM_Duck: return "Bend, and let it pass.";
+		case DREAM_Jump: return "What has fallen can't hold you.";
+		case DREAM_Kick: return "Nothing in your way is stronger than you.";
 		}
 		return "";
 	}
@@ -28,7 +31,9 @@ extend class DoomPlayer
 		switch (what)
 		{
 		case DREAM_Hop: return "+jump", "+crouch";
-		case DREAM_Door: case DREAM_Barrel: return "+user2", "";
+		case DREAM_Duck: return "+crouch", "";
+		case DREAM_Jump: return "+jump", "";
+		case DREAM_Kick: case DREAM_Door: case DREAM_Barrel: return "+user2", "";
 		case DREAM_Ult: return "+user1", "";
 		}
 		return "", "";
@@ -132,6 +137,76 @@ struct GleanDreamer ui
 		Leg(c, t - DoomPlayer.DREAM_PRESS);
 	}
 
+	// ---- the long way between the machines, as you see it. eyes: how high they are (1 = as always)
+	private static void Aisle(Canvas c, double eyes, double ahead)
+	{
+		c.Clear(0, 0, 168, 98, 0xff0c0602);
+		double mid = 46;
+		// floor and walls, in slices that come towards you
+		for (int i = 9; i >= 0; i--)
+		{
+			double z = i + 1 - ahead % 1., w = 128 / z, low = mid + 62 * eyes / z, high = mid - 96 / z;
+			int l = int(clamp(210 - z * 21, 12, 200));
+			for (int s = -1; s <= 1; s += 2)
+			{
+				double x = 84 + s * w, zn = max(z - 0.86, 0.12), xn = 84 + s * 128 / zn, x0 = min(x, xn), x1 = max(x, xn);
+				int hue = (i + int(ahead)) % 3;
+				c.Clear(int(x0), int(max(0, high)), int(x1), int(min(98, mid + 62 * eyes / z)), Color(255, l * (hue == 1 ? 7 : 5) / 9, l * 4 / 9, l / 5));
+				c.Clear(int(x0), int(max(0, mid - 34 / z)), int(x1), int(mid - 8 / z), Color(255, l, l * 7 / 9, l * 3 / 9));
+			}
+			c.Clear(0, int(low), 168, int(low) + 1, Color(255, l / 2, l / 3, l / 8));
+		}
+	}
+	private static void Box_(Canvas c, double x, double y, double w, double h, int hue) { c.Clear(int(x), int(y), int(x + w), int(y + h), 0xff000000 | hue); }
+	// a machine, standing: from its front
+	private static void Cabinet(Canvas c, double x, double low, double k, int hue)
+	{
+		Box_(c, x - 20 * k, low - 84 * k, 40 * k, 84 * k, 0x3a2208);
+		Box_(c, x - 18 * k, low - 82 * k, 36 * k, 13 * k, hue);
+		Box_(c, x - 16 * k, low - 64 * k, 32 * k, 26 * k, 0x120802);
+		Box_(c, x - 13 * k, low - 61 * k, 26 * k, 20 * k, 0x6a4010);
+		Box_(c, x - 20 * k, low - 36 * k, 40 * k, 6 * k, 0x8a5a18);
+		Box_(c, x - 8 * k, low - 24 * k, 16 * k, 14 * k, 0x1c0e04);
+	}
+	private static void DuckScene(Canvas c, int t)
+	{
+		// they come, you go down, they go over you
+		double down = clamp((t - DoomPlayer.DREAM_PRESS) / 7., 0, 1) * clamp((74 - t) / 7., 0, 1), eyes = 1 - 0.48 * down, far = max(0.12, 3.4 - t * 0.058);
+		Aisle(c, eyes, t * 0.02);
+		if (far > 0.14) for (int i = -2; i <= 2; i++)
+		{
+			double s = 15 / far, x = 84 + i * 30 / far, y = 46 - (eyes < 0.9 ? 1 : 0) * 4 / far - (1 - eyes) * 46 / far;
+			Pic(c, "GNES1", x - s, y - s, s * 2, s * 2, 0xffd080, 1, true);
+			Box_(c, x - s * 0.34, y - s * 0.34, s * 0.68, s * 0.68, 0xffe8b0);
+		}
+	}
+	private static void JumpScene(Canvas c, int t)
+	{
+		double up = sin(180 * clamp((t - DoomPlayer.DREAM_PRESS) / 26., 0, 1)), far = max(0.10, 2.7 - t * 0.045), eyes = 1 + 0.75 * up;
+		Aisle(c, eyes, t * 0.03);
+		// one of them, on its side
+		double low = 46 + 62 * eyes / far, h = 34 / far, w = 76 / far;
+		if (far > 0.35)
+		{
+			Box_(c, 84 - w, low - h, 2 * w, h, 0x4a2c0a);
+			Box_(c, 84 - w, low - h, 2 * w, max(1, h * 0.14), 0xffc860);
+			Box_(c, 84 - w * 0.62, low - h * 0.74, w * 0.5, h * 0.52, 0x140a02);
+			Box_(c, 84 + w * 0.5, low - h * 0.80, w * 0.34, h * 0.62, 0xa06818);
+		}
+	}
+	private static void KickScene(Canvas c, int t)
+	{
+		double go = clamp((t - 38) / 16., 0, 1), near_ = t < 30 ? 0.62 + 0.30 * (t / 30.) ** 1.4 : 0.92, shake = t >= 37 && t < 41 ? (t & 1 ? 2.5 : -2.5) : 0, k = near_ * (1 - 0.72 * go);
+		Aisle(c, 1, t < 30 ? t * 0.02 : 0.6);
+		if (go < 1) Cabinet(c, 84 + shake + 20 * go, 92 - 34 * go - 30 * sin(180 * go), k, 0xe09a30);
+		if (t >= 38 && t < 46) for (int i = 0; i < 9; i++)
+		{
+			double a = i * 40 + 13, d = (t - 37) * (3 + i % 3);
+			Pic(c, "GNES0", 84 + cos(a) * d - 4, 52 + sin(a) * d * 0.7 - 4, 9, 9, 0xffffff, 1 - (t - 38) / 8., true);
+		}
+		Leg(c, t - DoomPlayer.DREAM_PRESS);
+	}
+
 	private static void BarrelScene(Canvas c, int t)
 	{
 		Room(c, 46, "STARTAN3", "FLOOR4_8");
@@ -209,6 +284,9 @@ struct GleanDreamer ui
 		case DoomPlayer.DREAM_Barrel: BarrelScene(c, t); break;
 		case DoomPlayer.DREAM_Hole: HoleScene(c, t); break;
 		case DoomPlayer.DREAM_Ult: UltScene(c, t); break;
+		case DoomPlayer.DREAM_Duck: DuckScene(c, t); break;
+		case DoomPlayer.DREAM_Jump: JumpScene(c, t); break;
+		case DoomPlayer.DREAM_Kick: KickScene(c, t); break;
 		case DoomPlayer.DREAM_Hop:
 			c.Clear(0, 0, 168, 98, 0xff000000);
 			if (mo.hopGhost)
@@ -499,14 +577,15 @@ class GleanSign : Actor
 	// the line lets go of all of it
 	void Bursts()
 	{
-		// (the boot, in dots of 192: thread.py, OUT)
-		static const double bx[] = { 62, 108, 108, 112, 128, 152, 168, 170, 62, 62 };
-		static const double by[] = { 26, 26, 78, 94, 102, 110, 128, 164, 164, 26 };
+		// (the print, in dots of 192: thread.py, OUT and HEEL; two numbers that are the same begin anew)
+		static const double bx[] = { 84, 64, 55, 57, 67, 70, 114, 118, 126, 126, 115, 99, 84, -1, 69, 115, 117, 110, 93, 76, 68, 69, -1, 69, 91, 113, -1, 62, 91, 120, -1, 67, 91, 115, -1, 75, 91, 107 };
+		static const double by[] = { 20, 27, 52, 78, 100, 116, 116, 100, 74, 48, 27, 19, 20, -1, 127, 127, 154, 173, 178, 173, 152, 127, -1, 45, 35, 45, -1, 77, 67, 77, -1, 93, 83, 93, -1, 149, 138, 149 };
 		Vector2 aside = AngleToVector(angle + 90), out_ = AngleToVector(angle + 180);
 		double k = scale.x * 224 / 192;
-		for (int i = 0; i < 9; i++)
+		for (int i = 0; i < 37; i++)
 		{
-			int many = int((bx[i + 1] - bx[i], by[i + 1] - by[i]).Length() * 1.5) + 2;
+			if (bx[i] < 0 || bx[i + 1] < 0) continue;
+			int many = int((bx[i + 1] - bx[i], by[i + 1] - by[i]).Length() * 1.0) + 2;
 			for (int n = 0; n < many; n++)
 			{
 				double q = n / double(many), x = bx[i] + (bx[i + 1] - bx[i]) * q - 96, y = 96 - by[i] - (by[i + 1] - by[i]) * q;
