@@ -84,8 +84,13 @@ class GleanChainHandler : StaticEventHandler
 			mo.hopScoreTic = Level.maptime;
 			int power = GleanArcade.Power();
 			size *= 0.62 + 0.085 * power;
-			GleanArcade.Blast(at, size, int((6 + 5 * power) * size), n);
-			GleanArcade.Chevrons(at, 0, -40, 1 + power, 6 + power * 0.7, 180, 24, 8 + power * 0.7);
+			// (the sword has made two of him: he goes by himself, gyrolean_sword.zs)
+			if (mo.swTwos.Find(m) != mo.swTwos.Size()) mo.swTwos.Delete(mo.swTwos.Find(m));
+			else
+			{
+				GleanArcade.Blast(at, size, int((6 + 5 * power) * size), n);
+				GleanArcade.Chevrons(at, 0, -40, 1 + power, 6 + power * 0.7, 180, 24, 8 + power * 0.7);
+			}
 			m.A_StartSound(note[min(n, 7)], CHAN_AUTO, CHANF_DEFAULT, 1., 0.6, n < 8 ? 1. : min(1 + 0.03 * (n - 7), 1.35));
 			let s = ArcadeSkin.Get(m, false);
 			mo.LeakPush(16);
@@ -101,7 +106,7 @@ class GleanChainHandler : StaticEventHandler
 	{
 		let mo = DoomPlayer(e.DamageSource);
 		if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0) mo.ChainHit();
-		if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0 && mo.Infused(e.Inflictor)) UltHit(mo, e.Thing, e.Damage);
+		if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0 && mo.Infused(e.Inflictor)) { if (mo.swTwos.Find(e.Thing) == mo.swTwos.Size()) UltHit(mo, e.Thing, e.Damage); }		// (he is two: nothing in front of that)
 		else if (mo && e.Thing && e.Thing != mo && e.Thing.bIsMonster && e.Damage > 0 && (mo.hopLeakTic == Level.maptime || e.Inflictor && mo.Leaks(e.Inflictor))) mo.LeakHit(e.Thing, e.Damage);
 		if (dodged.Size() == 0 || !e.Thing || !e.Thing.bIsMonster || !e.Inflictor || e.Damage <= 0) return;
 		int i = dodged.Find(e.Inflictor);

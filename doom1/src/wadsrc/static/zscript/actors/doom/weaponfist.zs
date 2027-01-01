@@ -38,23 +38,23 @@ class Fist : Weapon
 	States
 	{
 	Ready:
-		GHND A 1 { A_SwordPic(0); A_WeaponReady(); }
+		GHND A 1 { if (A_SwordHand()) A_WeaponReady(WRF_NOFIRE); else A_WeaponReady(); }
 		Loop;
 	Deselect:
-		GHND A 1 { A_SwordPic(0); A_Lower(); }
+		GHND A 1 { A_SwordHand(); A_Lower(); }
 		Loop;
 	Select:
-		GHND A 1 { A_SwordPic(0); A_Raise(); }
+		GHND A 1 { A_SwordHand(); A_Raise(); }
 		Loop;
 	Fire:
-		GHND B 4 { if (A_HasSword()) return A_SwordCut(); A_UltQuick(); return ResolveState(null); }
+		GHND B 4 { if (A_SwordHand()) return ResolveState("Ready"); A_UltQuick(); return ResolveState(null); }
 		GHND C 4 A_Punch;
 		GHND D 5 A_UltQuick;
 		GHND C 4 A_UltQuick;
 		GHND B 5 { A_UltQuick(); A_ReFire(); }
 		Goto Ready;
 	Alt:
-		GHND B 2 { if (A_HasSword()) return A_SwordAlt(); return ResolveState(null); }
+		GHND B 2 { if (A_SwordHand()) return ResolveState("Ready"); return ResolveState(null); }
 		GHND C 1 A_Dash;
 		GHND DDDDDDDDDDDD 1 A_DashHit;
 		GHND C 6;		// missed: that takes a moment
@@ -67,53 +67,27 @@ class Fist : Weapon
 		GHND B 4 A_UltQuick;
 		GHND B 0 A_ReFire;
 		Goto Ready;
-	// (the knight's sword, gyrolean_sword.zs. B to E: from the right to the left, F to I: back, J to M: down, N: ahead, O, P: whole again)
-	SwCut1:
-		KSWA B 2 { A_SwordPic(1); A_UltQuick(); }
-		KSWA C 1 { A_SwordPic(2); A_SwordSweep(0); }
-		KSWA D 1 { A_SwordPic(3); A_SwordSweep(1); }
-		KSWA D 1 { A_SwordPic(3); A_SwordSweep(2); }
-		KSWA E 3 { A_SwordPic(4); A_SwordOver(); }
-		KSWA E 4 { A_SwordPic(4); A_UltQuick(); }
-		KSWA E 0 A_ReFire;
-		Goto Ready;
-	SwCut2:
-		KSWA F 2 { A_SwordPic(5); A_UltQuick(); }
-		KSWA G 1 { A_SwordPic(6); A_SwordSweep(0); }
-		KSWA H 1 { A_SwordPic(7); A_SwordSweep(1); }
-		KSWA H 1 { A_SwordPic(7); A_SwordSweep(2); }
-		KSWA I 3 { A_SwordPic(8); A_SwordOver(); }
-		KSWA I 4 { A_SwordPic(8); A_UltQuick(); }
-		KSWA I 0 A_ReFire;
-		Goto Ready;
-	SwCut3:
-		KSWA J 5 { A_SwordPic(9); A_UltQuick(); }
-		KSWA K 1 { A_SwordPic(10); A_SwordSweep(0); }
-		KSWA L 2 { A_SwordPic(11); A_SwordSweep(1); A_SwordLands(); }
-		KSWA M 4 { A_SwordPic(12); A_SwordSweep(2); A_SwordOver(); }
-		KSWA M 6 { A_SwordPic(12); A_UltQuick(); }
-		KSWA M 0 A_ReFire;
-		Goto Ready;
-	SwPull:
-		KSWA N 1 { A_SwordPic(13); return A_SwordPull(); }
-		Loop;
-	SwSlam:
-		KSWA J 1 { A_SwordPic(9); return A_SwordSlam(); }
-		Loop;
-	SwSlamHit:
-		KSWA L 3 A_SwordPic(11);
-		KSWA M 9 A_SwordPic(12);
-		KSWA M 0 A_ReFire;
-		Goto Ready;
-	SwFinal:
-		KSWA B 11 A_SwordPic(1);
-		KSWA C 1 A_SwordPic(2);
-		KSWA D 2 A_SwordPic(3);
-		KSWA E 7 A_SwordPic(4);
-		KSWA E 6 { A_SwordFinal(); A_SwordPic(4); }
-		Goto Ready;
-	SwWhole:			// (so that the engine knows it)
-		KSWB ABCDEFGHIJKLMNOP 1;
+	// (the knight's sword, gyrolean_sword.zs: it picks its pictures itself)
+	SwPiece:
+		TNT1 A -1;
+		Stop;
+	SwKnown:			// (so that the engine knows them)
+		KSWC ABCDEFGHIJKLMNOPQRSTUVWXYZ 1;
+		KSWD ABCDEFGHIJKLMNOPQRSTUVWXYZ 1;
+		KSLC ABCDEFGHIJKLMNOPQRSTUVWXYZ 1;
+		KSLD ABCDEFGHIJKLMNOPQRSTUVWXYZ 1;
+		K1WC A 1;
+		K1WD A 1;
+		K2WC A 1;
+		K2WD A 1;
+		K3WC A 1;
+		K3WD A 1;
+		K4WC A 1;
+		K4WD A 1;
+		K5WC A 1;
+		K5WD A 1;
+		K6WC A 1;
+		K6WD A 1;
 		Stop;
 	Hands:			// both over your head, see FistThink
 		TNT1 A 1;
@@ -139,66 +113,13 @@ extend class StateProvider
 		if (mo && gun && mo.UltOn()) gun.tics = max(1, gun.tics * 2 / 3);
 	}
 
-	action bool A_HasSword()
+	// the sword is in it: then that is what you see
+	action bool A_SwordHand()
 	{
 		let mo = DoomPlayer(self);
-		return mo && mo.HasSword();
-	}
-	// which of its pictures, and which of the two swords
-	action void A_SwordPic(int pic)
-	{
-		let mo = DoomPlayer(self);
-		let gun = player ? player.FindPSprite(OverlayID()) : null;
-		if (!mo || !gun || !mo.HasSword()) return;
-		bool whole = mo.UltOn();
-		if (pic == 0 && mo.hopWind > 0)
-		{
-			pic = 14;			// it is before you, and closes
-			whole = mo.hopWind > mo.WindOver(mo.hopWindOf) - 3;
-		}
-		else if (pic == 0 && whole && Level.maptime - mo.hopWhole < 12) pic = 15;
-		gun.sprite = GetSpriteIndex(whole ? 'KSWB' : 'KSWA');
-		gun.frame = pic;
-		mo.hopPicOf = int(gun.sprite);
-		mo.hopPicBig = whole;
-	}
-	action State A_SwordCut()
-	{
-		let mo = DoomPlayer(self);
-		if (!mo) return ResolveState(null);
-		mo.SwordBegin(mo.hopCutNext + 1);
-		static const StateLabel cuts[] = { "SwCut1", "SwCut2", "SwCut3" };
-		return ResolveState(cuts[clamp(mo.hopCut - 1, 0, 2)]);
-	}
-	action void A_SwordSweep(int part) { let mo = DoomPlayer(self); if (mo) mo.SwordSweep(part); }
-	action void A_SwordLands() { let mo = DoomPlayer(self); if (mo) mo.SwordLands(); }
-	action void A_SwordOver() { let mo = DoomPlayer(self); if (mo) mo.SwordOver(); }
-	action void A_SwordFinal() { let mo = DoomPlayer(self); if (mo) mo.FinalOver(); }
-	action State A_SwordAlt()
-	{
-		let mo = DoomPlayer(self);
-		if (!mo) return ResolveState(null);
-		if ((player.cmd.buttons & BT_CROUCH) && pos.z > floorz + 14 && !bOnMobj && waterlevel < 2 && !mo.StillHolds())
-		{
-			mo.hopDash = 10;
-			mo.SlamStart();
-			return ResolveState("SwSlam");
-		}
-		return mo.PullStart() ? ResolveState("SwPull") : ResolveState("Ready");
-	}
-	action State A_SwordSlam()
-	{
-		let mo = DoomPlayer(self);
-		return mo && mo.hopSlam > 0 ? ResolveState(null) : ResolveState("SwSlamHit");
-	}
-	action State A_SwordPull()
-	{
-		let mo = DoomPlayer(self);
-		if (!mo || !mo.PullThink()) return ResolveState(null);
-		if (!mo.hopPullWho || mo.hopPullWho.health <= 0) return ResolveState("Ready");
-		// you come with the blade first
-		mo.hopCutNext = 1;
-		return A_SwordCut();
+		if (!mo || !mo.HasSword()) return false;
+		mo.SwordShow();
+		return true;
 	}
 
 	// a leap with a punch at the end of it

@@ -1,0 +1,441 @@
+// made by gore/gorepack.py: what the sword leaves of them, cut out of the game's own pictures
+Graphic GOPHA0X, 13, 11
+{
+	Patch POSSA1, -9, 0
+}
+Sprite GCPHA0, 13, 18
+{
+	Offset 6, 9
+	Patch GOPHA0X, 0, 0
+	Patch GOPHA, 2, 9
+}
+Graphic GOPHB0X, 41, 44
+{
+	Patch POSSA1, 0, -11
+}
+Graphic GOPHB1X, 9, 3
+{
+	Patch POSSA1, 0, -8
+}
+Graphic GOPHB2X, 19, 3
+{
+	Patch POSSA1, -22, -8
+}
+Sprite GCPHB0, 41, 47
+{
+	Offset 20, 23
+	Patch GOPHB0X, 0, 3
+	Patch GOPHB1X, 0, 0
+	Patch GOPHB2X, 22, 0
+	Patch GOPHB, 11, 2
+}
+Graphic GOPCA0X, 41, 18
+{
+	Patch POSSA1, 0, 0
+}
+Sprite GCPCA0, 41, 28
+{
+	Offset 20, 14
+	Patch GOPCA0X, 0, 0
+	Patch GOPCA, 8, 15
+}
+Graphic GOPCB0X, 19, 37
+{
+	Patch POSSA1, -7, -18
+}
+Graphic GOPCB1X, 23, 30
+{
+	Patch POSSA1, -3, -25
+}
+Sprite GCPCB0, 23, 39
+{
+	Offset 11, 19
+	Patch GOPCB0X, 4, 2
+	Patch GOPCB1X, 0, 9
+	Patch GOPCB, 5, 0
+}
+Graphic GOPWA0X, 41, 27
+{
+	Patch POSSA1, 0, 0
+}
+Sprite GCPWA0, 41, 37
+{
+	Offset 20, 18
+	Patch GOPWA0X, 0, 0
+	Patch GOPWA, 7, 24
+}
+Graphic GOPWB0X, 19, 28
+{
+	Patch POSSA1, -6, -27
+}
+Graphic GOPWB1X, 19, 21
+{
+	Patch POSSA1, -6, -34
+}
+Sprite GCPWB0, 19, 30
+{
+	Offset 9, 15
+	Patch GOPWB0X, 0, 2
+	Patch GOPWB1X, 0, 9
+	Patch GOPWB, 1, 0
+}
+Graphic GOPSA0X, 16, 54
+{
+	Patch POSSA1, 0, 0
+}
+Sprite GCPSA0, 22, 54
+{
+	Offset 11, 27
+	Patch GOPSA0X, 0, 0
+	Patch GOPSA, 16, 0
+}
+Graphic GOPSB0X, 25, 55
+{
+	Patch POSSA1, -16, 0
+}
+Sprite GCPSB0, 31, 55
+{
+	Offset 15, 27
+	Patch GOPSB0X, 6, 0
+	Patch GOPSB, 0, 0
+}
+Graphic GOSHA0X, 13, 11
+{
+	Patch SPOSA1, -9, 0
+}
+Sprite GCSHA0, 13, 21
+{
+	Offset 6, 10
+	Patch GOSHA0X, 0, 0
+	Patch GOSHA, 2, 9
+}
+Graphic GOSHB0X, 36, 44
+{
+	Patch SPOSA1, 0, -11
+}
+Graphic GOSHB1X, 9, 3
+{
+	Patch SPOSA1, 0, -8
+}
+Graphic GOSHB2X, 14, 3
+{
+	Patch SPOSA1, -22, -8
+}
+Sprite GCSHB0, 36, 47
+{
+	Offset 18, 23
+	Patch GOSHB0X, 0, 3
+	Patch GOSHB1X, 0, 0
+	Patch GOSHB2X, 22, 0
+	Patch GOSHB, 11, 2
+}
+Graphic GOSCA0X, 36, 18
+{
+	Patch SPOSA1, 0, 0
+}
+Sprite GCSCA0, 36, 28
+{
+	Offset 18, 14
+	Patch GOSCA0X, 0, 0
+	Patch GOSCA, 8, 15
+}
+Graphic GOSCB0X, 19, 37
+{
+	Patch SPOSA1, -7, -18
+}
+Graphic GOSCB1X, 24, 30
+{
+	Patch SPOSA1, -2, -25
+}
+Sprite GCSCB0, 24, 39
+{
+	Offset 12, 19
+	Patch GOSCB0X, 5, 2
+	Patch GOSCB1X, 0, 9
+	Patch GOSCB, 6, 0
+}
+Graphic GOSWA0X, 36, 27
+{
+	Patch SPOSA1, 0, 0
+}
+Sprite GCSWA0, 36, 36
+{
+	Offset 18, 18
+	Patch GOSWA0X, 0, 0
+	Patch GOSWA, 7, 24
+}
+Graphic GOSWB0X, 19, 28
+{
+	Patch SPOSA1, -6, -27
+}
+Graphic GOSWB1X, 19, 21
+{
+	Patch SPOSA1, -6, -34
+}
+Sprite GCSWB0, 19, 30
+{
+	Offset 9, 15
+	Patch GOSWB0X, 0, 2
+	Patch GOSWB1X, 0, 9
+	Patch GOSWB, 1, 0
+}
+Graphic GOSSA0X, 16, 54
+{
+	Patch SPOSA1, 0, 0
+}
+Sprite GCSSA0, 22, 54
+{
+	Offset 11, 27
+	Patch GOSSA0X, 0, 0
+	Patch GOSSA, 16, 0
+}
+Graphic GOSSB0X, 20, 55
+{
+	Patch SPOSA1, -16, 0
+}
+Sprite GCSSB0, 26, 55
+{
+	Offset 13, 27
+	Patch GOSSB0X, 6, 0
+	Patch GOSSB, 0, 0
+}
+Graphic GOTHA0X, 12, 14
+{
+	Patch TROOA1, -15, 0
+}
+Sprite GCTHA0, 12, 24
+{
+	Offset 6, 12
+	Patch GOTHA0X, 0, 0
+	Patch GOTHA, 1, 12
+}
+Graphic GOTHB0X, 41, 43
+{
+	Patch TROOA1, 0, -14
+}
+Graphic GOTHB1X, 15, 6
+{
+	Patch TROOA1, 0, -8
+}
+Graphic GOTHB2X, 14, 6
+{
+	Patch TROOA1, -27, -8
+}
+Sprite GCTHB0, 41, 49
+{
+	Offset 20, 24
+	Patch GOTHB0X, 0, 6
+	Patch GOTHB1X, 0, 0
+	Patch GOTHB2X, 27, 0
+	Patch GOTHB, 16, 5
+}
+Graphic GOTCA0X, 36, 18
+{
+	Patch TROOA1, -3, 0
+}
+Sprite GCTCA0, 36, 28
+{
+	Offset 18, 14
+	Patch GOTCA0X, 0, 0
+	Patch GOTCA, 1, 15
+}
+Graphic GOTCB0X, 21, 39
+{
+	Patch TROOA1, -11, -18
+}
+Graphic GOTCB1X, 21, 19
+{
+	Patch TROOA1, -11, -38
+}
+Sprite GCTCB0, 21, 41
+{
+	Offset 10, 20
+	Patch GOTCB0X, 0, 2
+	Patch GOTCB1X, 0, 22
+	Patch GOTCB, 1, 0
+}
+Graphic GOTCC0X, 12, 19
+{
+	Patch TROOA1, 0, -18
+}
+Sprite GCTCC0, 12, 20
+{
+	Offset 6, 10
+	Patch GOTCC0X, 0, 1
+	Patch GOTCC, 4, 0
+}
+Graphic GOTCD0X, 10, 20
+{
+	Patch TROOA1, -31, -18
+}
+Sprite GCTCD0, 10, 21
+{
+	Offset 5, 10
+	Patch GOTCD0X, 0, 1
+	Patch GOTCD, 0, 0
+}
+Graphic GOTWA0X, 41, 28
+{
+	Patch TROOA1, 0, 0
+}
+Graphic GOTWA1X, 13, 11
+{
+	Patch TROOA1, 0, -28
+}
+Graphic GOTWA2X, 11, 10
+{
+	Patch TROOA1, -30, -28
+}
+Sprite GCTWA0, 41, 39
+{
+	Offset 20, 19
+	Patch GOTWA0X, 0, 0
+	Patch GOTWA1X, 0, 28
+	Patch GOTWA2X, 30, 28
+	Patch GOTWA, 13, 25
+}
+Graphic GOTWB0X, 19, 29
+{
+	Patch TROOA1, -12, -28
+}
+Graphic GOTWB1X, 19, 18
+{
+	Patch TROOA1, -12, -39
+}
+Sprite GCTWB0, 19, 31
+{
+	Offset 9, 15
+	Patch GOTWB0X, 0, 2
+	Patch GOTWB1X, 0, 13
+	Patch GOTWB, 1, 0
+}
+Graphic GOTSA0X, 20, 57
+{
+	Patch TROOA1, 0, 0
+}
+Sprite GCTSA0, 26, 57
+{
+	Offset 13, 28
+	Patch GOTSA0X, 0, 0
+	Patch GOTSA, 20, 0
+}
+Graphic GOTSB0X, 21, 57
+{
+	Patch TROOA1, -20, 0
+}
+Sprite GCTSB0, 27, 57
+{
+	Offset 13, 28
+	Patch GOTSB0X, 6, 0
+	Patch GOTSB, 0, 0
+}
+Graphic GODHA0X, 38, 13
+{
+	Patch SARGA1, 0, 0
+}
+Sprite GCDHA0, 38, 23
+{
+	Offset 19, 11
+	Patch GODHA0X, 0, 0
+	Patch GODHA, 2, 9
+}
+Graphic GODHB0X, 36, 43
+{
+	Patch SARGA1, -1, -13
+}
+Graphic GODHB1X, 40, 36
+{
+	Patch SARGA1, 0, -20
+}
+Sprite GCDHB0, 40, 46
+{
+	Offset 20, 23
+	Patch GODHB0X, 1, 3
+	Patch GODHB1X, 0, 10
+	Patch GODHB, 2, 0
+}
+Graphic GODCA0X, 39, 20
+{
+	Patch SARGA1, 0, 0
+}
+Sprite GCDCA0, 39, 30
+{
+	Offset 19, 15
+	Patch GODCA0X, 0, 0
+	Patch GODCA, 1, 16
+}
+Graphic GODCB0X, 32, 36
+{
+	Patch SARGA1, 0, -20
+}
+Graphic GODCB1X, 39, 23
+{
+	Patch SARGA1, 0, -33
+}
+Sprite GCDCB0, 39, 39
+{
+	Offset 19, 19
+	Patch GODCB0X, 0, 3
+	Patch GODCB1X, 0, 16
+	Patch GODCB, 1, 0
+}
+Graphic GODCC0X, 9, 13
+{
+	Patch SARGA1, -31, -20
+}
+Sprite GCDCC0, 9, 14
+{
+	Offset 4, 7
+	Patch GODCC0X, 0, 1
+	Patch GODCC, 1, 0
+}
+Graphic GODWA0X, 40, 30
+{
+	Patch SARGA1, 0, 0
+}
+Graphic GODWA1X, 7, 4
+{
+	Patch SARGA1, -33, -30
+}
+Sprite GCDWA0, 40, 40
+{
+	Offset 20, 20
+	Patch GODWA0X, 0, 0
+	Patch GODWA1X, 33, 30
+	Patch GODWA, 9, 26
+}
+Graphic GODWB0X, 25, 26
+{
+	Patch SARGA1, -8, -30
+}
+Graphic GODWB1X, 36, 19
+{
+	Patch SARGA1, -3, -37
+}
+Sprite GCDWB0, 36, 29
+{
+	Offset 18, 14
+	Patch GODWB0X, 5, 3
+	Patch GODWB1X, 0, 10
+	Patch GODWB, 6, 0
+}
+Graphic GODSA0X, 20, 54
+{
+	Patch SARGA1, 0, 0
+}
+Sprite GCDSA0, 26, 54
+{
+	Offset 13, 27
+	Patch GODSA0X, 0, 0
+	Patch GODSA, 20, 3
+}
+Graphic GODSB0X, 20, 53
+{
+	Patch SARGA1, -20, -3
+}
+Sprite GCDSB0, 26, 53
+{
+	Offset 13, 26
+	Patch GODSB0X, 6, 0
+	Patch GODSB, 0, 0
+}

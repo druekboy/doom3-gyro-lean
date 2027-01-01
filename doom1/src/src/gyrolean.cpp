@@ -257,6 +257,8 @@ CCMD(glean_test_balls)		// fireballs at me; without a number: how many hit
 CCMD(glean_test_door) { auto& s = players[consoleplayer].mo->Level->sectors[1]; Printf("GL door %.0f me %.0f vel %.1f high %.0f z %.0f fit %.0f\n", s.ceilingplane.ZatPoint(s.centerspot), players[consoleplayer].mo->X(), players[consoleplayer].mo->Vel.X, players[consoleplayer].mo->Height, players[consoleplayer].mo->Z(), GyroLean_Fit(players[consoleplayer].mo, players[consoleplayer].mo->Pos().XY())); }
 CCMD(glean_test_yaw) { Printf("GL yaw %.2f lean %.1f neck %.1f open %d\n", (players[consoleplayer].mo->Angles.Yaw + DAngle::fromBam(LocalViewAngle)).Normalized360().Degrees(), gl.lean, gl.nY, gl.open); }
 CCMD(glean_test_tear) { players[consoleplayer].mo->IntVar("hopScene") = 3; players[consoleplayer].mo->IntVar("hopSceneTic") = argv.argc() > 1 ? atoi(argv[1]) : 64; }
+extern bool singletics;
+CCMD(glean_test_single) { singletics = argv.argc() < 2 || atoi(argv[1]); }		// one tic for every picture, however slow this is
 CCMD(glean_test_state) { AActor* m = players[consoleplayer].mo; Printf("GLS %.0f %.0f scene %d tic %d tube %d arc %d hp %d php %d st %d frozen %d vh %.0f time %d\n", m->X(), m->Y(), m->IntVar("hopScene"), m->IntVar("hopSceneTic"), m->IntVar("hopTube"), m->BoolVar("hopArcade"), m->health, players[consoleplayer].health, players[consoleplayer].playerstate, m->Level->isFrozen(), players[consoleplayer].viewheight, m->Level->maptime); }
 CCMD(glean_test_set) { players[consoleplayer].mo->IntVar(FName(argv[1])) = atoi(argv[2]); }
 CCMD(glean_test_coin) { AActor* mo = players[consoleplayer].mo; if (AActor* c = mo->PointerVar<AActor>("hopCoin"); c && c->IntVar("how") < 3) { mo->SetOrigin(c->X() + 12, c->Y(), 0, false); P_FindFloorCeiling(mo); mo->SetZ(mo->floorz); } }

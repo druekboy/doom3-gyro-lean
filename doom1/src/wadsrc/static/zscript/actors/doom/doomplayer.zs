@@ -414,7 +414,7 @@ class DoomPlayer : PlayerPawn
 		// The arrows are the speed you hold. A blast or a dash may take you past it, and that wears off: slowly in a
 		// slide or in the air, and every hop costs some.
 		if (hopBoost > 0) hopBoost--;
-		if (speed > top && (hopSliding || !player.onground))
+		if (speed > top && (hopSliding || !player.onground) && !SwGoesOn())
 		{
 			double now = top + min((speed - top) * (hopSliding ? 0.982 : 0.99), OVER_MOST);
 			Vel.xy *= now / speed;

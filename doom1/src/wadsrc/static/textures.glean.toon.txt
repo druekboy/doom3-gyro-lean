@@ -1,0 +1,893 @@
+// made by gore/toonpack.py: the arcade's creatures, in two
+Graphic GTAA0, 168, 84
+{
+	Patch "graphics/glean/GHGUNA.png", -12, -4
+}
+Sprite GDAHA0, 168, 148
+{
+	XScale 2
+	YScale 2
+	Offset 84, 74
+	Patch GTAA0, 0, 0
+	Patch "graphics/glean/toon/gtaw.png", 0, 64
+}
+Graphic GTAB0, 168, 84
+{
+	Patch "graphics/glean/GHGUNA.png", -12, -88
+}
+Sprite GDAHB0, 168, 120
+{
+	XScale 2
+	YScale 2
+	Offset 84, 60
+	Patch GTAB0, 0, 36
+	Patch "graphics/glean/toon/gtax.png", 0, 0
+}
+Graphic GTAC0, 84, 160
+{
+	Patch "graphics/glean/GHGUNA.png", -12, -4
+}
+Sprite GDAHC0, 136, 160
+{
+	XScale 2
+	YScale 2
+	Offset 68, 80
+	Patch GTAC0, 0, 0
+	Patch "graphics/glean/toon/gtay.png", 72, 0
+}
+Graphic GTAD0, 84, 168
+{
+	Patch "graphics/glean/GHGUNA.png", -96, -4
+}
+Sprite GDAHD0, 132, 168
+{
+	XScale 2
+	YScale 2
+	Offset 66, 84
+	Patch GTAD0, 48, 0
+	Patch "graphics/glean/toon/gtaz.png", 0, 0
+}
+Graphic GTBA0, 124, 72
+{
+	Patch "graphics/glean/GHSHOA.png", -20, -4
+}
+Sprite GDBHA0, 124, 126
+{
+	XScale 2
+	YScale 2
+	Offset 62, 63
+	Patch GTBA0, 0, 0
+	Patch "graphics/glean/toon/gtbw.png", 0, 58
+}
+Graphic GTBB0, 128, 72
+{
+	Patch "graphics/glean/GHSHOA.png", -12, -76
+}
+Sprite GDBHB0, 128, 98
+{
+	XScale 2
+	YScale 2
+	Offset 64, 49
+	Patch GTBB0, 0, 26
+	Patch "graphics/glean/toon/gtbx.png", 8, 0
+}
+Graphic GTBC0, 64, 136
+{
+	Patch "graphics/glean/GHSHOA.png", -12, -4
+}
+Sprite GDBHC0, 116, 136
+{
+	XScale 2
+	YScale 2
+	Offset 58, 68
+	Patch GTBC0, 0, 0
+	Patch "graphics/glean/toon/gtby.png", 52, 0
+}
+Graphic GTBD0, 64, 144
+{
+	Patch "graphics/glean/GHSHOA.png", -76, -4
+}
+Sprite GDBHD0, 108, 144
+{
+	XScale 2
+	YScale 2
+	Offset 54, 72
+	Patch GTBD0, 44, 0
+	Patch "graphics/glean/toon/gtbz.png", 0, 0
+}
+Graphic GTCA0, 132, 72
+{
+	Patch "graphics/glean/GHNAZA.png", -20, -4
+}
+Sprite GDCHA0, 132, 130
+{
+	XScale 2
+	YScale 2
+	Offset 66, 65
+	Patch GTCA0, 0, 0
+	Patch "graphics/glean/toon/gtcw.png", 0, 58
+}
+Graphic GTCB0, 120, 72
+{
+	Patch "graphics/glean/GHNAZA.png", -20, -76
+}
+Sprite GDCHB0, 120, 102
+{
+	XScale 2
+	YScale 2
+	Offset 60, 51
+	Patch GTCB0, 0, 30
+	Patch "graphics/glean/toon/gtcx.png", 0, 0
+}
+Graphic GTCC0, 60, 136
+{
+	Patch "graphics/glean/GHNAZA.png", -20, -4
+}
+Sprite GDCHC0, 112, 136
+{
+	XScale 2
+	YScale 2
+	Offset 56, 68
+	Patch GTCC0, 0, 0
+	Patch "graphics/glean/toon/gtcy.png", 48, 0
+}
+Graphic GTCD0, 60, 144
+{
+	Patch "graphics/glean/GHNAZA.png", -80, -4
+}
+Sprite GDCHD0, 108, 144
+{
+	XScale 2
+	YScale 2
+	Offset 54, 72
+	Patch GTCD0, 48, 0
+	Patch "graphics/glean/toon/gtcz.png", 0, 0
+}
+Graphic GTDA0, 120, 72
+{
+	Patch "graphics/glean/GHGRUA.png", -20, -4
+}
+Sprite GDDHA0, 120, 126
+{
+	XScale 2
+	YScale 2
+	Offset 60, 63
+	Patch GTDA0, 0, 0
+	Patch "graphics/glean/toon/gtdw.png", 0, 58
+}
+Graphic GTDB0, 120, 72
+{
+	Patch "graphics/glean/GHGRUA.png", -20, -76
+}
+Sprite GDDHB0, 120, 98
+{
+	XScale 2
+	YScale 2
+	Offset 60, 49
+	Patch GTDB0, 0, 26
+	Patch "graphics/glean/toon/gtdx.png", 0, 0
+}
+Graphic GTDC0, 60, 136
+{
+	Patch "graphics/glean/GHGRUA.png", -20, -4
+}
+Sprite GDDHC0, 104, 136
+{
+	XScale 2
+	YScale 2
+	Offset 52, 68
+	Patch GTDC0, 0, 0
+	Patch "graphics/glean/toon/gtdy.png", 48, 0
+}
+Graphic GTDD0, 60, 144
+{
+	Patch "graphics/glean/GHGRUA.png", -80, -4
+}
+Sprite GDDHD0, 104, 144
+{
+	XScale 2
+	YScale 2
+	Offset 52, 72
+	Patch GTDD0, 44, 0
+	Patch "graphics/glean/toon/gtdz.png", 0, 0
+}
+Graphic GTEA0, 156, 72
+{
+	Patch "graphics/glean/GHIMPA.png", -12, -4
+}
+Sprite GDEHA0, 156, 134
+{
+	XScale 2
+	YScale 2
+	Offset 78, 67
+	Patch GTEA0, 0, 0
+	Patch "graphics/glean/toon/gtew.png", 0, 54
+}
+Graphic GTEB0, 168, 88
+{
+	Patch "graphics/glean/GHIMPA.png", -4, -76
+}
+Sprite GDEHB0, 168, 122
+{
+	XScale 2
+	YScale 2
+	Offset 84, 61
+	Patch GTEB0, 0, 34
+	Patch "graphics/glean/toon/gtex.png", 8, 0
+}
+Graphic GTEC0, 84, 152
+{
+	Patch "graphics/glean/GHIMPA.png", -4, -4
+}
+Sprite GDEHC0, 128, 152
+{
+	XScale 2
+	YScale 2
+	Offset 64, 76
+	Patch GTEC0, 0, 0
+	Patch "graphics/glean/toon/gtey.png", 72, 8
+}
+Graphic GTED0, 84, 160
+{
+	Patch "graphics/glean/GHIMPA.png", -88, -4
+}
+Sprite GDEHD0, 116, 160
+{
+	XScale 2
+	YScale 2
+	Offset 58, 80
+	Patch GTED0, 32, 0
+	Patch "graphics/glean/toon/gtez.png", 0, 8
+}
+Graphic GTFA0, 126, 57
+{
+	Patch "graphics/glean/GHGHOA.png", -9, -9
+}
+Sprite GDFHA0, 126, 105
+{
+	XScale 2
+	YScale 2
+	Offset 63, 52
+	Patch GTFA0, 0, 0
+	Patch "graphics/glean/toon/gtfw.png", 0, 42
+}
+Graphic GTFB0, 132, 57
+{
+	Patch "graphics/glean/GHGHOA.png", -9, -66
+}
+Sprite GDFHB0, 132, 81
+{
+	XScale 2
+	YScale 2
+	Offset 66, 40
+	Patch GTFB0, 0, 24
+	Patch "graphics/glean/toon/gtfx.png", 0, 0
+}
+Graphic GTFC0, 63, 108
+{
+	Patch "graphics/glean/GHGHOA.png", -9, -9
+}
+Sprite GDFHC0, 90, 108
+{
+	XScale 2
+	YScale 2
+	Offset 45, 54
+	Patch GTFC0, 0, 0
+	Patch "graphics/glean/toon/gtfy.png", 54, 33
+}
+Graphic GTFD0, 63, 114
+{
+	Patch "graphics/glean/GHGHOA.png", -72, -9
+}
+Sprite GDFHD0, 90, 114
+{
+	XScale 2
+	YScale 2
+	Offset 45, 57
+	Patch GTFD0, 27, 0
+	Patch "graphics/glean/toon/gtfz.png", 0, 33
+}
+Graphic GTGA0, 126, 57
+{
+	Patch "graphics/glean/GHPIGA.png", -9, -9
+}
+Sprite GDGHA0, 126, 105
+{
+	XScale 2
+	YScale 2
+	Offset 63, 52
+	Patch GTGA0, 0, 0
+	Patch "graphics/glean/toon/gtgw.png", 0, 42
+}
+Graphic GTGB0, 126, 57
+{
+	Patch "graphics/glean/GHPIGA.png", -9, -66
+}
+Sprite GDGHB0, 126, 81
+{
+	XScale 2
+	YScale 2
+	Offset 63, 40
+	Patch GTGB0, 0, 24
+	Patch "graphics/glean/toon/gtgx.png", 0, 0
+}
+Graphic GTGC0, 63, 108
+{
+	Patch "graphics/glean/GHPIGA.png", -9, -9
+}
+Sprite GDGHC0, 96, 108
+{
+	XScale 2
+	YScale 2
+	Offset 48, 54
+	Patch GTGC0, 0, 0
+	Patch "graphics/glean/toon/gtgy.png", 54, 0
+}
+Graphic GTGD0, 63, 114
+{
+	Patch "graphics/glean/GHPIGA.png", -72, -9
+}
+Sprite GDGHD0, 96, 114
+{
+	XScale 2
+	YScale 2
+	Offset 48, 57
+	Patch GTGD0, 33, 0
+	Patch "graphics/glean/toon/gtgz.png", 0, 0
+}
+Graphic GTHA0, 114, 54
+{
+	Patch "graphics/glean/GHSOUA.png", -9, -3
+}
+Sprite GDHHA0, 114, 93
+{
+	XScale 2
+	YScale 2
+	Offset 57, 46
+	Patch GTHA0, 0, 0
+	Patch "graphics/glean/toon/gthw.png", 6, 42
+}
+Graphic GTHB0, 102, 54
+{
+	Patch "graphics/glean/GHSOUA.png", -15, -57
+}
+Sprite GDHHB0, 102, 78
+{
+	XScale 2
+	YScale 2
+	Offset 51, 39
+	Patch GTHB0, 0, 24
+	Patch "graphics/glean/toon/gthx.png", 0, 0
+}
+Graphic GTHC0, 57, 105
+{
+	Patch "graphics/glean/GHSOUA.png", -9, -6
+}
+Sprite GDHHC0, 95, 105
+{
+	XScale 2
+	YScale 2
+	Offset 47, 52
+	Patch GTHC0, 0, 0
+	Patch "graphics/glean/toon/gthy.png", 47, 0
+}
+Graphic GTHD0, 57, 111
+{
+	Patch "graphics/glean/GHSOUA.png", -66, -3
+}
+Sprite GDHHD0, 94, 111
+{
+	XScale 2
+	YScale 2
+	Offset 47, 55
+	Patch GTHD0, 37, 0
+	Patch "graphics/glean/toon/gthz.png", 0, 3
+}
+Graphic GTIA0, 132, 69
+{
+	Patch "graphics/glean/GHEYEA.png", -15, -3
+}
+Sprite GDIHA0, 132, 114
+{
+	XScale 2
+	YScale 2
+	Offset 66, 57
+	Patch GTIA0, 0, 0
+	Patch "graphics/glean/toon/gtiw.png", 0, 54
+}
+Graphic GTIB0, 141, 69
+{
+	Patch "graphics/glean/GHEYEA.png", -9, -72
+}
+Sprite GDIHB0, 141, 96
+{
+	XScale 2
+	YScale 2
+	Offset 70, 48
+	Patch GTIB0, 0, 27
+	Patch "graphics/glean/toon/gtix.png", 6, 0
+}
+Graphic GTIC0, 69, 144
+{
+	Patch "graphics/glean/GHEYEA.png", -9, -3
+}
+Sprite GDIHC0, 114, 144
+{
+	XScale 2
+	YScale 2
+	Offset 57, 72
+	Patch GTIC0, 0, 0
+	Patch "graphics/glean/toon/gtiy.png", 57, 12
+}
+Graphic GTID0, 69, 138
+{
+	Patch "graphics/glean/GHEYEA.png", -78, -3
+}
+Sprite GDIHD0, 111, 138
+{
+	XScale 2
+	YScale 2
+	Offset 55, 69
+	Patch GTID0, 42, 0
+	Patch "graphics/glean/toon/gtiz.png", 0, 12
+}
+Graphic GTJA0, 144, 63
+{
+	Patch "graphics/glean/GHPAIA.png", -12, -3
+}
+Sprite GDJHA0, 144, 110
+{
+	XScale 2
+	YScale 2
+	Offset 72, 55
+	Patch GTJA0, 0, 0
+	Patch "graphics/glean/toon/gtjw.png", 0, 47
+}
+Graphic GTJB0, 162, 63
+{
+	Patch "graphics/glean/GHPAIA.png", -3, -66
+}
+Sprite GDJHB0, 162, 91
+{
+	XScale 2
+	YScale 2
+	Offset 81, 45
+	Patch GTJB0, 0, 28
+	Patch "graphics/glean/toon/gtjx.png", 9, 0
+}
+Graphic GTJC0, 81, 126
+{
+	Patch "graphics/glean/GHPAIA.png", -3, -3
+}
+Sprite GDJHC0, 119, 126
+{
+	XScale 2
+	YScale 2
+	Offset 59, 63
+	Patch GTJC0, 0, 0
+	Patch "graphics/glean/toon/gtjy.png", 71, 12
+}
+Graphic GTJD0, 81, 126
+{
+	Patch "graphics/glean/GHPAIA.png", -84, -3
+}
+Sprite GDJHD0, 118, 126
+{
+	XScale 2
+	YScale 2
+	Offset 59, 63
+	Patch GTJD0, 37, 0
+	Patch "graphics/glean/toon/gtjz.png", 0, 12
+}
+Graphic GTKA0, 126, 69
+{
+	Patch "graphics/glean/GHHRNA.png", -15, -3
+}
+Sprite GDKHA0, 126, 120
+{
+	XScale 2
+	YScale 2
+	Offset 63, 60
+	Patch GTKA0, 0, 0
+	Patch "graphics/glean/toon/gtkw.png", 0, 54
+}
+Graphic GTKB0, 150, 87
+{
+	Patch "graphics/glean/GHHRNA.png", -3, -72
+}
+Sprite GDKHB0, 150, 114
+{
+	XScale 2
+	YScale 2
+	Offset 75, 57
+	Patch GTKB0, 0, 27
+	Patch "graphics/glean/toon/gtkx.png", 12, 0
+}
+Graphic GTKC0, 75, 150
+{
+	Patch "graphics/glean/GHHRNA.png", -3, -3
+}
+Sprite GDKHC0, 111, 150
+{
+	XScale 2
+	YScale 2
+	Offset 55, 75
+	Patch GTKC0, 0, 0
+	Patch "graphics/glean/toon/gtky.png", 66, 18
+}
+Graphic GTKD0, 75, 156
+{
+	Patch "graphics/glean/GHHRNA.png", -78, -3
+}
+Sprite GDKHD0, 108, 156
+{
+	XScale 2
+	YScale 2
+	Offset 54, 78
+	Patch GTKD0, 33, 0
+	Patch "graphics/glean/toon/gtkz.png", 0, 18
+}
+Graphic GTLA0, 172, 92
+{
+	Patch "graphics/glean/GHBARA.png", -20, -4
+}
+Sprite GDLHA0, 172, 156
+{
+	XScale 2
+	YScale 2
+	Offset 86, 78
+	Patch GTLA0, 0, 0
+	Patch "graphics/glean/toon/gtlw.png", 0, 72
+}
+Graphic GTLB0, 200, 116
+{
+	Patch "graphics/glean/GHBARA.png", -4, -96
+}
+Sprite GDLHB0, 200, 152
+{
+	XScale 2
+	YScale 2
+	Offset 100, 76
+	Patch GTLB0, 0, 36
+	Patch "graphics/glean/toon/gtlx.png", 16, 0
+}
+Graphic GTLC0, 100, 200
+{
+	Patch "graphics/glean/GHBARA.png", -4, -4
+}
+Sprite GDLHC0, 148, 200
+{
+	XScale 2
+	YScale 2
+	Offset 74, 100
+	Patch GTLC0, 0, 0
+	Patch "graphics/glean/toon/gtly.png", 88, 24
+}
+Graphic GTLD0, 100, 208
+{
+	Patch "graphics/glean/GHBARA.png", -104, -4
+}
+Sprite GDLHD0, 148, 208
+{
+	XScale 2
+	YScale 2
+	Offset 74, 104
+	Patch GTLD0, 48, 0
+	Patch "graphics/glean/toon/gtlz.png", 0, 24
+}
+Graphic GTMA0, 126, 72
+{
+	Patch "graphics/glean/GHBONA.png", -9, -15
+}
+Sprite GDMHA0, 126, 114
+{
+	XScale 2
+	YScale 2
+	Offset 63, 57
+	Patch GTMA0, 0, 0
+	Patch "graphics/glean/toon/gtmw.png", 12, 60
+}
+Graphic GTMB0, 126, 90
+{
+	Patch "graphics/glean/GHBONA.png", -9, -87
+}
+Sprite GDMHB0, 126, 114
+{
+	XScale 2
+	YScale 2
+	Offset 63, 57
+	Patch GTMB0, 0, 24
+	Patch "graphics/glean/toon/gtmx.png", 0, 0
+}
+Graphic GTMC0, 63, 156
+{
+	Patch "graphics/glean/GHBONA.png", -9, -15
+}
+Sprite GDMHC0, 101, 156
+{
+	XScale 2
+	YScale 2
+	Offset 50, 78
+	Patch GTMC0, 0, 0
+	Patch "graphics/glean/toon/gtmy.png", 53, 0
+}
+Graphic GTMD0, 63, 162
+{
+	Patch "graphics/glean/GHBONA.png", -72, -15
+}
+Sprite GDMHD0, 97, 162
+{
+	XScale 2
+	YScale 2
+	Offset 48, 81
+	Patch GTMD0, 34, 0
+	Patch "graphics/glean/toon/gtmz.png", 0, 0
+}
+Graphic GTNA0, 210, 84
+{
+	Patch "graphics/glean/GHFATA.png", -3, -3
+}
+Sprite GDNHA0, 210, 147
+{
+	XScale 2
+	YScale 2
+	Offset 105, 73
+	Patch GTNA0, 0, 0
+	Patch "graphics/glean/toon/gtnw.png", 0, 60
+}
+Graphic GTNB0, 210, 84
+{
+	Patch "graphics/glean/GHFATA.png", -3, -87
+}
+Sprite GDNHB0, 210, 117
+{
+	XScale 2
+	YScale 2
+	Offset 105, 58
+	Patch GTNB0, 0, 33
+	Patch "graphics/glean/toon/gtnx.png", 0, 0
+}
+Graphic GTNC0, 105, 171
+{
+	Patch "graphics/glean/GHFATA.png", -3, -3
+}
+Sprite GDNHC0, 153, 177
+{
+	XScale 2
+	YScale 2
+	Offset 76, 88
+	Patch GTNC0, 0, 0
+	Patch "graphics/glean/toon/gtny.png", 90, 0
+}
+Graphic GTND0, 105, 168
+{
+	Patch "graphics/glean/GHFATA.png", -108, -3
+}
+Sprite GDNHD0, 150, 168
+{
+	XScale 2
+	YScale 2
+	Offset 75, 84
+	Patch GTND0, 45, 0
+	Patch "graphics/glean/toon/gtnz.png", 0, 0
+}
+Graphic GTOA0, 232, 96
+{
+	Patch "graphics/glean/GHSPIA.png", -12, -4
+}
+Sprite GDOHA0, 232, 170
+{
+	XScale 2
+	YScale 2
+	Offset 116, 85
+	Patch GTOA0, 0, 0
+	Patch "graphics/glean/toon/gtow.png", 0, 70
+}
+Graphic GTOB0, 248, 96
+{
+	Patch "graphics/glean/GHSPIA.png", -4, -100
+}
+Sprite GDOHB0, 248, 138
+{
+	XScale 2
+	YScale 2
+	Offset 124, 69
+	Patch GTOB0, 0, 42
+	Patch "graphics/glean/toon/gtox.png", 8, 0
+}
+Graphic GTOC0, 124, 192
+{
+	Patch "graphics/glean/GHSPIA.png", -4, -4
+}
+Sprite GDOHC0, 180, 192
+{
+	XScale 2
+	YScale 2
+	Offset 90, 96
+	Patch GTOC0, 0, 0
+	Patch "graphics/glean/toon/gtoy.png", 108, 0
+}
+Graphic GTOD0, 124, 192
+{
+	Patch "graphics/glean/GHSPIA.png", -128, -4
+}
+Sprite GDOHD0, 168, 192
+{
+	XScale 2
+	YScale 2
+	Offset 84, 96
+	Patch GTOD0, 44, 0
+	Patch "graphics/glean/toon/gtoz.png", 0, 0
+}
+Graphic GTPA0, 150, 78
+{
+	Patch "graphics/glean/GHFLMA.png", -3, -3
+}
+Sprite GDPHA0, 150, 119
+{
+	XScale 2
+	YScale 2
+	Offset 75, 59
+	Patch GTPA0, 0, 0
+	Patch "graphics/glean/toon/gtpw.png", 18, 65
+}
+Graphic GTPB0, 114, 96
+{
+	Patch "graphics/glean/GHFLMA.png", -21, -81
+}
+Sprite GDPHB0, 114, 121
+{
+	XScale 2
+	YScale 2
+	Offset 57, 60
+	Patch GTPB0, 0, 25
+	Patch "graphics/glean/toon/gtpx.png", 0, 0
+}
+Graphic GTPC0, 75, 168
+{
+	Patch "graphics/glean/GHFLMA.png", -3, -3
+}
+Sprite GDPHC0, 108, 168
+{
+	XScale 2
+	YScale 2
+	Offset 54, 84
+	Patch GTPC0, 0, 0
+	Patch "graphics/glean/toon/gtpy.png", 66, 24
+}
+Graphic GTPD0, 75, 174
+{
+	Patch "graphics/glean/GHFLMA.png", -78, -3
+}
+Sprite GDPHD0, 105, 174
+{
+	XScale 2
+	YScale 2
+	Offset 52, 87
+	Patch GTPD0, 30, 0
+	Patch "graphics/glean/toon/gtpz.png", 0, 24
+}
+Graphic GTQA0, 222, 126
+{
+	Patch "graphics/glean/GHBIGA.png", -21, -3
+}
+Sprite GDQHA0, 222, 191
+{
+	XScale 2
+	YScale 2
+	Offset 111, 95
+	Patch GTQA0, 0, 0
+	Patch "graphics/glean/toon/gtqw.png", 0, 101
+}
+Graphic GTQB0, 240, 150
+{
+	Patch "graphics/glean/GHBIGA.png", -21, -129
+}
+Sprite GDQHB0, 240, 184
+{
+	XScale 2
+	YScale 2
+	Offset 120, 92
+	Patch GTQB0, 0, 34
+	Patch "graphics/glean/toon/gtqx.png", 0, 0
+}
+Graphic GTQC0, 120, 273
+{
+	Patch "graphics/glean/GHBIGA.png", -21, -3
+}
+Sprite GDQHC0, 171, 273
+{
+	XScale 2
+	YScale 2
+	Offset 85, 136
+	Patch GTQC0, 0, 0
+	Patch "graphics/glean/toon/gtqy.png", 102, 30
+}
+Graphic GTQD0, 120, 276
+{
+	Patch "graphics/glean/GHBIGA.png", -141, -3
+}
+Sprite GDQHD0, 168, 276
+{
+	XScale 2
+	YScale 2
+	Offset 84, 138
+	Patch GTQD0, 48, 0
+	Patch "graphics/glean/toon/gtqz.png", 0, 30
+}
+Graphic GTRA0, 424, 164
+{
+	Patch "graphics/glean/GHMASA.png", -20, -12
+}
+Sprite GDRHA0, 424, 268
+{
+	XScale 2
+	YScale 2
+	Offset 212, 134
+	Patch GTRA0, 0, 0
+	Patch "graphics/glean/toon/gtrw.png", 8, 116
+}
+Graphic GTRB0, 456, 156
+{
+	Patch "graphics/glean/GHMASA.png", -4, -176
+}
+Sprite GDRHB0, 456, 212
+{
+	XScale 2
+	YScale 2
+	Offset 228, 106
+	Patch GTRB0, 0, 56
+	Patch "graphics/glean/toon/gtrx.png", 24, 0
+}
+Graphic GTRC0, 228, 320
+{
+	Patch "graphics/glean/GHMASA.png", -4, -12
+}
+Sprite GDRHC0, 306, 320
+{
+	XScale 2
+	YScale 2
+	Offset 153, 160
+	Patch GTRC0, 0, 0
+	Patch "graphics/glean/toon/gtry.png", 198, 0
+}
+Graphic GTRD0, 228, 320
+{
+	Patch "graphics/glean/GHMASA.png", -232, -12
+}
+Sprite GDRHD0, 294, 320
+{
+	XScale 2
+	YScale 2
+	Offset 147, 160
+	Patch GTRD0, 66, 0
+	Patch "graphics/glean/toon/gtrz.png", 0, 0
+}
+Sprite GDPTA0, 12, 12
+{
+	XScale 2
+	YScale 2
+	Offset 6, 6
+	Patch "graphics/glean/toon/part0.png", 0, 0
+}
+Sprite GDPTB0, 12, 12
+{
+	XScale 2
+	YScale 2
+	Offset 6, 6
+	Patch "graphics/glean/toon/part1.png", 0, 0
+}
+Sprite GDPTC0, 14, 10
+{
+	XScale 2
+	YScale 2
+	Offset 7, 5
+	Patch "graphics/glean/toon/part2.png", 0, 0
+}
+Sprite GDPTD0, 12, 12
+{
+	XScale 2
+	YScale 2
+	Offset 6, 6
+	Patch "graphics/glean/toon/part3.png", 0, 0
+}

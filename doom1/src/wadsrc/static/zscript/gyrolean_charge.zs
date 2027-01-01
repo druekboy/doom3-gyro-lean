@@ -89,7 +89,7 @@ extend class DoomPlayer
 	void UltPower()
 	{
 		static const double part[] = { 0.65, 0.65, 0.74, 0.82, 0.89, 0.95, 1. };
-		bool weak = UltOn() && hopUltOf < 6;
+		bool weak = UltOn() && hopUltOf < 6 && !SwordUp();
 		if (weak) DamageMultiply = part[clamp(hopUltOf, 0, 6)];
 		else if (hopUltWeak) DamageMultiply = 1;
 		hopUltWeak = weak;
@@ -141,7 +141,7 @@ extend class DoomPlayer
 			hopUltAge = hopUltRest = 0;
 			hopUltGun = w;
 			hopChain = n;
-			if (w is "Fist" && hopWindAir) SlamStart();
+			if (w is "Fist" && hopWindAir && !SwordUp()) SlamStart();
 		}
 		else
 		{
@@ -154,7 +154,7 @@ extend class DoomPlayer
 		w.bAltFire = false;
 		PlayAttacking();
 		State ult = w.FindState("Ult");
-		player.SetPsprite(PSP_WEAPON, ult ? ult : w.GetAtkState(false));
+		player.SetPsprite(PSP_WEAPON, SwordUp() ? w.GetReadyState() : ult ? ult : w.GetAtkState(false));
 		player.BonusCount = max(player.BonusCount, 2 * n);
 		UltShow(n);
 	}

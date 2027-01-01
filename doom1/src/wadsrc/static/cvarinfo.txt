@@ -8,3 +8,11 @@ server bool glean_slide_limit = true;
 server bool glean_carve = true;
 // Gyro Lean: more monsters on every level
 server bool glean_more_monsters = true;
+// Gyro Lean: how the sword feels (Options - Sword). Seconds; the last two are how much further
+server float glean_sword_chain = 0.6;
+server float glean_sword_pause = 0.4;
+server float glean_sword_buffer = 0.35;
+server float glean_sword_charge = 0.6;
+server float glean_sword_aim = 0.6;
+server float glean_sword_lunge = 1.0;
+server float glean_sword_apex = 0.6;

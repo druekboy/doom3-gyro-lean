@@ -45,7 +45,7 @@ extend class DoomPlayer
 		let w = player.ReadyWeapon;
 		let psp = player.FindPSprite(PSP_WEAPON);
 		if (!w || !psp || !psp.CurState || hopCharge > 0) return false;
-		if (SwordUp()) return hopCutOut && hopPull <= 0 && hopFinal <= 0 && hopSlam <= 0;
+		if (SwordUp()) return hopCutOut && hopFinal <= 0 && !swWho;
 		State now = psp.CurState;
 		int left = psp.Tics;
 		int shot = -1;

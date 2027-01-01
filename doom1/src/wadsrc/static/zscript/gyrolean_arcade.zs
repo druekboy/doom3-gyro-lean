@@ -598,7 +598,7 @@ extend class DoomPlayer
 		let psp = player.FindPSprite(PSP_WEAPON);
 		let w = player.ReadyWeapon;
 		State down = w ? w.FindState("Deselect") : null, up = w ? w.FindState("Select") : null;
-		bool moves = !psp || !psp.CurState || !w || player.PendingWeapon != WP_NOCHANGE || hopKicking > 0 || health <= 0
+		bool moves = SwordUp() || !psp || !psp.CurState || !w || player.PendingWeapon != WP_NOCHANGE || hopKicking > 0 || health <= 0
 			|| up && psp.CurState.InStateSequence(up) || down && psp.CurState.InStateSequence(down);
 		hopDip += hopDipping;
 		hopDipping = hopDipping * 0.62 - hopDip * 0.2;

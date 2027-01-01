@@ -367,6 +367,7 @@ OptionMenu "OptionsMenu" protected
 	Submenu "Buttons",				"ZoomButtons"
 	Submenu "Aiming",				"ZoomAiming"
 	Submenu "Movement",				"ZoomMovement"
+	Submenu "Sword",				"ZoomSword"
 	StaticText " "
 	Submenu "Picture",				"ZoomPicture"
 	Submenu "Status bar and maps",	"ZoomHud"
@@ -464,6 +465,23 @@ OptionMenu "ZoomMovement" protected
 	StaticText " "
 	Slider "Leaning tilts the view",		glean_viewroll,		0, 1, 0.1, 1
 	Slider "$DSPLYMNU_MOVEBOB",				movebob,			0, 1.0, 0.05, 2
+}
+
+OptionMenu "ZoomSword" protected
+{
+	Title "How the sword feels"
+	StaticText "In seconds", 1
+	Slider "The next click still belongs to the combo",	glean_sword_chain,	0.1, 1.5, 0.05, 2
+	Slider "Pause after the pommel",					glean_sword_pause,	0, 1, 0.05, 2
+	Slider "A click too early is remembered",			glean_sword_buffer,	0.05, 0.8, 0.05, 2
+	Slider "Full charge, left button",					glean_sword_charge,	0.2, 1.5, 0.05, 2
+	Slider "Full charge, lunge",						glean_sword_aim,	0.2, 1.5, 0.05, 2
+	StaticText " "
+	StaticText "Lunge", 1
+	Slider "Distance",									glean_sword_lunge,	0.5, 2, 0.05, 2
+	Slider "Extra at the top of a jump",				glean_sword_apex,	0, 1.5, 0.05, 2
+	StaticText " "
+	StaticText "Try it: Main menu - Practice range"
 }
 
 OptionMenu "ZoomPicture" protected

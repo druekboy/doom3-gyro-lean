@@ -379,7 +379,19 @@ extend class DoomPlayer
 			p.bXFlip = random[Burst](0, 1);
 		}
 		hopFallenSword = WhFallen(Spawn("WhFallen", (SWORD_X - 14, SWORD_Y + 12, 54), NO_REPLACE));
-		hopFallenSword.roll = -128;
+		if (hopFallenSword) hopFallenSword.roll = -128;
+		// and the rest of him: poison leaves nothing but the metal, and not all of that
+		static const double lie[] = { 58, 34, 66,  -34, 52, 40,  74, -46, 52,  12, -66, 30 };
+		for (int i = 0; i < 4; i++)
+		{
+			let p = WhPiece(Spawn("WhPiece", (SWORD_X + lie[i * 3], SWORD_Y + lie[i * 3 + 1], lie[i * 3 + 2]), NO_REPLACE));
+			if (!p) continue;
+			p.frame = 8 + i;
+			p.go = (frandom[Burst](-1, 1), frandom[Burst](-1, 1), 1);
+			p.turn = frandom[Burst](-16, 16);
+			p.roll = frandom[Burst](-70, 70);
+			p.scale = (0.7, 0.7);
+		}
 	}
 	// she is with you, and lets go of them
 	private void StillFalls(int t)
@@ -699,8 +711,18 @@ extend class DoomPlayer
 			if (high) vel.z = max(vel.z, 0);
 		}
 	}
+	int hopGlove;
 	private void StillTrial(int t)
 	{
+		// his glove still holds it. Once you have it before your eyes you shake it off: it is the sword you want
+		let gun = player.FindPSprite(PSP_WEAPON);
+		if (hopGlove > 0 && SwordUp() && gun && gun.CurState && gun.CurState.InStateSequence(player.ReadyWeapon.FindState("Ready")))
+		{
+			int g = ++hopGlove;
+			if (g == 5 || g == 9) { A_StartSound("glean/clash", CHAN_AUTO, CHANF_UI, 0.35, ATTN_NONE, 1.5); SwView(g == 5 ? -18 : 16, 5, g == 5 ? -1 : 1, 0.7); }
+			if (g == 13) { A_StartSound("glean/whoosh", CHAN_AUTO, CHANF_UI, 0.5, ATTN_NONE, 1.2); WhGlove.Off(self); SwView(-24, -6, -1.6, 0.7); }
+			if (g == 18) { SwView(0, 0, 0, 0.25); hopGlove = 0; }
+		}
 		if (hopStillStep == -1)
 		{
 			// the first thing she shows you is what you will need
@@ -713,14 +735,15 @@ extend class DoomPlayer
 			}
 			if (hopFallenSword && Distance2D(hopFallenSword) > 44 && t < 1400) return;
 			// your hand goes in, and it closes
-			hopSword = true;
+			hopSword = hopOwnSword = true;
+			hopSlimed = hopGlove = 1;
 			A_StartSound("glean/swordup", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
 			for (int i = 0; i < 40; i++) GleanRay.Lets(Level, at + (frandom[Burst](-16, 16), frandom[Burst](-16, 16), 0), (0, 0, 1.5), 1);
 			if (hopFallenSword) hopFallenSword.Destroy();
 			player.BonusCount = 6;
 			SwordTake();
 			hopStillStep = 0;
-			hopStillTic = -46;			// (look at it for a moment)
+			hopStillTic = -70;			// (look at it for a moment)
 			return;
 		}
 		if (t == 0) Dream(DREAM_Duck);
@@ -930,6 +953,7 @@ extend class DoomPlayer
 			return;
 		}
 		hopBig.bInvulnerable = hopBig.bNoPain = false;
+		hopBig.health = min(hopBig.health, 2000);			// (you have a shotgun, and it is your first)
 		if (!hopBig.FindInventory("GleanSwarmed")) hopBig.GiveInventory("GleanSwarmed", 1);
 		hopBig.target = self;
 		hopBig.A_StartSound("glean/roar", CHAN_AUTO, CHANF_DEFAULT, 1, 0.1, 0.85);

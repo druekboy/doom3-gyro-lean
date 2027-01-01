@@ -87,6 +87,13 @@ extend class DoomPlayer
 		hopFireAge = fireNow ? 0 : min(hopFireAge + 1, 99);
 		hopFireOld = fire;
 		hopAltOld = alt;
+		// (the sword listens for itself, gyrolean_sword.zs)
+		if (SwordUp())
+		{
+			hopFireAsk = hopAltAsk = 0;
+			hopAltLate = false;
+			return;
+		}
 		if (altNow)
 		{
 			hopFireAsk = 0;
@@ -1101,6 +1108,7 @@ extend class DoomPlayer
 	override bool CanCollideWith(Actor other, bool passive)
 	{
 		if (hopThru && other && other.bIsMonster) return false;
+		if (swWho && other == swWho) return false;
 		return Super.CanCollideWith(other, passive);
 	}
 
