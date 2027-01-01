@@ -910,7 +910,7 @@ extend class DoomPlayer
 
 	bool Infused(Actor by)
 	{
-		return hopArcade || hopNeonTic == Level.maptime || UltOn() || by && (by is "GleanPinball" || by is "GleanRocket" || by is "GleanBFGBall" || by is "GleanWave");
+		return hopArcade || hopNeonTic == Level.maptime || UltOn() || by && (by is "GleanPinball" || by is "GleanRocket" || by is "GleanBFGBall" || by is "GleanWave" || by is "GleanBladeBall");
 	}
 
 	// one bullet of an ult, for the eye

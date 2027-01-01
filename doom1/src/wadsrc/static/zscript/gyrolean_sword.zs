@@ -1,14 +1,15 @@
 // Gyro Lean: the knight's sword. He came to kill the dragon with it; then her machine burst, and it broke. You find it among the pieces in the warehouse; and it is on the practice range.
 //  The hand is Drue's: he filmed every one of these with a ruler, and sculpt/swing.py does what his arm did. Which picture is which: sculpt/swordpack2.py.
 //  left: tapped, a level cut, to the left and then back, and the third is the hilt: it stops him in what he does, and you start again. Held, it goes up, and comes straight down; who stands exactly behind the blade is two.
-//    crouched and held: from below, and it takes you up, and him with you. In the air: tapped with crouch, the point first, down into the ground.
+//    crouched: from below, and it takes you up, and him with you; held it gets stronger, and standing up or crouching turns the one into the other. In a slide, held: level, from the left.
+//    In the air: tapped with crouch, the point first, down into the ground.
 //    Held, you hang there and rise, both of you, and then it comes down.
-//  right: held, the point. Let go, you go after it, and who is small goes with you to the wall.
+//  right: held, the point. The left one stabs with it, and what you have drawn stays drawn. Let go, you go after it, and who is small goes with you to the wall.
 //  ult: an arrow is a piece of the blade. They come back, and her light holds them; it reaches that much further. When time runs out (or the button
-//    again) all of it goes out in one, and it is broken again. In the moment it closes nothing gets past it (Parry, gyrolean_arcade.zs)
+//    again) all of it goes out in one, straight down and straight ahead, and it is broken again. In the moment it closes nothing gets past it (Parry, gyrolean_arcade.zs)
 extend class DoomPlayer
 {
-	enum ESwordMove { MV_Rest, MV_Left, MV_Right, MV_Raise, MV_Chop, MV_Low, MV_Rise, MV_Point, MV_Stab, MV_Float, MV_Fall, MV_Aim, MV_Lunge, MV_Carry, MV_Out, MV_Return, MV_Hilt, MV_Side, MV_Sweep }
+	enum ESwordMove { MV_Rest, MV_Left, MV_Right, MV_Raise, MV_Chop, MV_Low, MV_Rise, MV_Point, MV_Stab, MV_Float, MV_Fall, MV_Aim, MV_Lunge, MV_Carry, MV_Out, MV_Return, MV_Hilt, MV_Side, MV_Sweep, MV_Jab }
 	bool hopSword;					// (saves from before: there everybody had one)
 	int hopSlimed;					// it still has the dragon's stomach on it. Her light takes that off, the first time it goes through the blade
 	int swPure;
@@ -154,7 +155,14 @@ extend class DoomPlayer
 		if (hopKicking > 0) return false;
 		// (another gun is asked for: nothing new with this one)
 		if (player.PendingWeapon != WP_NOCHANGE && player.PendingWeapon != player.ReadyWeapon) return false;
-		if (swAltAsk > 0) { SwAims(); return true; }
+		// (the point is held back: then the left one is a stab with it)
+		if (swAltAsk > 0 || swAlt && swFireAsk > 0)
+		{
+			int stab = swAlt ? swFireAsk : 0;
+			SwAims();
+			swFireAsk = stab;
+			return true;
+		}
 		// (held all the while)
 		if (swFire && swFireAge > 6)
 		{
@@ -191,10 +199,11 @@ extend class DoomPlayer
 	{
 		if (player.PendingWeapon != WP_NOCHANGE && player.PendingWeapon != player.ReadyWeapon) { SwordRest(); return true; }
 		if (swMove != MV_Aim && swAltAsk > 0) { SwAims(); SwordMoves(); return true; }
-		if (swMove == MV_Aim && swFireAsk > 0)
+		if (swMove == MV_Aim && swFireAsk > 0 && swTic > 3)
 		{
-			SwGo(MV_Return, 6);
-			if (SwStarts()) SwordMoves();
+			swFireAsk = 0;
+			SwGo(MV_Jab);
+			SwordMoves();
 			return true;
 		}
 		return false;
@@ -206,8 +215,8 @@ extend class DoomPlayer
 		swPause = 0;
 		if (hopSliding || SwCrouch() && SwGround())
 		{
-			SwGo(MV_Side);
-			A_StartSound("glean/swordup", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 1.25);
+			SwGo(hopSliding ? MV_Side : MV_Low, hopSliding ? 0 : LOW_HELD);
+			A_StartSound("glean/swordup", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, hopSliding ? 1.25 : 0.95);
 			return;
 		}
 		if (!SwGround() && !swFloated)
@@ -222,6 +231,14 @@ extend class DoomPlayer
 		A_StartSound("glean/swordup", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 1.1);
 	}
 
+	// held up or held low: what you do with your legs says which, and what it has stays in it
+	const LOW_HELD = 50;
+	private void SwTurns(int m, int t, double pitch)
+	{
+		SwGo(m, t);
+		A_StartSound("glean/swordup", CHAN_AUTO, CHANF_DEFAULT, 0.25, ATTN_NORM, pitch);
+		SwordMoves();
+	}
 	private void SwordMoves()
 	{
 		int t = swTic++, n = SwordLong();
@@ -337,6 +354,12 @@ extend class DoomPlayer
 		case MV_Raise:
 			hopCutOut = true;
 			if (SwDrops()) return;
+			if (swFire && SwCrouch() && SwGround())
+			{
+				if (hopSliding) SwTurns(MV_Side, 0, 1.25);
+				else SwTurns(MV_Low, LOW_HELD - 2, 0.95);
+				return;
+			}
 			swPic = t < 3 ? PIC_O1 : t < 6 ? PIC_O2 : PIC_O4;
 			SwView(0, t < 6 ? 6 : 15, 0, 0.3);
 			swCharge = min(1, swCharge + swStepUp);
@@ -409,12 +432,30 @@ extend class DoomPlayer
 
 		// ---- from below
 		case MV_Low:
-			// (crouched, a slide too: a tap is this one, at once and always as hard. Held it is the long one from the left)
-			swPic = PIC_V0;
-			SwView(0, 4, 0, 0.3);
-			if (swFire && swFireAge >= 7) { SwCharges(false); return; }
-			if (swFire || t < 2) return;
-			swCharge = 0.6;
+			// (crouched, a slide too: a tap is this one, at once. Held it gets stronger; in a slide, held, it is the long one from the left)
+			if (t < LOW_HELD - 2)
+			{
+				swPic = PIC_V0;
+				SwView(0, 4, 0, 0.3);
+				if (swFire && swFireAge >= 7) { SwCharges(false); return; }
+				if (swFire || t < 2) return;
+				swCharge = 0.6;
+				SwGo(MV_Rise);
+				SwordMoves();
+				return;
+			}
+			hopCutOut = true;
+			if (SwDrops()) return;
+			if (swFire && hopSliding) { SwTurns(MV_Side, 0, 1.25); return; }
+			if (swFire && !SwCrouch()) { SwTurns(MV_Raise, 0, 1.1); return; }
+			swPic = t < LOW_HELD ? PIC_O1 : PIC_V0;
+			SwView(0, 9, 0, 0.3);
+			swCharge = min(1, swCharge + swStepUp);
+			if (swCharge >= 1) { swOffX = (t & 1) ? 1 : -1; swOffY = (t & 1) ? 1 : 0; }
+			if (swCharge >= 1 && was < 1) SwReady(t);
+			if (swFire || t < LOW_HELD) return;
+			// (never less than the tap)
+			swCharge = 0.6 + 0.7 * swCharge;
 			SwGo(MV_Rise);
 			SwordMoves();
 			return;
@@ -505,6 +546,34 @@ extend class DoomPlayer
 			SwGo(MV_Lunge);
 			SwordMoves();
 			return;
+		// the point, out and back, and your hand is where it was: what you have drawn for the lunge stays
+		case MV_Jab:
+		{
+			if (t == 0)
+			{
+				A_StartSound("glean/cut2", CHAN_WEAPON, CHANF_DEFAULT, 0.85, ATTN_NORM, 1.25 - 0.03 * n);
+				if (n > 0) A_StartSound("glean/cutlight", CHAN_AUTO, CHANF_DEFAULT, 0.3 + 0.06 * n, ATTN_NORM, 1.3);
+				SwView(0, -12, 0, 0.7);
+			}
+			swPic = t < 1 ? PIC_Y1 : t < 4 ? PIC_Y2 : t < 5 ? PIC_Y3 : t < 6 ? PIC_Y1 : PIC_Q3;
+			if (t == 1)
+			{
+				SwJab();
+				// whole and alight: the fire goes on where the steel ends
+				if (n >= 6 && hopUlt > 0 && hopUltGun is "Fist")
+				{
+					SpawnPlayerMissile("GleanBladeBall");
+					A_StartSound("glean/bladeball", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, frandom[Sword](0.95, 1.05));
+				}
+			}
+			if (t == 4) SwView(0, 10, 0, 0.3);
+			if (t < 4) return;
+			hopCutOut = true;
+			if (player.PendingWeapon != WP_NOCHANGE && player.PendingWeapon != player.ReadyWeapon) { SwordRest(); return; }
+			if (!swAlt && swFireAsk <= 0) { SwGo(MV_Lunge); SwordMoves(); return; }
+			if (t + 1 >= max(7, SwTics('glean_sword_jab'))) SwGo(MV_Aim, 12);
+			return;
+		}
 		case MV_Lunge:
 		{
 			if (t == 0)
@@ -677,6 +746,30 @@ extend class DoomPlayer
 		A_StartSound("imp/melee", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NORM, frandom[Sword](0.82, 0.92));
 		if (first) SwStop(hard > 1.5 ? 4 : 2);
 	}
+	// one of them, the first in line
+	private void SwJab()
+	{
+		int n = SwordLong();
+		double reach = 80 + 17 * n, level_ = pos.z + 36 * player.crouchfactor;
+		Actor best;
+		let it = BlockThingsIterator.Create(self, reach + 100);
+		while (it.Next())
+		{
+			let m = it.thing;
+			if (m == self || !m.bShootable || m.health <= 0 || m.player) continue;
+			double d = SwEdge(m), off = abs(deltaangle(angle, AngleTo(m)));
+			if (d > reach || m.pos.z > level_ + 24 + d * 0.3 || m.pos.z + m.height < level_ - 24 - d * 0.3) continue;
+			if (off > 80 || Distance2D(m) * sin(off) > m.radius + 7 || !CheckSight(m, SF_IGNOREVISIBILITY)) continue;
+			reach = d;
+			best = m;
+		}
+		if (!best) return;
+		swHit.Push(best);
+		GleanDrop.Burst(self, best.pos + (0, 0, best.height * 0.6), 10, 5);
+		SwHurts(best, 32 + 9 * n, -1, angle, 4, false);
+		A_StartSound("imp/melee", CHAN_AUTO, CHANF_DEFAULT, 0.85, ATTN_NORM, 1.05);
+		SwStop(2);
+	}
 	private void SwHilt()
 	{
 		int n = SwordLong();
@@ -783,7 +876,7 @@ extend class DoomPlayer
 			let m = who[i];
 			if (!m) continue;
 			swHit.Push(m);
-			int hurts = SwMuch(34 + 12 * n);
+			int hurts = SwMuch((34 + 12 * n) * (1 + max(0, swCharge - 0.6)));
 			ChainHit();
 			GleanDrop.Burst(self, m.pos + (0, 0, m.height * 0.5), 16, 6);
 			// (who goes up with you lives until you have decided what becomes of him)
@@ -801,7 +894,7 @@ extend class DoomPlayer
 		}
 		if (who.Size() == 0) return;
 		A_StartSound("imp/melee", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.8);
-		SwStop(3);
+		SwStop(swCharge > 1 ? 4 : 3);
 	}
 	// who is on it is where it is
 	private void SwHolds()
@@ -1065,9 +1158,8 @@ extend class DoomPlayer
 		hopUlt = max(hopUlt, 4);
 		hopCutOut = false;
 		A_StartSound("glean/finaldraw", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
-		A_StartSound("glean/ladyfire", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE, 1.5);			// (and she gives it all she has)
 	}
-	const FINAL_GOES = 18;
+	const FINAL_GOES = 14;
 	private void FinalThink()
 	{
 		int t = ++hopFinal;
@@ -1076,25 +1168,24 @@ extend class DoomPlayer
 		hopUlt = max(hopUlt, 4);
 		if (t < FINAL_GOES)
 		{
-			// up once more: all the fire she has. Then back, and through
-			swPic = t < 2 ? PIC_K1 : t < 3 ? PIC_K2 : t < 13 ? PIC_K3 : t < 15 ? PIC_K2 : t < 16 ? PIC_L1 : PIC_L2;
-			if (t < 13) SwView(0, -50, 0, 0.3);
-			else SwView(14, 4, -0.8, 0.35);
-			if (t > 3 && t < 13) { swOffX = frandom[Sword](-0.9, 0.9); swOffY = frandom[Sword](-0.7, 0.7); }
+			// up once more: all the light there is. Then over your head, and straight down
+			swPic = t < 2 ? PIC_K1 : t < 3 ? PIC_K2 : t < 10 ? PIC_K3 : t < 11 ? PIC_O2 : PIC_O4;
+			SwView(0, -50, 0, 0.3);
+			if (t > 3) { swOffX = frandom[Sword](-0.9, 0.9); swOffY = frandom[Sword](-0.7, 0.7); }
 			vel.xy *= 0.86;
 			Vector2 look = AngleToVector(angle);
 			for (int i = 0; i < 7; i++)
 			{
 				// all of it comes together in the blade
-				Vector3 to = (pos.xy + look * 34 + (look.y, -look.x) * (t < 14 ? 1 : 20), player.viewz + 8), off = (frandom[Sword](-60, 60), frandom[Sword](-60, 60), frandom[Sword](-30, 40));
+				Vector3 to = (pos.xy + look * 34 + (look.y, -look.x) , player.viewz + 8), off = (frandom[Sword](-60, 60), frandom[Sword](-60, 60), frandom[Sword](-30, 40));
 				GleanRay.Photon(Level, to + off, frandom[Sword](1, 2.6), 7, 0.9, -off / 7 + vel);
 			}
 			return;
 		}
 		t -= FINAL_GOES;
-		if (t == 0) { A_StartSound("glean/cut3", CHAN_WEAPON, CHANF_DEFAULT, 1, ATTN_NORM, 0.7); SwView(-50, 4, 2.2, 0.6); }
+		if (t == 0) { A_StartSound("glean/cut3", CHAN_WEAPON, CHANF_DEFAULT, 1, ATTN_NORM, 0.7); SwView(0, 46, 0, 0.6); }
 		if (t == 1) FinalGoes();
-		if (t < 5) { swPic = t == 0 ? PIC_L3 : t == 1 ? PIC_L4 : t == 2 ? PIC_L5 : t == 3 ? PIC_L6 : PIC_LX; return; }
+		if (t < 6) { swPic = t == 0 ? PIC_O3 : t == 1 ? PIC_S1 : t < 4 ? PIC_S2 : t < 5 ? PIC_S3 : PIC_S4; return; }
 		if (t < 10) { swPic = -1; SwView(0, 0, 0, 0.2); return; }
 		// it comes up once more, and then it is what it was
 		swPic = PIC_G0;
@@ -1518,8 +1609,11 @@ class GleanGore : Actor
 		return -1;
 	}
 	// cut: 0 his head, 1 his chest, 2 his waist, 3 down the middle. False: not this one, or he is still alive
-	static bool Cuts(Actor by, Actor m, int cut, int hurts, double way, double push)
+	// (too much of him for one blow of steel: only the last one, with all the light in it, goes through)
+	static bool Large(Actor m) { return m.bBoss || m.Mass >= 1000 || m.SpawnHealth() > 400; }
+	static bool Cuts(Actor by, Actor m, int cut, int hurts, double way, double push, bool last = false)
 	{
+		if (!last && Large(m)) return false;
 		let mo = DoomPlayer(by);
 		if (mo && mo.hopArcade) return Toons(mo, m, cut, hurts, way);
 		int who = Of(m);
@@ -1966,7 +2060,7 @@ class GleanCutting : Inventory { Default { Inventory.MaxAmount 1; +INVENTORY.UNT
 class GleanArcBit : Actor
 {
 	Default { Radius 1; Height 1; +NOBLOCKMAP +NOGRAVITY +NOINTERACTION +NOTONAUTOMAP +DONTSPLASH +BRIGHT }
-	States { Spawn: KARC A -1 Bright; Stop; }
+	States { Spawn: KARC AB -1 Bright; Stop; }
 	override void Tick() {}
 }
 class GleanSlash : Thinker
@@ -1976,6 +2070,7 @@ class GleanSlash : Thinker
 	double way, wide, gone;
 	double first, most, far, size;	// how wide it starts, how wide it gets, how far it goes, how thick it is
 	int t, n, much;
+	bool up;				// it stands on its edge: tall, and no wider than a man
 	Array<Actor> hit;
 	Array<GleanArcBit> bits;
 	const FAST = 25.;
@@ -1987,11 +2082,12 @@ class GleanSlash : Thinker
 		s.n = n;
 		s.way = mo.angle;
 		s.at = (mo.pos.xy, mo.pos.z + 34);
-		s.first = s.wide = 54;
-		s.most = 460;
+		s.up = true;
+		s.first = s.wide = 60;
+		s.most = 190;
 		s.far = 1150;
 		s.size = 1;
-		s.much = 240 + 30 * n;
+		s.much = 300 + 40 * n;
 	}
 	// the small one, off the blade when it was held back in a slide: every arrow in it carries it further
 	static void Small(DoomPlayer mo, int n, double charge, Array<Actor> had)
@@ -2009,6 +2105,7 @@ class GleanSlash : Thinker
 		s.much = int((60 + 22 * n) * k);
 		s.hit.Copy(had);				// (who had the steel doesn't get the light as well)
 	}
+	private void A_Shakes() { by.A_QuakeEx(5, 5, 5, 12, 0, 64, "", QF_SCALEDOWN); }
 	private void Ends()
 	{
 		for (int i = 0; i < bits.Size(); i++) if (bits[i])
@@ -2030,7 +2127,7 @@ class GleanSlash : Thinker
 		if (d.HitType == TRACE_HitWall && t > 1 && d.Distance < gone + FAST) ends = true;
 		gone += FAST;
 		at.xy += on * FAST;
-		wide = min(most, first + gone * 0.62);
+		wide = min(most, first + gone * (up ? 0.36 : 0.62));
 		// whoever stands in it
 		Array<Actor> who;
 		let it = BlockThingsIterator.CreateFromPos(at.x, at.y, at.z, 64, wide + 80, false);
@@ -2040,6 +2137,13 @@ class GleanSlash : Thinker
 			if (!m.bShootable || m.health <= 0 || m == by || m.player || hit.Find(m) != hit.Size()) continue;
 			Vector2 off = m.pos.xy - at.xy;
 			double along = off dot on, aside = abs(off dot side);
+			if (up)
+			{
+				if (along < -FAST - m.radius - 24 || along > m.radius + 12 || aside > 11 + m.radius) continue;
+				if (m.pos.z > at.z + wide || m.pos.z + m.height < at.z - wide || !by.CheckSight(m, SF_IGNOREVISIBILITY)) continue;
+				who.Push(m);
+				continue;
+			}
 			if (along < -FAST - m.radius - wide * 0.5 || along > m.radius + 12 || aside > wide + m.radius) continue;
 			if (m.pos.z > at.z + 70 || m.pos.z + m.height < at.z - 60) continue;
 			if (!by.CheckSight(m, SF_IGNOREVISIBILITY)) continue;
@@ -2053,7 +2157,17 @@ class GleanSlash : Thinker
 			// the more is gone of him already the less is left to hold him
 			int hurts = much + (size < 1 ? 0 : min(900, int(max(0, m.SpawnHealth() - m.health) * 0.35)));
 			GleanArcade.Bits(m.pos + (0, 0, m.height * 0.6), 10, 8, 6, 8, 22, 5);
-			if (m.bIsMonster && hurts >= m.health && GleanGore.Cuts(by, m, 1, hurts, by.AngleTo(m), 4)) continue;
+			if (up)
+			{
+				// through the middle of him, and he is two, however big he is
+				bool exact = abs((m.pos.xy - at.xy) dot side) <= max(7, m.radius * 0.3);
+				if (m.bIsMonster && exact && hurts >= m.health)
+				{
+					m.A_StartSound("glean/cuthit", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.7);
+					if (GleanGore.Cuts(by, m, 3, hurts, way, 4, true)) { A_Shakes(); continue; }
+				}
+			}
+			else if (m.bIsMonster && hurts >= m.health && GleanGore.Cuts(by, m, 1, hurts, by.AngleTo(m), 4)) continue;
 			GleanDrop.Burst(by, m.pos + (0, 0, m.height * 0.6), 24, 6);
 			m.DamageMobj(by, by, hurts, 'Melee');
 			if (m && m.bIsMonster && m.health > 0) by.Throw(m, way, size < 1 ? 9 : 18, 0.8, false, 20);
@@ -2074,6 +2188,18 @@ class GleanSlash : Thinker
 			int l = i % 3, j = i / 3;
 			double u = (j + 0.5) / many * 2 - 1, a = u * SPAN, r = wide * (1 - 0.07 * l), thick = (1 - u * u) ** 0.7;
 			if (j >= many || t < 2) { b.A_SetRenderStyle(0, STYLE_Translucent); continue; }
+			if (up)
+			{
+				// (the same ribbon, standing)
+				b.SetOrigin((at.xy + on * ((cos(a) - 1) * r * 0.95 - l * 7), at.z + sin(a) * r), t > 2);
+				b.bWallSprite = true;
+				b.angle = way;
+b.scale = (max(0.12, (l == 0 ? 1.5 : l == 1 ? 0.75 : 0.28) * thick * (0.55 + gone / 130)), wide * 2 * SPAN * 0.0174533 / many / 2.9);
+				b.A_SetTranslation(DoomPlayer.SteelName((int(abs(u) * 11) + Level.maptime / 2 + l * 4) % 12));
+				b.A_SetRenderStyle(1, STYLE_Normal);
+				b.frame = 1;
+				continue;
+			}
 			Vector2 p = at.xy + on * (cos(a) - 1) * r * 0.95 + side * sin(a) * r - on * l * 7;
 			b.SetOrigin((p, at.z - 1.5 * l), t > 2);
 			b.bWallSprite = true;					// (a ribbon bent round him, no cards turned to his face: those leave gaps at the ends)
@@ -2083,7 +2209,78 @@ class GleanSlash : Thinker
 			b.A_SetRenderStyle(1, STYLE_Normal);			// (each one smaller, and before the one it follows: a rainbow in a rainbow)
 			b.frame = 0;
 		}
-		if (t % 2 == 0) for (int i = 0; i < 3; i++) GleanArcade.Bits(at + (side * frandom[Sword](-1, 1) * wide * 0.8 - on * 30, 0), 2, 4, 3, 4, 18, 4);
+		if (up)
+		{
+			// it goes through the floor as well: sparks along the line
+			double low = Level.PointInSector(at.xy).floorplane.ZatPoint(at.xy);
+			GleanArcade.Bits((at.xy, low + 2), 5, 3, 7, 5, 20, 5);
+			GleanArcade.Bits(at + (0, 0, frandom[Sword](-0.2, 0.9) * wide), 3, 5, 3, 4, 18, 4);
+		}
+		else if (t % 2 == 0) for (int i = 0; i < 3; i++) GleanArcade.Bits(at + (side * frandom[Sword](-1, 1) * wide * 0.8 - on * 30, 0), 2, 4, 3, 4, 18, 4);
 		GleanArcade.Flare(at, (t / 2) % 6, size < 1 ? 70 : 120, 3);
+	}
+}
+// what goes off the point of it when it is whole and burns: a ball of her fire
+class GleanBladeBall : Actor
+{
+	Default
+	{
+		Radius 8; Height 12; Speed 34; Projectile; +BRIGHT +FORCEXYBILLBOARD
+		DamageFunction 60;
+		DeathSound "glean/bladeburst";
+		Scale 1;
+		Obituary "$OB_MPFIST";
+	}
+	States
+	{
+	Spawn: GFBD ABCD 2 Bright; Loop;
+	Death: TNT1 A 1 Bright Bursts(); Stop;
+	// (the other two it is made of)
+	Looks: GFBB A 0; GFBC A 0; Stop;
+	}
+	override void Tick()
+	{
+		Super.Tick();
+		if (bDestroyed || isFrozen() || !bMissile) return;
+		int age = GetAge();
+		A_SetTranslation(DoomPlayer.SteelName((age * 2) % 12));
+		A_SetScale(age < 2 ? 0.6 : 1.5);			// (not in front of your own eyes)
+		if (age < 3) return;
+		for (int i = 0; i < 4; i++) GleanBladeFlame.At(pos - vel * (0.3 + i / 4.) + (frandom[Sword](-4, 4), frandom[Sword](-4, 4), frandom[Sword](-3, 5)), vel * 0.18 + (0, 0, 0.7), frandom[Sword](0.9, 1.6), age * 5 + i * 3);
+		if (age % 2 == 0) GleanArcade.Bits(pos, 2, 1.5, 1.5, 3, 14, 4);
+	}
+	void Bursts()
+	{
+		A_Explode(36, 84, 0);
+		for (int i = 0; i < 12; i++) GleanBladeFlame.At(pos + (0, 0, 4), (Actor.AngleToVector(i * 30, frandom[Sword](1.5, 4)), frandom[Sword](-0.5, 3.5)), frandom[Sword](1.6, 2.8), i);
+		GleanArcade.Bits(pos, 14, 7, 6, 5, 22, 5);
+		GleanArcade.Flare(pos, Level.maptime % 6, 90, 6);
+	}
+}
+class GleanBladeFlame : Actor
+{
+	int hue;
+	Default { Radius 1; Height 1; +NOBLOCKMAP +NOGRAVITY +NOINTERACTION +NOTONAUTOMAP +DONTSPLASH +BRIGHT }
+	States { Spawn: GFBA CDEFGH 2 Bright; Stop; }
+	static void At(Vector3 where, Vector3 go, double size, int hue)
+	{
+		let f = GleanBladeFlame(Actor.Spawn("GleanBladeFlame", where, NO_REPLACE));
+		if (!f) return;
+		f.vel = go;
+		f.hue = hue;
+		f.A_SetScale(size);
+		f.bXFlip = (hue & 1) != 0;
+		static const Name looks[] = { 'GFBA', 'GFBB', 'GFBC' };
+		f.sprite = Actor.GetSpriteIndex(looks[((hue % 3) + 3) % 3]);
+		f.A_SetTranslation(DoomPlayer.SteelName(((hue % 12) + 12) % 12));
+	}
+	override void Tick()
+	{
+		let was = sprite;
+		Super.Tick();
+		if (bDestroyed) return;
+		sprite = was;
+		if (isFrozen()) return;
+		A_SetTranslation(DoomPlayer.SteelName(((hue + GetAge() / 2) % 12 + 12) % 12));
 	}
 }

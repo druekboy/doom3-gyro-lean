@@ -498,9 +498,9 @@ extend class DoomStatusBar
 	{
 		int n = Level.maptime / 5 % 8;
 		LadyBrows(mo, HOP_MOST, left, 128);
-		// As soon as she is this one she sets fire to your sword; and once more, before the last blow
-		int f = mo.hopFinal, begins = 1, over = DoomPlayer.FINAL_GOES - 4;
-		if (f <= 0 && mo.UltOn() && mo.SwordUp() && mo.hopWind <= 0) { f = Level.maptime - mo.hopLitTic; begins = DoomPlayer.LIT_AT; over = DoomPlayer.LitOver(mo.hopUltOf); }
+		// As soon as she is this one she sets fire to your sword
+		int f, begins = 1, over = 1;
+		if (mo.hopFinal <= 0 && mo.UltOn() && mo.SwordUp() && mo.hopWind <= 0) { f = Level.maptime - mo.hopLitTic; begins = DoomPlayer.LIT_AT; over = DoomPlayer.LitOver(mo.hopUltOf); }
 		bool blows = f >= begins - 4 && f < over + 4 && f > 0;
 		let l = ArcadeArt(blows ? "GHXF" .. (f < begins || f >= over ? 1 : 2 + f / 2 % 3) : "GHXL" .. n), r = ArcadeArt("GHXR" .. n);
 		double now = Level.maptime + hopFrac, free = ladyFree + hopFrac, burst = mo.hopArcade ? clamp(1 - (free - 18) / 24, 0, 1) : 0;

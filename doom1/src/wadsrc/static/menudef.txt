@@ -483,6 +483,7 @@ OptionMenu "ZoomSword" protected
 	Slider "A click too early is remembered",			glean_sword_buffer,	0.05, 0.8, 0.05, 2
 	Slider "Full charge, left button",					glean_sword_charge,	0.2, 1.5, 0.05, 2
 	Slider "Full charge, lunge",						glean_sword_aim,	0.2, 1.5, 0.05, 2
+	Slider "Time for one stab (right held, left)",		glean_sword_jab,	0.2, 0.8, 0.02, 2
 	StaticText " "
 	StaticText "Lunge", 1
 	Slider "Distance",									glean_sword_lunge,	0.5, 2, 0.05, 2

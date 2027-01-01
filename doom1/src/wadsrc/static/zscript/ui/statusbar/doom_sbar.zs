@@ -71,8 +71,7 @@ class DoomStatusBar : BaseStatusBar
 		{
 			DrawHopArrows(TicFrac);
 			let he = DoomPlayer(CPlayer.mo);
-			if (he && he.hopFinal > 0 && he.hopFinal < DoomPlayer.FINAL_GOES + 8) LadyFire(he, Level.maptime + TicFrac, he.hopFinal - 1 + TicFrac, 6, 1, DoomPlayer.FINAL_GOES - 4);
-			else if (he && he.UltOn() && he.SwordUp() && he.hopWind <= 0) LadyFire(he, Level.maptime + TicFrac, Level.maptime + TicFrac - he.hopLitTic, he.hopUltOf, DoomPlayer.LIT_AT, DoomPlayer.LitOver(he.hopUltOf));
+			if (he && he.hopFinal <= 0 && he.UltOn() && he.SwordUp() && he.hopWind <= 0) LadyFire(he, Level.maptime + TicFrac, Level.maptime + TicFrac - he.hopLitTic, he.hopUltOf, DoomPlayer.LIT_AT, DoomPlayer.LitOver(he.hopUltOf));
 			DrawSlide();
 			DrawArcadeCalls(TicFrac);
 			let me_ = DoomPlayer(CPlayer.mo);
