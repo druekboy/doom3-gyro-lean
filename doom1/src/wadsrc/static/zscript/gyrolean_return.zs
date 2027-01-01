@@ -32,8 +32,10 @@ extend class DoomPlayer
 		hopDragon = null;
 	}
 
+	int hopBreakIn;
 	void ReturnThink()
 	{
+		if (hopBreakIn > 0 && --hopBreakIn == 0) FinalOver();			// (out here it is what it was)
 		if (hopHole == 3)
 		{
 			HoleShuts();
@@ -321,7 +323,22 @@ extend class DoomPlayer
 		}
 		hopHole = 3;
 		hopHoleTic = 0;
-		// you have come flying, and she hasn't gone back to sleep
+		// you have come flying, and it still burns in your hand
+		let w = Weapon(FindInventory("Fist"));
+		if (hopOwnSword && w)
+		{
+			player.ReadyWeapon = w;
+			player.PendingWeapon = WP_NOCHANGE;
+			player.SetPsprite(PSP_WEAPON, w.GetReadyState());
+			hopUltGun = w;
+			hopUltOf = HOP_MOST;
+			hopUlt = 200;
+			hopUltAge = 100;
+			hopLitTic = Level.maptime - 200;
+			swWhole = true;
+			hopFinal = hopFinalWaits = hopFinalRest = 0;
+			hopBreakIn = 34;
+		}
 		hopChain = hopHeld = HOP_MOST;
 		hopKeep = 260;
 		SetOrigin((3008, -4330, 0), false);
@@ -556,7 +573,7 @@ extend class DoomPlayer
 			best.A_StartSound("glean/tubeon", CHAN_AUTO, CHANF_DEFAULT, 0.4, 0.8, 1.2);
 		}
 		// and something for your gun, or for you
-		if (hopBackKills % 2 == 0) Spill(m, hopBackKills % 4 == 0 || !FindInventory("Shotgun") ? "Clip" : "Shell");
+		if (hopBackKills % 2 == 0 && hopScene != SCENE_Still) Spill(m, hopBackKills % 4 == 0 || !FindInventory("Shotgun") ? "Clip" : "Shell");
 		if (health < 70 || hopBackKills % 3 == 0) for (int i = 0; i < (health < 50 ? 4 : 2); i++) Spill(m, "GleanBottle");
 	}
 

@@ -50,6 +50,15 @@ extend class DoomPlayer
 
 	void UltThink()
 	{
+		if (StillGiven() && UltOn())
+		{
+			hopUltStill = true;
+			hopUltAge++;
+			hopUltOf = hopChain = HOP_MOST;
+			hopUlt = ULT_ARROW * HOP_MOST;
+			hopKeep = max(hopKeep, 90);
+			return;
+		}
 		hopUltStill = hopUlt > 0 && UltWaits();
 		if (hopUlt <= 0 || hopUltStill) return;
 		hopUltAge++;

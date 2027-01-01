@@ -158,7 +158,7 @@ class GleanHeld : Thinker
 	Actor who;
 	Vector3 vel;
 	int tics;
-	bool noGrav, skull, floats;
+	bool noGrav, skull, floats, hard;
 	double wide;
 	static GleanHeld On(Actor a)
 	{
@@ -172,10 +172,10 @@ class GleanHeld : Thinker
 		a.vel = (0, 0, 0);
 		a.bNoGravity = true;
 		a.bSkullFly = a.bFloat = false;			// (but he is there: you have to go round him)
+		h.hard = a.bInvulnerable;
+		if (a.bIsMonster) a.bInvulnerable = true;		// (steel rings on him)
 		a.tics = -1;
-		// (in the long way you get past them)
 		h.wide = a.radius;
-		if (a.bIsMonster && a.pos.x < 2200 && a.radius < 60) a.A_SetSize(a.radius * 0.5, a.height);
 		return h;
 	}
 	void Free()
@@ -183,6 +183,7 @@ class GleanHeld : Thinker
 		if (who)
 		{
 			who.bNoGravity = noGrav;
+			if (who.bIsMonster) who.bInvulnerable = hard;
 			who.bSkullFly = skull;
 			who.bFloat = floats;
 			who.vel = vel;
@@ -251,8 +252,8 @@ class GleanKicked : Thinker
 		if (goes > 26) { Destroy(); return; }
 		double k = goes++ / 26.;
 		c.SetOrigin(b + (d - b) * k + (0, 0, 46 * sin(180 * k) * (1 - k)), true);
-		c.A_SetPitch(-34 - 414 * k, SPF_INTERPOLATE);
-		c.A_SetRoll(23 * (1 - k), SPF_INTERPOLATE);
+		c.A_SetPitch(t > 0 ? -34 - 414 * k : -448 * k, SPF_INTERPOLATE);
+		c.A_SetRoll(t > 0 ? 23 * (1 - k) : 0, SPF_INTERPOLATE);
 		Array<Actor> hit;
 		let it = BlockThingsIterator.Create(c, 90);
 		while (it.Next()) if (it.thing.bIsMonster && it.thing.health > 0 && it.thing.Distance2D(c) < it.thing.radius + 44 && mo && it.thing != mo.hopBig) hit.Push(it.thing);
@@ -267,8 +268,23 @@ class GleanKicked : Thinker
 	}
 }
 
-// too low to go under it, too wide to go round it
-class WhBar : Actor { Default { Radius 10; Height 25; +SOLID +NOGRAVITY +NOTONAUTOMAP +DONTTHRUST } States { Spawn: TNT1 A -1; Stop; } }
+// what has gone over is in their way, too. (You find your own)
+class WhBar : Actor
+{
+	Default { Radius 11; Height 60; +SOLID +NOGRAVITY +NOTONAUTOMAP +DONTTHRUST }
+	States { Spawn: TNT1 A -1; Stop; }
+	override bool CanCollideWith(Actor other, bool passive) { return other.bIsMonster; }
+}
+
+class WhGiftGlow : Actor { Default { Radius 1; Height 1; RenderStyle "Add"; Alpha 0; +NOBLOCKMAP +NOGRAVITY +NOINTERACTION +NOTONAUTOMAP +ROLLSPRITE +ROLLCENTER +DONTSPLASH +BRIGHT +FORCEXYBILLBOARD } States { Spawn: KSWH ABC -1; Stop; } }
+// she gives it to you: it turns in her light, and nothing holds it
+class WhGift : Actor
+{
+	double spin;
+	Default { Radius 1; Height 1; Scale 0.5; +NOBLOCKMAP +NOGRAVITY +NOINTERACTION +NOTONAUTOMAP +ROLLSPRITE +ROLLCENTER +DONTSPLASH +BRIGHT }
+	States { Spawn: KSWG ABCDEFGHIJKLMNOP -1; Stop; }
+	override void Tick() {}
+}
 
 extend class DoomPlayer
 {
@@ -284,12 +300,27 @@ extend class DoomPlayer
 	GleanSign hopStillSign;
 	Array<WhCab> hopFallen;				// what lies in the way
 	Array<Actor> hopBars;
+	Actor hopSees[2];					// who stands beside it
+	Array<WhCab> hopArch;				// ... and the one that lies across two others
+	int hopRoad, hopRoadTic;			// how far you have got: 0 under it, 1 over it, 2 the door, 3 out there
+	int hopGiveTic;						// tics since it has begun to rise
+	WhGift hopGiveIt;
+	Actor hopGiveGlow, hopGiveDark;
+	// (your own two hands aren't there, either)
+	private void StillHides()
+	{
+		let fist = player.FindPSprite(PSP_WEAPON);
+		if (hopGiveTic > 0 && fist) fist.sprite = GetSpriteIndex('TNT1');
+	}
+	Vector3 hopGiveFrom;
+	int hopFinalRest;					// so long until you can do it again
 	Array<Actor> hopVolley;
 	Array<Actor> hopLater;				// whom your foot has met, and how hard
 	Array<double> hopLaterWay, hopLaterHard;
 	double hopThemeLoud;
 	Vector2 hopOutFrom;
 	double hopOutFast;
+	double hopOutTurn;
 
 	// nothing moves but you (and she)
 	clearscope bool StillHolds() const { return hopScene == SCENE_Still && hopStillPart < STILL_Fight; }
@@ -300,11 +331,13 @@ extend class DoomPlayer
 		if (hopScene != SCENE_Still) return 9999;
 		return hopGift < 0 ? -999 : hopGift >= GIFT_LIES + 30 ? 9999 : hopGift;
 	}
+	// until he has thrown you out it is hers, all of it: six arrows, and they don't burn down
+	clearscope bool StillGiven() const { return hopScene == SCENE_Still && hopStillPart >= STILL_Ult && hopUlt > 0; }
 	// how pale the world is
 	clearscope double StillHush() const
 	{
 		if (!StillHolds()) return 0;
-		return hopStillUlt > 0 ? max(0, 1 - hopStillUlt / 30.) : hopStillPart == STILL_Freeze ? clamp((hopStillTic - 10) / 40., 0, 1) : 1;
+		return hopStillUlt > 0 ? 1 - 0.55 * min(1, hopStillUlt / 30.) : hopStillPart == STILL_Freeze ? clamp((hopStillTic - 10) / 40., 0, 1) : 1;
 	}
 
 	private void StillPart(int which)
@@ -319,7 +352,8 @@ extend class DoomPlayer
 		Actor big = hopBig;
 		SceneSet(SCENE_Still);
 		StillPart(STILL_Freeze);
-		hopStillStep = hopStillUlt = 0;
+		hopStillStep = hopStillUlt = hopRoad = hopRoadTic = hopGiveTic = hopFinalRest = 0;
+		hopArch.Clear();
 		hopGift = -1;
 		hopAsleep = false;
 		hopHeavy = 0;
@@ -437,6 +471,12 @@ extend class DoomPlayer
 		b.angle = VectorAngle(b.vel.x, b.vel.y);
 		return b;
 	}
+	private void StillBold(WhCab c)
+	{
+		c.Show(WhCab.GLASS_Play);
+		c.A_SetRenderStyle(0.973, STYLE_Translucent);
+		c.bBright = true;
+	}
 	private WhCab StillCab(int kind, Vector3 at, double way, double lean)
 	{
 		let c = WhCab(Spawn("WhCab", at, NO_REPLACE));
@@ -449,8 +489,10 @@ extend class DoomPlayer
 		c.Show(WhCab.GLASS_Dark);
 		return c;
 	}
-	const VOLLEY_X = 1700.;
-	const FALLEN_X = 1880.;
+	const LONG_Y = 450.;				// the middle of it
+	const BIG_X = 1558.;
+	const DUCK_X = 1790.;
+	const FALLEN_X = 1930.;
 	const TALL_X = 2122.;
 	private void StillCrowd()
 	{
@@ -470,26 +512,45 @@ extend class DoomPlayer
 			if (big) { big.ClearCounters(); big.angle = 180; big.target = self; big.bNoInfighting = big.bInvulnerable = big.bNoPain = true; if (big.SeeState) big.SetState(big.SeeState); }
 			hopBig = big;
 		}
-		StillPut("LostSoul", 1512, 528, 200, 44, true);
-		StillPut("Zombieman", 1556, 408, 170, 0, true);
-		// three have thrown, side by side: at the height of your head
-		let i1 = StillPut("DoomImp", 1786, 414, 178, 0, true), i2 = StillPut("DoomImp", 1802, 490, 184, 0, true);
-		for (int i = 0; i < 5; i++)
+		// (her light has thrown him back: he fills the mouth of the long way, from wall to wall)
+		big.SetOrigin((BIG_X, LONG_Y, 0), false);
+		big.ClearInterpolation();
+		big.angle = 180;
+		big.vel = (0, 0, 0);
+		if (big.SeeState) big.SetState(big.SeeState);
+		// behind each other, right before you: one line goes through all of them
+		StillPut("Zombieman", 1424, LONG_Y + 1, 178, 0, true);
+		StillPut("DoomImp", 1478, LONG_Y - 2, 181, 0, true);
+		StillPut("ShotgunGuy", 1652, LONG_Y + 1, 180, 0, false);
+		StillPut("DoomImp", 1718, LONG_Y, 180, 0, true);
+		StillPut("Demon", 1864, LONG_Y + 1, 180, 0, true);
+		StillPut("Zombieman", 2010, LONG_Y - 1, 180, 0, true);
+		// and two stand beside it. They will see it, and then they have you to themselves
+		hopSees[0] = StillPut("DoomImp", 1476, 362, 150, 0, false);
+		hopSees[1] = StillPut("Demon", 1500, 544, 214, 0, false);
+		// The machines. One has come down on two others, right across: there is room under it
+		hopArch.Push(StillCab(1, (DUCK_X + 34, 409, 18), 90, -90));
+		hopArch.Push(StillCab(1, (DUCK_X + 34, 491, 18), -90, 90));
+		hopArch[0].scale = hopArch[1].scale = (0.85, 0.85);
+		hopArch.Push(StillCab(5, (DUCK_X, 405, 61), 176, 88));
+		hopArch[2].scale = (1.15, 1.15);
+		// two lie on the floor. (To roll to the right is to roll to YOUR left when it faces you. For a while they lay inside the wall, and you ran into nothing)
+		hopFallen.Push(StillCab(2, (FALLEN_X, 398, 11), 178, 90));
+		hopFallen.Push(StillCab(5, (FALLEN_X + 5, 508, 11), 185, -90));
+		for (int i = 0; i < 6; i++)
 		{
-			let b = StillShot(VOLLEY_X + (i % 2) * 3, 405 + 23.5 * i, 33 + (i * 7 % 3), i < 3 ? i1 : i2, (1300, 405 + 23.5 * i, 35));
-			if (b) { b.scale *= 1.25; hopVolley.Push(b); }
+			hopBars.Push(Spawn("WhBar", (DUCK_X, 395 + 22 * i, 0), NO_REPLACE));
+			hopBars.Push(Spawn("WhBar", (FALLEN_X, 395 + 22 * i, 0), NO_REPLACE));
 		}
-		// two machines have gone over, right across
-		hopFallen.Push(StillCab(2, (FALLEN_X, 398, 17), 2, 90));
-		hopFallen.Push(StillCab(5, (FALLEN_X + 5, 508, 17), -5, -90));
-		StillPut("Demon", 1976, 486, 186, 15, true);
-		let gun = Spawn("Shotgun", (2030, 440, 27), NO_REPLACE);
-		if (gun) { gun.ClearCounters(); gun.bNoGravity = true; }
 		// and one stands in the door
 		hopStillCab = StillCab(1, (TALL_X, GleanHall.GAP_Y, 0), 180, 0);
 		hopStillCab.scale = (1.14, 1.14);
 		hopStillCab.bSolid = true;
 		hopStillCab.A_SetSize(21, 82);
+		// (and you can't overlook them: in all that violet they keep their own colors, and their glass is lit)
+		for (int i = 0; i < hopArch.Size(); i++) StillBold(hopArch[i]);
+		for (int i = 0; i < hopFallen.Size(); i++) StillBold(hopFallen[i]);
+		StillBold(hopStillCab);
 		// out there is everybody else
 		static const class<Actor> who[] = { "DoomImp", "Demon", "Zombieman", "ShotgunGuy", "DoomImp", "Demon", "LostSoul", "DoomImp", "Cacodemon", "Zombieman", "Demon", "DoomImp", "ShotgunGuy", "Cacodemon", "DoomImp", "Demon", "Zombieman", "LostSoul" };
 		static const double x[] = { 2520, 2560, 2590, 2480, 2640, 2700, 2450, 2660, 2780, 2500, 2600, 2440, 2620, 2700, 2540, 2760, 2400, 2610 };
@@ -572,12 +633,13 @@ extend class DoomPlayer
 	// your foot, and the machine in the door
 	void StillKick(double reach)
 	{
-		if (!StillHolds() || !hopStillCab || hopKickIt || Distance2D(hopStillCab) > reach + 58 || abs(deltaangle(angle, AngleTo(hopStillCab))) > 44) return;
+		if (hopScene != SCENE_Still || hopStillPart != STILL_Fight || !hopStillCab || hopKickIt || Distance2D(hopStillCab) > reach + 58 || abs(deltaangle(angle, AngleTo(hopStillCab))) > 44) return;
 		let k = new("GleanKicked");
 		k.c = hopStillCab;
 		k.a = hopStillCab.pos;
-		k.b = (2356, 430, 46);
+		k.b = k.a;
 		k.d = (2930, 316, 18);
+		k.goes = 1;
 		hopKickIt = k;
 		hopStillCab.bSolid = false;
 		A_StartSound("glean/bang", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.85);
@@ -597,6 +659,17 @@ extend class DoomPlayer
 			vel.xy = (0, 0);
 			return;
 		}
+		if (hopGiveTic > 0)
+		{
+			// (you can only stand there and look)
+			player.cmd.forwardmove = player.cmd.sidemove = 0;
+			player.cmd.yaw = player.cmd.pitch = 0;
+			player.cmd.buttons &= ~b;
+			vel.xy = (0, 0);
+			return;
+		}
+		// (under it there is no getting up)
+		if (hopStillPart == STILL_Fight && Stands(hopArch) && abs(pos.x - DUCK_X) < 20 + radius && player.crouchfactor < 0.72) player.cmd.buttons = (player.cmd.buttons | BT_CROUCH) & ~BT_JUMP;
 		if (hopStillPart == STILL_Meld) player.cmd.buttons &= ~(BT_ALTATTACK | BT_USER1 | BT_USER2 | BT_JUMP | BT_CROUCH);
 	}
 
@@ -617,6 +690,8 @@ extend class DoomPlayer
 			hopChain = 0;
 			hopKeep = 90;
 		}
+		if (hopFinalRest > 0) hopFinalRest--;
+		if (hopStillPart >= STILL_Ult && hopStillPart < STILL_Out) SwordTake();			// (it is all you have)
 		switch (hopStillPart)
 		{
 		case STILL_Freeze:
@@ -654,7 +729,6 @@ extend class DoomPlayer
 			StillTrial(t);
 			break;
 		case STILL_Ult:
-			SwordTake();			// (this is for it, and for nothing else)
 			if (t == 6) Level.MakeAutoSave();			// (if they get you, it is from here again)
 			if (t == 14)
 			{
@@ -664,16 +738,17 @@ extend class DoomPlayer
 				A_StartSound("glean/arrowswake", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
 				Dream(DREAM_Ult);
 			}
+			hopKeep = 90;
 			if (hopStillUlt == 0)
 			{
-				hopKeep = 90;
 				if (t > 30 && t % 9 == 0) A_StartSound("glean/tink", CHAN_AUTO, CHANF_UI, 0.16, ATTN_NONE, 1.5 + 0.05 * (t / 9 % 6));
 				break;
 			}
+			// it is whole, and it burns. And once more the same: then it comes down (gyrolean_sword.zs, FinalThink)
 			hopStillUlt++;
 			if (hopStillUlt == 4) DreamEnd(DREAM_Ult, true);
-			if (hopStillUlt == 26) A_StartSound("glean/timegoes", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);		// (it breathes in for twenty-five)
-			if (hopStillUlt >= 51) StillGoes();
+			if (hopStillUlt == FINAL_FROM + 20 && hopFinal == 0) Dream(DREAM_Ult);
+			if (hopFinal == 1) DreamEnd(DREAM_Ult, true);
 			break;
 		case STILL_Fight:
 			StillFight(t);
@@ -694,14 +769,38 @@ extend class DoomPlayer
 
 	// ---- what she wants to see
 	// what has fallen is as high as your knee, and nobody gets stuck on it: you are before it, or over it, or behind it
+	// (nothing may be in your way that isn't there to be seen)
+	private bool Stands(Array<WhCab> c)
+	{
+		if (c.Size() == 0) return false;
+		for (int i = 0; i < c.Size(); i++) if (!c[i]) return false;
+		return true;
+	}
+	private void StillUnder()
+	{
+		if (!Stands(hopArch)) return;
+		double wide = 20 + radius, to = pos.x + vel.x - DUCK_X, at = pos.x - DUCK_X, aside = pos.y - LONG_Y;
+		bool low = player.crouchfactor < 0.72 && pos.z < floorz + 6, mid = abs(aside) < 15;
+		if (abs(at) >= wide)
+		{
+			if ((abs(to) < wide || at * to < 0) && !(low && mid)) vel.x = (at < 0 ? -wide : wide) - at;
+			if (abs(at) < wide + 30 && low && !mid) vel.y = aside < 0 ? 4 : -4;			// (it lets you in)
+			return;
+		}
+		if (abs(aside + vel.y) > 13) vel.y = clamp((aside < 0 ? -13 : 13) - aside, -4, 4);
+		if (!low) vel.x = (at < 0 ? -1 : 1) * max(abs(vel.x), 5);
+	}
 	private void StillOver()
 	{
-		if (hopFallen.Size() == 0 || hopStillPart != STILL_Trial && hopStillPart != STILL_Ult) return;
+		StillHides();
+		if (hopStillPart != STILL_Fight) return;
+		StillUnder();
+		if (!Stands(hopFallen)) return;
 		double wide = 13 + radius, to = pos.x + vel.x - FALLEN_X, at = pos.x - FALLEN_X;
 		bool high = pos.z - floorz >= 13;
 		if (abs(at) >= wide)
 		{
-			if (abs(to) < wide && !high) vel.x = (at < 0 ? -wide : wide) - at;
+			if ((abs(to) < wide || at * to < 0) && !high) vel.x = (at < 0 ? -wide : wide) - at;
 		}
 		else if (!high || pos.z + vel.z - floorz < 13)
 		{
@@ -725,6 +824,7 @@ extend class DoomPlayer
 		}
 		if (hopStillStep == -1)
 		{
+			if (hopGiveTic > 0) { StillGive(++hopGiveTic); return; }
 			// the first thing she shows you is what you will need
 			Vector3 at = (SWORD_X, SWORD_Y, floorz + 9);
 			if (hopFallenSword) at = hopFallenSword.pos + (0, 0, 7);
@@ -733,58 +833,129 @@ extend class DoomPlayer
 				EyeThread(at, clamp((t - 8) / 18., 0, 1));
 				if (t % 3 == 0) GleanRay.Photon(Level, at + (frandom[Burst](-16, 16), frandom[Burst](-16, 16), frandom[Burst](-4, 4)), frandom[Burst](0.8, 2), 24, 0.9, (0, 0, 0.35));
 			}
-			if (hopFallenSword && Distance2D(hopFallenSword) > 44 && t < 1400) return;
-			// your hand goes in, and it closes
-			hopSword = hopOwnSword = true;
-			hopSlimed = hopGlove = 1;
-			A_StartSound("glean/swordup", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
-			for (int i = 0; i < 40; i++) GleanRay.Lets(Level, at + (frandom[Burst](-16, 16), frandom[Burst](-16, 16), 0), (0, 0, 1.5), 1);
-			if (hopFallenSword) hopFallenSword.Destroy();
-			player.BonusCount = 6;
-			SwordTake();
-			hopStillStep = 0;
-			hopStillTic = -70;			// (look at it for a moment)
+			if (hopFallenSword && Distance2D(hopFallenSword) > 64 && t < 1400) return;
+			hopGiveTic = 1;
+			hopGiveFrom = hopFallenSword ? hopFallenSword.pos : at;
+			A_StartSound("glean/swordgift", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
 			return;
 		}
-		if (t == 0) Dream(DREAM_Duck);
-		// no word of it: her light goes ahead, the way you are to go
-		if (hopStillStep == 0 && t > 20) ThreadWay((1628, 450, floorz + 30), (1704, 450, floorz - 8), (1772, 450, floorz + 16), clamp((t - 20) / 34., 0, 1));
-		if (hopStillStep == 1 && t > 30 && pos.x < FALLEN_X - 10) ThreadWay((1838, 450, floorz + 12), (FALLEN_X + 6, 450, floorz + 112), (1950, 450, floorz + 12), clamp((t - 30) / 34., 0, 1));
-		if (hopStillStep == 0)
+		if (t >= 0 && hopGlove == 0) StillPart(STILL_Ult);
+	}
+
+	// ---- It comes to you. It rises out of the dirt, and turns before your eyes, and for a while that is all there is. Then it is yours
+	const GIVE_UP = 46;					// so long it rises
+	const GIVE_IN = 112;				// so long it turns
+	const GIVE_HAND = 11;
+	private void StillGive(int t)
+	{
+		Vector2 look = AngleToVector(angle);
+		Vector3 eye = (pos.xy, player.viewz), up = eye + (look * 36, -1), hand = eye + (look * 15, -13);
+		double k = clamp(t / double(GIVE_UP), 0, 1), e = k * k * (3 - 2 * k);
+		// (your head follows it)
+		A_SetAngle(angle + clamp(deltaangle(angle, VectorAngle(hopGiveFrom.x - pos.x, hopGiveFrom.y - pos.y)) * 0.2, -9, 9) * (1 - e), SPF_INTERPOLATE);
+		if (t == 2)
 		{
-			// it is a wall of them, and there is room under it
-			if (hopVolley.Size() && abs(pos.x + vel.x - VOLLEY_X) < radius + 7 && (player.crouchfactor > 0.8 || pos.z > floorz + 6))
-			{
-				for (int i = 0; i < hopVolley.Size(); i++) if (hopVolley[i])
-				{
-					GleanArcade.Show("ArcadePuff", hopVolley[i].pos, 1.1);
-					GleanArcade.Bits(hopVolley[i].pos, 6, 4, 3, 5, 20, 4);
-					hopVolley[i].Destroy();
-				}
-				hopVolley.Clear();
-				A_StartSound("imp/shotx", CHAN_AUTO, CHANF_DEFAULT, 1);
-				A_StartSound("*pain50", CHAN_VOICE);
-				player.health = health = max(20, health - 24);
-				player.damagecount = 40;
-				vel.xy = (-5, 0);
-			}
-			if (pos.x < VOLLEY_X + 34) return;
-			DreamEnd(DREAM_Duck, hopVolley.Size() > 0);
-			hopStillStep = 1;
-			hopStillTic = 0;
+			hopGiveIt = WhGift(Spawn("WhGift", hopGiveFrom, NO_REPLACE));
+			if (hopFallenSword) hopFallenSword.Destroy();
+			if (hopGiveIt) hopGiveIt.roll = 90;
 		}
-		else if (hopStillStep == 1)
+		if (!hopGiveIt) return;
+		double in_ = clamp((t - GIVE_IN) / double(GIVE_HAND), 0, 1);
+		Vector3 to = hopGiveFrom + (0, 0, 10) + (up - hopGiveFrom - (0, 0, 10)) * e;
+		to.z += 1.3 * sin(t * 6) * k;
+		to += (hand - to) * in_ * in_;
+		hopGiveIt.SetOrigin(to, true);
+		A_SetPitch(pitch + clamp(-VectorAngle((to.xy - pos.xy).Length(), to.z - player.viewz) - pitch, -7, 7) * 0.3, SPF_INTERPOLATE);
+		hopGiveIt.A_SetRoll(90 * (1 - e) ** 1.5, SPF_INTERPOLATE);
+		// it turns as the coin turns: quicker, and then slower, so that you can look at it
+		hopGiveIt.spin += 3 + 11 * sin(180 * clamp(t / 92., 0, 1)) + 30 * in_;
+		hopGiveIt.frame = int(hopGiveIt.spin / 22.5) % 16;
+		double size = (0.5 + 0.05 * e) * (1 + 0.25 * in_);
+		hopGiveIt.scale = (size, size);
+		// her light goes round it, twice, and runs up along it
+		double tall = 15 + 5 * e, wide = (15 - 5 * e) * (1 - in_);
+		for (int i = 0; i < 2; i++) for (double z = -1; z < 1; z += 0.05)
 		{
-			if (t == 24 && pos.x < FALLEN_X) Dream(DREAM_Jump);
+			double turn = t * 9 + z * 200 + 180 * i, r = wide * (1 - 0.45 * abs(z)) * min(1, t / 12.);
+			GleanRay.Photon(Level, to + (cos(turn) * r, sin(turn) * r, z * tall - 2), 1 + 1.1 * (sin(z * 220 - t * 24) > 0.7), 2, 0.9);
+		}
+		for (int i = 0; i < 2; i++) GleanRay.Photon(Level, to + (frandom[Burst](-12, 12), frandom[Burst](-12, 12), frandom[Burst](-28, 10)), frandom[Burst](0.8, 2), 26, 0.9, (0, 0, frandom[Burst](0.3, 0.8)));
+		GleanArcade.Flare(to, 1, 70 + 60 * e, 3);
+		// Everything else steps back from it: the hall, and your own two hands
+		hopHall.Bright(int(206 - 150 * e * (1 - in_)));
+		if (!hopGiveGlow) hopGiveGlow = Spawn("WhGiftGlow", to, NO_REPLACE);
+		if (!hopGiveDark) hopGiveDark = Spawn("WhGiftGlow", to, NO_REPLACE);
+		if (hopGiveDark)
+		{
+			// (they stand there, and for a moment nobody cares)
+			hopGiveDark.frame = 1;
+			hopGiveDark.bBright = false;
+			hopGiveDark.SetOrigin(eye + (look * 50, -7), true);
+			hopGiveDark.A_SetRenderStyle(0.9 * e * (1 - in_), STYLE_Translucent);
+			hopGiveDark.A_SetScale(3.4);
+		}
+		if (hopGiveGlow)
+		{
+			hopGiveGlow.SetOrigin(to + (look * 4, 1), true);
+			hopGiveGlow.A_SetRenderStyle(min(1, 0.85 + 0.15 * sin(t * 13)) * e * (1 - in_), STYLE_Add);
+			hopGiveGlow.A_SetScale(0.75 + 0.04 * sin(t * 13) + 0.6 * in_);
+			hopGiveGlow.roll = t * 0.8;
+		}
+		if (t < GIVE_IN + GIVE_HAND) return;
+		// your hand closes
+		hopSword = hopOwnSword = true;
+		hopSlimed = hopGlove = 1;
+		A_StartSound("glean/swordup", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+		for (int i = 0; i < 50; i++) GleanRay.Lets(Level, to + (look * 16, 0) + (frandom[Burst](-9, 9), frandom[Burst](-9, 9), frandom[Burst](-9, 9)), (look * 1.2, 0.8), 1.3);
+		A_QuakeEx(2, 2, 2, 8, 0, 64, "", QF_SCALEDOWN);
+		hopGiveIt.Destroy();
+		if (hopGiveGlow) hopGiveGlow.Destroy();
+		if (hopGiveDark) hopGiveDark.Destroy();
+		hopHall.Bright(206);
+		hopGiveTic = 0;
+		player.BonusCount = 8;
+		SwordTake();
+		hopStillStep = 0;
+		hopStillTic = -70;			// (look at it for a moment)
+	}
+
+	// ---- what he has thrown in your way, and what you do about it. Time runs
+	// her light runs along the edge you have to mind
+	private void Edge(Vector3 a, Vector3 b, double much)
+	{
+		double far = ((a + b) * 0.5 - (pos.xy, player.viewz)).Length();
+		for (int i = 0; i < 46; i++)
+		{
+			double k = i / 45.;
+			if (abs(k - 0.5) > much * 0.5) continue;
+			double runs = sin(k * 540 - Level.maptime * 15);
+			GleanRay.Photon(Level, a + (b - a) * k + (0, 0, 0.5 * sin(k * 900 + Level.maptime * 11)), clamp(far * 0.011, 0.5, 3) * (runs > 0.75 ? 1.7 : 1), 2, runs > 0 ? 1 : 0.6);
+		}
+	}
+	private void StillRoad()
+	{
+		int t = ++hopRoadTic;
+		if (hopRoad == 0)
+		{
+			// no word of it: her light goes ahead, the way you are to go
+			if (t == 44 && pos.x < DUCK_X - 20) Dream(DREAM_Duck);
+			if (t > 44 && pos.x < DUCK_X - 10) ThreadWay((DUCK_X - 80, LONG_Y, floorz + 30), (DUCK_X, LONG_Y, floorz - 6), (DUCK_X + 70, LONG_Y, floorz + 16), clamp((t - 44) / 34., 0, 1));
+			if (t > 44 && pos.x < DUCK_X - 10 && Stands(hopArch)) Edge((DUCK_X - 24, 418, floorz + 37), (DUCK_X - 24, 482, floorz + 37), clamp((t - 44) / 20., 0, 1));
+			if (pos.x < DUCK_X + 38) return;
+			DreamEnd(DREAM_Duck, true);
+		}
+		else if (hopRoad == 1)
+		{
+			if (t == 12 && pos.x < FALLEN_X) Dream(DREAM_Jump);
+			if (t > 12 && pos.x < FALLEN_X - 10) ThreadWay((FALLEN_X - 50, LONG_Y, floorz + 12), (FALLEN_X + 6, LONG_Y, floorz + 112), (FALLEN_X + 66, LONG_Y, floorz + 12), clamp((t - 12) / 30., 0, 1));
+			if (t > 8 && pos.x < FALLEN_X && Stands(hopFallen)) Edge((FALLEN_X - 19, 394, floorz + 34), (FALLEN_X - 19, 506, floorz + 34), clamp((t - 8) / 20., 0, 1));
 			if (pos.x < FALLEN_X + 32) return;
 			DreamEnd(DREAM_Jump, true);
-			hopStillStep = 2;
-			hopStillTic = 0;
 		}
-		else if (hopStillStep == 2)
+		else if (hopRoad == 2)
 		{
-			if (t == 24 && !hopKickIt) Dream(DREAM_Kick);
-			if (t == 50 && hopStillCab && !hopKickIt)
+			if (t == 12 && !hopKickIt) Dream(DREAM_Kick);
+			if (t == 26 && hopStillCab && !hopKickIt)
 			{
 				hopStillSign = GleanSign(Spawn("GleanSign", (TALL_X - 27, GleanHall.GAP_Y, 37), NO_REPLACE));
 				hopStillSign.angle = 180;
@@ -792,13 +963,15 @@ extend class DoomPlayer
 				hopStillSign.want = 1;
 				hopStillSign.A_StartSound("glean/lightdraws", CHAN_AUTO, CHANF_DEFAULT, 0.8, 0.5);
 			}
-			if (t > 34 && hopStillCab && !hopKickIt) EyeThread((TALL_X - 28, GleanHall.GAP_Y, 37 + 72 * 0.115), clamp((t - 34) / 16., 0, 1));
-			if (hopKickIt && hopStillTic < 100000) { DreamEnd(DREAM_Kick, true); hopStillTic = 100000; }
+			if (t > 20 && hopStillCab && !hopKickIt) EyeThread((TALL_X - 28, GleanHall.GAP_Y, 37 + 72 * 0.115), clamp((t - 20) / 16., 0, 1));
+			if (hopKickIt) DreamEnd(DREAM_Kick, true);
 			if (pos.x < 2262) return;
-			Arms();
-			hopStillStep = 3;
-			StillPart(STILL_Ult);
+			Level.MakeAutoSave();
 		}
+		else return;
+		hopRoad++;
+		hopRoadTic = 0;
+		Console.PrintfEx(PRINT_LOG, "  still: road %d, tic %d, kills %d", hopRoad, Level.maptime, hopBackKills);
 	}
 
 	// from her third eye to where she wants you to look: light, that leaves your bar, and is out there
@@ -870,12 +1043,20 @@ extend class DoomPlayer
 	}
 
 	// ---- and now all of it
-	private void StillGoes()
+	void StillGoes()
 	{
+		if (hopScene != SCENE_Still || hopStillPart != STILL_Ult) return;
 		StillPart(STILL_Fight);
-		hopFlash = 0.75;
+		hopStillStep = 3;
+		hopFlash = 0.3;
 		hopBackTic = hopBackNext = hopBackKills = hopBackSaid = 0;
 		StillFree();
+		if (hopBig)
+		{
+			hopBig.bInvulnerable = hopBig.bNoPain = false;
+			if (!hopBig.FindInventory("GleanSwarmed")) hopBig.GiveInventory("GleanSwarmed", 1);
+		}
+		for (int i = 0; i < 2; i++) if (hopSees[i]) hopSees[i].tics = 74 + 22 * i;			// (they don't believe it)
 		A_StopSound(CHAN_6);
 		A_QuakeEx(8, 8, 8, 30, 0, 64, "", QF_SCALEDOWN);
 		// your shots
@@ -897,7 +1078,6 @@ extend class DoomPlayer
 			h.Destroy();
 		}
 		// your feet
-		if (hopKickIt) hopKickIt.goes = 1;
 		hopStruck.Clear();
 		for (int i = 0; i < hopLater.Size(); i++) if (hopLater[i] && hopLater[i].health > 0)
 		{
@@ -914,12 +1094,12 @@ extend class DoomPlayer
 		hopTapeSpeed = 1.35;
 		hopTapeUp = 0;
 		SongAgain();
-		Arms();
 	}
 
 	// He is as big as he has always been, and nobody has done anything to him yet. Four thousand, like in any level of Doom
 	private void StillBig(int t)
 	{
+		if (hopBig && hopBig.health > 0 && hopRoad < 3) return;		// (until you are past it all he does as he likes)
 		// (should he ever be gone before he gets here, that counts: nothing may hang on him)
 		if (!hopBig || hopBig.health <= 0) hopStillStep = 4;
 		if (hopStillStep >= 4) return;
@@ -938,22 +1118,24 @@ extend class DoomPlayer
 				hopBig.A_StartSound("cyber/hoof", CHAN_BODY, CHANF_DEFAULT, 1, 0.25);
 				A_QuakeEx(3, 3, 3, 9, 0, 64, "", QF_SCALEDOWN);
 			}
-			if (hopFallen.Size() && hopBig.pos.x > FALLEN_X - 50)
+			if (hopFallen.Size() && hopBig.pos.x > DUCK_X - 60)
 			{
 				for (int i = 0; i < hopFallen.Size(); i++) if (hopFallen[i])
 				{
 					GleanArcade.Bits(hopFallen[i].pos + (0, 0, 10), 24, 8, 7, 20, 34, 6);
 					hopFallen[i].Destroy();
 				}
+				for (int i = 0; i < hopArch.Size(); i++) if (hopArch[i]) { GleanArcade.Bits(hopArch[i].pos + (0, 0, 10), 24, 8, 7, 20, 34, 6); hopArch[i].Destroy(); }
 				for (int i = 0; i < hopBars.Size(); i++) if (hopBars[i]) hopBars[i].Destroy();
 				hopFallen.Clear();
+				hopArch.Clear();
 				hopBig.A_StartSound("glean/glassbreak", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3, 0.7);
 				hopBig.A_StartSound("glean/topple", CHAN_AUTO, CHANF_DEFAULT, 1, 0.3, 0.8);
 			}
 			return;
 		}
 		hopBig.bInvulnerable = hopBig.bNoPain = false;
-		hopBig.health = min(hopBig.health, 2000);			// (you have a shotgun, and it is your first)
+		hopBig.health = min(hopBig.health, 1200);			// (you have only the one thing, and it has met him before)
 		if (!hopBig.FindInventory("GleanSwarmed")) hopBig.GiveInventory("GleanSwarmed", 1);
 		hopBig.target = self;
 		hopBig.A_StartSound("glean/roar", CHAN_AUTO, CHANF_DEFAULT, 1, 0.1, 0.85);
@@ -968,16 +1150,19 @@ extend class DoomPlayer
 		StillBig(t);
 		StillGlass();
 		hopHall.Bright(int(196 + 34. * min(1, hopBackKills / 30.)));
-		if (t == 40) Console.Printf("  still: %d at once", hopBackKills);
+		if (t == 40) Console.PrintfEx(PRINT_LOG, "  still: %d at once, and he %s", hopBackKills, hopBig && hopBig.health > 0 ? "lives" : "is two");
+		StillRoad();
 		// he can't believe it
 		if (hopBackSaid == 0 && t > 46 && Quiet(0)) { hopBackSaid = 1; Say(SAY_Wait, true); }
-		else if (hopBackSaid == 1 && hopBackKills >= 20 && Quiet(60)) { hopBackSaid = 2; Say(SAY_Cheating, true); }
-		else if (hopBackSaid == 2 && hopBackKills >= 30 && Quiet(60)) { hopBackSaid = 3; Say(SAY_Helping, true); }
-		if (t > 90) BackCrawl(hopStillStep < 4 ? 6 : 7, 34);
-		if (hopStillStep < 4 || hopBig && hopBig.health > 0) return;
+		else if (hopBackSaid == 1 && hopRoad == 3 && hopBackKills >= 14 && Quiet(60)) { hopBackSaid = 2; Say(SAY_Cheating, true); }
+		else if (hopBackSaid == 2 && hopBackKills >= 26 && Quiet(60)) { hopBackSaid = 3; Say(SAY_Helping, true); }
+		if (hopRoad < 3) return;
+		if (hopBackKills < STILL_NEEDS) BackCrawl(9, 24);
+		if (hopStillStep < 4 || hopBackKills < STILL_NEEDS || hopBackSaid < 3 || !Quiet(0)) return;
 		hopBig = null;
 		StillPart(STILL_Joy);
 	}
+	const STILL_NEEDS = 40;				// so many of them, and then he has seen enough
 	// the glass beside you: when you are fast it plays. Somebody in here likes that
 	private void StillGlass()
 	{
@@ -995,6 +1180,7 @@ extend class DoomPlayer
 	const JOY_LONG = 150;
 	private void StillJoy(int t)
 	{
+		if (t == 1 && hopDream != DREAM_None) DreamEnd(hopDream, true);
 		if (t == 1)
 		{
 			BackGone();
@@ -1043,30 +1229,94 @@ extend class DoomPlayer
 			if (hopStillCab) { let s = WhHeap.Loose(hopStillCab); s.Slide(30); }
 			for (int i = 0; i < hopHall.front.Size(); i++) if (hopHall.front[i].pos.x > 2300 && random[HallFx](0, 3) == 0) { let s = WhHeap.Loose(hopHall.front[i]); s.Slide(26 + random[HallFx](0, 60)); }
 		}
-		double k = clamp(t / 70., 0, 1);
-		k = k * k * (3 - 2 * k);
-		// (the floor goes up at the far end: you look up it)
-		A_SetRoll(7 * k * sin(t * 3.1) + 5 * k, SPF_INTERPOLATE);
-		if (t % 7 == 0) A_QuakeEx(1 + 3 * k, 1 + 3 * k, 1 + 3 * k, 9, 0, 64, "", 0);
+		// At its other end is the way you came. He has torn it open once more, and this time it is for you
+		if (t == 1)
+		{
+			hopOutTurn = 0;
+			hopTear = GleanTear(Spawn("GleanTear", (OUT_X - 62, 0, 84), NO_REPLACE));
+			if (hopTear)
+			{
+				hopTear.angle = 0;
+				hopTear.tall = 84;
+				hopTear.wide = 62;
+				hopTear.up = 84;
+				hopTear.A_StartSound("glean/tearhum", CHAN_BODY, CHANF_LOOPING, 0.6, 0.3);
+			}
+		}
+		// He gets his hands under it. He heaves: it gives a little, and comes down again. He heaves. And then he has it
+		static const int heave[] = { 1, 24, 46 };
+		static const double high[] = { 3.5, 6.5, 13 };
+		double k = 0;
+		for (int i = 0; i < 3; i++)
+		{
+			int since = t - heave[i];
+			if (since < 0) continue;
+			if (since == 0)
+			{
+				A_QuakeEx(4 + 2 * i, 4 + 2 * i, 4 + 2 * i, 14, 0, 64, "", QF_SCALEDOWN);
+				A_StartSound("glean/topple", CHAN_AUTO, CHANF_UI, 0.6 + 0.2 * i, ATTN_NONE, 0.62 - 0.08 * i);
+				if (i > 0) A_StartSound("glean/tilts", CHAN_AUTO, CHANF_UI, 0.5, ATTN_NONE, 1 + 0.12 * i);
+				vel.xy += (-2.5 - 1.5 * i, 0);
+			}
+			double up = clamp(since / 9., 0, 1);
+			k = high[i] * up * (2 - up) * (i == 2 ? 1 : 1 - 0.35 * clamp((since - 9) / 10., 0, 1));
+		}
+		if (t % 7 == 0) A_QuakeEx(1 + k * 0.25, 1 + k * 0.25, 1 + k * 0.25, 9, 0, 64, "", 0);
 		if (t < OUT_AT)
 		{
-			// you still stand, leaning against it
-			A_SetPitch(pitch + clamp(-9 * k - pitch, -0.6, 0.6), SPF_INTERPOLATE);
+			// you still stand, leaning against it. (Which way the floor leans depends on where you look)
+			Vector2 look = AngleToVector(angle);
+			A_SetRoll(roll + clamp(-look.y * k + 0.8 * sin(t * 19) - roll, -2, 2), SPF_INTERPOLATE);
+			A_SetPitch(pitch + clamp(-look.x * k * 0.9 - pitch, -0.9, 0.9), SPF_INTERPOLATE);
+			vel.x -= k * 0.05;
 			return;
+		}
+		// and now it is no floor any more. It is a shaft, and you fall down it, with everything that has stood in here after you
+		if (t == OUT_AT)
+		{
+			A_StartSound("*falling", CHAN_VOICE, CHANF_DEFAULT, 0.9);
+			hopOutFast = max(3, vel.xy.Length());
 		}
 		vel = (0, 0, 0);
 		player.vel = (0, 0);
+		int f = t - OUT_AT;
 		player.viewheight += (30 - player.viewheight) * 0.1;
 		player.deltaviewheight = 0;
-		A_SetAngle(angle + clamp(deltaangle(angle, 0) * 0.14, -12, 12), SPF_INTERPOLATE);
-		A_SetPitch(pitch + clamp(-4 - pitch, -1, 1), SPF_INTERPOLATE);
-		hopOutFast = min(46, hopOutFast * 1.035 + 0.55);
+		// on your back first, looking up at what is coming. Before the end it turns you over, and there it is
+		if (pos.x < OUT_X + 2100) hopOutTurn = min(1, hopOutTurn + 0.04);
+		double turned = hopOutTurn * hopOutTurn * (3 - 2 * hopOutTurn);
+		A_SetAngle(angle + clamp(deltaangle(angle, (180 - 15 * clamp((pos.x - OUT_X - 200) / 500, 0, 1)) * turned), -14, 14), SPF_INTERPOLATE);
+		A_SetPitch(pitch + clamp(-9 * (1 - turned) + 5 * sin(f * 5) - pitch, -1.6, 1.6), SPF_INTERPOLATE);
+		A_SetRoll(roll + clamp((15 - 9 * turned) * sin(f * 4.3) + 26 * sin(180 * turned) - roll, -2.6, 2.6), SPF_INTERPOLATE);
+		hopOutFast = min(31, hopOutFast * 1.025 + 0.35);
 		if (t % 5 == 0) hopHall.Bright(int(clamp(60 + (pos.x + 1300) / 3600 * 120, 40, 170)));
-		// first to the mouth of the long way, then down it
-		Vector2 to = pos.x > 2230 ? (2150., 0.) : (pos.x - 200, 0), off = to - pos.xy;
+		// first to the mouth of the long way, then down it, from one side to the other
+		Vector2 to = pos.x > 2230 ? (2150., 0.) : (pos.x - 200, 34 * sin(f * 4.7)), off = to - pos.xy;
 		if (pos.x <= 2230) off.y = clamp(off.y, -60, 60);
 		Vector2 step = off.Unit() * hopOutFast;
-		SetOrigin((pos.xy + step, floorz), true);
+		double over = max(0, sin(f * 9.4)) * min(26, hopOutFast);		// (you bounce)
+		SetOrigin((pos.xy + step, floorz + over), true);
+		if (f > 20 && f % 38 == 19)
+		{
+			// against the machines
+			A_QuakeEx(5, 5, 5, 10, 0, 64, "", QF_SCALEDOWN);
+			A_StartSound("glean/thud", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.8);
+			A_StartSound("glean/glassbreak", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 0.9);
+			GleanArcade.Bits(pos + (-20, off.y > 0 ? 40 : -40, 30), 16, 8, 7, 14, 28, 5);
+		}
+		// what is loose comes down with you
+		for (int i = 0; i < 4; i++)
+		{
+			FSpawnParticleParams p;
+			p.style = STYLE_Translucent;
+			p.startalpha = 0.8;
+			p.color1 = random[HallFx](0, 3) ? 0x8c8478 : 0xd8c8a0;
+			p.pos = pos + (frandom[HallFx](-260, 260), frandom[HallFx](-80, 80), frandom[HallFx](4, 150));
+			p.vel = (-hopOutFast * frandom[HallFx](0.5, 1.4), 0, 0);
+			p.lifetime = 14;
+			p.size = frandom[HallFx](1, 3);
+			Level.SpawnParticle(p);
+		}
 		// and behind it goes dark, one after the other
 		for (int i = 0; i < hopHall.front.Size(); i++)
 		{
@@ -1075,8 +1325,26 @@ extend class DoomPlayer
 			c.Show(WhCab.GLASS_Dark);
 			if (i % 5 == 0) c.A_StartSound("glean/neon", CHAN_AUTO, CHANF_DEFAULT, 0.5, 0.6, 0.7);
 		}
-		if (pos.x > OUT_X + 420) return;
-		hopFlash = min(1, hopFlash + 0.07);
+		// all the light there is comes out of it
+		if (hopTear)
+		{
+			if (!hopGiveGlow) hopGiveGlow = Spawn("WhGiftGlow", hopTear.pos, NO_REPLACE);
+			if (hopGiveGlow)
+			{
+				hopGiveGlow.frame = 2;
+				hopGiveGlow.SetOrigin(hopTear.pos + (6, 0, 0), false);
+				hopGiveGlow.A_SetRenderStyle(0.75 + 0.25 * sin(f * 17), STYLE_Add);
+				hopGiveGlow.A_SetScale(3.5 + 0.3 * sin(f * 17));
+				hopGiveGlow.roll = f * 1.5;
+			}
+			if (f % 9 == 0) GleanArcade.Show("ArcadeRing", hopTear.pos + (10, 0, 0), 2 + (f % 3) * 0.6);
+			GleanArcade.Bits(hopTear.pos + (10, frandom[HallFx](-50, 50), frandom[HallFx](-60, 60)), 3, 5, 3, 20, 26, 6);
+			double near = clamp(1 - (pos.x - OUT_X) / 1400, 0, 1);
+			if (f % 4 == 0 && near > 0) GleanArcade.Flare(hopTear.pos + (40, 0, 0), (f / 4) % 6, 300 + 300 * near, 5);
+		}
+		if (pos.x > OUT_X + 250) return;
+		if (hopFlash == 0) A_StartSound("glean/tearin", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+		hopFlash = min(1, hopFlash + 0.12);
 		if (pos.x > OUT_X) return;
 		hopOutFast = 0;
 		if (hopFlash < 1) return;

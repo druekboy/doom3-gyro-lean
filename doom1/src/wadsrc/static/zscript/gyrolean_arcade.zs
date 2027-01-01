@@ -703,7 +703,7 @@ extend class DoomPlayer
 			return;
 		}
 		if (hopArcadeLeft > 0) hopArcadeLeft--;
-		bool want = glean_arcade_world && health > 0 && (hopUlt > 0 || hopArcadeLeft > 0);
+		bool want = glean_arcade_world && health > 0 && (hopUlt > 0 || hopArcadeLeft > 0) && !(hopScene == SCENE_Still && hopStillPart >= STILL_Joy);		// (when it is won it is a hall again, and the hall is beautiful)
 		if (want != hopArcade)
 		{
 			hopArcade = want;

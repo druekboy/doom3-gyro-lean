@@ -1418,7 +1418,9 @@ extend class DoomPlayer
 	{
 		let k = ArcadeSkin.Get(m, false);
 		double size = clamp(m.default.height / 56, 0.8, 2.4);
-		GleanArcade.Blast(m.pos + (0, 0, m.default.height * 0.5), size * 0.8, int(16 * size), random[Hall](0, 5));
+		// (the sword has made two of him: you are to see that, and no light before it)
+		if (swTwos.Find(m) != swTwos.Size()) swTwos.Delete(swTwos.Find(m));
+		else GleanArcade.Blast(m.pos + (0, 0, m.default.height * 0.5), size * 0.8, int(16 * size), random[Hall](0, 5));
 		m.A_StartSound(String.Format("glean/burst%d", random[Hall](1, 4)), CHAN_AUTO, CHANF_DEFAULT, 0.7, 0.8);
 		if (k) k.gone = true;
 		if (hopScene == SCENE_Back || hopScene == SCENE_Still) BackKilled(m);

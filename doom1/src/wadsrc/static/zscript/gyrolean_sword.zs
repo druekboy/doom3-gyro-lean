@@ -43,7 +43,9 @@ extend class DoomPlayer
 	// what leaves the blade takes an arrow with it: a second of the ult. (A kill brings one back, as ever.) With the last one it is over
 	private bool SwPays()
 	{
+		if (StillHolds()) return false;			// (nothing flies now)
 		if (!UltOn() || hopUlt <= 10 || FinalWaits()) return false;
+		if (StillGiven()) return true;
 		hopAltOf = clamp((hopUlt + ULT_ARROW - 1) / ULT_ARROW - 1, 0, 5);
 		hopAltTic = Level.maptime;
 		hopUlt = max(4, hopUlt - ULT_ARROW);
@@ -1145,8 +1147,13 @@ extend class DoomPlayer
 			A_StartSound("glean/reforged", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
 			GleanArcade.Flare(pos + (0, 0, 40), 1, 160 + 20 * hopUltOf, 16);
 		}
-		bool asked = hopAsk > 0 && hopUltAge > 24;
+		bool asked = hopAsk > 0 && hopUltAge > (StillHolds() ? FINAL_FROM : 24);
 		if (asked) hopAsk = 0;
+		if (asked && hopFinalRest > 0)
+		{
+			A_StartSound("glean/nospend", CHAN_AUTO, CHANF_DEFAULT, 0.5);
+			asked = false;
+		}
 		// (the last one is for a whole blade: six arrows)
 		if (hopUltOf < 6)
 		{
@@ -1161,8 +1168,17 @@ extend class DoomPlayer
 	}
 	// (gyrolean_charge.zs asks: the clock stands still for it)
 	bool FinalWaits() { return hopFinal > 0 || hopFinalWaits > 0; }
+	const FINAL_FROM = 52;				// (the first time you are to see what it has become)
+	int hopFinalLong;					// how long it stays up
 	void FinalStart()
 	{
+		hopFinalLong = FINAL_GOES;
+		if (StillHolds())
+		{
+			// (and everything draws its breath)
+			hopFinalLong = 27;
+			A_StartSound("glean/timegoes", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+		}
 		SwordRest();
 		hopFinal = 1;
 		hopFinalWaits = 0;
@@ -1177,10 +1193,11 @@ extend class DoomPlayer
 		hopKeep = max(hopKeep, 40);
 		hopBoost = max(hopBoost, 4);
 		hopUlt = max(hopUlt, 4);
-		if (t < FINAL_GOES)
+		if (hopFinalLong < FINAL_GOES) hopFinalLong = FINAL_GOES;
+		if (t < hopFinalLong)
 		{
 			// up once more: all the light there is. Then over your head, and straight down
-			swPic = t < 2 ? PIC_K1 : t < 3 ? PIC_K2 : t < 10 ? PIC_K3 : t < 11 ? PIC_O2 : PIC_O4;
+			swPic = t < 2 ? PIC_K1 : t < 3 ? PIC_K2 : t < hopFinalLong - 4 ? PIC_K3 : t < hopFinalLong - 3 ? PIC_O2 : PIC_O4;
 			SwView(0, -50, 0, 0.3);
 			if (t > 3) { swOffX = frandom[Sword](-0.9, 0.9); swOffY = frandom[Sword](-0.7, 0.7); }
 			vel.xy *= 0.86;
@@ -1193,10 +1210,13 @@ extend class DoomPlayer
 			}
 			return;
 		}
-		t -= FINAL_GOES;
+		t -= hopFinalLong;
+		if (t == 0) StillGoes();
 		if (t == 0) { A_StartSound("glean/cut3", CHAN_WEAPON, CHANF_DEFAULT, 1, ATTN_NORM, 0.7); SwView(0, 46, 0, 0.6); }
 		if (t == 1) FinalGoes();
 		if (t < 6) { swPic = t == 0 ? PIC_O3 : t == 1 ? PIC_S1 : t < 4 ? PIC_S2 : t < 5 ? PIC_S3 : PIC_S4; return; }
+		// (the first time it stays down for a while: you are to see what it does)
+		if (hopFinalLong > FINAL_GOES) { if (t < 48) { swPic = -1; SwView(0, 0, 0, 0.2); return; } t -= 38; }
 		if (t < 10) { swPic = -1; SwView(0, 0, 0, 0.2); return; }
 		// it comes up once more, and then it is what it was
 		swPic = PIC_G0;
@@ -1229,6 +1249,7 @@ extend class DoomPlayer
 	}
 	void FinalOver()
 	{
+		if (StillGiven()) { hopFinalRest = 100; return; }			// (she stays)
 		hopUlt = 0;
 		hopChain = 0;
 		SwBreaks();
@@ -2078,11 +2099,12 @@ class GleanSlash : Thinker
 	bool up;				// it stands on its edge: tall, and no wider than a man
 	Array<Actor> hit;
 	Array<GleanArcBit> bits;
-	const FAST = 25.;
+	double fast;
 	const SPAN = 72.;
 	static void Goes(DoomPlayer mo, int n)
 	{
 		let s = new("GleanSlash");
+		s.fast = 25;
 		s.by = mo;
 		s.n = n;
 		s.way = mo.angle;
@@ -2093,11 +2115,13 @@ class GleanSlash : Thinker
 		s.far = 1150;
 		s.size = 1;
 		s.much = 300 + 40 * n;
+		if (mo.hopFinalLong > DoomPlayer.FINAL_GOES) s.fast = 14;			// (time has only just begun to run again)
 	}
 	// the small one, off the blade when it was held back in a slide: every arrow in it carries it further
 	static void Small(DoomPlayer mo, int n, double charge, Array<Actor> had)
 	{
 		let s = new("GleanSlash");
+		s.fast = 25;
 		double k = 0.45 + 0.55 * charge;
 		s.by = mo;
 		s.n = n;
@@ -2128,10 +2152,10 @@ class GleanSlash : Thinker
 		Vector2 on = Actor.AngleToVector(way), side = (-on.y, on.x);
 		FLineTraceData d;
 		bool ends = gone > far;
-		by.LineTrace(way, gone + FAST + 20, 0, TRF_THRUACTORS, 30, 0, 0, d);
-		if (d.HitType == TRACE_HitWall && t > 1 && d.Distance < gone + FAST) ends = true;
-		gone += FAST;
-		at.xy += on * FAST;
+		by.LineTrace(way, gone + fast + 20, 0, TRF_THRUACTORS, 30, 0, 0, d);
+		if (d.HitType == TRACE_HitWall && t > 1 && d.Distance < gone + fast) ends = true;
+		gone += fast;
+		at.xy += on * fast;
 		wide = min(most, first + gone * (up ? 0.36 : 0.62));
 		// whoever stands in it
 		Array<Actor> who;
@@ -2144,15 +2168,28 @@ class GleanSlash : Thinker
 			double along = off dot on, aside = abs(off dot side);
 			if (up)
 			{
-				if (along < -FAST - m.radius - 24 || along > m.radius + 12 || aside > 11 + m.radius) continue;
+				if (along < -fast - m.radius - 24 || along > m.radius + 12 || aside > 11 + m.radius) continue;
 				if (m.pos.z > at.z + wide || m.pos.z + m.height < at.z - wide || !by.CheckSight(m, SF_IGNOREVISIBILITY)) continue;
 				who.Push(m);
 				continue;
 			}
-			if (along < -FAST - m.radius - wide * 0.5 || along > m.radius + 12 || aside > wide + m.radius) continue;
+			if (along < -fast - m.radius - wide * 0.5 || along > m.radius + 12 || aside > wide + m.radius) continue;
 			if (m.pos.z > at.z + 70 || m.pos.z + m.height < at.z - 60) continue;
 			if (!by.CheckSight(m, SF_IGNOREVISIBILITY)) continue;
 			who.Push(m);
+		}
+		if (up)
+		{
+			// and what flies at you: that, too
+			Array<Actor> shots;
+			let mi = ThinkerIterator.Create("Actor", Thinker.STAT_DEFAULT);
+			Actor b;
+			while (b = Actor(mi.Next())) if (b.bMissile && b.target && b.target != by)
+			{
+				Vector2 off = b.pos.xy - at.xy;
+				if (abs(off dot on) < fast * 2 + 20 && abs(off dot side) < 34) shots.Push(b);
+			}
+			for (int i = 0; i < shots.Size(); i++) { GleanArcade.Bits(shots[i].pos, 6, 5, 4, 4, 18, 4); shots[i].Destroy(); }
 		}
 		for (int i = 0; i < who.Size(); i++)
 		{
@@ -2165,7 +2202,8 @@ class GleanSlash : Thinker
 			if (up)
 			{
 				// through the middle of him, and he is two, however big he is
-				bool exact = abs((m.pos.xy - at.xy) dot side) <= max(7, m.radius * 0.3);
+				bool large = GleanGore.Large(m), exact = abs((m.pos.xy - at.xy) dot side) <= (large ? max(7, m.radius * 0.3) : m.radius * 0.8);
+				if (large && m.bIsMonster && n >= 6) hurts = exact ? max(hurts, m.health + 1) : max(hurts, m.health * 7 / 10);
 				if (m.bIsMonster && exact && hurts >= m.health)
 				{
 					m.A_StartSound("glean/cuthit", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.7);
