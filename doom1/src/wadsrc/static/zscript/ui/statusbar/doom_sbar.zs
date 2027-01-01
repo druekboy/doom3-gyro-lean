@@ -101,7 +101,7 @@ class DoomStatusBar : BaseStatusBar
 		x += 9 * (1 - wide);
 		y += 9 * (1 - tall);
 		[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
-		DoomPlayer.DrawBlade(x, y, w, h, hue, clamp(lit, -1, 1), seen, ghost, Level.maptime + hopFrac, fill, wild, turn);
+		DoomPlayer.DrawBlade(x, y, w, h, hue, clamp(lit, -1, 1), seen, ghost, GleanArcade.Clock(Level.maptime + hopFrac) * 2.5, fill, wild * (0.3 + 0.7 * GleanArcade.Lively()), turn);
 	}
 
 	// They hang on springs: turning and landing sways them, a new one knocks the others aside.
@@ -415,7 +415,7 @@ class DoomStatusBar : BaseStatusBar
 		for (int i = 0; i + 1 < n; i++) for (int k = 0; k < 2; k++)
 		{
 			int slot = (t + i * 5 + k * 3) / 3;
-			if (Dice(slot, i * 2 + k + 60) > (loud ? 0.05 + 0.075 * (n - 3) : 0.04)) continue;
+			if (Dice(slot, i * 2 + k + 60) > (0.15 + 0.85 * GleanArcade.Lively()) * (loud ? 0.05 + 0.075 * (n - 3) : 0.04)) continue;
 			double low = k ? 17 : 1;
 			DrawHopArc(hopHereX[i] + 4, hopHereY[i] + low, hopHereX[i + 1] + 4, hopHereY[i + 1] + low, k ? 3.5 : -3, slot * 7 + i, i + slot);
 		}
@@ -705,7 +705,7 @@ class DoomStatusBar : BaseStatusBar
 		y += hopJolt;
 		double w = 1, h = 1;
 		[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
-		DoomPlayer.DrawArcade(tex, x, y, w, h, style, cover, Level.maptime + hopFrac);
+		DoomPlayer.DrawArcade(tex, x, y, w, h, style, cover, GleanArcade.Clock(Level.maptime + hopFrac));
 	}
 
 	// how far a place on the bar has turned, 0 to 1 (DrawArcade has the same sum)
@@ -718,7 +718,7 @@ class DoomStatusBar : BaseStatusBar
 	{
 		double w = size, h = size;
 		[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
-		DoomPlayer.DrawEndless(x, y, w, h, cover, Level.maptime + hopFrac);
+		DoomPlayer.DrawEndless(x, y, w, h, cover, GleanArcade.Clock(Level.maptime + hopFrac) * 2);
 	}
 
 	// a number in Doom's big digits. right: where it ends
@@ -748,7 +748,7 @@ class DoomStatusBar : BaseStatusBar
 			bool over = more > i;
 			// a gleam climbs up through them
 			double gleam = 1 - min(abs((Level.maptime + hopFrac) * 0.35 % 16 - i), 1.6) / 1.6;
-			Color c = over ? GleanArcade.Hue((i + Level.maptime / 4) % 6) : low ? Color(255, 255, 255) : GleanArcade.Hue(hue);
+			Color c = over ? GleanArcade.Hue((i + int(GleanArcade.Clock(Level.maptime / 4.))) % 6) : low ? Color(255, 255, 255) : GleanArcade.Hue(hue);
 			c = Color(255, int(c.r + (255 - c.r) * gleam * 0.7), int(c.g + (255 - c.g) * gleam * 0.7), int(c.b + (255 - c.b) * gleam * 0.7));
 			Fill(c, x, y, 17 * full, 2.3);
 			Fill(Color(150, 255, 255, 255), x, y, 17 * full, 0.8);
@@ -815,7 +815,7 @@ class DoomStatusBar : BaseStatusBar
 			bool now = current is type;
 			if (now)
 			{
-				Color c = GleanArcade.Hue(Level.maptime / 5 % GleanArcade.Power());
+				Color c = GleanArcade.Hue(int(GleanArcade.Clock(Level.maptime / 5.)) % GleanArcade.Power());
 				Fill(Color(255, c.r * 2 / 5, c.g * 2 / 5, c.b * 2 / 5), right - 59, y - 1, 57, 7);
 			}
 			int amount, most;
@@ -856,7 +856,7 @@ class DoomStatusBar : BaseStatusBar
 				int side = i % 2 ? 1 : -1;
 				double x = left + 39.5 + side * (5 + t * (fed < 14 ? 1.1 : 0.16) + sin(t * 20 + i * 90) * 1.2), y = 166 - t * (fed < 14 ? 1.7 : 0.5);
 				int size = t < life * 0.5 ? 2 : 1;
-				Color c = GleanArcade.Hue((i + Level.maptime / 9) % GleanArcade.Power());
+				Color c = GleanArcade.Hue((i + int(GleanArcade.Clock(Level.maptime / 9.))) % GleanArcade.Power());
 				Fill(Color(int(255 * (1 - t / life)), c.r, c.g, c.b), x, y, size, size);
 			}
 		}

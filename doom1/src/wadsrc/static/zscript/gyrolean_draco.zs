@@ -1350,7 +1350,12 @@ class GleanPanes ui
 			return;
 		}
 		int t = Level.maptime - mo.hopDeskTic;
-		if (leaves || mo.hopDesk == DoomPlayer.DESK_Demo) GleanDemo.Draw(c, 24, 24, 336, 240, leaves ? Level.maptime + GleanDemo.TITLE : t);
+		if (leaves || mo.hopDesk == DoomPlayer.DESK_Demo)
+		{
+			// (it is you: gyrolean_reel.zs)
+			int at = leaves ? Level.maptime + GleanDemo.TITLE : t;
+			if (!GleanReel.Shows(c, 24, 24, 336, 240, at)) GleanDemo.Draw(c, 24, 24, 336, 240, at);
+		}
 		else
 		{
 			let room = Tex("GNROOM");

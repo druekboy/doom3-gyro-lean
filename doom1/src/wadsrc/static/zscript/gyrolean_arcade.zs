@@ -23,6 +23,9 @@ class GleanArcade play
 		a.sprite = Actor.GetSpriteIndex(String.Format("GT%s%d", kind, Power()));
 	}
 
+	// Options: how lively. Its colors drift, they don't flicker; and what flies about is a few pieces, not a storm
+	clearscope static double Lively() { let c = CVar.FindCVar('glean_arcade_lively'); return c ? clamp(c.GetFloat(), 0, 1) : 0.25; }
+	clearscope static double Clock(double t) { double l = Lively(); return t * (0.05 + 0.95 * l * l); }
 	clearscope static bool Loud()
 	{
 		return glean_arcade != 0;
@@ -33,6 +36,9 @@ class GleanArcade play
 	{
 		int most = Power();
 		if (!Loud()) count = (count + 1) / 2;
+		double lively = Lively(), some = count * (0.28 + 0.72 * lively);
+		count = int(some) + (frandom[Arcade](0, 1) < some - int(some));
+		int drift = int(Clock(players[consoleplayer].mo ? players[consoleplayer].mo.Level.maptime : 0) * 0.3), near_ = lively > 0.7 ? most : min(most, 2);		// (two neighbors at a time, not all of them at once)
 		FSpawnParticleParams p;
 		p.style = STYLE_Normal;
 		p.flags = SPF_FULLBRIGHT;
@@ -41,7 +47,7 @@ class GleanArcade play
 		for (int i = 0; i < count; i++)
 		{
 			double way = frandom[Arcade](0, 360), go = fast * frandom[Arcade](0.25, 1);
-			int h = hue >= 0 ? hue % most : random[Arcade](0, most - 1);
+			int h = hue >= 0 ? hue % most : (drift + random[Arcade](0, near_ - 1)) % most;
 			p.texture = TexMan.CheckForTexture(String.Format(random[Arcade](0, 9) == 0 ? "GNA%dA0" : random[Arcade](0, 2) ? "GNB%dA0" : "GNB%dB0", h), TexMan.Type_Any);
 			p.pos = where + (frandom[Arcade](-wide, wide), frandom[Arcade](-wide, wide), frandom[Arcade](-wide, wide));
 			p.vel = (cos(way) * go, sin(way) * go, up * frandom[Arcade](0.2, 1.1));
@@ -106,7 +112,7 @@ class GleanArcade play
 	static Actor Show(class<Actor> what, Vector3 where, double size = 1)
 	{
 		let a = Actor.Spawn(what, where, NO_REPLACE);
-		if (a) a.A_SetScale(size);
+		if (a) a.A_SetScale(size * (what is "ArcadeWave" ? 1 : 0.5 + 0.5 * Lively()));
 		return a;
 	}
 
@@ -180,7 +186,7 @@ class GleanLight : PointLight
 		double left = life > 0 ? 1. - age / double(life) : 1.;
 		if (sparks) Shine(far, Color(int(tone.x), int(tone.y), int(tone.z)));
 		else if (warm) Shine(far * frandom[Arcade](0.82, 1), Color(255, 118, 34));
-		else Shine(far * left ** 0.7, GleanArcade.Hue((hue + age / 3) % GleanArcade.Power()));
+		else Shine(far * left ** 0.7, GleanArcade.Hue((hue + int(GleanArcade.Clock(age / 3.))) % GleanArcade.Power()));
 		age++;
 	}
 }
@@ -361,7 +367,7 @@ class ArcadeSkin : Thinker
 		who.bBright = true;
 		if (now == 2)
 		{
-			who.SetShade(flash % 2 ? 0xffffff : GleanArcade.Hue((hue + flash / 2) % GleanArcade.Power()));
+			who.SetShade(GleanArcade.Lively() < 0.7 || flash % 2 ? 0xfff4e0 : GleanArcade.Hue((hue + flash / 2) % GleanArcade.Power()));
 			who.A_SetRenderStyle(1, STYLE_Stencil);
 		}
 		else who.A_SetRenderStyle(1, STYLE_Normal);
@@ -536,9 +542,10 @@ extend class DoomPlayer
 		GleanArcade.Flare(at, n, 260, 9);
 		A_QuakeEx(2.4, 2.4, 2.4, 9, 0, 64, "", QF_SCALEDOWN);
 		hopDipping -= 16;
+		Impact(who, 1);
 		player.BonusCount = max(player.BonusCount, 10);
 		A_StartSound("glean/clash", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 1.12 - 0.04 * n);
-		if (n <= 3) A_StartSound("glean/clashup", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, 0.9 + 0.1 * n);
+		if (n <= 3) A_StartSound("glean/clashup", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, n == 1 ? 1 : n == 2 ? 1.1225 : 1.2599);
 		// and back it goes
 		if (shot && shot != who && shot.bMissile)
 		{
@@ -559,6 +566,7 @@ extend class DoomPlayer
 
 	void StopThink()
 	{
+		ImpactThink();
 		if (hopStop > 0 && --hopStop == 0) Level.SetFrozen(false);
 	}
 

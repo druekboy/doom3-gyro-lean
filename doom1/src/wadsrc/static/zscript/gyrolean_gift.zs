@@ -6,9 +6,9 @@
 extend class DoomPlayer
 {
 	const GIFT_AT = 150;			// tics into the second run: she comes. From here on:
-	const GIFT_RIGHT = 110;			// her head is on the right half of the bar
+	const GIFT_RIGHT = 105;			// her head is on the right half of the bar
 	const GIFT_LEFT = 155;			// ... and on the left one: she left on the right, like everybody does in these games
-	const GIFT_LIES = 204;			// she is all the way there, and looks at you
+	const GIFT_LIES = 210;			// she is all the way there, and looks at you
 	const GIFT_COILS = GIFT_LIES + 66;	// she goes round your face
 	const GIFT_ROUND = GIFT_COILS + 53;	// there is her place. She looks about, once more
 	const GIFT_LOWERS = GIFT_ROUND + 46;	// her head goes down

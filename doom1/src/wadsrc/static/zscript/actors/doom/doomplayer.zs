@@ -430,6 +430,7 @@ class DoomPlayer : PlayerPawn
 			{
 				hopLanded = hopAir >= 4;		// steps and stairs are not landings
 				hopGround = 0;
+				if (hopAir >= 8 && !slideHeld) FeetSay("aland", 0.45);
 			}
 			hopAir = 0;
 			hopFlung = 0;
@@ -472,7 +473,7 @@ class DoomPlayer : PlayerPawn
 				hopSlide = slid;
 				hopLetGo = 0;
 				if (hopTiming < 2) ChainBreak();
-				A_StartSound("glean/slide", CHAN_AUTO, CHANF_DEFAULT, 0.35);
+				if (!FeetSay("aslide", 0.45)) A_StartSound("glean/slide", CHAN_AUTO, CHANF_DEFAULT, 0.35);
 				SlideTouch();
 			}
 
@@ -531,7 +532,7 @@ class DoomPlayer : PlayerPawn
 						up *= 0.9;
 						if (good && slideHeld)		// still holding: low, and nothing is lost
 						{
-							if (hopHeld > 0 && hopFadeOf <= 0) A_StartSound("glean/kept", CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NORM, 0.8);
+							if (hopHeld > 0 && hopFadeOf <= 0) A_StartSound("glean/kept", CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NORM, 0.75);
 						}
 						else
 						{
@@ -552,6 +553,7 @@ class DoomPlayer : PlayerPawn
 				hopJumpAge = 99;
 				hopSliding = hopLanded = hopOverEdge = false;
 				hopAir = 1;
+				if (hopTic != Level.maptime) FeetSay("ajump", 0.5);			// (an arrow says it by itself)
 			}
 			else if (!hopSliding && !(hopLanded && hopGround <= max(3, late)) && push > 0)
 			{
@@ -589,6 +591,7 @@ class DoomPlayer : PlayerPawn
 			}
 			player.Vel *= 0.85;		// the gun calms down
 		}
+		if (!wall) FeetThink(speed);
 		SmearThink();
 		LeanThink();
 		// a jump doesn't get you up anything you couldn't step on before

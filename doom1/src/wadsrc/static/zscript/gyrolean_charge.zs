@@ -1,7 +1,7 @@
 // Gyro Lean: spending the chain. Fire and alt fire together, in two ways:
 //  - power: one shot, right away, that is bigger the more arrows go into it
 //  - time: the arrows burn down one by one, a second each, and while they do fire is something else. The clock runs
-//    whether you shoot or not. A new arrow adds half a second, a kill a bit less, but it burns faster and faster.
+//    whether you shoot or not. A new arrow adds a whole one, a kill a bit less, but it burns faster and faster.
 //    It never holds more arrows than went into it, so a small one stays small.
 extend class DoomPlayer
 {
@@ -15,7 +15,7 @@ extend class DoomPlayer
 	bool hopUltWeak, hopUltStill;	// (and: the clock stands)
 	int hopFeedTic;					// a kill has just fed it
 	const ULT_ARROW = 35;
-	const ULT_MORE = 17;
+	const ULT_MORE = 35;			// (a whole arrow is a whole arrow)
 	int hopGlow;					// 0 - 255, how bright the gun is
 	Weapon hopGun;
 	bool hopUser;
@@ -91,7 +91,7 @@ extend class DoomPlayer
 		static const Sound step[] = { "glean/step1", "glean/step2", "glean/step3", "glean/step4", "glean/step5" };
 		double worth = hopUltGun is "Fist" ? 35 : min(35, 8 + 0.85 * sqrt(m.SpawnHealth()));
 		UltAdd(worth * (0.4 + 0.1 * hopUltOf) * (hopScene == SCENE_Back || hopScene == SCENE_Still ? 1.8 : 1));		// (in there it feeds you)
-		if (Level.maptime - hopFeedTic > 3) A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 1.2);
+		if (Level.maptime - hopFeedTic > 3) A_StartSound(step[clamp(hopChain, 1, 5) - 1], CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 1.5);
 		hopFeedTic = Level.maptime;
 	}
 

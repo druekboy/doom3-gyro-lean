@@ -487,6 +487,7 @@ OptionMenu "ZoomSword" protected
 	Slider "Full charge, left button",					glean_sword_charge,	0.2, 1.5, 0.05, 2
 	Slider "Full charge, lunge",						glean_sword_aim,	0.2, 1.5, 0.05, 2
 	Slider "Time for one stab (right held, left)",		glean_sword_jab,	0.2, 0.8, 0.02, 2
+	Option "Whoever you hit flashes",					glean_impact,		OnOff
 	StaticText " "
 	StaticText "Lunge", 1
 	Slider "Distance",									glean_sword_lunge,	0.5, 2, 0.05, 2
@@ -504,6 +505,7 @@ OptionMenu "ZoomPicture" protected
 	Option "Ults turn the world arcade",	glean_arcade_world,	OnOff
 	Option "Arrow shape",					glean_arrow,		GleanArrow
 	Option "Arrow and ult effects",			glean_arcade,		GleanArcade
+	Slider "How lively the arcade is",		glean_arcade_lively,	0, 1, 0.05, 2
 	Slider "$DSPLYMNU_QUAKEINTENSITY",		r_quakeintensity,	0.0, 1.0, 0.05, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
 	StaticText " "
 	Slider "$DSPLYMNU_GAMMA",				vid_fixgamma,		-1.0, 1.0, 0.01, 2

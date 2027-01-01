@@ -1,7 +1,7 @@
 // Doom Zoom: running along a wall. Whoever flies into one, at whatever angle and whatever he presses, it has him: as fast as he came and as high as he
 // was, for a while (glean_wall_time). After that it costs him: little by little he gets slower, and little by little he slips. But it never throws him
 // off: as long as there is wall he may stay. Jump, and you are off it, up and away; also right after you touched it, and a moment after you have left it.
-// Crouched you touch nothing. The same wall only holds what it has left until you have stood on the ground again, or on another wall.
+// Crouched you touch nothing. Once you have jumped off a wall it won't have you again, until you have stood on the ground or on another wall.
 // Where a wall ends and turns away from you its edge is cut off, for your feet, not for your eyes: whoever jumps in the very moment in which he gets past it
 // pushes himself off that slant, and it throws him forward. That is as good as a clean hop: an arrow. How exact you have to be is up to the skill.
 // Options - Movement has the numbers.
@@ -14,6 +14,7 @@ extend class DoomPlayer
 	double wallFast, wallHigh;		// how fast you are on it; how high you were when it got you
 	Vector2 wallNormal, wallGoes;	// away from it, and along it
 	Vector3 wallWas;				// the last one: where it stands (its normal, and how far out)
+	bool wallJumped;				// you have pushed yourself off it: it won't have you again
 	const WALL_COYOTE = 6;			// so long after the end of it a jump still counts
 	const WALL_EARLY = 5;			// ... and so long before it
 
@@ -101,7 +102,7 @@ extend class DoomPlayer
 		if (player.onground || health <= 0 || hopScene != SCENE_None || !CVar.FindCVar('glean_wallrun').GetBool())
 		{
 			if (wallSide != 0) WallOff();
-			if (player.onground) { wallUsed = 0; wallWas = (0, 0, 0); wallLeft = cornerTic = 0; }
+			if (player.onground) { wallJumped = false; wallUsed = 0; wallWas = (0, 0, 0); wallLeft = cornerTic = 0; }
 			return false;
 		}
 		// the sword has other plans
@@ -137,7 +138,8 @@ extend class DoomPlayer
 			// the same one again? It has only got what it had left, and not any higher
 			Vector3 it = (n, pos.xy dot n - off);
 			bool again = wallWas != (0, 0, 0) && (it.xy dot wallWas.xy) > 0.98 && abs(it.z - wallWas.z) < 24;
-			if (again && (pos.z > wallHigh + 2 || wallLeft > 0 && Level.maptime - wallLeft < 8)) return false;
+			if (again && (wallJumped || pos.z > wallHigh + 2)) return false;
+			bool goesOn = again && wallLeft > 0 && Level.maptime - wallLeft < 12;			// (only a gap in it)
 			if (!again) { wallUsed = 0; wallHigh = pos.z + 40; }
 			wallWas = it;
 			wallSide = (AngleToVector(angle - 90) dot n) < 0 ? 1 : -1;
@@ -151,7 +153,8 @@ extend class DoomPlayer
 			// it takes nothing off your speed, unless you run straight into it
 			double flat = abs(vel.xy dot wallGoes);
 			wallFast = flat > speed * 0.35 ? speed : flat;
-			A_StartSound("glean/step3", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.75);
+			wallJumped = false;
+			if (!goesOn) FeetGrab(it);
 			WallDust(5);
 			// (you were quicker than the wall)
 			if (hopJumpAge <= WALL_EARLY && hopAir > WALL_EARLY + 1) { WallJump(speed); return true; }
@@ -221,10 +224,19 @@ extend class DoomPlayer
 		player.Vel *= 0.9;
 		// what you hear: feet, or what they drag when it goes down
 		int step = wallFast > 15 ? 7 : 9;
-		if (slips > 0) { if (wallTic % 11 == 0) { A_StartSound("glean/slide", CHAN_7, CHANF_DEFAULT, 0.25); WallDust(3); } }
+		if (slips > 0)
+		{
+			if (wallTic % 11 == 0)
+			{
+				if (ArcadeFeet()) A_StartSound(String.Format("glean/afeet%d", 1 + hopNote % 5), CHAN_AUTO, CHANF_DEFAULT, 0.45, ATTN_NORM, 2. ** (hopNote / 5) * max(0.25, 1 - slips / 90.));		// (it runs down)
+				else A_StartSound("glean/slide", CHAN_7, CHANF_DEFAULT, 0.25);
+				WallDust(3);
+			}
+		}
 		else if (wallFast > 3 && wallTic % step == 0)
 		{
-			A_StartSound(String.Format("glean/step%d", 1 + wallTic / step % 5), CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NORM, 1.05);
+			if (ArcadeFeet()) FeetStep(0.6);
+			else A_StartSound(String.Format("glean/boot%d", 1 + wallTic / step % 5), CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NORM, 1.05);
 			WallDust(2);
 		}
 		return true;
@@ -252,8 +264,13 @@ extend class DoomPlayer
 		hopFlung = max(hopFlung, 6);			// (strafing into it doesn't take that away again)
 		hopKeep = max(hopKeep, 25);
 		wallLeft = Level.maptime;
-		A_StartSound("glean/step1", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.8);
-		A_StartSound("glean/dodge", CHAN_AUTO, CHANF_DEFAULT, 0.55, ATTN_NORM, 1.25);
+		wallJumped = true;
+		if (ArcadeFeet()) Note("aleap", hopNote, 0.7);
+		else
+		{
+			A_StartSound("glean/boot1", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.8);
+			A_StartSound("glean/dodge", CHAN_AUTO, CHANF_DEFAULT, 0.55, ATTN_NORM, 1.25);
+		}
 		WallDust(9);
 	}
 
@@ -275,7 +292,8 @@ extend class DoomPlayer
 		wallLeft = Level.maptime;
 		cornerTic = 0;
 		if (HopArrows()) ChainAdd();
-		A_StartSound("glean/cornerhop", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM);
+		if (ArcadeFeet()) Note("acorner", hopNote, 0.85);
+		else A_StartSound("glean/cornerhop", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM);
 		A_QuakeEx(1.5, 1.5, 1.5, 5, 0, 64, "", QF_SCALEDOWN);
 		WallDust(12);
 		Vector3 at = (pos.xy - wallNormal * radius, pos.z + 10);

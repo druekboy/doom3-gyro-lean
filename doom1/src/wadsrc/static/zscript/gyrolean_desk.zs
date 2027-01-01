@@ -129,7 +129,7 @@ class GleanDemo ui
 		Num(c, 100, x0, y0 + high, k, 90, true);
 		Num(c, 0, x0, y0 + high, k, 221, true);
 	}
-	private static void Num(Canvas c, int n, int x0, double y, double k, double right, bool cent = false)
+	static void Num(Canvas c, int n, int x0, double y, double k, double right, bool cent = false)
 	{
 		String s = String.Format("%d", n);
 		double x = right;

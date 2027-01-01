@@ -1783,6 +1783,8 @@ void GyroLean_Music()
 PalEntry GyroLean_HueMix(double at);
 bool GyroLean_Arcade();
 double GyroLean_Sparks(PalEntry& c);
+double GyroLean_Lively();
+double GyroLean_Pace();
 
 bool GyroLean_SolidSprites = false;
 
@@ -1797,12 +1799,12 @@ uint32_t GyroLean_GunGlow(const AActor* owner)
 		AActor* t = const_cast<AActor*>(owner)->PointerVar<AActor>(hole);
 		const double lit = t ? std::clamp(1 - owner->Distance2D(t) / 420, 0., 1.) * std::min(1., t->FloatVar(wide)) : 0;
 		if (lit <= 0.02) return 0;
-		const PalEntry c = GyroLean_HueMix(fmod(owner->Level->maptime * 0.05, 6.));
+		const PalEntry c = GyroLean_HueMix(fmod(owner->Level->maptime * 0.05 * (0.3 + 0.7 * GyroLean_Pace()), 6.));
 		const double k = lit * lit * 0.34;
 		return uint32_t(PalEntry(255, uint8_t(c.r * k), uint8_t(c.g * k), uint8_t(c.b * k)));
 	}
 	bool spent;
-	const int now = owner->Level->maptime, flicker = (now * 7 % 5 + now * 3 % 7) * 3;
+	const int now = owner->Level->maptime, flicker = int((now * 7 % 5 + now * 3 % 7) * 3 * GyroLean_Lively());
 	int g = std::max(const_cast<AActor*>(owner)->IntVar(glow), int(GyroLean_GunHeat(spent) * (105 + flicker)));
 	if (g <= 0) return 0;
 	static const FName wind("hopWind");
@@ -1814,7 +1816,7 @@ uint32_t GyroLean_GunGlow(const AActor* owner)
 		return g <= 0 ? 0 : uint32_t(PalEntry(255, uint8_t(s.r * g / 1300), uint8_t(s.g * g / 1300), uint8_t(s.b * g / 1300)));
 	}
 	static const FName power("hopPower");
-	const PalEntry c = GyroLean_HueMix(fmod(now * 0.12, std::max(1, const_cast<AActor*>(owner)->IntVar(power) - 1)));
+	const PalEntry c = GyroLean_HueMix(fmod(now * 0.12 * GyroLean_Pace(), std::max(1, const_cast<AActor*>(owner)->IntVar(power) - 1)));
 	return uint32_t(PalEntry(255, uint8_t(c.r * g / 1700), uint8_t(c.g * g / 1700), uint8_t(c.b * g / 1700)));
 }
 

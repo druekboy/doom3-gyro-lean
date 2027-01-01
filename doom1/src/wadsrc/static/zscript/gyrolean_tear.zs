@@ -201,12 +201,14 @@ extend class DoomPlayer
 		SlowThink();
 		if (hopScene == SCENE_Second) SecondThink();
 		DreamThink();
+		SongThink();
 		if (!(hopScene == SCENE_Still && hopStillPart == STILL_Freeze)) SayThink();		// (he has been stopped in the middle of a word)
 		if (health <= 0) return;
 		switch (hopScene)
 		{
 		case SCENE_Plain:
 			hopTaped = true;			// it is already listening
+			if (hopSceneTic == 1) TexMan.SetCameraToTexture(self, "GNTAPE", 90);			// (and watching)
 			hopTapeGain = 0.9999;
 			break;
 		case SCENE_Chug:
@@ -389,7 +391,6 @@ extend class DoomPlayer
 		hopBlip += vel.xy.Length();
 		if (hopBlip < 34) return;
 		hopBlip = 0;
-		A_StartSound("glean/blip", CHAN_AUTO, CHANF_DEFAULT, 0.5, ATTN_NONE, frandom[Tear](0.8, 1.35));
 		GleanArcade.Bits((pos.xy, floorz + 2), 3, 2.2, 3, 8, 18, 4);
 	}
 	clearscope bool BlastOpen() const
@@ -888,6 +889,8 @@ class GleanTearHandler : StaticEventHandler
 {
 	// the way through the first level, while the game begins anew
 	Array<double> wayX, wayY, wayZ, wayA;
+	ui int reelHas, reelNext, reelTic, reelHot, reelDead, reelDue, reelLooked;		// the film of it (gyrolean_reel.zs)
+	ui int reelAt[480];
 	int wayTics;
 	Vector2 keg[3];
 	int kegs;
@@ -989,6 +992,7 @@ class GleanTearHandler : StaticEventHandler
 		double sick = mo ? mo.SceneSick() : 0;
 		GleanTear t = mo ? mo.hopTear : null;
 		if (mo && mo.hopScreen) mo.hopScreen.Paint();
+		if (mo) GleanReel.Film(mo);
 		if (mo) GleanPanes.Paint(mo);
 		if (mo) GleanDreamer.Paint(mo);
 		if (mo) mo.SlabPaint();

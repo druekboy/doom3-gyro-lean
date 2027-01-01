@@ -834,7 +834,11 @@ class GleanHall : Thinker
 		}
 		bool hall = mo.hopScene == DoomPlayer.SCENE_Hall;
 		if (hall && !signShown && mo.SignDue()) signShown = true;
-		SignAiling(mo, hall && !signShown);
+		// (from where you come in there is no sign. It is there when the power goes)
+		bool hides = hall && !signShown && !mo.hopDark;
+		sign.bInvisible = hides;
+		for (int i = 0; i < 7; i++) if (signTube[i]) signTube[i].bInvisible = hides;
+		SignAiling(mo, hall && !signShown && mo.hopDark);
 		bool on = mo.hopScene == DoomPlayer.SCENE_Rewind || mo.hopPlaying && !hall || hall && signShown;
 		if (age < 4)
 		{
@@ -1097,7 +1101,7 @@ extend class DoomPlayer
 		Pane(PANE_Off);
 		hopHall = GleanHall.Build();
 		hopHall.ShutGate(hopTries <= 2);
-		hopHall.Bright(158);
+		hopHall.Bright(84);				// (as dark as it will be: from here you don't see what hangs at the other end)
 		hopTaped = true;			// no song in here, until they come
 		hopTapeRate = hopTapeGain = 0;
 		vel = (0, 0, 0);

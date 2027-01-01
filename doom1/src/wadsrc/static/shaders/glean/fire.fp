@@ -37,26 +37,26 @@ float torn(float x, float h, float t, float L, float W)
 {
 	float u = h / L, up = clamp(u, 0.0, 1.5), z = W * 0.76, side = x > 0.0 ? 0.0 : 40.0, g = h - abs(x) * 1.15;
 	if (u < -0.05 || u > 1.32) return -1.0;
-	x += (vn(h / z * 0.34 - t * 0.24, 3.0, 1.0) - 0.5) * W * 0.9 * clamp(u - 0.35, 0.0, 1.0);
+	x += (vn(h / z * 0.34 - t * 0.24, 3.0, 1.0) - 0.5) * W * 0.4 * clamp(u - 0.35, 0.0, 1.0);
 	float wide = W * sqrt(clamp((u + 0.05) / 0.16, 0.0, 1.0)) * (1.0 - 0.22 * clamp(u, 0.0, 1.0)) * pow(1.0 - clamp((u - 0.80) / 0.52, 0.0, 1.0), 0.8);
 	if (wide < 0.4) return -1.0;
 	float n = 0.66 * vn(abs(x) / z * 0.55 + side + 9.0, g / z * 0.62 - t * 0.43, 3.0) + 0.34 * vn(abs(x) / z * 1.5 + side + 15.0, g / z * 1.25 - t * 0.67, 4.0);
-	return (1.0 - abs(x) / max(wide, 0.35)) * (1.10 - 0.38 * up) + (n - 0.5) * 2.0 * (0.62 + 0.55 * up) - 0.16 * up;
+	return (1.0 - abs(x) / max(wide, 0.35)) * (1.10 - 0.38 * up) + (n - 0.5) * 2.0 * (0.36 + 0.34 * up) - 0.20 * up;
 }
 // and drawn: every tongue a point, they start on the steel and let go of it
 float tongues(float x, float h, float t, float L, float W)
 {
 	float u = h / L, best = -1.0;
 	if (u > -0.04 && u < 1.06) best = 1.0 - abs(x) / (W * 0.62 * sqrt(clamp((u + 0.05) / 0.14, 0.05, 1.0)) * (1.0 - 0.35 * clamp(u, 0.0, 1.0)));
-	for (int k = 0; k < 11; k++)
+	for (int k = 0; k < 11; k += 2)
 	{
 		float i = float(k), q = t / (13.0 + 6.0 * h3(i, 5.0, 0.0)) + h3(i, 6.0, 0.0), n = floor(q), o = q - n, j = i + mod(n, 97.0) * 17.0;
 		bool tip = k == 0 || k == 5 || k == 10;
 		float way = (k & 1) == 0 ? 1.0 : -1.0, from = (tip ? 1.0 : (i + 0.6 * h3(j, 7.0, 0.0)) / 11.0 * 0.92) * L + o * L * 0.13;
-		float tall = (tip ? 0.50 + 0.28 * h3(j, 8.0, 0.0) : 0.26 + 0.24 * h3(j, 9.0, 0.0)) * L * pow(min(1.0, o * 3.0), 0.8);
+		float tall = (tip ? 0.30 + 0.14 * h3(j, 8.0, 0.0) : 0.18 + 0.14 * h3(j, 9.0, 0.0)) * L * pow(min(1.0, o * 3.0), 0.8);
 		float s = (h - from + 0.10 * L) / max(tall, 0.001);
 		if (s <= 0.0 || s >= 1.0) continue;
-		float mid = way * W * (tip ? 0.10 : 0.42 + 0.55 * sin(s * 2.3) - 0.25 * s * s) * (1.0 - 0.25 * from / L) + sin(h * 0.33 - t * 0.8 + j * 1.9) * W * 0.16 * s;
+		float mid = way * W * (tip ? 0.10 : 0.42 + 0.55 * sin(s * 2.3) - 0.25 * s * s) * (1.0 - 0.25 * from / L) + sin(h * 0.33 - t * 0.5 + j * 1.9) * W * 0.07 * s;
 		float w = W * (tip ? 0.50 : 0.42) * pow(min(1.0, (1.0 - o) * 2.2), 0.7) * sqrt(min(1.0, s / 0.2)) * pow(clamp(1.0 - (s - 0.12) / 0.88, 0.0, 1.0), 0.9);
 		best = max(best, (1.0 - abs(x - mid) / max(w, 0.3)) * (1.0 - 0.55 * s));
 	}
@@ -90,7 +90,7 @@ vec4 burn(vec4 c, float f, float h, float per, float t)
 {
 	if (f <= 0.0) return c;
 	int s = f > 0.74 ? 0 : f > 0.52 ? 1 : f > 0.30 ? 2 : f > 0.12 ? 3 : 4;
-	int i = int(mod(floor(h / per - t * 0.10 + 0.35 * min(f, 1.0)) + floor(float(4 - s) * 0.75), 12.0));
+	int i = int(mod(floor(h / per - t * 0.05 + 0.35 * min(f, 1.0)) + floor(float(4 - s) * 0.75), 12.0));
 	return vec4(RAMP[i * 5 + s], 0.955);			// (so that the arcade knows it: arcade.fp)
 }
 void main()

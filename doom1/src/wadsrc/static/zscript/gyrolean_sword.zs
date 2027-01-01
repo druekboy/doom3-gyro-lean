@@ -757,7 +757,7 @@ extend class DoomPlayer
 		}
 		if (!hit) return;
 		A_StartSound("imp/melee", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NORM, frandom[Sword](0.82, 0.92));
-		if (first) SwStop(hard > 1.5 ? 4 : 2);
+		if (first) { SwStop(hard > 1.5 ? 4 : 2); Impact(null, hard > 1.5 ? 1 : 0); }
 	}
 	// one of them, the first in line
 	private void SwJab()
@@ -782,6 +782,7 @@ extend class DoomPlayer
 		SwHurts(best, 32 + 9 * n, -1, angle, 4, false);
 		A_StartSound("imp/melee", CHAN_AUTO, CHANF_DEFAULT, 0.85, ATTN_NORM, 1.05);
 		SwStop(2);
+		Impact(best, 0);
 	}
 	private void SwHilt()
 	{
@@ -814,6 +815,7 @@ extend class DoomPlayer
 			m.vel.xy += AngleToVector(AngleTo(m), 7 * clamp(sqrt(200. / max(m.Mass, 1)), 0.3, 1.1));
 		}
 		SwStop(4);
+		Impact(m, 1);
 	}
 	// straight down. Exactly behind the blade: that is two of him
 	private void SwChop(bool air)
@@ -855,6 +857,7 @@ extend class DoomPlayer
 		if (!hit) return;
 		A_StartSound("imp/melee", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.65);
 		SwStop(two ? 5 : 3);
+		Impact(null, 1);
 	}
 	// up, and who stands there goes along
 	private void SwLift()
@@ -908,6 +911,7 @@ extend class DoomPlayer
 		if (who.Size() == 0) return;
 		A_StartSound("imp/melee", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.8);
 		SwStop(swCharge > 1 ? 4 : 3);
+		Impact(one, 1);
 	}
 	// who is on it is where it is
 	private void SwHolds()
@@ -1064,6 +1068,7 @@ extend class DoomPlayer
 			swLeft = rest;
 			swHit.Push(m);
 			SwStop(3);
+			Impact(m, 1);
 			return true;
 		}
 		// he is bigger than you: that is where it ends
@@ -1075,6 +1080,7 @@ extend class DoomPlayer
 		A_QuakeEx(2.5, 2.5, 2.5, 7, 0, 64, "", QF_SCALEDOWN);
 		SwGo(MV_Out);
 		SwStop(4);
+		Impact(m, 1);
 		return true;
 	}
 	private void SwCarry(int t)
@@ -1102,6 +1108,7 @@ extend class DoomPlayer
 			SwView(0, -34, 0, 0.9);
 			SwGo(MV_Out);
 			SwStop(5);
+			Impact(m, 1);
 			return;
 		}
 		SwGoes(fast);
@@ -1175,9 +1182,8 @@ extend class DoomPlayer
 		hopFinalLong = FINAL_GOES;
 		if (StillHolds())
 		{
-			// (and everything draws its breath)
-			hopFinalLong = 27;
-			A_StartSound("glean/timegoes", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+			// (and everything draws its breath. It comes down on the beat)
+			hopFinalLong = 27 + (SONG_BEAT - (hopSong + 27) % SONG_BEAT) % SONG_BEAT;
 		}
 		SwordRest();
 		hopFinal = 1;
@@ -1196,6 +1202,7 @@ extend class DoomPlayer
 		if (hopFinalLong < FINAL_GOES) hopFinalLong = FINAL_GOES;
 		if (t < hopFinalLong)
 		{
+			if (StillHolds() && t == hopFinalLong - 26) A_StartSound("glean/timegoes", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
 			// up once more: all the light there is. Then over your head, and straight down
 			swPic = t < 2 ? PIC_K1 : t < 3 ? PIC_K2 : t < hopFinalLong - 4 ? PIC_K3 : t < hopFinalLong - 3 ? PIC_O2 : PIC_O4;
 			SwView(0, -50, 0, 0.3);
@@ -1322,7 +1329,7 @@ extend class DoomPlayer
 			player.mo.A_OverlayFlags(PSP_PIECES + i, PSPF_ALPHA | PSPF_FORCEALPHA, true);
 			p.alpha = a;
 			// (they aren't steel, and not from here: the colors of the arcade run up them)
-			p.Translation = Steel(i * 2 - Level.maptime / 2);
+			p.Translation = Steel(i * 2 - int(GleanArcade.Clock(Level.maptime)));
 		}
 		SwSlime(here);
 	}
@@ -1436,7 +1443,7 @@ extend class DoomPlayer
 		Vector2 a = (Screen.GetWidth() / 2. / px + (SwordRoot(pic, 0) + off.x - 160) * 0.5, (SwordRoot(pic, 1) + off.y - 32) * 0.6), m = (SwordRoot(pic, 2) * 0.5, SwordRoot(pic, 3) * 0.6) * part;
 		double deep = SwordRoot(pic, 4) * part;
 		// (on every second tic: drawn fire is)
-		double t = Level.maptime / 2 * 2 % 8400 + 300, wide = (7.2 + 0.4 * n) * (mo.hopFinal > 0 ? 1.25 : 1);
+		double quick = 0.22 + 0.78 * GleanArcade.Lively(), t = int(Level.maptime * quick / 2) * 2 % 8400 + 300, wide = (5.4 + 0.3 * n) * (mo.hopFinal > 0 ? 1.3 : 1);
 		PPShader.SetUniform4f("gleanfire", "blade", (a.x, a.y, m.x, m.y));
 		PPShader.SetUniform4f("gleanfire", "how", (wide * 640 / max(SwordRoot(pic, 5), 60), up, t, deep));
 		PPShader.SetUniform2f("gleanfire", "flat_", (wide, 72 * part));
@@ -1474,7 +1481,7 @@ extend class DoomPlayer
 				if (v < 1 - u * 0.9 - 0.1 && (i + j) % 2) continue;			// (thinner behind, and at the root)
 				Vector2 at = p + (q - p) * v + off;
 				double x = floor((mid.x + (at.x - 160) * sx) / w) * w, y = floor((at.y - 32) * sy / w) * w;
-				Screen.Dim(GleanArcade.Hue(int(v * 6 + now * 0.5) % 6), (0.10 + 0.5 * u * u) * (0.35 + 0.65 * v), int(x), int(y), int(ceil(w)), int(ceil(w)));
+				Screen.Dim(GleanArcade.Hue(int(v * 6 + GleanArcade.Clock(now)) % 6), (0.10 + 0.5 * u * u) * (0.35 + 0.65 * v), int(x), int(y), int(ceil(w)), int(ceil(w)));
 			}
 		}
 	}
@@ -1717,7 +1724,7 @@ class GleanGore : Actor
 	bool cutUp;
 	private static bool Toons(DoomPlayer by, Actor m, int cut, int hurts, double way)
 	{
-		static const String all[] = { "GUN", "SHO", "NAZ", "GRU", "IMP", "GHO", "PIG", "SOU", "EYE", "PAI", "HRN", "BAR", "BON", "FAT", "SPI", "FLM", "BIG", "MAS" };
+		static const String all[] = { "GUN", "SHO", "NAZ", "GRU", "IMP", "GHO", "PIG", "SOU", "EYE", "PAI", "HRN", "SONG_BAR", "BON", "FAT", "SPI", "FLM", "BIG", "MAS" };
 		static const Name pics[] = { 'GDAH', 'GDBH', 'GDCH', 'GDDH', 'GDEH', 'GDFH', 'GDGH', 'GDHH', 'GDIH', 'GDJH', 'GDKH', 'GDLH', 'GDMH', 'GDNH', 'GDOH', 'GDPH', 'GDQH', 'GDRH' };
 		String k = ArcadeSkin.DoubleOf(m.GetClass());
 		int who = 0;
@@ -2096,6 +2103,7 @@ class GleanSlash : Thinker
 	double way, wide, gone;
 	double first, most, far, size;	// how wide it starts, how wide it gets, how far it goes, how thick it is
 	int t, n, much;
+	bool met;				// (the first of them gets the picture)
 	bool up;				// it stands on its edge: tall, and no wider than a man
 	Array<Actor> hit;
 	Array<GleanArcBit> bits;
@@ -2207,7 +2215,7 @@ class GleanSlash : Thinker
 				if (m.bIsMonster && exact && hurts >= m.health)
 				{
 					m.A_StartSound("glean/cuthit", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM, 0.7);
-					if (GleanGore.Cuts(by, m, 3, hurts, way, 4, true)) { A_Shakes(); continue; }
+					if (GleanGore.Cuts(by, m, 3, hurts, way, 4, true)) { A_Shakes(); if (!met) { met = true; by.Impact(null, 1); } continue; }
 				}
 			}
 			else if (m.bIsMonster && hurts >= m.health && GleanGore.Cuts(by, m, 1, hurts, by.AngleTo(m), 4)) continue;
@@ -2238,7 +2246,7 @@ class GleanSlash : Thinker
 				b.bWallSprite = true;
 				b.angle = way;
 b.scale = (max(0.12, (l == 0 ? 1.5 : l == 1 ? 0.75 : 0.28) * thick * (0.55 + gone / 130)), wide * 2 * SPAN * 0.0174533 / many / 2.9);
-				b.A_SetTranslation(DoomPlayer.SteelName((int(abs(u) * 11) + Level.maptime / 2 + l * 4) % 12));
+				b.A_SetTranslation(DoomPlayer.SteelName((int(abs(u) * 11) + int(GleanArcade.Clock(Level.maptime)) + l * 4) % 12));
 				b.A_SetRenderStyle(1, STYLE_Normal);
 				b.frame = 1;
 				continue;
@@ -2248,7 +2256,7 @@ b.scale = (max(0.12, (l == 0 ? 1.5 : l == 1 ? 0.75 : 0.28) * thick * (0.55 + gon
 			b.bWallSprite = true;					// (a ribbon bent round him, no cards turned to his face: those leave gaps at the ends)
 			b.angle = way + a;
 			b.scale = (wide * 2 * SPAN * 0.0174533 / many / 2.9, max(0.12, (l == 0 ? 1.7 : l == 1 ? 0.8 : 0.28) * thick * size * (0.55 + gone / 120) * (size < 1 ? clamp((far - gone) / 90, 0.25, 1) : 1)));
-			b.A_SetTranslation(DoomPlayer.SteelName((int(abs(u) * 11) + Level.maptime / 2 + l * 4) % 12));
+			b.A_SetTranslation(DoomPlayer.SteelName((int(abs(u) * 11) + int(GleanArcade.Clock(Level.maptime)) + l * 4) % 12));
 			b.A_SetRenderStyle(1, STYLE_Normal);			// (each one smaller, and before the one it follows: a rainbow in a rainbow)
 			b.frame = 0;
 		}

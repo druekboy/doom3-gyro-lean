@@ -510,17 +510,17 @@ extend class DoomStatusBar
 			double far = 1;
 			for (int k = 5; k > 0; k--)
 			{
-				Color c = GleanArcade.Hue(Level.maptime / 3 + k);
+				Color c = GleanArcade.Hue(int(GleanArcade.Clock(Level.maptime / 3.)) + k);
 				int tint = c.r << 16 | c.g << 8 | c.b;
-				double up = k * (1.0 + 3.4 * burst * burst) * (0.9 + 0.2 * sin(now * 31 + k * 70)), side = sin(now * 23 + k * 130) * (0.3 + 0.12 * k);
+				double up = k * (1.0 + 3.4 * burst * burst) * (0.95 + 0.1 * sin(now * 7 + k * 70)), side = sin(now * 5 + k * 130) * (0.15 + 0.06 * k);
 				for (int s = 0; s < 2; s++) LadyPic(s ? r : l, (s ? right - 128 : left) + side, 128 - up, 0, (0.50 - 0.06 * k) * far, tint);
 			}
-			for (int i = 0; i < 26; i++)
+			for (int i = 0; i < 6 + int(20 * max(burst, GleanArcade.Lively())); i++)
 			{
 				// tongues of it
 				double life = 13 + 8 * GleanPage.Dice(i, 61), t = (now + i * 5) % life, x = (i % 2 ? left + 104 * GleanPage.Dice(i + int((now + i * 5) / life) * 26, 62) : right - 128 + 126 * GleanPage.Dice(i + int((now + i * 5) / life) * 26, 62)), w = (2.2 + 3 * burst) * (1 - t / life);
-				Color c = i % 4 == 0 ? Color(255, 255, 250, 220) : GleanArcade.Hue(i + Level.maptime / 5);
-				Fill(Color(int(230 * far * (1 - t / life)), c.r, c.g, c.b), x - w / 2, 156 - t * (0.9 + 1.8 * burst + 0.6 * GleanPage.Dice(i, 63)), w, w * 2.2);
+				Color c = i % 4 == 0 ? Color(255, 255, 250, 220) : GleanArcade.Hue(i + int(GleanArcade.Clock(Level.maptime / 5.)));
+				Fill(Color(int(170 * far * (1 - t / life)), c.r, c.g, c.b), x - w / 2, 156 - t * (0.9 + 1.8 * burst + 0.6 * GleanPage.Dice(i, 63)), w, w * 2.2);
 			}
 		}
 		ArcadePic(l, left, blows ? 96 : 128, 4, cover);

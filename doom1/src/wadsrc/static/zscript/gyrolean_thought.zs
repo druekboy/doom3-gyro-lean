@@ -67,10 +67,11 @@ extend class DoomPlayer
 		return hopDreamGone > 0 ? k * clamp(1 - hopDreamGone / 14., 0, 1) : k;
 	}
 	const EYE_GOES = 11;			// so long it is only on her forehead
-	const DREAM_LOOP = 88;			// how long one of her pictures runs
+	const DREAM_LOOP = 105;			// how long one of her pictures runs
 	const DREAM_WIDE = 52;			// from this tic on you see all of it
-	clearscope int DreamAt() const { return hopDreamTic < DREAM_WIDE - 14 ? 0 : (hopDreamTic - DREAM_WIDE + 14) % DREAM_LOOP; }
-	const DREAM_PRESS = 34;			// and in it the button is pressed
+	const DREAM_FROM = 35;			// ... and from this one on they run. (All of it in beats: gyrolean_song.zs)
+	clearscope int DreamAt() const { return hopDreamTic < DREAM_FROM ? 0 : (hopDreamTic - DREAM_FROM) % DREAM_LOOP; }
+	const DREAM_PRESS = 35;			// and in it the button is pressed
 }
 
 struct GleanDreamer ui
@@ -167,15 +168,21 @@ struct GleanDreamer ui
 	}
 	private static void DuckScene(Canvas c, int t)
 	{
-		// they come, you go down, they go over you
-		double down = clamp((t - DoomPlayer.DREAM_PRESS) / 7., 0, 1) * clamp((74 - t) / 7., 0, 1), eyes = 1 - 0.48 * down, far = max(0.12, 3.4 - t * 0.058);
+		// it lies right across, on two others. You go down, and it goes over you
+		double down = clamp((t - DoomPlayer.DREAM_PRESS) / 7., 0, 1) * clamp((74 - t) / 7., 0, 1), eyes = 1 - 0.48 * down, far = max(0.10, 3.2 - t * 0.055);
 		Aisle(c, eyes, t * 0.02);
-		if (far > 0.14) for (int i = -2; i <= 2; i++)
+		if (far < 0.24) return;
+		double mid = 46, low = mid + 62 * eyes / far, under = mid + (62 * eyes - 47) / far, over = mid + (62 * eyes - 96) / far, w = 92 / far;
+		for (int i = -1; i <= 1; i += 2)
 		{
-			double s = 15 / far, x = 84 + i * 30 / far, y = 46 - (eyes < 0.9 ? 1 : 0) * 4 / far - (1 - eyes) * 46 / far;
-			Pic(c, "GNES1", x - s, y - s, s * 2, s * 2, 0xffd080, 1, true);
-			Box_(c, x - s * 0.34, y - s * 0.34, s * 0.68, s * 0.68, 0xffe8b0);
+			double x = i < 0 ? 84 - w : 84 + 50 / far;
+			Box_(c, x, under, w - 50 / far, low - under, 0x3a2208);
+			Box_(c, x, under, w - 50 / far, max(1, 3 / far), 0xa06818);
 		}
+		Box_(c, 84 - w, over, 2 * w, under - over, 0x4a2c0a);
+		Box_(c, 84 - w * 0.7, over + 9 / far, w * 0.5, (under - over) * 0.55, 0x140a02);
+		Box_(c, 84 + w * 0.15, over + 9 / far, w * 0.5, (under - over) * 0.5, 0xa06818);
+		Box_(c, 84 - w, under - max(1, 4 / far), 2 * w, max(1, 4 / far), 0xffc860);
 	}
 	private static void JumpScene(Canvas c, int t)
 	{

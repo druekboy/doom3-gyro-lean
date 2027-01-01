@@ -325,6 +325,13 @@ static int Power()
 	return std::clamp(mo->IntVar(power), 1, 6);
 }
 static int one = -1;		// only this colour, for a moment
+// Options: how lively the arcade is (the same sum as GleanArcade.Clock)
+double GyroLean_Lively()
+{
+	FBaseCVar* c = FindCVar("glean_arcade_lively", nullptr);
+	return c ? std::clamp(double(c->GetGenericRep(CVAR_Float).Float), 0., 1.) : 0.25;
+}
+double GyroLean_Pace() { const double l = GyroLean_Lively(); return 0.05 + 0.95 * l * l; }
 static PalEntry Lit(int i)
 {
 	if (one >= 0) return i & 1 ? hues[one % 6] : PalEntry(255, uint8_t(hues[one % 6].r * 0.8), uint8_t(hues[one % 6].g * 0.8), uint8_t(hues[one % 6].b * 0.8));
@@ -631,7 +638,8 @@ static struct FGunPower
 		const uint32_t turn = tic / every[n];
 		// bursts that never come quite in time
 		const int at = tic % every[n] - int(Chance(turn, 21) * (every[n] - lasts[n]));
-		const bool burst = !calm && (at >= 0 && at < lasts[n] || dying && tic % 5 < 2);
+		const double lively = GyroLean_Lively();
+		const bool burst = !calm && (at >= 0 && at < lasts[n] && Chance(turn, 22) < 0.3 + lively || dying && tic % 5 < 2);
 		const uint32_t slot = tic / 2;
 		// the colours come apart
 		const int split = burst ? 1 + (n + 1) / 2 : n >= 3 ? 1 : 0;
@@ -677,8 +685,8 @@ static struct FGunPower
 				x = run;
 			}
 		}
-		Loose(calm ? blocks[n] / 2 : blocks[n], 7 + 3 * n);
-		Lightning(calm ? n / 5 : bolts[n], burst ? 0.95 : 0.25 + 0.07 * n);
+		Loose(int((calm ? blocks[n] / 2 : blocks[n]) * (0.2 + 0.8 * lively)), 7 + 3 * n);
+		Lightning(calm ? n / 5 : int(ceil(bolts[n] * lively)), burst ? 0.95 : 0.25 + 0.07 * n);
 	}
 
 	void Leak(double left, int color, double hit)
@@ -696,7 +704,7 @@ static struct FGunPower
 	{
 		static const uint8_t order[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 		const PalEntry white(255, 255, 255, 255);
-		const double middle = (x0 + x1) / 2., size = 1 + hit * (0.05 + 0.016 * k) + (k >= 6 ? 0.012 * sin(now * 0.6) : 0);
+		const double middle = (x0 + x1) / 2., size = 1 + hit * (0.05 + 0.016 * k) + (k >= 6 ? 0.012 * GyroLean_Lively() * sin(now * 0.6) : 0);
 		const int l = std::max(0, int(middle - (middle - x0) * size) - 4), r = std::min(w - 1, int(middle + (x1 - middle) * size) + 4), t = std::max(0, int(H - (H - y0) * size) - 4);
 		will.Resize(w * H);
 		std::fill_n(will.Data(), will.Size(), 0);
@@ -723,7 +731,7 @@ static struct FGunPower
 				at = std::min<uint8_t>(at, uint8_t(abs(u) + abs(v)));
 			}
 		}
-		const double fast = 0.45 + 0.13 * k, gleam = fmod(now * (3 + 0.4 * k), 190 - 14 * k);
+		const double pace = GyroLean_Pace(), fast = (0.45 + 0.13 * k) * pace, gleam = fmod(now * (3 + 0.4 * k) * (0.3 + 0.7 * pace), 190 - 14 * k);
 		auto look = [&](int x, int y) -> PalEntry
 		{
 			const int c = will[y * w + x];

@@ -25,7 +25,9 @@ def save(name, x, peak=0.95, drive=1.0, loop=False):
     if not loop: x[-n:] *= np.linspace(1, 0, n)
     with wave.open(f'{sys.argv[1]}/{name}.wav', 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((x * 32767).astype('<i2').tobytes())
-SCALE = [0, 3, 5, 7, 10, 12]        # minor pentatonic
+# D major, the five notes of it that never fight: D E F# A B, and D again. Whatever you EARN is in it. What you lose isn't (fall, shatter, ulttick, ultend)
+SCALE = [0, 2, 4, 7, 9, 12]
+D_ = 293.665
 def note(root, i): return root * 2 ** (SCALE[i] / 12)
 
 # 1 PUNCH: a boxing glove with a note in it
@@ -39,12 +41,12 @@ def lvl(x,p=.9,drive=1.3): x=np.tanh(x*drive); return x/np.abs(x).max()*p
 def chipnoise(s,f0,f1,d,bits=3):
     t=T(s); f=f1+(f0-f1)*np.exp(-t/d); step=np.floor(np.cumsum(f)/R).astype(int); return np.round(rng.uniform(-1,1,step[-1]+1)*2**bits)[step]/2**bits
 def stairs(t,levels,s): return np.ceil(np.clip(np.exp(-t/s),0,1)*levels)/levels   # volume in steps, 4 bit like
-f = lambda i: note(220, i)
+f = lambda i: note(D_, i)
 def flick(i):
     t=T(.24); g=f(i)*2; h=np.where(t<.03,g,g*2**(7/12)); ph=2*np.pi*np.cumsum(h)/R
     return lvl(punch(f(i),.05,.6)[:len(t)]+.5*crush(square(ph,.25),3,4)*np.where(t<.03,1,np.exp(-(t-.03)/.06)),.8)
 # the trill, with the punch under it. tuned to the steps: it ends on their root
-def trill(boom=1.,semis=(0,3,7,12,15,19,24),base=440.,fast=.042):
+def trill(boom=1.,semis=(0,4,7,12,16,19,24),base=D_*2,fast=.042):
     parts=[]
     for k,s in enumerate(semis):
         last=k==len(semis)-1; t=T(.8 if last else .05); g=base*2**(s/12); vib=1+(.012*np.sin(2*np.pi*13*t) if last else 0)
@@ -118,7 +120,7 @@ def ult(n):
     boom = np.tanh((2.4+.3*n)*np.sin(glide(t, 260+30*n, deep, .035+.006*n))*np.exp(-t/d))
     crack = click(t) + .8*filt(noise(t), 'band', [700, 6500])*np.exp(-t/(.03+.012*n)) + .5*chipnoise(len(t)/R, 9000, 500, .06+.03*n)[:len(t)]*stairs(t, 10, .05+.03*n)
     parts = [(0, 1.25*boom), (0, .8*crack)]
-    semis = [12, 15, 19, 24, 27, 31, 36][:n+1]; fast = .036; start = .03
+    semis = [5, 9, 12, 17, 21, 24, 29][:n+1]; fast = .036; start = .03          # (D, from A)
     for echo, loud in enumerate([1, .42, .2][:1+(n > 2)+(n > 4)]):
         for k, s in enumerate(semis):
             last = k == len(semis)-1; L = (.10+.09*n) if last else .045; q = T(L); g = 220*2**(s/12)
@@ -130,14 +132,14 @@ for n in range(1, 7): save(f'ult{n}', ult(n), .7+.045*n, .9+.08*n)
 
 # someone goes up in colours: one pop after the other, each a step higher
 def popup(i):
-    s = [0, 3, 7, 10, 12, 15, 19, 24][i]; t = T(.3); g = 440*2**(s/12)
+    s = [0, 4, 7, 9, 12, 16, 19, 24][i]; t = T(.3); g = D_*2*2**(s/12)
     h = np.where(t < .035, g, g*2**(5/12)); ph = 2*np.pi*np.cumsum(h)/R
     return .9*kick(t, 300, 70, .05) + .5*click(t) + .45*crush(square(ph, .25), 3, 4)*np.exp(-np.maximum(t-.035, 0)/.07) + .4*chipnoise(.3, 9000, 1200, .05)*stairs(t, 8, .05)
 for i in range(8): save(f'burst{i+1}', popup(i), .62+.03*i, .6)
 # a hit
 t = T(.08); save('zap', .6*crush(square(glide(t, 1500, 420, .02), .25), 4, 4)*np.exp(-t/.022) + .5*chipnoise(.08, 9000, 3000, .02)*np.exp(-t/.02), .45)
 
-# THE ARCADE WORLD: its tune while a timed ult runs, four bars that run into themselves. A minor like the arrows, so
+# THE ARCADE WORLD: its tune while a timed ult runs, four bars that run into themselves. D major like the arrows, so
 # whatever they and the pops play fits
 BPM = 172; STEP = 60/BPM/4
 def tone(semi, s, duty=.25, a=.002, d=.12, slide=0.):
@@ -145,10 +147,10 @@ def tone(semi, s, duty=.25, a=.002, d=.12, slide=0.):
 def theme():
     n = int(R*STEP*64); x = np.zeros(n + R)
     def at(k, y, v): i = int(R*STEP*k); x[i:i+len(y)] += y*v
-    roots = [0, 3, -2, -5]                 # A C G E, the arrows' own ladder
-    arps = [[0,7,12,15], [3,7,12,15], [-2,5,10,14], [-5,2,7,11]]
-    lead = [(0,24,3),(3,22,1),(4,19,2),(6,22,2),(8,24,2),(10,27,2),(12,24,4), (16,27,3),(19,24,1),(20,22,2),(22,24,2),(24,19,6),(30,15,1),(31,17,1),
-            (32,22,3),(35,19,1),(36,17,2),(38,19,2),(40,22,2),(42,26,2),(44,22,4), (48,23,3),(51,19,1),(52,23,2),(54,26,2),(56,31,2),(58,29,1),(59,26,1),(60,23,2),(62,19,2)]
+    roots = [-7, -2, 0, -7]                 # D G A D
+    arps = [[5,9,12,17], [-2,5,10,14], [0,7,12,16], [5,9,12,17]]
+    lead = [(0,24,3),(3,21,1),(4,19,2),(6,21,2),(8,24,2),(10,26,2),(12,24,4), (16,26,3),(19,24,1),(20,21,2),(22,24,2),(24,19,6),(30,14,1),(31,17,1),
+            (32,19,3),(35,21,1),(36,24,2),(38,21,2),(40,19,2),(42,24,2),(44,28,4), (48,29,3),(51,26,1),(52,24,2),(54,26,2),(56,29,2),(58,26,1),(59,24,1),(60,21,2),(62,19,2)]
     for k in range(64):
         b = k//16; at(k, crush(tone(arps[b][k%4] + (12 if k%8 > 3 else 0), STEP*.9, .125, d=.05), 3, 4), .20)
         if k%2 == 0:
@@ -171,20 +173,20 @@ save('warpout', warp(.6, 1320, 55, False), .65, .9)
 # --- what you earn, and what comes after
 def tone(f, s, duty=.25, d=.12): t = T(s); return crush(square(2*np.pi*f*t, duty), 3, 4) * np.exp(-t/d)
 def ping(f): t = T(.5); x = tone(f, .06, .5, .3); y = tone(f*1.335, .5, .5, .13); return mix((0, .5*x), (.055, .5*y), (0, .25*click(t)))
-def coin(k): return ping(988 * 2 ** (k / 12))
-save('coin1', coin(0), .55); save('coin2', coin(3), .55); save('coin3', coin(7), .55)
+def coin(k): return ping(880 * 2 ** (k / 12))
+save('coin1', coin(0), .55); save('coin2', coin(2), .55); save('coin3', coin(7), .55)
 def bell(f, s=1.1): t = T(s); return sum(np.sin(2*np.pi*f*h*t) * np.exp(-t/(d*s)) * a for h, a, d in ((1, 1, .5), (2.01, .6, .32), (3.02, .4, .2), (5.4, .25, .1)))
 # the jackpot: a run up, a held chord that trills, and coins pouring out
-run = [(i*.045, .5*tone(523.25*2**(k/12), .12, .25, .09)) for i, k in enumerate((0, 4, 7, 12, 16, 19, 24, 28))]
-hold = [(.38 + i*.05, .34*tone(523.25*2**(k/12), .12, .125, .1)) for i, k in enumerate((24, 28, 31, 36)*6)]
-pour = [(.42 + i*.055 + rng.uniform(0, .03), .22*ping(rng.choice((988, 1175, 1319, 1568, 1976)))) for i in range(26)]
-save('jackpot', mix(*run, *hold, *pour, (.36, .9*kick(T(.6), 300, 45, .2)), (.36, .5*bell(1046.5))), .92, 1.3)
+run = [(i*.045, .5*tone(587.33*2**(k/12), .12, .25, .09)) for i, k in enumerate((0, 4, 7, 12, 16, 19, 24, 28))]
+hold = [(.38 + i*.05, .34*tone(587.33*2**(k/12), .12, .125, .1)) for i, k in enumerate((24, 28, 31, 36)*6)]
+pour = [(.42 + i*.055 + rng.uniform(0, .03), .22*ping(rng.choice((880, 988, 1175, 1319, 1480, 1760)))) for i in range(26)]
+save('jackpot', mix(*run, *hold, *pour, (.36, .9*kick(T(.6), 300, 45, .2)), (.36, 0.5*bell(1174.7))), .92, 1.3)
 # a stage is won
-mel = ((0, 0, .1), (.1, 0, .1), (.2, 0, .1), (.3, 0, .28), (.6, -4, .28), (.9, -2, .28), (1.2, 0, .2), (1.4, -2, .1), (1.5, 0, .9)); fan = []
+mel = ((0, 0, .1), (.1, 0, .1), (.2, 0, .1), (.3, 0, .28), (.6, 5, .28), (.9, 7, .28), (1.2, 5, .2), (1.4, 7, .1), (1.5, 12, .9)); fan = []          # D, G A, G A D: all of it major
 for at, k, l in mel:
-    for h, a in ((0, .5), (-5, .34), (4 if k else 4, .3)): fan.append((at, a*tone(523.25*2**((k+h)/12), l*1.25, .25, l*.9)))
-    fan.append((at, .55*crush(square(glide(T(l), 65.4*2**(k/12)*2, 65.4*2**(k/12), .01), .5), 6, 4)*np.exp(-T(l)/.2)))
-fan += [(1.5 + i*.06, .2*tone(1046.5*2**(k/12), .14, .125, .1)) for i, k in enumerate((0, 4, 7, 12, 7, 4, 0, 4, 7, 12, 16, 19))]
+    for h, a in ((0, .5), (-5, .34), (-8, .3)): fan.append((at, a*tone(587.33*2**((k+h)/12), l*1.25, .25, l*.9)))
+    fan.append((at, .55*crush(square(glide(T(l), 73.42*2**(k/12)*2, 73.42*2**(k/12), .01), .5), 6, 4)*np.exp(-T(l)/.2)))
+fan += [(1.5 + i*.06, .2*tone(1174.66*2**(k/12), .14, .125, .1)) for i, k in enumerate((0, 4, 7, 12, 7, 4, 0, 4, 7, 12, 16, 19))]
 save('clear', mix(*fan), .85, 1.2)
 save('tally', tone(1318, .05, .25, .02), .4); save('stamp', mix((0, kick(T(.5), 260, 40, .16)), (0, .7*click(T(.2))), (.0, .5*bell(784, .5))), .95, 1.6)
 # a dragon calls
@@ -343,9 +345,9 @@ save('surge', mix(*[(a, (.65+.07*k)*chug(k)) for k, a in enumerate(st)], *[(a, .
 
 # the row pulls a new arrow round and in: a magnet's hum that climbs, and the clack when it holds
 def turn(i):
-    s = 5/35; t = T(s); u = t/s; base = note(131, i)
+    s = 5/35; t = T(s); u = t/s; base = note(146.83, i)
     hum = crush(square(2*np.pi*np.cumsum(base*(1+2.2*u**3))/R, .3), 3, 4)*u**1.6 + .35*filt(noise(t), 'band', (900, 4200))*u**3
-    ring = lambda s: sum(np.sin(2*np.pi*note(262, i)*h*T(s))*np.exp(-T(s)/d)*a for h, d, a in ((4, .06, .5), (6.7, .035, .4), (10.9, .018, .3)))
+    ring = lambda s: sum(np.sin(2*np.pi*note(293.665, i)*h*T(s))*np.exp(-T(s)/d)*a for h, d, a in ((4, .06, .5), (6.7, .035, .4), (10.9, .018, .3)))
     return mix((0, .4*hum), (s, ring(.22)), (s, .8*click(T(.05))), (s, .7*kick(T(.14), 340, 100, .03)))
 for i in range(5): save(f'turn{i+1}', turn(i), .65, .9)
 

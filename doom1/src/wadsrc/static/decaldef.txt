@@ -1208,11 +1208,11 @@ generator AssaultGun			BulletChip
 generator MiniMissile			Scorch
 generator Mauler			RailScorchLower
 
-// Gyro Lean: snow on the walls in Christmas mode
+// Gyro Lean: this was snow. What is on a wall is blood again, in Christmas mode, too (the exe asks for it by this name and doesn't know where it is)
 decal GleanSnow1
 {
 	pic BSPLAT1
-	shade "e6 f0 ff"
+	shade "BloodDefault"
 	x-scale 0.75
 	y-scale 0.75
 	randomflipx
@@ -1222,7 +1222,7 @@ decal GleanSnow1
 decal GleanSnow2
 {
 	pic BSPLAT2
-	shade "e6 f0 ff"
+	shade "BloodDefault"
 	x-scale 0.75
 	y-scale 0.75
 	randomflipx
@@ -1232,7 +1232,7 @@ decal GleanSnow2
 decal GleanSnow3
 {
 	pic BSPLAT3
-	shade "e6 f0 ff"
+	shade "BloodDefault"
 	x-scale 0.75
 	y-scale 0.75
 	randomflipx
@@ -1242,7 +1242,7 @@ decal GleanSnow3
 decal GleanSnow4
 {
 	pic BSPLAT4
-	shade "e6 f0 ff"
+	shade "BloodDefault"
 	x-scale 0.75
 	y-scale 0.75
 	randomflipx
@@ -1252,7 +1252,7 @@ decal GleanSnow4
 decal GleanSnow5
 {
 	pic BSPLAT5
-	shade "e6 f0 ff"
+	shade "BloodDefault"
 	x-scale 0.75
 	y-scale 0.75
 	randomflipx
@@ -1262,7 +1262,7 @@ decal GleanSnow5
 decal GleanSnow6
 {
 	pic BSPLAT6
-	shade "e6 f0 ff"
+	shade "BloodDefault"
 	x-scale 0.75
 	y-scale 0.75
 	randomflipx
@@ -1272,7 +1272,7 @@ decal GleanSnow6
 decal GleanSnow7
 {
 	pic BSPLAT7
-	shade "e6 f0 ff"
+	shade "BloodDefault"
 	x-scale 0.75
 	y-scale 0.75
 	randomflipx

@@ -431,4 +431,9 @@ canvastexture GNDRACO 192 192
 canvastexture GNSIDE 500 464
 canvastexture GNDOOR 64 72
 canvastexture GNDESK 384 288
+
+// you, in the first level (gyrolean_reel.zs)
+cameratexture GNTAPE 160 84
+canvastexture GNREEL0 1920 2000
+canvastexture GNREEL1 1920 2000
 cameratexture GNROOM 672 480

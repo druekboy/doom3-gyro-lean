@@ -286,17 +286,17 @@ void main()
 		{
 			// sparks that have jumped over, and its light on what is still Doom's
 			float spark = hash(q.xy * 1.7 + q.z * 3.0 + beat * 0.37);
-			vec3 tone = hue(floor(way * 2.0) + floor(tick / 5.0) + q.z);
+			vec3 tone = hue(floor(way * 2.0 + tick * 0.1));			// (one color after the other round it, not one to a stone)
 			float glow = exp(in_ / (24.0 + radius * 0.12));
-			if (in_ > -band * 5.0 && spark > 0.965 - 0.05 * glow) FragColor = vec4(spark > 0.985 ? vec3(1.0) : tone, plain.a);
+			if (in_ > -band * 5.0 && spark > 0.990 - 0.02 * glow) FragColor = vec4(tone, plain.a);
 			else FragColor = vec4(plain.rgb * (1.0 + tone * glow * 0.9) + tone * glow * 0.07, plain.a);
 			return;
 		}
 		if (in_ < band)
 		{
-			vec3 tone = hue(q.x + q.y + q.z + floor(tick / 3.0));
+			vec3 tone = hue(floor(way * 2.0 + tick * 0.1 + 1.0));
 			float hot = hash(q.xy + q.z * 5.0 + beat);
-			FragColor = vec4(in_ < band * 0.45 && hot > 0.35 ? vec3(1.0) : mix(tone, vec3(1.0), hot > 0.8 ? 0.5 : 0.0), plain.a);
+			FragColor = vec4(in_ < band * 0.30 && hot > 0.72 ? vec3(1.0) : mix(tone, vec3(1.0), hot > 0.8 ? 0.3 : 0.0), plain.a);
 			return;
 		}
 	}
@@ -308,19 +308,21 @@ void main()
 		return;
 	}
 	vec2 one = cell / res;
-	float l = light(c), r = light(texture(InputTexture, uv + vec2(one.x, 0.0)).rgb), d = light(texture(InputTexture, uv + vec2(0.0, one.y)).rgb);
-	float lift = pow(clamp(l * 1.35, 0.0, 1.0), 0.6);
+	float l = light(c), soft = l * 0.4, r = light(texture(InputTexture, uv + vec2(one.x, 0.0)).rgb), d = light(texture(InputTexture, uv + vec2(0.0, one.y)).rgb);
+	// (what is small and busy becomes one surface: of a wall you see the wall, not every scratch)
+	for (float k = -1.0; k <= 1.0; k += 2.0) soft += 0.15 * (light(texture(InputTexture, uv + vec2(one.x * 1.6 * k, one.y * 0.8)).rgb) + light(texture(InputTexture, uv + vec2(-one.x * 0.8, one.y * 1.6 * k)).rgb));
+	float lift = pow(clamp(soft * 1.35, 0.0, 1.0), 0.6);
 	// four by four, the way few colours were stretched
 	vec2 q = mod(at, 4.0);
 	float bayer = mod(q.x * 2.0 + q.y * 3.0 + floor(q.x * 0.5) * 5.0 + floor(q.y * 0.5) * 7.0, 16.0) / 16.0 - 0.47;
-	float s = clamp(floor(lift * 6.0 + bayer * 0.8 + 0.5) / 6.0, 0.0, 1.0);
+	float s = clamp(floor(lift * 6.0 + bayer * 0.45 + 0.5) / 6.0, 0.0, 1.0);
 	if (coat > 0.0) s = 0.47 + (s - 0.5) * 0.12;			// wet: its own colour, whatever is under it
 	vec3 night = s < 0.17 ? mix(vec3(0.05, 0.03, 0.16), vec3(0.11, 0.05, 0.31), s * 6.0)
 		: s < 0.5 ? mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0)
 		: s < 0.8 ? mix(vec3(0.31, 0.12, 0.62), vec3(0.16, 0.46, 0.86), (s - 0.5) * 3.33)
 		: mix(vec3(0.16, 0.46, 0.86), vec3(0.62, 0.95, 1.0), (s - 0.8) * 5.0);
-	float line = smoothstep(0.05, 0.16, max(abs(l - r), abs(l - d)));
-	night += hue(at.y / 40.0 + time * 2.0) * line * (0.14 + 0.04 * power);
+	float line = smoothstep(0.10, 0.30, max(abs(l - r), abs(l - d)));
+	night += hue(at.y / 40.0 + time * 2.0) * line * (0.12 + 0.03 * power);
 	// what stays
 	float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
 	float pure = smoothstep(0.62, 0.8, (most - least) / max(most, 0.01)) * smoothstep(0.55, 0.72, most);

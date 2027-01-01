@@ -55,7 +55,7 @@ extend class DoomPlayer
 			for (int i = 0; i < JACK_COINS; i++) if (t == CoinAt(i))
 			{
 				hopFeastTic = Level.maptime;
-				A_StartSound("glean/coin", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NONE, 1 + 0.03 * i);
+				A_StartSound("glean/coin", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NONE);
 			}
 		}
 	}

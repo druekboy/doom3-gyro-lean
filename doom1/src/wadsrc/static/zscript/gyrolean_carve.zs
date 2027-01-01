@@ -50,7 +50,7 @@ extend class DoomPlayer
 		if (hopBent > 12 && !hopWhoosh)
 		{
 			hopWhoosh = true;
-			A_StartSound("glean/carve", CHAN_AUTO, CHANF_DEFAULT, 0.3 + 0.06 * hopHeld, ATTN_NORM, 0.92 + 0.05 * hopHeld);
+			if (!FeetSay("abend", 0.3 + 0.03 * hopHeld)) A_StartSound("glean/carve", CHAN_AUTO, CHANF_DEFAULT, 0.3 + 0.06 * hopHeld, ATTN_NORM, 0.92 + 0.05 * hopHeld);
 		}
 		if (hopHeld > 0 && by * hopCarve > 0.5) hopKeep = max(hopKeep, 14);		// nothing falls off while you go around
 		CarveTrail();
@@ -62,7 +62,7 @@ extend class DoomPlayer
 		if (!snake || hopCarved || hopHeld <= 0) return speed;
 		hopCarved = true;
 		hopSnakeTic = Level.maptime;
-		A_StartSound("glean/snake", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, 0.96 + 0.03 * hopHeld);
+		if (!FeetSay("asnake", 0.7)) A_StartSound("glean/snake", CHAN_AUTO, CHANF_DEFAULT, 0.8, ATTN_NORM, 0.96 + 0.03 * hopHeld);
 		ChainAdd();
 		top = HopTop() * 1.1;
 		if (speed < top) speed += (top - speed) * 0.6;

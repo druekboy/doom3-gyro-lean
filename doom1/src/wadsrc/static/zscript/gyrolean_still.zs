@@ -317,7 +317,7 @@ extend class DoomPlayer
 	Array<Actor> hopVolley;
 	Array<Actor> hopLater;				// whom your foot has met, and how hard
 	Array<double> hopLaterWay, hopLaterHard;
-	double hopThemeLoud;
+	double hopThemeLoud;				// (only in old saves: gyrolean_song.zs)
 	Vector2 hopOutFrom;
 	double hopOutFast;
 	double hopOutTurn;
@@ -329,7 +329,7 @@ extend class DoomPlayer
 	{
 		if (hopScene == SCENE_Second) return hopSceneTic - GIFT_AT;
 		if (hopScene != SCENE_Still) return 9999;
-		return hopGift < 0 ? -999 : hopGift >= GIFT_LIES + 30 ? 9999 : hopGift;
+		return hopGift < 0 ? -999 : hopGift >= GIFT_LIES + 35 ? 9999 : hopGift;
 	}
 	// until he has thrown you out it is hers, all of it: six arrows, and they don't burn down
 	clearscope bool StillGiven() const { return hopScene == SCENE_Still && hopStillPart >= STILL_Ult && hopUlt > 0; }
@@ -360,7 +360,7 @@ extend class DoomPlayer
 		hopFlash = 1;
 		hopDoomed = false;
 		hopTapeRate = 0;
-		hopThemeLoud = 0;
+		SongStart();
 		hopBackKills = hopBackSaid = hopBackFall = hopBackTic = hopBackNext = 0;
 		hopFallen.Clear(); hopBars.Clear(); hopVolley.Clear(); hopLater.Clear(); hopLaterWay.Clear(); hopLaterHard.Clear();
 		A_StopSound(CHAN_6);
@@ -442,7 +442,7 @@ extend class DoomPlayer
 			let d = Spawn("GleanDust", hopHall.draco.pos + (frandom[Burst](-60, 60), frandom[Burst](-60, 60), 2), ALLOW_REPLACE);
 			if (d) d.vel = (frandom[Burst](-1, 1), frandom[Burst](-1, 1), frandom[Burst](0.2, 1));
 		}
-		if (t == 20 && hopFallenSword) hopFallenSword.falls = 1;
+		if (t == SONG_BEAT - 11 && hopFallenSword) hopFallenSword.falls = 1;
 	}
 
 	// ---- who is there when it stops. (It is white before your eyes while they take their places)
@@ -679,11 +679,6 @@ extend class DoomPlayer
 		int t = ++hopStillTic;
 		if (StillHolds() && Level.maptime % 3 == 0) StillSweep();
 		if (hopStillPart != STILL_Out) hopFlash = max(0, hopFlash - 0.045);
-		// her song: it comes from nowhere, and it is always a little further away than you think
-		double loud = hopStillPart == STILL_Freeze ? clamp((t - 30) / 120., 0, 1) * 0.8 : hopStillPart <= STILL_Trial ? 0.8 : hopStillPart == STILL_Ult ? 0.5 : 0;
-		if (hopStillPart == STILL_Freeze && t == 30) A_StartSound("glean/draco", CHAN_6, CHANF_UI | CHANF_LOOPING, 0.02, ATTN_NONE);
-		hopThemeLoud += clamp(loud - hopThemeLoud, -0.03, 0.01);
-		if (t > 30 || hopStillPart > 0) A_SoundVolume(CHAN_6, hopThemeLoud);
 		if (hopAsleep)
 		{
 			hopHeld = HOP_MOST;
@@ -695,14 +690,15 @@ extend class DoomPlayer
 		switch (hopStillPart)
 		{
 		case STILL_Freeze:
-			if (t == 34)
+			if (t == SONG_BEAT)
 			{
+				Bell(9); Bell(11, 0.3); Bell(16, 0.25);
 				hopGold = GleanGoldOne.Begin(self, hopBig);
 				A_StartSound("glean/ladywakes", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE, 0.9);
 				GleanArcade.Flare(hopHall.draco.pos + (16, -6, 40), 1, 300, 24);
 				for (int i = 0; i < 90; i++) GleanRay.Lets(Level, hopHall.draco.pos + (16, -5, 38) + (frandom[HallFx](-3, 3), frandom[HallFx](-10, 10), frandom[HallFx](-9, 9)), (3, 0.5, 0.6), 1.2);
 			}
-			if (hopGold && hopGold.Here() || t > 900)
+			if ((hopGold && hopGold.Here() || t > 900) && OnBeat())
 			{
 				StillPart(STILL_Meld);
 				hopGift = 0;
@@ -713,15 +709,17 @@ extend class DoomPlayer
 		case STILL_Meld:
 			hopGift++;
 			if (hopGift < GIFT_COILS) GiftThink(hopGift);
-			if (hopGift == GIFT_LIES + 30)
+			if (hopGift == GIFT_RIGHT) Bell(8);
+			if (hopGift == GIFT_LIES) { Bell(9, 0.4); Bell(12, 0.3); Bell(16, 0.3); }
+			if (hopGift == GIFT_LIES + SONG_BEAT)
 			{
 				hopAsleep = true;
 				hopHeld = HOP_MOST;
 				hopGrewTic = Level.maptime;
-				A_StartSound("glean/arrowswake", CHAN_AUTO, CHANF_UI, 0.35, ATTN_NONE, 0.6);
+				hopBells = 1;
 			}
-			if (hopGift >= GIFT_LIES - 30) StillFalls(hopGift - GIFT_LIES + 30);
-			if (hopGift < GIFT_LIES + 44) break;
+			if (hopGift >= GIFT_LIES - SONG_BEAT) StillFalls(hopGift - GIFT_LIES + SONG_BEAT);
+			if (hopGift < GIFT_LIES + 2 * SONG_BEAT) break;
 			StillPart(STILL_Trial);
 			hopStillStep = -1;
 			break;
@@ -730,7 +728,7 @@ extend class DoomPlayer
 			break;
 		case STILL_Ult:
 			if (t == 6) Level.MakeAutoSave();			// (if they get you, it is from here again)
-			if (t == 14)
+			if (t == SONG_BEAT)
 			{
 				hopAsleep = false;
 				hopChain = hopHeld = HOP_MOST;
@@ -741,7 +739,7 @@ extend class DoomPlayer
 			hopKeep = 90;
 			if (hopStillUlt == 0)
 			{
-				if (t > 30 && t % 9 == 0) A_StartSound("glean/tink", CHAN_AUTO, CHANF_UI, 0.16, ATTN_NONE, 1.5 + 0.05 * (t / 9 % 6));
+				if (t > SONG_BEAT && OnBeat() && hopDream == DREAM_None) Bell(t / SONG_BEAT % 4 == 0 ? 16 : t / SONG_BEAT % 2 ? 11 : 14, 0.14);			// (they are waiting)
 				break;
 			}
 			// it is whole, and it burns. And once more the same: then it comes down (gyrolean_sword.zs, FinalThink)
@@ -833,19 +831,20 @@ extend class DoomPlayer
 				EyeThread(at, clamp((t - 8) / 18., 0, 1));
 				if (t % 3 == 0) GleanRay.Photon(Level, at + (frandom[Burst](-16, 16), frandom[Burst](-16, 16), frandom[Burst](-4, 4)), frandom[Burst](0.8, 2), 24, 0.9, (0, 0, 0.35));
 			}
-			if (hopFallenSword && Distance2D(hopFallenSword) > 64 && t < 1400) return;
+			if (hopFallenSword && Distance2D(hopFallenSword) > 64 && t < 1400 || !OnBeat()) return;
 			hopGiveTic = 1;
 			hopGiveFrom = hopFallenSword ? hopFallenSword.pos : at;
 			A_StartSound("glean/swordgift", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+			Flute(3, 0.6);
 			return;
 		}
-		if (t >= 0 && hopGlove == 0) StillPart(STILL_Ult);
+		if (t >= 0 && hopGlove == 0 && OnBeat()) StillPart(STILL_Ult);
 	}
 
 	// ---- It comes to you. It rises out of the dirt, and turns before your eyes, and for a while that is all there is. Then it is yours
-	const GIVE_UP = 46;					// so long it rises
-	const GIVE_IN = 112;				// so long it turns
-	const GIVE_HAND = 11;
+	const GIVE_UP = 70;					// so long it rises
+	const GIVE_IN = 129;				// so long it turns
+	const GIVE_HAND = 11;				// (a bar, and your hand closes on the next one)
 	private void StillGive(int t)
 	{
 		Vector2 look = AngleToVector(angle);
@@ -868,7 +867,7 @@ extend class DoomPlayer
 		A_SetPitch(pitch + clamp(-VectorAngle((to.xy - pos.xy).Length(), to.z - player.viewz) - pitch, -7, 7) * 0.3, SPF_INTERPOLATE);
 		hopGiveIt.A_SetRoll(90 * (1 - e) ** 1.5, SPF_INTERPOLATE);
 		// it turns as the coin turns: quicker, and then slower, so that you can look at it
-		hopGiveIt.spin += 3 + 11 * sin(180 * clamp(t / 92., 0, 1)) + 30 * in_;
+		hopGiveIt.spin += 3 + 11 * sin(180 * clamp(t / 112., 0, 1)) + 30 * in_;
 		hopGiveIt.frame = int(hopGiveIt.spin / 22.5) % 16;
 		double size = (0.5 + 0.05 * e) * (1 + 0.25 * in_);
 		hopGiveIt.scale = (size, size);
@@ -892,7 +891,7 @@ extend class DoomPlayer
 			hopGiveDark.bBright = false;
 			hopGiveDark.SetOrigin(eye + (look * 50, -7), true);
 			hopGiveDark.A_SetRenderStyle(0.9 * e * (1 - in_), STYLE_Translucent);
-			hopGiveDark.A_SetScale(3.4);
+			hopGiveDark.A_SetScale(4.4);
 		}
 		if (hopGiveGlow)
 		{
@@ -1051,6 +1050,8 @@ extend class DoomPlayer
 		hopFlash = 0.3;
 		hopBackTic = hopBackNext = hopBackKills = hopBackSaid = 0;
 		StillFree();
+		A_StopSound(SONG_FLUTE);
+		A_StartSound("glean/songends", CHAN_AUTO, CHANF_UI, 0.9, ATTN_NONE);
 		if (hopBig)
 		{
 			hopBig.bInvulnerable = hopBig.bNoPain = false;
@@ -1091,6 +1092,7 @@ extend class DoomPlayer
 		hopTaped = hopTapeChips = true;
 		hopTapeRate = 1;
 		hopTapeGain = 0.85;
+		hopTapeWas = 0.85;
 		hopTapeSpeed = 1.35;
 		hopTapeUp = 0;
 		SongAgain();
@@ -1147,6 +1149,8 @@ extend class DoomPlayer
 	{
 		hopBackFall = 0;
 		hopBackTic++;
+		// (when she shows you something the music steps back)
+		hopTapeGain += clamp((hopDream != DREAM_None && hopDreamGone == 0 ? 0.35 : 0.85) - hopTapeGain, -0.03, 0.02);
 		StillBig(t);
 		StillGlass();
 		hopHall.Bright(int(196 + 34. * min(1, hopBackKills / 30.)));
@@ -1185,9 +1189,8 @@ extend class DoomPlayer
 		{
 			BackGone();
 			hopTapeRate = 0;
-			A_StartSound("glean/draco", CHAN_6, CHANF_UI | CHANF_LOOPING, 0.02, ATTN_NONE);
+			Flute(1, 0.4);
 		}
-		if (t < 110) hopThemeLoud = min(0.7, hopThemeLoud + 0.03);
 		if (t == 20)
 		{
 			// (the broken ones, too: nothing was ever broken)
@@ -1220,6 +1223,7 @@ extend class DoomPlayer
 			A_StopSound(CHAN_6);
 			A_StartSound("glean/screensoff", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NONE);
 			A_StartSound("glean/tilts", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+			A_StartSound("glean/dracea", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);			// (his name, two notes to a heave)
 			Say(SAY_Stop, true);
 			hopOutFast = 0;
 			ChainHold();
