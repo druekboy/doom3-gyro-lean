@@ -31,7 +31,7 @@ extend class DoomPlayer
 	}
 
 	// this gun is in a timed one
-	bool UltOn()
+	clearscope bool UltOn() const
 	{
 		return hopUlt > 0 && hopUltGun && player.ReadyWeapon == hopUltGun;
 	}

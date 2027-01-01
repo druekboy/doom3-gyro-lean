@@ -81,6 +81,15 @@ extend class DoomStatusBar
 		}
 		if (mo.hopScene != DoomPlayer.SCENE_Still) ladyGiven = false;
 		ladyChain = chain;
+		// (your sword: she has to be there in time, wherever she is)
+		if (mo.hopWind > 0 && mo.hopWindSteel && !wild)
+		{
+			int left = max(0, DoomPlayer.WindOver(mo.hopWindOf, true) - 9 - mo.hopWind);
+			ladyAt = ladyAt > LADY_FIFTH || left == 0 ? LADY_FIFTH : min(LADY_FIFTH, ladyAt + max(1, (LADY_FIFTH - ladyAt + left - 1) / left));
+			ladyHome = 0;
+			ladyOut = max(ladyOut, 40);
+			return;
+		}
 		// Where she is going: always to something that lies ahead of her. With fewer arrows she stays where she is; without any she goes home,
 		// and the way home is the rest of the round
 		int want = chain >= 5 ? LADY_FIFTH : chain >= 3 ? LADY_THIRD : 0, to = 0;
@@ -129,9 +138,18 @@ extend class DoomStatusBar
 		let tex = LadyArt((golden ? "GJ" : "GK") .. (side ? "R" : "L") .. where);
 		return tex.IsValid() || golden ? tex : LadyArt(side ? "GHBR" : "GHBL");			// (she isn't on that side)
 	}
+	// your sword is up: she rears up and takes a breath. -1: she doesn't. (The fire comes when she is the other one: LadyArcade)
+	private int LadyBlows(DoomPlayer mo)
+	{
+		if (mo.hopWind <= 0 || !mo.hopWindSteel) return -1;
+		int left = DoomPlayer.WindOver(mo.hopWindOf, true) - mo.hopWind;
+		return left > 9 ? -1 : left > 3 ? 0 : 1;
+	}
 	private TextureID LadyLeft(DoomPlayer mo, int chain)
 	{
-		int t = Level.maptime;
+		int t = Level.maptime, blows = LadyBlows(mo);
+		if (blows >= 0) return LadyArt("GHLF" .. blows);
+		if (mo.hopWind > 0 && mo.hopWindSteel && ladyAt == LADY_FIFTH) return LadyArt(ladyWhole > 0 && mo.hopWind < 9 ? "GHLT" .. 2 - (mo.hopWind - 1) / 3 : "GHG5" .. t / 6 % 4);			// (she looks up at it)
 		if (ladyAt != LADY_FIFTH) return LadyHalf(0, LadyWhere(chain), ladyOut > 0);
 		// it shuts, and behind it is where she has come from. She turns her head, once; then she is with you again
 		int shuts = mo.hopHole == 3 && mo.hopScene == DoomPlayer.SCENE_Second ? mo.hopHoleTic : 0;
@@ -155,11 +173,14 @@ extend class DoomStatusBar
 		if (!tex.IsValid()) return;
 		// (the pictures of her round are ten dots wider, towards the gun)
 		double w = 130, h = 72;
-		if (TexMan.GetSize(tex) == 140)
+		int wide, high;
+		[wide, high] = TexMan.GetSize(tex);
+		if (wide == 140)
 		{
 			w = 140;
 			if (x > 100) x -= 10;
 		}
+		if (high == 104) { h = 104; y -= 32; }			// (her head is up)
 		if (shown > 0)
 		{
 			if (shown < 1 && tint < 0) ArcadePic(tex, x, y, 5, shown);
@@ -225,6 +246,7 @@ extend class DoomStatusBar
 		let l = LadyLeft(mo, chain), r = LadyRight(mo, chain);
 		double lx = left + jx, rx = right - 128 + jx, y = 128 + jy;
 		LadyBrows(mo, chain, lx, y);
+		if (LadyBlows(mo) >= 0) ladyBrowHolds = false;
 		if (gift < DoomPlayer.GIFT_LIES)
 		{
 			LadyComes(left, right, gift + hopFrac);
@@ -476,7 +498,11 @@ extend class DoomStatusBar
 	{
 		int n = Level.maptime / 5 % 8;
 		LadyBrows(mo, HOP_MOST, left, 128);
-		let l = ArcadeArt("GHXL" .. n), r = ArcadeArt("GHXR" .. n);
+		// As soon as she is this one she sets fire to your sword; and once more, before the last blow
+		int f = mo.hopFinal, begins = 1, over = DoomPlayer.FINAL_GOES - 4;
+		if (f <= 0 && mo.UltOn() && mo.SwordUp() && mo.hopWind <= 0) { f = Level.maptime - mo.hopLitTic; begins = DoomPlayer.LIT_AT; over = DoomPlayer.LitOver(mo.hopUltOf); }
+		bool blows = f >= begins - 4 && f < over + 4 && f > 0;
+		let l = ArcadeArt(blows ? "GHXF" .. (f < begins || f >= over ? 1 : 2 + f / 2 % 3) : "GHXL" .. n), r = ArcadeArt("GHXR" .. n);
 		double now = Level.maptime + hopFrac, free = ladyFree + hopFrac, burst = mo.hopArcade ? clamp(1 - (free - 18) / 24, 0, 1) : 0;
 		if (cover >= 1)
 		{
@@ -497,7 +523,14 @@ extend class DoomStatusBar
 				Fill(Color(int(230 * far * (1 - t / life)), c.r, c.g, c.b), x - w / 2, 156 - t * (0.9 + 1.8 * burst + 0.6 * GleanPage.Dice(i, 63)), w, w * 2.2);
 			}
 		}
-		ArcadePic(l, left, 128, 4, cover);
+		ArcadePic(l, left, blows ? 96 : 128, 4, cover);
+		if (blows)
+		{
+			double mx, my, w_ = 1, h_ = 1;
+			[mx, my, w_, h_] = StatusbarToRealCoords(left + 103, 142, w_, h_);
+			ladyMouth = (mx, my);
+			ladyMouthTic = gametic;
+		}
 		ArcadePic(r, right - 128, 128, 4, cover);
 		if (free >= 18 && free < 24 && mo.hopArcade) { LadyPic(l, left, 128, 0, 0.8 * (1 - (free - 18) / 6), 0xfffff0); LadyPic(r, right - 128, 128, 0, 0.8 * (1 - (free - 18) / 6), 0xfffff0); }
 		if (free < 7 && mo.hopArcade) { LadyPic(l, left, 128, 0, 1 - free / 7, 0xfffff0); LadyPic(r, right - 128, 128, 0, 1 - free / 7, 0xfffff0); }

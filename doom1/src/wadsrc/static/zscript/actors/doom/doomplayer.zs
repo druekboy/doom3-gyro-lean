@@ -397,7 +397,8 @@ class DoomPlayer : PlayerPawn
 		double toward = push > 0.1 ? VectorAngle(wish.x, wish.y) : Angle;
 
 		// leaning into a curve (gyrolean_carve.zs): the way follows your eyes, in the air and in the slide after it
-		if (CarveThink(cmd, speed > walk * 0.95)) toward = Angle;
+		bool wall = WallThink(cmd, wish, push, speed, walk, jumpNow);
+		if (!wall && CarveThink(cmd, speed > walk * 0.95)) toward = Angle;
 
 		if (hopKick && speed > walk * 0.9 && speed < top)
 		{
@@ -414,14 +415,16 @@ class DoomPlayer : PlayerPawn
 		// The arrows are the speed you hold. A blast or a dash may take you past it, and that wears off: slowly in a
 		// slide or in the air, and every hop costs some.
 		if (hopBoost > 0) hopBoost--;
-		if (speed > top && (hopSliding || !player.onground) && !SwGoesOn())
+		if (wall) speed = Vel.xy.Length();
+		else if (speed > top && (hopSliding || !player.onground) && !SwGoesOn())
 		{
 			double now = top + min((speed - top) * (hopSliding ? 0.982 : 0.99), OVER_MOST);
 			Vel.xy *= now / speed;
 			speed = now;
 		}
 
-		if (player.onground)
+		if (wall) {}			// (gyrolean_wall.zs)
+		else if (player.onground)
 		{
 			if (hopAir > 0)
 			{

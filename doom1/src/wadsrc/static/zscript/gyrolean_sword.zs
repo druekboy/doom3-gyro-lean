@@ -25,7 +25,8 @@ extend class DoomPlayer
 	bool swFire, swAlt, swTwo, swFloated, swDead;
 	int swFireAge, swFireAsk, swAltAsk, swChain, swLate;
 	int swStep;						// which one of the three this is
-	bool swWasRight, swSlid, swJumpWas, swFromRest;
+	bool swWasRight, swJumpWas, swFromRest;
+	int swRaised;					// when it was up for the last time
 	double swFast, swCame;					// how fast you were before you went after the point
 	double swCharge, swLeft, swFallTop;
 	Actor swWho;					// he is on it, or goes up with you
@@ -120,7 +121,10 @@ extend class DoomPlayer
 		else if (hopWind > 0)
 		{
 			if (swMove != MV_Rest) SwordRest();
-			swPic = PIC_G0;
+			// up with it, as high as your arm goes. Every arrow that gets there pushes it down a little
+			swPic = hopWind < 3 ? PIC_K1 : hopWind < 6 ? PIC_K2 : hopLocked > 0 && Level.maptime - hopLockTic < (hopLocked == hopWindOf ? 3 : 1) ? PIC_K4 : PIC_K3;
+			if (hopLocked < hopWindOf || Level.maptime - hopLockTic > 3) SwView(0, hopWind < 6 ? 20 : -62, 0, 0.2);
+			swRaised = Level.maptime;
 			swFireAsk = swAltAsk = 0;
 		}
 		else if (hopFinal > 0) FinalThink();
@@ -155,7 +159,6 @@ extend class DoomPlayer
 		if (swFire && swFireAge > 6)
 		{
 			swFireAsk = 0;
-			swSlid = false;
 			SwCharges(false);
 			return true;
 		}
@@ -166,13 +169,11 @@ extend class DoomPlayer
 		swFireAsk = 0;
 		if (!SwGround() && SwCrouch() && (swHold == 1 || pos.z - floorz > 40)) { SwGo(MV_Point); return true; }
 		if (swHold != 1) SwLetGo();
+		if (SwGround() && (SwCrouch() || hopSliding)) { SwGo(MV_Low); return true; }
 		bool on = swChain > 0 && Level.maptime <= swLate, rest = swMove == MV_Rest;
-		swSlid = false;
 		if (on && swChain == 2) { SwGo(MV_Hilt); return true; }
 		swStep = on ? 2 : 1;
-		// in a slide it comes from the left (and held, it waits there)
-		if (!on && hopSliding) swSlid = true;
-		bool right = on ? !swWasRight : swSlid;
+		bool right = on && !swWasRight;
 		swTwo = on && !right;
 		swFromRest = right && rest;
 		SwGo(right ? MV_Right : MV_Left);
@@ -203,10 +204,9 @@ extend class DoomPlayer
 	{
 		swCharge = 0;
 		swPause = 0;
-		if (hopSliding || swSlid)
+		if (hopSliding || SwCrouch() && SwGround())
 		{
-			swSlid = false;
-			SwGo(MV_Side, swMove == MV_Right ? 3 : 0);
+			SwGo(MV_Side);
 			A_StartSound("glean/swordup", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 1.25);
 			return;
 		}
@@ -218,7 +218,7 @@ extend class DoomPlayer
 			A_StartSound("glean/swordup", CHAN_AUTO, CHANF_DEFAULT, 0.4, ATTN_NORM, 1.1);
 			return;
 		}
-		SwGo(SwCrouch() && SwGround() ? MV_Low : MV_Raise);
+		SwGo(MV_Raise);
 		A_StartSound("glean/swordup", CHAN_AUTO, CHANF_DEFAULT, 0.35, ATTN_NORM, 1.1);
 	}
 
@@ -230,6 +230,18 @@ extend class DoomPlayer
 		{
 		case MV_Rest:
 			swPic = n > 0 ? PIC_G0 : PIC_rest;
+			// it stays up there until it burns
+			if (n > 0 && Ignites() && Level.maptime - swRaised <= 1 && !SwAsks() && !swFire && !swAlt)
+			{
+				swPic = PIC_K3;
+				swRaised = Level.maptime;
+				SwView(0, -62, 0, 0.2);
+				if (Level.maptime - hopLitTic >= LIT_AT) { swOffX = frandom[Sword](-0.7, 0.7); swOffY = frandom[Sword](-0.5, 0.5); }
+				hopCutOut = true;
+				return;
+			}
+			if (swRaised > 0 && n > 0 && Level.maptime - swRaised < 7) { int down = Level.maptime - swRaised; swPic = down < 3 ? PIC_K4 : down < 5 ? PIC_K2 : PIC_K1; }
+			SwView(0, 0, 0);
 			hopCutOut = true;
 			if (swHold == 1 && SwGround()) SwLetGo();
 			if (SwStarts()) SwordMoves();
@@ -330,7 +342,6 @@ extend class DoomPlayer
 			swCharge = min(1, swCharge + swStepUp);
 			if (swCharge >= 1) { swOffX = (t & 1) ? 1 : -1; swOffY = (t & 1) ? 1 : 0; }
 			if (swCharge >= 1 && was < 1) SwReady(t);
-			if (SwCrouch() && SwGround() && t > 2) { SwGo(MV_Low); return; }
 			if (swFire || t < 3) return;
 			SwGo(!SwGround() && pos.z - floorz > 40 ? MV_Fall : MV_Chop);
 			SwordMoves();
@@ -398,15 +409,12 @@ extend class DoomPlayer
 
 		// ---- from below
 		case MV_Low:
-			hopCutOut = true;
-			if (SwDrops()) return;
+			// (crouched, a slide too: a tap is this one, at once and always as hard. Held it is the long one from the left)
 			swPic = PIC_V0;
 			SwView(0, 4, 0, 0.3);
-			swCharge = min(1, swCharge + swStepUp);
-			if (swCharge >= 1) { swOffX = (t & 1) ? 1 : -1; swOffY = (t & 1) ? 1 : 0; }
-			if (swCharge >= 1 && was < 1) SwReady(t);
-			if (!SwCrouch() && SwGround() && t > 2 && swFire) { SwGo(MV_Raise, 3); return; }
-			if (swFire || t < 3) return;
+			if (swFire && swFireAge >= 7) { SwCharges(false); return; }
+			if (swFire || t < 2) return;
+			swCharge = 0.6;
 			SwGo(MV_Rise);
 			SwordMoves();
 			return;
@@ -750,7 +758,7 @@ extend class DoomPlayer
 		bool ground = SwGround();
 		double up = ground ? 9.5 + 4 * swCharge + min(3.5, vel.xy.Length() * 0.14) : 7;
 		vel.z = max(vel.z, up);
-		vel.xy *= 0.62;
+		vel.xy *= hopSliding ? 0.95 : 0.62;
 		player.onground = false;
 		hopFlung = max(hopFlung, 10);
 		hopKeep = max(hopKeep, 40);
@@ -1017,8 +1025,17 @@ extend class DoomPlayer
 			swWhole = false;
 			return;
 		}
+		if (!swWhole) hopLitTic = Level.maptime;
 		swWhole = true;
-		if (hopUltAge < 2 && hopWhole < Level.maptime - 20)
+		int lit = Level.maptime - hopLitTic;
+		if (lit == LIT_AT)
+		{
+			A_StartSound("glean/ladyfire", CHAN_AUTO, CHANF_UI, 0.45 + 0.08 * hopUltOf, ATTN_NONE, 1.35 - 0.05 * hopUltOf);
+			double shake = 0.5 + 0.12 * hopUltOf;
+			A_QuakeEx(shake, shake, shake, LitOver(hopUltOf) - LIT_AT, 0, 64, "", 0);
+		}
+		if (lit == LIT_AT + 3) A_StartSound("glean/bladelit", CHAN_AUTO, CHANF_UI, 0.4 + 0.08 * hopUltOf, ATTN_NONE, 1.25 - 0.04 * hopUltOf);
+		if (hopUltAge < 2 && hopWhole < Level.maptime - 40)
 		{
 			hopWhole = Level.maptime;
 			A_StartSound("glean/reforged", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
@@ -1048,8 +1065,9 @@ extend class DoomPlayer
 		hopUlt = max(hopUlt, 4);
 		hopCutOut = false;
 		A_StartSound("glean/finaldraw", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
+		A_StartSound("glean/ladyfire", CHAN_AUTO, CHANF_UI, 0.8, ATTN_NONE, 1.5);			// (and she gives it all she has)
 	}
-	const FINAL_GOES = 14;
+	const FINAL_GOES = 18;
 	private void FinalThink()
 	{
 		int t = ++hopFinal;
@@ -1058,14 +1076,17 @@ extend class DoomPlayer
 		hopUlt = max(hopUlt, 4);
 		if (t < FINAL_GOES)
 		{
-			swPic = t < 5 ? PIC_L1 : PIC_L2;
-			SwView(14, 4, -0.8, 0.2);
+			// up once more: all the fire she has. Then back, and through
+			swPic = t < 2 ? PIC_K1 : t < 3 ? PIC_K2 : t < 13 ? PIC_K3 : t < 15 ? PIC_K2 : t < 16 ? PIC_L1 : PIC_L2;
+			if (t < 13) SwView(0, -50, 0, 0.3);
+			else SwView(14, 4, -0.8, 0.35);
+			if (t > 3 && t < 13) { swOffX = frandom[Sword](-0.9, 0.9); swOffY = frandom[Sword](-0.7, 0.7); }
 			vel.xy *= 0.86;
 			Vector2 look = AngleToVector(angle);
 			for (int i = 0; i < 7; i++)
 			{
 				// all of it comes together in the blade
-				Vector3 to = (pos.xy + look * 34 + (look.y, -look.x) * 20, player.viewz + 4), off = (frandom[Sword](-60, 60), frandom[Sword](-60, 60), frandom[Sword](-30, 40));
+				Vector3 to = (pos.xy + look * 34 + (look.y, -look.x) * (t < 14 ? 1 : 20), player.viewz + 8), off = (frandom[Sword](-60, 60), frandom[Sword](-60, 60), frandom[Sword](-30, 40));
 				GleanRay.Photon(Level, to + off, frandom[Sword](1, 2.6), 7, 0.9, -off / 7 + vel);
 			}
 			return;
@@ -1121,42 +1142,34 @@ extend class DoomPlayer
 		int pic = swPic;
 		if (pic != swShown) { swWas = swShown; swShown = pic; swPicTic = Level.maptime; }
 		if (pic < 0) { gun.sprite = GetSpriteIndex('TNT1'); gun.frame = 0; }
-		else { gun.sprite = GetSpriteIndex(pic < 26 ? 'KSWC' : 'KSWD'); gun.frame = pic % 26; }
+		else { gun.sprite = GetSpriteIndex(pic < 26 ? 'KSWC' : pic < 52 ? 'KSWD' : 'KSWE'); gun.frame = pic % 26; }
 		State down = player.ReadyWeapon.FindState("Deselect"), up = player.ReadyWeapon.FindState("Select");
 		if (!gun.CurState.InStateSequence(down) && !gun.CurState.InStateSequence(up)) { gun.x = swOffX; gun.y = WEAPONTOP + swOffY + (hopKicking > 0 ? 26 : 0); }
 		SwLayers();
 	}
-	static TranslationID Steel(int i) { return Translate.GetID(SteelName(i)); }
-	static Name SteelName(int i)
+	clearscope static TranslationID Steel(int i) { return Translate.GetID(SteelName(i)); }			// (any number will do: it goes round)
+	clearscope static Name SteelName(int i)
 	{
+		i = ((i % 12) + 12) % 12;
 		static const Name all[] = { 'GleanSteel0', 'GleanSteel1', 'GleanSteel2', 'GleanSteel3', 'GleanSteel4', 'GleanSteel5', 'GleanSteel6', 'GleanSteel7', 'GleanSteel8', 'GleanSteel9', 'GleanSteel10', 'GleanSteel11' };
 		return all[i];
 	}
-	private static Name PieceName(int i, bool two)
+	private static Name PieceName(int i, int set)
 	{
 		static const Name one[] = { 'K1WC', 'K2WC', 'K3WC', 'K4WC', 'K5WC', 'K6WC' };
 		static const Name other[] = { 'K1WD', 'K2WD', 'K3WD', 'K4WD', 'K5WD', 'K6WD' };
-		return two ? other[i] : one[i];
+		static const Name third[] = { 'K1WE', 'K2WE', 'K3WE', 'K4WE', 'K5WE', 'K6WE' };
+		return set == 2 ? third[i] : set == 1 ? other[i] : one[i];
 	}
 	private void SwLayers()
 	{
 		bool here = SwordUp() && health > 0;
 		int n = here ? SwordLong() : 0, gone = Level.maptime - swBroke;
-		bool breaks = here && n == 0 && swBroke > 0 && gone >= 0 && gone < 16, winds = here && hopWind > 0;
+		bool breaks = here && n == 0 && swBroke > 0 && gone >= 0 && gone < 16;
 		for (int i = 0; i < 6; i++)
 		{
 			double x, y, a = 1;
 			bool on = i < n;
-			if (winds && i < hopWindOf && i >= n)
-			{
-				// it comes flying
-				int left = LockAt(hopWindOf, i) - hopWind;
-				on = left < 9;
-				double k = left / 9.;
-				x = 190 * k * k * cos(200 + i * 67);
-				y = 120 * k * k * sin(200 + i * 67) - 20 * k;
-				a = clamp(1.2 - k, 0, 1);
-			}
 			if (breaks && i < hopUltOf)
 			{
 				on = true;
@@ -1179,14 +1192,14 @@ extend class DoomPlayer
 				p.oldy = y;
 			}
 			int pic = swPic;
-			p.sprite = GetSpriteIndex(PieceName(i, pic >= 26));
+			p.sprite = GetSpriteIndex(PieceName(i, pic / 26));
 			p.frame = pic % 26;
 			p.x = x;
 			p.y = y;
 			player.mo.A_OverlayFlags(PSP_PIECES + i, PSPF_ALPHA | PSPF_FORCEALPHA, true);
 			p.alpha = a;
 			// (they aren't steel, and not from here: the colors of the arcade run up them)
-			p.Translation = Steel((i * 2 - Level.maptime / 2 + 1200) % 12);
+			p.Translation = Steel(i * 2 - Level.maptime / 2);
 		}
 		SwSlime(here);
 	}
@@ -1194,7 +1207,7 @@ extend class DoomPlayer
 	private void SwSlime(bool here)
 	{
 		int gone = swPure > 0 ? Level.maptime - swPure : 0;
-		if (hopSlimed && here && swPure == 0 && (hopWind > 0 || SwordLong() > 0))
+		if (hopSlimed && here && swPure == 0 && hopWind <= 0 && SwordLong() > 0 && Level.maptime - hopLitTic > LIT_AT)
 		{
 			// it boils, and is gone: for good
 			swPure = Level.maptime;
@@ -1214,7 +1227,7 @@ extend class DoomPlayer
 			p = player.FindPSprite(PSP_SLIME);
 			if (!p) return;
 		}
-		p.sprite = GetSpriteIndex(swPic < 26 ? 'KSLC' : 'KSLD');
+		p.sprite = GetSpriteIndex(swPic < 26 ? 'KSLC' : swPic < 52 ? 'KSLD' : 'KSLE');
 		p.frame = swPic % 26;
 		p.x = p.y = 0;
 		A_OverlayFlags(PSP_SLIME, PSPF_ALPHA | PSPF_FORCEALPHA, true);
@@ -1273,6 +1286,47 @@ extend class DoomPlayer
 		Ray2(t, a, b, 6.5 * k, 0.24 * much, 3 * k);
 		Ray2(t, a, b, 18 * k, 0.05 * much, 8 * k);
 	}
+	// where on your screen it is: crack number c (0: where it is broken off, 6: the point), or what lies between two
+	ui static Vector2, bool BladeAt(DoomPlayer mo, double c, double frac)
+	{
+		let psp = mo.player.FindPSprite(PSP_WEAPON);
+		if (!psp || mo.swPic < 0) return (0, 0), false;
+		int a = int(clamp(c, 0, 5)), b = a + 1, i = a * 5 + 2, j = b > 5 ? 30 : b * 5 + 2;
+		double x0 = SwordAt(mo.swPic, i * 2), y0 = SwordAt(mo.swPic, i * 2 + 1), x1 = SwordAt(mo.swPic, j * 2), y1 = SwordAt(mo.swPic, j * 2 + 1);
+		if (x0 < -900 || x1 < -900) return (0, 0), false;
+		Vector2 off = (psp.oldx + (psp.x - psp.oldx) * frac, psp.oldy + (psp.y - psp.oldy) * frac) + SwordBob(mo, frac), p = (x0, y0) + ((x1, y1) - (x0, y0)) * (c - a) + off;
+		return (Screen.GetWidth() / 2. + (p.x - 160) * Screen.GetHeight() / 240., (p.y - 32) * Screen.GetHeight() / 200.), true;
+	}
+	// ---- her fire
+	ui static double Toss(int a, int b) { double v = sin(a * 127.1 + b * 311.7) * 437.5453; return v - floor(v); }
+	// one flame at a place on your screen, in big dots, and every colour runs through them. size: in 200ths of its height
+	ui static void Lick(int kind, double old, Vector2 at, double size, int hue)
+	{
+		if (old < 0 || old >= 1 || size <= 0) return;
+		double s = size * Screen.GetHeight() / 200.;
+		let t = TexMan.CheckForTexture(String.Format("graphics/glean/GFLA%d%d.png", kind % 3, clamp(int(old * 8), 0, 7)), TexMan.Type_Any);
+		Screen.DrawTexture(t, false, at.x - s / 2, at.y - s / 2, DTA_TopLeft, true, DTA_DestWidthF, s, DTA_DestHeightF, s, DTA_TranslationIndex, Steel(hue), DTA_FlipX, (kind & 1) != 0);
+	}
+	// it burns: from the hilt up to "upto" (0 to 1), and how high the flames are
+	private ui static void BladeBurns(DoomPlayer mo, double frac, double now, double upto, double much)
+	{
+		if (upto <= 0 || much <= 0) return;
+		double u = Screen.GetHeight() / 200.;
+		int n = mo.SwordLong();
+		for (int i = 0; i < 22; i++)
+		{
+			double life = 7 + 4 * Toss(i, 3), t = now + 40 + Toss(i, 1) * life, old = (t % life) / life;
+			int which = int(t / life);
+			double v = (Toss(i, which) * 0.94 + i / 22. * 0.06);
+			if (v > upto) continue;
+			Vector2 at;
+			bool there;
+			[at, there] = BladeAt(mo, v * n - 0.25, frac);
+			if (!there) continue;
+			at += ((Toss(which, i + 7) - 0.5) * 7 * u, -old * old * 15 * much * u);
+			Lick(i + which, 0.16 + old * 0.84, at, (5 + 11 * much * (0.5 + 0.5 * Toss(i, which + 9))) * (0.55 + 0.45 * sin(old * 180)) * 1.2, int(now * 0.4 + 24 - old * 5 + v * 8));
+		}
+	}
 	// the way it has just come, in big pixels: from the last picture to this one
 	private ui static void SwordSweep(DoomPlayer mo, int n, Vector2 off, Vector2 mid, double sx, double sy, double now)
 	{
@@ -1323,6 +1377,12 @@ extend class DoomPlayer
 		}
 		SwordSweep(mo, n, off, mid, sx, sy, now);
 		double fresh = clamp(1 - (now - mo.hopWhole) / 14., 0, 1);
+		// she has set fire to it, and it burns until it breaks
+		if (mo.hopWind <= 0)
+		{
+			double t = now - mo.hopLitTic - LIT_AT - 3, all = LitOver(mo.hopUltOf) - LIT_AT - 3;
+			BladeBurns(mo, frac, now, clamp(t / max(1, all * 0.6), 0, 1), mo.hopFinal > 0 ? 1.1 : clamp(1.3 - t / 50, 0.5, 1));
+		}
 		for (int c = 0; c < n; c++)
 		{
 			double lit = 0.75 + 0.25 * sin(now * 13 + c * 80), grow = mo.hopWind > 0 && c == n - 1 ? clamp((now - mo.hopLockTic) / 5., 0, 1) : 1;

@@ -76,6 +76,8 @@ class Fist : Weapon
 		KSWD ABCDEFGHIJKLMNOPQRSTUVWXYZ 1;
 		KSLC ABCDEFGHIJKLMNOPQRSTUVWXYZ 1;
 		KSLD ABCDEFGHIJKLMNOPQRSTUVWXYZ 1;
+		KSWE ABCD 1;
+		KSLE ABCD 1;
 		K1WC A 1;
 		K1WD A 1;
 		K2WC A 1;
@@ -88,6 +90,12 @@ class Fist : Weapon
 		K5WD A 1;
 		K6WC A 1;
 		K6WD A 1;
+		K1WE A 1;
+		K2WE A 1;
+		K3WE A 1;
+		K4WE A 1;
+		K5WE A 1;
+		K6WE A 1;
 		Stop;
 	Hands:			// both over your head, see FistThink
 		TNT1 A 1;

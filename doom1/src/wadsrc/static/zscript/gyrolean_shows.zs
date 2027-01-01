@@ -27,7 +27,7 @@ extend class DoomPlayer
 	clearscope double Hush(double frac) const
 	{
 		if (hopWind <= 0) return 0;
-		int from = LockAt(hopWindOf, hopWindOf - 1) + 2;
+		int from = hopWindSteel ? WindOver(hopWindOf, true) - 4 : LockAt(hopWindOf, hopWindOf - 1) + 2;
 		return clamp((hopWind - 1 + frac - from) / 3, 0, 1);
 	}
 

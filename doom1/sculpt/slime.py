@@ -3,9 +3,9 @@ is there until her light has been in the blade for the first time. slime.py outd
 import sys; AA = sys.argv; sys.argv = ['x']; from swing import *; sys.argv = AA
 if AA[1] == 'pack':
     import glob; from PIL import Image; src = open('/home/claude/uz/sculpt/swordpack2.py').read(); D_, ST = AA[2:4]; PAL = np.load('/tmp/sw/pal.npy').astype(float); import struct, zlib; LUM = np.array([.3, .59, .11])
-    exec(src[src.index('PICS ='):src.index("[os.remove")]); tot = 0; [os.remove(f) for f in glob.glob(f'{ST}/sprites/glean/KSL[CD]*')]
+    exec(src[src.index('PICS ='):src.index("[os.remove")]); tot = 0; [os.remove(f) for f in glob.glob(f'{ST}/sprites/glean/KSL[CDE]*')]
     for i, k in enumerate(PICS):
-        c, al = small(f'{D_}/{k}.png', 427, 200); m = al > .42; x = np.clip(c[m]*1.02, 0, 1)*255; d = (((x[:, None]-PAL[None])*np.sqrt(LUM))**2).sum(-1)+1.2*((x*LUM).sum(1)[:, None]-(PAL*LUM).sum(1)[None])**2; idx = np.zeros((200, 427), int); idx[m] = d.argmin(1); tot += png(idx, m, f"{ST}/sprites/glean/KSL{'C' if i < 26 else 'D'}{chr(65+i % 26)}0.png")
+        c, al = small(f'{D_}/{k}.png', 427, 200); m = al > .42; x = np.clip(c[m]*1.02, 0, 1)*255; d = (((x[:, None]-PAL[None])*np.sqrt(LUM))**2).sum(-1)+1.2*((x*LUM).sum(1)[:, None]-(PAL*LUM).sum(1)[None])**2; idx = np.zeros((200, 427), int); idx[m] = d.argmin(1); tot += png(idx, m, f"{ST}/sprites/glean/KSL{'CDE'[i//26]}{chr(65+i % 26)}0.png")
     print(tot, 'bytes'); sys.exit()
 if __name__ == '__main__':
     OUT, W_, S_ = AA[1], int(AA[2]), int(AA[3]); names = AA[4:] or [*POSE, *RIG, *MIX]; reset(); h = Hand(np.eye(3), V(0, 0, 0)); h.armor(); h.grip(); L = h.blade(0); rng = np.random.default_rng(21); c = Clay(); W_b = lambda z: 29*(1-.40*np.clip((z-62)/528, 0, 1))

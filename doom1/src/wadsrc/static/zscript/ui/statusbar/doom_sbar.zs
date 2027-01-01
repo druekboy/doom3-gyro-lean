@@ -70,6 +70,9 @@ class DoomStatusBar : BaseStatusBar
 		if (!automapactive || viewactive)
 		{
 			DrawHopArrows(TicFrac);
+			let he = DoomPlayer(CPlayer.mo);
+			if (he && he.hopFinal > 0 && he.hopFinal < DoomPlayer.FINAL_GOES + 8) LadyFire(he, Level.maptime + TicFrac, he.hopFinal - 1 + TicFrac, 6, 1, DoomPlayer.FINAL_GOES - 4);
+			else if (he && he.UltOn() && he.SwordUp() && he.hopWind <= 0) LadyFire(he, Level.maptime + TicFrac, Level.maptime + TicFrac - he.hopLitTic, he.hopUltOf, DoomPlayer.LIT_AT, DoomPlayer.LitOver(he.hopUltOf));
 			DrawSlide();
 			DrawArcadeCalls(TicFrac);
 			let me_ = DoomPlayer(CPlayer.mo);
@@ -217,9 +220,114 @@ class DoomStatusBar : BaseStatusBar
 		return Color(255, c.r, c.g, c.b);
 	}
 
+	// They fly to the sword, each of them to its own place in it, and become a piece of it. The last one hangs over the point, and trembles, and then
+	// it comes down
+	private Vector2 SwordSpot(DoomPlayer me, double c, double frac)
+	{
+		Vector2 at;
+		bool there;
+		[at, there] = DoomPlayer.BladeAt(me, c, frac);
+		if (!there) return (160, 120);
+		double x0, y0, w = 1, h = 1;
+		[x0, y0, w, h] = StatusbarToRealCoords(0, 0, w, h);
+		return ((at.x - x0) / w, (at.y - y0) / h);
+	}
+	private void DrawReforge(DoomPlayer me, double x0, double now, double frac)
+	{
+		int n = me.hopWindOf;
+		double t = me.hopWind - 1 + frac;
+		for (int i = 0; i < n; i++)
+		{
+			bool last = i == n - 1 && n > 2;
+			double left = DoomPlayer.LockAt(n, i, true) - t, pull = last ? 4 : 3, fly = last ? 6 : n < 3 ? 5 : 7, down = last ? 2.6 : 0, hang = last ? 6 : 0;
+			Vector2 to = SwordSpot(me, i + 0.5, frac), from = (x0 + i * HOP_STEP, HOP_TOP);
+			if (left <= 0)
+			{
+				DrawHopSparks(to.x, to.y, -left, (last ? 26 : 11) + 2 * i, last ? 1.9 : 0.9, i * 5);
+				continue;
+			}
+			double wait = down + hang + fly;
+			if (left > wait + pull) { DrawHopArrow(from.x, from.y, i, 0.1 + 0.1 * sin(now * 40 + i * 50)); continue; }
+			if (left > wait)
+			{
+				double p = 1 - (left - wait) / pull;
+				p = 1 - (1 - p) ** 2;
+				DrawHopArrow(from.x, from.y - 3 * p, i, p * 0.6, 1, false, 1 + 0.22 * p, 1 - 0.3 * p);
+				continue;
+			}
+			// (an arrow is eighteen wide, and here we mean its middle)
+			from += (9, 6);
+			Vector2 over = SwordSpot(me, 6, frac), up = over - SwordSpot(me, 4, frac);
+			up = up.Length() > 1 ? up.Unit() : (0, -1);
+			over += up * 15;
+			if (last && left <= down + hang)
+			{
+				// there it is. It can't wait, and it waits
+				double p = clamp(1 - left / down, 0, 1), held = clamp((down + hang - left) / hang, 0, 1);
+				p = p * p;
+				double shake = (Level.maptime & 1 ? 1 : -1) * held * 1.1 * (1 - p), size = 1.15 + 0.5 * held;
+				for (int k = p > 0 ? 4 : 0; k >= 0; k--)
+				{
+					double q = clamp(p - k * 0.16, 0, 1);
+					Vector2 at = over + up * 5 * held * (1 - q) + (to - over) * q;
+					DrawHopArrow(at.x - 9 + shake, at.y - 9, i + k * 0.5, k == 0 ? 0.35 + 0.6 * held : 0.2, k == 0 ? 1 : 0.5 - 0.1 * k, false, size * (1 + 0.35 * q), size * (1 - 0.25 * q), 1, 0, atan2(-up.y, -up.x));
+				}
+				// what it draws in
+				for (int k = 0; k < 10; k++)
+				{
+					double g = (now * 0.11 + k * 0.1) % 1., way = k * 137.5 + int(now * 0.11 + k * 0.1) * 71;
+					if (p > 0) break;
+					Fill(ArcadeColor(k), over.x + cos(way) * 26 * (1 - g), over.y + sin(way) * 22 * (1 - g), 1.6 - g, 1.6 - g);
+				}
+				continue;
+			}
+			// out to one side, and in
+			Vector2 end = last ? over + up * 2 : to, bend = ((from.x + end.x) / 2 + (i & 1 ? 1 : -1) * (last ? 70 : 58 + 5 * i), (from.y + end.y) / 2 + 18);
+			for (int k = 4; k >= 0; k--)
+			{
+				double p = clamp(1 - (left - down - hang + k * 0.5) / fly, 0, 1);
+				p = last ? p * (2 - p) : p * (0.45 + 0.55 * p);
+				if (k > 0 && p <= 0) continue;
+				Vector2 a = from + (bend - from) * p, b = bend + (end - bend) * p, at = a + (b - a) * p, way = b - a;
+				double size = last ? 1 + 0.15 * p : 1 - 0.3 * p;
+				DrawHopArrow(at.x - 9, at.y - 9, i + k * 0.5, k == 0 ? 0.7 : 0.2, k == 0 ? 1 : 0.5 - 0.1 * k, false, size * 1.12, size * 0.92, 1, 0, atan2(way.y, way.x));
+			}
+		}
+	}
+
+	// Draco, over all of your screen: out of her mouth, up, and along the blade from the hilt to the point
+	Vector2 ladyMouth;
+	int ladyMouthTic;
+	private void LadyFire(DoomPlayer me, double now, double t, int n, int begins, int over)
+	{
+		if (t < begins || t > over + 12) return;
+		double high = Screen.GetHeight(), u = high / 200., all = max(3, over - begins - 2), much = 0.85 + 0.06 * n;
+		// (no bar: then she is somewhere down there)
+		Vector2 from = ladyMouthTic >= gametic - 12 ? ladyMouth : (Screen.GetWidth() * 0.06, high * 1.04);
+		for (int j = 0; j < int(all * 6.5); j++)
+		{
+			double born = begins + j / 6.5, life = 9 + 3 * DoomPlayer.Toss(j, 1), age = t - born;
+			if (age < 0 || age >= life) continue;
+			double along = clamp((born - begins) / (all * 0.72), 0, 1), v = clamp(along + (DoomPlayer.Toss(j, 2) - 0.6) * 0.34, 0, 1);
+			Vector2 to;
+			bool there;
+			[to, there] = DoomPlayer.BladeAt(me, v * n, hopFrac);
+			if (!there) to = (Screen.GetWidth() * 0.52, high * 0.5);
+			Vector2 go = to - from, bend = from + (go.x * 0.45, go.y * 0.15);
+			double p = min(1, age / 4.6), after = max(0, age - 4.6);
+			p = p * (1.45 - 0.45 * p);
+			Vector2 a = from + (bend - from) * p, b = bend + (to - bend) * p, at = a + (b - a) * p;
+			double wide = (2.5 + 6 * p) * u;
+			at += ((DoomPlayer.Toss(j, 4) - 0.5) * wide * 2 + after * (DoomPlayer.Toss(j, 6) - 0.4) * 3 * u, (DoomPlayer.Toss(j, 5) - 0.5) * wide * 2 - after * 3.4 * u);
+			// (the colours run up the jet)
+			DoomPlayer.Lick(j, 0.20 + 0.16 * p + 0.64 * age / life, at, (14 + 20 * p) * (0.7 + 0.6 * DoomPlayer.Toss(j, 8)) * much, int(floor(now * 0.5 - p * 7 + DoomPlayer.Toss(j, 9) * 1.6)));
+		}
+	}
+
 	// the arrows go down into the gun
 	private void DrawWind(DoomPlayer me, double x0, double now, double frac)
 	{
+		if (me.hopWindSteel) { DrawReforge(me, x0, now, frac); return; }
 		int n = me.hopWindOf;
 		double t = me.hopWind - 1 + frac;
 		for (int i = 0; i < n; i++)

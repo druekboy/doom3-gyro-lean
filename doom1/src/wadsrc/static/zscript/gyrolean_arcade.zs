@@ -430,15 +430,33 @@ extend class DoomPlayer
 	int hopLockTic, hopLocked;		// when the last one locked in, and how many have
 	double hopDip, hopDipping;		// how far the gun is pushed down, and how fast
 
-	clearscope static int LockAt(int of, int i)
+	// The sword takes its time: it goes up, the arrows come down to it, the last one hangs over the point and waits until you can't any more.
+	// (With one or two it is as quick as any other: you parry with those.) And then, as soon as she is what she is in there, she sets fire to it
+	bool hopWindSteel;
+	clearscope static int LockAt(int of, int i, bool steel = false)
 	{
+		if (steel)
+		{
+			static const int slow[] = { 9, 13, 17, 21, 24 };
+			static const int late[] = { 6, 12, 20, 26, 31, 37 };
+			return i >= of - 1 ? late[clamp(of, 1, 6) - 1] : slow[clamp(i, 0, 4)] - (of < 3 ? 3 : 0);
+		}
 		static const int at[] = { 5, 9, 13, 16, 19 };
 		static const int last[] = { 5, 10, 14, 18, 22, 26 };
 		return i >= of - 1 ? last[clamp(of, 1, 6) - 1] : at[clamp(i, 0, 4)];
 	}
 
-	clearscope static int WindOver(int of)
+	const LIT_AT = 12;				// so long after the ult has begun she is the other one
+	clearscope static int LitOver(int of) { return LIT_AT + 6 + 2 * clamp(of, 1, 6); }
+	int hopLitTic;					// when this ult began
+	bool Ignites() { return SwordUp() && hopWind <= 0 && UltOn() && Level.maptime - hopLitTic < LitOver(hopUltOf); }
+	clearscope static int WindOver(int of, bool steel = false)
 	{
+		if (steel)
+		{
+			static const int burnt[] = { 11, 18, 27, 33, 39, 46 };
+			return burnt[clamp(of, 1, 6) - 1];
+		}
 		// what is between the last lock and this is silence
 		static const int over[] = { 8, 14, 21, 27, 33, 40 };
 		return over[clamp(of, 1, 6) - 1];
@@ -450,6 +468,7 @@ extend class DoomPlayer
 		hopWindOf = n;
 		hopWindTic = Level.maptime + 1;
 		hopWindGun = w;
+		hopWindSteel = SwordUp();
 		hopLocked = 0;
 		hopWindAir = w is "Fist" && pos.z > floorz + 8 && !bOnMobj && waterlevel < 2;
 		player.refire = 0;
@@ -465,13 +484,14 @@ extend class DoomPlayer
 	int hopWardTic;
 	bool Warded(Actor inflictor, Actor source, int damage, int flags)
 	{
-		if (hopWind <= 0 || health <= 0 || damage >= TELEFRAG_DAMAGE || flags & DMG_FORCED) return false;
+		// (and while you still hold it up, and it catches fire)
+		if (hopWind <= 0 && !(swRaised >= Level.maptime - 1 && Ignites()) || health <= 0 || damage >= TELEFRAG_DAMAGE || flags & DMG_FORCED) return false;
 		if (damage <= 0 || Level.maptime - hopWardTic <= 2 && hopWind > 1) return true;
 		hopWardTic = Level.maptime;
 		Actor from = inflictor && inflictor != source ? inflictor : source;
 		double way = from ? AngleTo(from) : self.angle;
 		// (only steel does that)
-		if (source && source != self && SwordUp() && hopParryTic < hopWindTic && hopWind <= ParryWindow(hopWindOf)) Parry(inflictor, source, way);
+		if (source && source != self && SwordUp() && hopWind > 0 && hopParryTic < hopWindTic && hopWind <= ParryWindow(hopWindOf)) Parry(inflictor, source, way);
 		else
 		{
 			GleanArcade.Bits(pos + (AngleToVector(way, radius + 14), height * 0.7), 5, 4, 4, 3, 16, 4);
@@ -568,20 +588,33 @@ extend class DoomPlayer
 		static const Sound locks[] = { "glean/lock1", "glean/lock2", "glean/lock3", "glean/lock4", "glean/lock5", "glean/lock6" };
 		for (int i = 0; i < n; i++)
 		{
-			int at = LockAt(n, i);
+			int at = LockAt(n, i, hopWindSteel);
 			if (hopWind == at - 4) A_StartSound(locks[i], CHAN_AUTO, CHANF_DEFAULT, 0.85);
-			if (n > 2 && i == n - 1 && hopWind == at - 7) A_StartSound("glean/hang", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 0.8 + 0.07 * n);
+			if (hopWindSteel && n > 2 && i == n - 1 && hopWind == at - 12) A_StartSound("glean/hang", CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NORM, 0.45 + 0.03 * n);
+			else if (!hopWindSteel && n > 2 && i == n - 1 && hopWind == at - 7) A_StartSound("glean/hang", CHAN_AUTO, CHANF_DEFAULT, 0.7, ATTN_NORM, 0.8 + 0.07 * n);
 			if (hopWind != at) continue;
 			hopLocked = i + 1;
 			hopLockTic = Level.maptime + 1;
 			hopDipping += 5 + 1.2 * i;		// it hits
 			double shake = 0.6 + 0.25 * i;
+			if (hopWindSteel && i == n - 1)
+			{
+				// whole, as far as it goes
+				hopWhole = Level.maptime;
+				A_StartSound("glean/reforged", CHAN_AUTO, CHANF_UI, 0.5 + 0.08 * n, ATTN_NONE, 1.2 - 0.033 * n);
+				shake *= 1.6;
+				SwView(0, 26 + 8 * n, (n & 1) ? 0.8 : -0.8, 0.8);
+			}
 			A_QuakeEx(shake, shake, shake, 4, 0, 64, "", QF_SCALEDOWN);
 			GleanArcade.Flare(pos + (AngleToVector(angle, 26), height * 0.6), i, 60 + 14 * i, 7);
 		}
+		if (hopWindSteel)
+		{
+			if (hopWind == max(2, WindOver(n, true) - 9)) A_StartSound("glean/ladyinhale", CHAN_AUTO, CHANF_UI, 0.3 + 0.06 * n, ATTN_NONE, n < 3 ? 1.5 : 1);
+		}
 		// a parry gets its moment before the ult goes off over it
-		if (hopWind >= WindOver(n) && hopParryTic >= hopWindTic && Level.maptime - hopParryTic < 15) return;
-		if (++hopWind > WindOver(n))
+		if (hopWind >= WindOver(n, hopWindSteel) && hopParryTic >= hopWindTic && Level.maptime - hopParryTic < 15) return;
+		if (++hopWind > WindOver(n, hopWindSteel))
 		{
 			hopWind = 0;
 			bool parried = hopParryTic >= hopWindTic;

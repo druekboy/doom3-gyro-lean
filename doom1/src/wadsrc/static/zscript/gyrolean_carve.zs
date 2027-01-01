@@ -92,7 +92,8 @@ extend class DoomPlayer
 
 	private void LeanThink()
 	{
-		double want = hopCarve == 0 || player.onground ? 0 : hopCarve * clamp(0.4 + hopBent / 40, 0, 1);
+		double want = wallSide != 0 ? wallSide * 1.3 : hopCarve == 0 || player.onground ? 0 :			// (away from the wall)
+			 hopCarve * clamp(0.4 + hopBent / 40, 0, 1);
 		if (want == 0 && hopTilt == 0) return;
 		hopTilt += (want - hopTilt) * (want == 0 ? 0.16 : 0.2);
 		if (want == 0 && abs(hopTilt) < 0.02) hopTilt = 0;
