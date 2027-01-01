@@ -108,6 +108,7 @@ HardwareShader PostProcess BeforeBloom
 	Shader "shaders/glean/fire.fp" 330
 	Uniform vec4 blade
 	Uniform vec4 how
+	Uniform vec2 flat_
 	Uniform vec4 jetA
 	Uniform vec4 jetB
 }

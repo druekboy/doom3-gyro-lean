@@ -1,5 +1,6 @@
-// Doom Zoom: running along a wall. Jump, strafe into it, and it has you: as fast as you came and as high as you were, for a while (wallHolds). Then you
-// slip, slowly at first. Jump, and you are off it, up and away; also right after you touched it, and a moment after you have left it.
+// Doom Zoom: running along a wall. Whoever flies into one, at whatever angle and whatever he presses, it has him: as fast as he came and as high as he
+// was, for a while (glean_wall_time). Then he slips, faster and faster, and what he had along it is soon gone. Jump, and you are off it, up and away; also right
+// after you touched it, and a moment after you have left it. Crouched you touch nothing.
 // The same wall only holds what it has left until you have stood on the ground again, or on another wall: you can't climb up a single one.
 // Options - Movement has the numbers.
 
@@ -18,10 +19,10 @@ extend class DoomPlayer
 	private static double WallTune(Name what) { let c = CVar.FindCVar(what); return c ? c.GetFloat() : 1; }
 
 	// is there a wall in that direction? Its normal, and how far your side is from it
-	private bool, Vector2, double WallAt(double way)
+	private bool, Vector2, double WallAt(double way, double far = 64)
 	{
 		FLineTraceData d;
-		if (!LineTrace(way, 64, 0, TRF_THRUACTORS | TRF_NOSKY, 26 * player.crouchfactor, 0, 0, d) || d.HitType != d.TRACE_HitWall || !d.HitLine) return false, (0, 0), 0;
+		if (!LineTrace(way, far, 0, TRF_THRUACTORS | TRF_NOSKY, 26 * player.crouchfactor, 0, 0, d) || d.HitType != d.TRACE_HitWall || !d.HitLine) return false, (0, 0), 0;
 		Vector2 along = d.HitLine.delta.Unit(), n = (along.y, -along.x);
 		if ((pos.xy - d.HitLine.v1.p) dot n < 0) n = -n;
 		// (you are a box: how far your middle is off it when you touch it)
@@ -44,23 +45,36 @@ extend class DoomPlayer
 		{
 			// just off it: that jump still counts
 			if (jumpNow && wallLeft > 0 && Level.maptime - wallLeft <= WALL_COYOTE) { WallJump(speed); return true; }
-			if (busy || hopAir < 2 || abs(cmd.sidemove) < 1500 || (cmd.buttons & BT_CROUCH) || hopFlung > 0 && vel.z > 8) return false;
-			if (wallLeft > 0 && Level.maptime - wallLeft < 8) return false;
-			if (pos.z - floorz < 12) return false;
-			int side = cmd.sidemove > 0 ? 1 : -1;
-			bool there;
-			Vector2 n;
-			double off;
-			[there, n, off] = WallAt(angle - 90 * side);
-			if (!there) [there, n, off] = WallAt(VectorAngle(wish.x, wish.y));
-			if (!there || off > 5 + max(0, -(vel.xy dot n)) || wish dot n > -0.3) return false;
+			if (busy || hopAir < 2 || (cmd.buttons & BT_CROUCH) || pos.z - floorz < 12) return false;
+			// (thrown up by something else than a wall: that comes first)
+			if (hopFlung > 0 && vel.z > 8 && (wallLeft <= 0 || Level.maptime - wallLeft > 20)) return false;
+			// what you will touch in this very tic, and the first of them: all the way from ahead to both sides of where you fly. Or you lean on it
+			bool there, one;
+			Vector2 n, n_;
+			double off, off_, soon = 1e9, fly = vel.xy.Length();
+			if (fly > 0.1) for (int i = -2; i <= 2; i++)
+			{
+				[one, n_, off_] = WallAt(VectorAngle(vel.x, vel.y) + 45 * i, 64 + fly);
+				double into = one ? -(vel.xy dot n_) : 0;
+				if (into < 0.05 || off_ > into * 1.15 + 2 || off_ / into >= soon) continue;
+				soon = off_ / into;
+				there = true;
+				n = n_;
+				off = off_;
+			}
+			if (!there && push > 0.1)
+			{
+				[there, n, off] = WallAt(VectorAngle(wish.x, wish.y));
+				if (!there || off > 5 + max(0, -(vel.xy dot n)) || wish dot n > -0.3) return false;
+			}
+			if (!there) return false;
 			// the same one again? It has only got what it had left, and not any higher
 			Vector3 it = (n, pos.xy dot n - off);
 			bool again = wallWas != (0, 0, 0) && (it.xy dot wallWas.xy) > 0.98 && abs(it.z - wallWas.z) < 24;
-			if (again && pos.z > wallHigh + 2) return false;
+			if (again && (pos.z > wallHigh + 2 || wallLeft > 0 && Level.maptime - wallLeft < 8)) return false;
 			if (!again) { wallUsed = 0; wallHigh = pos.z + 40; }
 			wallWas = it;
-			wallSide = side;
+			wallSide = (AngleToVector(angle - 90) dot n) < 0 ? 1 : -1;
 			wallTic = 0;
 			wallNormal = n;
 			// along it, the way you go; and if you don't go, the way you look
@@ -80,7 +94,8 @@ extend class DoomPlayer
 		{
 			if (jumpNow) { WallJump(wallFast); return true; }
 			// away from it, or down: it lets go
-			bool away = cmd.sidemove * wallSide < -1500 && wish dot wallNormal > 0.3;
+			double from = push > 0.1 ? wish dot wallNormal : 0;
+			bool away = from > 0.3 && cmd.sidemove * wallSide < -1500 || from > 0.5 && cmd.forwardmove < 0 || from > 0.85;
 			if (busy || away || (cmd.buttons & BT_CROUCH)) { WallOff(); return false; }
 			bool there;
 			Vector2 n;
@@ -106,25 +121,26 @@ extend class DoomPlayer
 		wallUsed++;
 		hopAir++;
 		hopKeep = max(hopKeep, 12);			// (your arrows are safe)
-		// forward: you run. And who only hangs there stays where he is
+		int holds = int(round(WallTune('glean_wall_time') * TICRATE)), slips = wallUsed - holds;
+		// forward: you run. And who only hangs there stays where he is. When its time is over nothing helps: it drags on you
 		double ahead = push > 0.1 ? wish dot wallGoes : 0;
-		if (ahead > 0.3) wallFast += max(0, walk * 1.15 - wallFast) * 0.25;
+		if (slips > 0) wallFast *= 1 - clamp(WallTune('glean_wall_drag'), 0, 1);
+		else if (ahead > 0.3) wallFast += max(0, walk * 1.15 - wallFast) * 0.25;
 		else if (ahead < -0.3) wallFast *= 0.9;
 		bool there;
 		Vector2 n;
 		double off;
 		[there, n, off] = WallAt(VectorAngle(-wallNormal.x, -wallNormal.y));
 		vel.xy = wallGoes * wallFast - wallNormal * (there ? clamp((off - 1) * 0.5, -3, 4) : 0);
-		int holds = int(round(WallTune('glean_wall_time') * TICRATE));
-		if (wallUsed <= holds) vel.z = vel.z > 0 ? vel.z * 0.78 : vel.z * 0.35;
-		else vel.z = max(vel.z - 0.14, -WallTune('glean_wall_slip') * (1 + (wallUsed - holds) / 70.));
+		if (slips <= 0) vel.z = vel.z > 0 ? vel.z * 0.78 : vel.z * 0.35;
+		else vel.z = max(vel.z - 0.25 * WallTune('glean_wall_slip'), -WallTune('glean_wall_slip') * min(14, 2 + slips / 9.));
 		Gravity = 0;
 		bNoFriction = true;
 		hopCarve = 0;
 		player.Vel *= 0.9;
 		// what you hear: feet, or what they drag when it goes down
 		int step = wallFast > 15 ? 7 : 9;
-		if (wallUsed > holds) { if (wallTic % 11 == 0) { A_StartSound("glean/slide", CHAN_7, CHANF_DEFAULT, 0.25); WallDust(3); } }
+		if (slips > 0) { if (wallTic % 11 == 0) { A_StartSound("glean/slide", CHAN_7, CHANF_DEFAULT, 0.25); WallDust(3); } }
 		else if (wallFast > 3 && wallTic % step == 0)
 		{
 			A_StartSound(String.Format("glean/step%d", 1 + wallTic / step % 5), CHAN_AUTO, CHANF_DEFAULT, 0.9, ATTN_NORM, 1.05);

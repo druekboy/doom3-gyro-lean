@@ -466,7 +466,8 @@ OptionMenu "ZoomMovement" protected
 	StaticText "Walls", 1
 	Option "Wall running",					glean_wallrun,		OnOff
 	Slider "How long a wall holds you (seconds)", glean_wall_time,	0.25, 4, 0.25, 2
-	Slider "How fast you slip after that",	glean_wall_slip,	0, 6, 0.25, 2
+	Slider "How fast you slip down after that", glean_wall_slip,	0, 6, 0.25, 2
+	Slider "How quickly you lose speed then",	glean_wall_drag,	0, 0.4, 0.02, 2
 	Slider "Bounce: how high",				glean_wall_jump,	0.5, 2, 0.05, 2
 	Slider "Bounce: how far off the wall",	glean_wall_push,	0, 2.5, 0.1, 1
 	StaticText " "

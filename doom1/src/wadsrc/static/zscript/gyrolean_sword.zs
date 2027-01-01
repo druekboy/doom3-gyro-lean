@@ -1404,31 +1404,26 @@ extend class DoomPlayer
 	ui static void FireSet(DoomPlayer mo, double frac)
 	{
 		bool on = mo && mo.SwordUp() && mo.health > 0 && mo.hopWind <= 0 && mo.SwordLong() > 0 && players[consoleplayer].camera == mo && !(mo.player.cheats & CF_CHASECAM) && !automapactive;
-		Vector2 a, b;
-		bool one, two;
-		int n = on ? mo.SwordLong() : 0;
+		int n = on ? mo.SwordLong() : 0, pic = on ? mo.swPic : -1;
+		let psp = on ? mo.player.FindPSprite(PSP_WEAPON) : null;
 		double lit = on ? Level.maptime + frac - mo.hopLitTic : 0, over = LitOver(n), up = on ? clamp((lit - LIT_AT - 2) / max(1, (over - LIT_AT) * 0.7), 0, 1) : 0;
-		if (on) [a, one] = BladeAt(mo, 0, frac);
-		if (on) [b, two] = BladeAt(mo, n, frac);
-		on = on && one && two && lit >= LIT_AT;
+		on = on && psp && pic >= 0 && lit >= LIT_AT;
 		PPShader.SetEnabled("gleanfire", on);
 		if (!on) return;
-		double px = Screen.GetHeight() / 120.;
-		a /= px;
-		b /= px;
-		// (it starts at the guard, and that is further back than the first crack)
-		a -= (b - a) * (3. / n);
+		double px = Screen.GetHeight() / 120., part = 0.25 + 0.125 * n;			// (so much of the blade is there)
+		Vector2 off = (psp.oldx + (psp.x - psp.oldx) * frac, psp.oldy + (psp.y - psp.oldy) * frac) + SwordBob(mo, frac);
+		Vector2 a = (Screen.GetWidth() / 2. / px + (SwordRoot(pic, 0) + off.x - 160) * 0.5, (SwordRoot(pic, 1) + off.y - 32) * 0.6), m = (SwordRoot(pic, 2) * 0.5, SwordRoot(pic, 3) * 0.6) * part;
+		double deep = SwordRoot(pic, 4) * part;
 		// (on every second tic: drawn fire is)
 		double t = Level.maptime / 2 * 2 % 8400 + 300, wide = (7.2 + 0.4 * n) * (mo.hopFinal > 0 ? 1.25 : 1);
-		// what moves leaves it behind
-		double lean = clamp(mo.swViewX * -0.05, -3, 3);
-		PPShader.SetUniform4f("gleanfire", "blade", (a.x, a.y, b.x, b.y));
-		PPShader.SetUniform4f("gleanfire", "how", (wide, up, t, lean));
+		PPShader.SetUniform4f("gleanfire", "blade", (a.x, a.y, m.x, m.y));
+		PPShader.SetUniform4f("gleanfire", "how", (wide * 640 / max(SwordRoot(pic, 5), 60), up, t, deep));
+		PPShader.SetUniform2f("gleanfire", "flat_", (wide, 72 * part));
 		let bar = DoomStatusBar(StatusBar);
 		bool jet = mo.hopFinal <= 0 && lit < over + 5;
 		if (jet)
 		{
-			Vector2 from = bar && bar.ladyMouthTic >= gametic - 12 ? bar.ladyMouth / px : (Screen.GetWidth() * 0.06 / px, 125), to = a + (b - a) * up * 0.92;
+			Vector2 from = bar && bar.ladyMouthTic >= gametic - 12 ? bar.ladyMouth / px : (Screen.GetWidth() * 0.06 / px, 125), to = a + m * (up * 0.95 / max(0.2, 1 + up * 0.95 * deep));
 			PPShader.SetUniform4f("gleanfire", "jetA", (from.x, from.y, from.x + (to.x - from.x) * 0.55, from.y + (to.y - from.y) * 0.15 + 8));
 			PPShader.SetUniform4f("gleanfire", "jetB", (to.x, to.y, clamp((lit - LIT_AT + 1) / 4, 0.02, 1.15), clamp((lit - over) / 5, 0, 1)));
 		}
@@ -2253,7 +2248,7 @@ class GleanBladeBall : Actor
 		int age = GetAge();
 		A_SetScale(age < 2 ? 0.6 : 1.5);			// (not in front of your own eyes)
 		if (age < 3) return;
-		for (int i = 0; i < 4; i++) GleanBladeFlame.At(pos - vel * (0.3 + i / 4.) + (frandom[Sword](-4, 4), frandom[Sword](-4, 4), frandom[Sword](-3, 5)), vel * 0.18 + (0, 0, 0.7), frandom[Sword](0.9, 1.6), age * 5 + i * 3);
+		for (int i = 0; i < 4; i++) GleanBladeFlame.At(pos - vel * (0.3 + i / 4.) + (frandom[Sword](-4, 4), frandom[Sword](-4, 4), frandom[Sword](-3, 5)), vel * 0.45 + (0, 0, 0.25), frandom[Sword](0.8, 1.35), age * 5 + i * 3);
 		if (age % 2 == 0) GleanArcade.Bits(pos, 2, 1.5, 1.5, 3, 14, 4);
 	}
 	void Bursts()

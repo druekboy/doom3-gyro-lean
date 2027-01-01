@@ -21,5 +21,6 @@ server float glean_sword_jab = 0.28;
 server bool glean_wallrun = true;
 server float glean_wall_time = 1.75;
 server float glean_wall_slip = 1.0;
+server float glean_wall_drag = 0.1;
 server float glean_wall_jump = 1.0;
 server float glean_wall_push = 1.0;

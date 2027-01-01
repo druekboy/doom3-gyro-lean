@@ -1,6 +1,8 @@
 // Gyro Lean: her fire, behind your hand. On the sword as long as it burns, and the breath that lights it. Big dots, a hundred and twenty of
 // them from top to bottom; white low down and in the middle, darker outwards, and every colour goes up through it.
-// blade: the guard and the point of it, in dots. how: how wide, how far up it burns already (0 to 1), the time, how far it is swept aside.
+// It belongs to the blade, not to the world: it runs from the guard to the point and on, however the sword is held, and gets smaller with it where it goes
+// into the picture. blade: where the guard is, in dots, and the way from there to the point (sculpt/swordfire.py). how: how wide at the guard, how far up
+// it burns already (0 to 1), the time, and how much further off the point is than the guard. flat_: how wide and how long it is when you see it from the side
 // jetA: her mouth, and where the jet bends; jetB: where it ends, how far it has got (0: no jet), and where it begins by now
 const float DOTS = 120.0;
 const vec3 RAMP[60] = vec3[60](
@@ -100,12 +102,13 @@ void main()
 	float t = how.z;
 	if (how.y > 0.0)
 	{
-		vec2 d = blade.zw - blade.xy;
-		float L = max(length(d), 1.0);
-		vec2 e = d / L, q = p - blade.xy;
-		float h = dot(q, e), x = dot(q, vec2(-e.y, e.x)) + how.w * clamp(h / L, 0.0, 1.5);
-		if (h > -0.1 * L && h < 1.7 * L && abs(x) < how.x * 2.2 + 3.0 && h < how.y * L * 1.7)
-			c = burn(c, max(tongues(x, h, t, L, how.x * 0.92), torn(x, h, t, L, how.x) - 0.08), h, 11.0, t);
+		float m = max(length(blade.zw), 0.5);
+		vec2 e = blade.zw / m, q = p - blade.xy;
+		// where on the blade, as the sword itself has it
+		float on = dot(q, e), rest = m - on * how.w, s = rest > 0.0 ? on / rest : 9.0, deep = 1.0 + s * how.w;
+		float h = s * flat_.y, x = dot(q, vec2(-e.y, e.x)) * deep * flat_.x / how.x;
+		if (s > -0.1 && s < 1.8 && deep > 0.1 && abs(x) < flat_.x * 2.2 + 3.0 && s < how.y * 1.8)
+			c = burn(c, max(tongues(x, h, t, flat_.y, flat_.x * 0.92), torn(x, h, t, flat_.y, flat_.x) - 0.08), h, 11.0, t);
 	}
 	if (jetB.z > 0.0)
 	{
