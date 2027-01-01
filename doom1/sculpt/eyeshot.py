@@ -19,4 +19,8 @@ if J['cracks']:
     for k in J['edge']: line(k, .55, .6, 2)
     line(J['fuller'], .5, .5, 2); line(J['break'], .6, .6, 1)
 a_ = thin*.34; g_ = a_*.8+hot*.42; f = 1.35*G(a_, .6)+1.5*G(hot, .9)+.55*G(g_, 3)+.75*G(g_, 9)+1.0*G(g_, 30); f = 1-np.exp(-1.6*f); GOLD = np.array([(0, 0, 0), (46, 20, 2), (112, 58, 8), (204, 128, 28), (255, 204, 92), (255, 250, 226)], float); z = np.clip(f, 0, .9999)*5; i = z.astype(int); z = (z-i)[..., None]; light = GOLD[i]*(1-z)+GOLD[i+1]*z
-o = np.asarray(Image.open(B).convert('RGB').resize((W_, H_)), float)*(1+np.clip(G(g_, 90)[..., None]*np.array([1., .72, .3])*34, 0, 1.)); L = Image.fromarray(np.clip(o, 0, 255).astype(np.uint8)); L.paste(big, (0, 0), big); o = np.asarray(L, float)/255; o = 1-(1-o)*(1-light/255); Image.fromarray((np.clip(o, 0, 1)*255).astype(np.uint8)).save(OUT)
+HUD = None
+if len(sys.argv) > 5:          # (argv 5: the same with the HUD, which goes over the hand)
+    from scipy.ndimage import binary_fill_holes, binary_closing
+    h_, b_ = [np.asarray(Image.open(q).convert('RGB').resize((W_, H_)), float) for q in (sys.argv[5], B)]; HUD = binary_fill_holes(np.pad(binary_closing(np.abs(h_-b_).max(-1) > 7, iterations=3), ((0, 1), (1, 1)), constant_values=True))[:-1, 1:-1]
+o = np.asarray(Image.open(B).convert('RGB').resize((W_, H_)), float)*(1+np.clip(G(g_, 90)[..., None]*np.array([1., .72, .3])*34, 0, 1.)); L = Image.fromarray(np.clip(o, 0, 255).astype(np.uint8)); L.paste(big, (0, 0), big); o = np.asarray(L, float)/255; o = 1-(1-o)*(1-light/255); o = o if HUD is None else np.where(HUD[..., None], h_/255, o); Image.fromarray((np.clip(o, 0, 1)*255).astype(np.uint8)).save(OUT)

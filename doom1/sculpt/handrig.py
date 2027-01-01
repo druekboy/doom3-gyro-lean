@@ -169,11 +169,11 @@ def eyes(path, w, h, fov, samples=30, ambient=.4):
 if __name__ == '__main__':
     OUT, WHAT, VIEW = sys.argv[1:4]; reset()
     if VIEW.startswith('eye'):
-        n = int(VIEW[3:]); at = V(96, 396, -112)/40; h = Hand(stand((-.47, .735, .49), (.60, -.68, -.42)), at)
+        n = int(VIEW[3:]); Q = [float(q) for q in os.environ.get('POSE', '96 396 -112 -.16 .36 .92 .8 -.6 .0').split()]; at = V(*Q[:3])/40; B_ = un(V(*Q[3:6])); N_ = V(*Q[6:9]); N_ = un(N_-B_*(N_@B_)); h = Hand(stand(B_, -.76*B_+.65*N_), at); small = int(os.environ.get('SMALL', 1))
         if WHAT == 'bones': h.bones()
         else: h.armor()
-        h.grip(); L = h.blade(n); o = V(0, 9, 0); [lamp(tuple(V(*p)+o), tuple(o), e, z, c) for p, e, z, c in (((-7, -11, 9), 2300, 3, (1, .95, .88)), ((9, -8, 5), 1000, 3, (.72, .82, 1)), ((-5, -10, -4), 300, 3, (1, .7, .5)), ((-9, 5, 8), 1100, 5, (.9, .92, 1)))]
-        FOV = 78.; W_, H_ = 1708, 960; eyes(OUT, W_, H_, FOV); k = W_/2/math.tan(math.radians(FOV/2)); px = lambda p: [float(W_/2+p[0]/p[1]*k)/W_, float(H_/2-p[2]/p[1]*k)/H_]; g = lambda P: [px(q) for q in h.X(P)]
+        h.grip(); L = h.blade(n); o = V(0, 9, 0); [lamp(tuple(V(*p)+o), tuple(o), e*float(os.environ.get('LIGHT', 1)), z, c) for p, e, z, c in (((-7, -11, 9), 1500, 3, (1, .95, .88)), ((9, -8, 5), 1000, 3, (.72, .82, 1)), ((-5, -10, -4), 300, 3, (1, .7, .5)), ((-9, 5, 8), 1100, 5, (.9, .92, 1)))]
+        FOV = 78.; W_, H_ = 1708//small, 960//small; eyes(OUT, W_, H_, FOV, 30//small); k = W_/2/math.tan(math.radians(FOV/2)); px = lambda p: [float(W_/2+p[0]/p[1]*k)/W_, float(H_/2-p[2]/p[1]*k)/H_]; g = lambda P: [px(q) for q in h.X(P)]
         json.dump(dict(cracks=[g(c) for c in L['cracks']], edge=[g(e) for e in L['edge']], fuller=g(L['fuller']), **{'break': g(L['break'])}), open(OUT[:-3]+'json', 'w'))
     else:
         E = dict(left=(-14, 0, 62), right=(-14, 0, -78), front=(-12, 0, 168), three=(-16, 0, 205))[VIEW]; h = Hand(np.array(mathutils.Euler([math.radians(q) for q in E]).to_matrix()))
