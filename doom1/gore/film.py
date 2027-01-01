@@ -59,11 +59,11 @@ def tic(p, n=1, stop=False, shake=0., bob=(0, 0), ease=.45):
         g = gun(p); im.paste(g, (int(bob[0]*(i % 2*2-1)), int(bob[1]*(i % 2))), g); im.paste(hud, (0, 0), hudm); d = ImageDraw.Draw(im); w = d.textlength(label, font=F); d.text((640-w/2, 40), label, (255, 214, 120), font=F, stroke_width=3, stroke_fill=(0, 0, 0)); frames.append((im, p))
 def say(n, v=1., rate=1.): snd.append((len(frames), n, v, rate))
 def slash(way, hit=None):
-    pre = [('L2', 5)] if way == 'L' else [('R1', 5)]; sg = 1 if way == 'L' else -1; to(8*sg, 0, -.4*sg)          # (the view goes a little the other way first)
-    for p, n in pre: tic(p, n)
+    sg = 1 if way == 'L' else -1; to(8*sg, 0, -.4*sg)          # (the view goes a little the other way first)
+    for p, n in ([('L2', 5)] if way == 'L' else [('T1', 3), ('T2', 4)]): tic(p, n)
     say('cut1' if way == 'L' else 'cut2', .8, .82 if way == 'L' else .88); to(-30*sg, 5, 1.5*sg); tic(way+'3', 1, ease=.6); tic(way+'4', 1, ease=.6)
     if hit: hit(); tic(way+'4', 1); tic(way+'4', 3, stop=True, shake=3)
-    tic(way+'5', 2, ease=.6); to(); tic(way+'6', 9, ease=.22)
+    tic(way+'5', 2, ease=.6); to(); tic(way+'6', 7 if way == 'L' else 5, ease=.22)
 def hurt():
     q = imps[0]; q.st, q.t = 'pain', 0; q.px = -14; say('DSCLAW', .9, .9); say('DSPOPAIN', .6); k, y = q.at(); blood.burst(26, q.x, y-30*k*1.2, -7, -6, 5, 4)
 def cut():
@@ -85,4 +85,4 @@ for im, _ in frames: p.stdin.write(im.tobytes())
 for im, _ in frames[first:last]:
     im = im.copy(); ImageDraw.Draw(im).text((24, 24), 'Quarter speed', (200, 200, 205), font=F, stroke_width=3, stroke_fill=(0, 0, 0)); b = im.tobytes(); [p.stdin.write(b) for _ in range(slow)]
 p.stdin.close(); p.wait(); print(n0, n0/T, 'tics, s')
-idx = [i for i in range(n0-100, n0-36) if frames[i][1] != frames[i-1][1] or i % 3 == 0][:36]; C = 6; o = Image.new('RGB', (C*400, (len(idx)+C-1)//C*225)); [o.paste(frames[i][0].resize((400, 225)), (j % C*400, j//C*225)) for j, i in enumerate(idx)]; o.save('/tmp/mk/a.png')
+idx = [i for i in range(44, 150) if frames[i][1] != frames[i-1][1] or i % 3 == 0][:48]; C = 6; o = Image.new('RGB', (C*400, (len(idx)+C-1)//C*225)); [o.paste(frames[i][0].resize((400, 225)), (j % C*400, j//C*225)) for j, i in enumerate(idx)]; o.save('/tmp/mk/a.png')

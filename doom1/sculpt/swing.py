@@ -5,10 +5,12 @@ import sys, math, numpy as np; sys.path.insert(0, '/home/claude/uz/sculpt'); A_ 
 K = V(200, 130, -360)          # the elbow
 POSE = dict(
     rest=((45, 400, -165), (.30, .10, .95), (-.5, .85, 0)),
+    # (no edge given: the hand sits on the arm the way a hand does, and the edge goes where the knuckles go. From his films with the ruler: the blade is never
+    # in one line with the forearm; the way back begins with the forearm rolled over, back of the hand up, and the blade trails behind the hand all the way)
     L1=((115, 390, -125), (.60, .0, .80), (-.4, .9, -.3)), L2=((185, 375, -75), (.80, -.12, .58), (-.4, .9, -.3)),
-    L3=((95, 385, -90), (.72, .58, .38), (-.6, .8, -.15)), L4=((-5, 395, -110), (.05, .88, .47), (-1, .1, -.35)), L5=((-105, 385, -115), (-.70, .58, .42), (-.7, -.6, -.45)), L6=((-150, 370, -125), (-.84, .25, .48), (-.45, -.5, -.7)),
-    R1=((-155, 370, -140), (-.90, .08, .42), (.3, .8, .5)),
-    R3=((-60, 390, -130), (-.80, .55, .24), (.5, .7, .5)), R4=((55, 395, -115), (-.22, .87, .44), (.75, -.1, .65)), R5=((140, 380, -100), (.42, .68, .60), (.6, -.6, .5)), R6=((165, 372, -100), (.68, .16, .72), (.1, .9, -.3)),
+    L3=((95, 385, -90), (.68, .50, .54), (-.6, .8, -.15)), L4=((-5, 395, -110), (.06, .72, .69), None, (290, 200, -300)), L5=((-105, 385, -115), (-.35, .46, .82), None, (290, 200, -300)), L6=((-150, 375, -130), (-.16, .22, .96), None, (260, 190, -330)),
+    T1=((-165, 368, -95), (-.50, .74, .45), None, (150, 230, -330)), T2=((-140, 378, -98), (-.95, .27, .12), None, (110, 240, -350)),
+    R3=((-55, 390, -106), (-.93, .33, .14), None, (130, 250, -360)), R4=((55, 395, -112), (-.90, .36, .24), None, (190, 250, -365)), R5=((150, 385, -122), (-.82, .42, .38), None, (275, 250, -370)), R6=((215, 372, -128), (-.66, .50, .56), None, (335, 240, -370)),
     O1=((62, 372, -100), (.12, -.08, .98), (-.3, 1, .1), (130, 250, -330)), O2=((85, 345, 5), (.10, -.34, .93), (0, .93, .34), (185, 265, -240), 1), O4=((105, 330, 50), (.10, -.52, .85), (0, .85, .52), (205, 255, -195), 1), O3=((0, 325, 55), (0, -.55, .83), (0, .83, .55), (8, 235, -190), 1),
     S1=((0, 385, 10), (0, .22, .97), (0, .97, -.22), (0, 230, -230), 1), S2=((0, 395, -95), (0, .66, .75), (0, .75, -.66), (0, 210, -275), 1), S3=((0, 390, -165), (0, .84, .54), (0, .54, -.84), (0, 195, -310), 1), S4=((0, 380, -205), (0, .92, .39), (0, .39, -.92), (0, 190, -335), 1),
     U1=((25, 405, -180), (.12, .62, .78), (-.3, .7, -.6)),
@@ -22,7 +24,7 @@ def bend(f):          # from how it was built to f (in the hand's own directions
     if n < 1e-6: return R, b, 0
     ax /= n; k = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]]); t = abs(x); return (np.eye(3)+math.sin(t)*k+(1-math.cos(t))*(k@k))@R, b, math.degrees(x)
 def place(nm):
-    P, B, E = POSE[nm][:3]; el = V(*POSE[nm][3]) if len(POSE[nm]) > 3 else K; B = un(V(*B)); E = V(*E); N = un(-(E-B*(E@B))); T = np.stack([N, B, np.cross(N, B)], 1)@base.T; F = T.T@un(el-V(*P)-T@WRIST)
+    P, B, E = POSE[nm][:3]; free = E is None; el = V(*POSE[nm][3]) if len(POSE[nm]) > 3 else K; B = un(V(*B)); E = -un(el-V(*P)) if free else V(*E); N = un(-(E-B*(E@B))); T = np.stack([N, B, np.cross(N, B)], 1)@base.T; F = T.T@un(el-V(*P)-T@WRIST)
     return (V(*P)/40, T)+((np.eye(3), 128., 0.) if nm == 'rest' else bend(F))
 def four(R, t): m = np.eye(4); m[:3, :3] = R; m[:3, 3] = t; return mathutils.Matrix(m.tolist())
 if __name__ == '__main__':
@@ -35,6 +37,6 @@ if __name__ == '__main__':
     for nm in names:
         t, T, R, b, x = place(nm); print(nm, round(b), round(x), flush=True)
         for ob in obs: ob.matrix_world = four(T@R, t+T@(w-R@w)) if isarm(ob) else four(T@Z_@(FAT if ob.name[:5] in ('blade', 'broke') else np.eye(3)), t) if len(POSE[nm]) > 4 and ob.name[:5] in ('blade', 'broke', 'guard') else four(T, t)
-        for la in LA: la.data.energy = la['e']*(.5 if POSE[nm][0][0] < -50 else 1.)
+        for la in LA: la.data.energy = la['e']*(.6 if POSE[nm][0][0] < -50 else .8 if nm[0] in 'R' else 1.)
         if first: eyes(f'{OUT}/{nm}.png', W_, W_*9//16, 78., S_); first = False; bpy.context.scene.render.use_persistent_data = True
         else: bpy.context.scene.render.filepath = f'{OUT}/{nm}.png'; bpy.ops.render.render(write_still=True)
