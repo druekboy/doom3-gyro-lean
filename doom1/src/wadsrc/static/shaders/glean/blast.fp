@@ -37,7 +37,7 @@ vec3 middle(vec2 at, vec2 by)
 }
 // how many units one pixel is, there where we are looking. What is smaller than that isn't drawn: a thousand dots that come and go with every step
 float grain = 0.0;
-bool tiny(float r, float which) { return r < grain * (0.55 + 1.1 * which); }
+bool tiny(float r, float which) { return r < grain * (0.35 + 0.8 * which); }
 // (soft hills: what is pulled comes off in tongues, not in crumbs)
 float hills(vec2 g, float many)
 {
@@ -306,7 +306,7 @@ float flung(vec3 p, bool low, bool top, bool thing, out float tint)
 	// where it is thick it is darker, and it catches the light
 	wet = thick > need + 0.20 ? 0.74 : thick > need + 0.10 ? 0.88 : 1.0;
 	if (best > 2.0 && grain < 1.3 && hash(floor(vec2(yaw, up) * 90.0)) > 0.90 && fract(thick * 23.0) < 0.16) wet = mix(1.75, 1.0, smoothstep(0.6, 1.3, grain));
-	if (best <= 0.0 && hash(floor(p.xy) * vec2(1.0, 1.7) + floor(p.z) * 5.3) < 0.30 * (1.0 - smoothstep(0.5, 1.1, grain)) * exp(max(best, -9.0) / 2.2)) best = 1.0;
+	if (best <= 0.0 && hash(floor(p.xy) * vec2(1.0, 1.7) + floor(p.z) * 5.3) < 0.30 * (1.0 - smoothstep(0.8, 1.8, grain)) * exp(max(best, -9.0) / 2.2)) best = 1.0;
 	return best;
 }
 
@@ -375,7 +375,7 @@ void main()
 			{
 				vec3 v = p - HOLE;
 				float yaw = atan(v.x, -v.y), up = atan(v.z, length(v.xy)), lap = (yaw / 6.2831853 + 0.5) * 72.0;
-				left = home * (1.0 + 0.10 * sin(yaw * 5.0 + 1.0)) + 84.0 * pow(hills(vec2(lap, low ? 0.0 : up * 9.0), 72.0), 2.2) + 12.0 * hills(vec2(lap * 3.0, low ? 9.0 : up * 27.0 + 40.0), 216.0) - length(v);
+				left = home * (1.0 + 0.10 * sin(yaw * 5.0 + 1.0)) + 80.0 * pow(hills(vec2(lap * 2.0, low ? 0.0 : up * 18.0), 144.0), 2.2) + 18.0 * hash(vec2(floor(yaw * 90.0), low ? 0.0 : floor(up * 50.0))) - length(v);
 				if (left < 0.0) { FragColor = plain; return; }
 				// (and then something has fallen out of it: that isn't painted)
 				if (home < 125.0 && !low && length(v.xy) < 31.0) { FragColor = plain; return; }
@@ -388,13 +388,21 @@ void main()
 				return;
 			}
 			if (tint > 0.0) { FragColor = vec4(hue(floor(tint * 97.0)) * (near_ < 1.0 ? 0.80 : 1.0), plain.a); return; }
-			if (near_ < 1.0 && grain < 1.2 && hash(p.xy + p.z * 3.0) > 0.86)
+			if (near_ < 1.0 && grain < 1.8 && hash(p.xy + p.z * 3.0) > 0.76)
 			{
-				FragColor = vec4(mix(vec3(0.42, 0.20, 0.82), hue(floor(p.x * 0.13 + p.y * 0.17 + p.z * 0.11 + tick * 0.03)), 0.14), plain.a);
+				FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(p.x * 0.13 + p.y * 0.17 + p.z * 0.11 + tick * 0.03)), 0.26) + 0.04, plain.a);
 				return;
 			}
-			// (its edge shines while it is being pulled, all of it in one color. When it has come to rest it is only an edge)
-			if (left < 7.0 && home > 118.5) { FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), vec3(0.86, 0.74, 1.0), (left < 3.0 ? 0.9 : 0.35) * smoothstep(118.0, 170.0, home)), plain.a); return; }
+			// its edge: bits of color, each of them in its own time (all at once, and the whole room blinks), and fewer of them where they are small.
+			// Most of it is only lighter paint
+			if (left < 7.0)
+			{
+				vec3 bit_ = floor(p / 2.0);
+				float who = hash(bit_.xy + bit_.z * 3.7), many = (home > 118.5 ? 0.62 : 0.42) * (1.0 - 0.7 * smoothstep(0.9, 2.6, grain));
+				vec3 tone = who < many ? hue(floor(length(p - HOLE) * 0.05 + who * 40.0 - tick * (home > 118.5 ? 0.25 : 0.10))) : vec3(0.50, 0.27, 0.95);
+				FragColor = vec4(mix(tone, vec3(1.0), left < 3.0 ? 0.40 : 0.0), plain.a);
+				return;
+			}
 			if (!low) coat = 1.0;
 		}
 		float away = length(vec3(mid, max(0.0, abs((q.z + 0.5) * cube - 28.0) - 34.0) * 0.8));
@@ -445,7 +453,7 @@ void main()
 			{
 				float at_ = floor(p.x) * 0.13 + floor(p.y) * 0.17 + floor(p.z) * 0.11;
 				if (tint > 0.0) { FragColor = vec4(hue(floor(tint * 97.0)) * (near_ < 1.0 ? 0.80 : 1.0), plain.a); return; }
-				if (near_ < 1.0 && grain < 1.2 && wall > 24.0 && hash(floor(p.xy) + floor(p.z) * 3.0) > 0.74)
+				if (near_ < 1.0 && grain < 1.8 && wall > 24.0 && hash(floor(p.xy) + floor(p.z) * 3.0) > 0.74)
 				{
 					FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(at_ + tick * 0.03)), 0.26) + (hash(floor(p.yx) + 9.0) > 0.86 ? 0.35 : 0.04), plain.a);
 					return;
@@ -465,17 +473,17 @@ void main()
 		{
 			// sparks that have jumped over, and its light on what is still Doom's
 			float spark = hash(q.xy * 1.7 + q.z * 3.0 + beat * 0.37);
-			vec3 tone = hue(floor(way * 2.0 + tick * 0.1));
+			vec3 tone = hue(floor(way * 2.0) + floor(tick / 7.0) + q.z);
 			float glow = exp(in_ / (24.0 + radius * 0.12));
-			if (in_ > -band * 5.0 && spark > 0.990 - 0.02 * glow) FragColor = vec4(tone, plain.a);
+			if (in_ > -band * 5.0 && spark > 0.974 - 0.038 * glow) FragColor = vec4(spark > 0.989 ? vec3(1.0) : tone, plain.a);
 			else FragColor = vec4(plain.rgb * (1.0 + tone * glow * 0.9) + tone * glow * 0.07, plain.a);
 			return;
 		}
 		if (in_ < band)
 		{
-			vec3 tone = hue(floor(way * 2.0 + tick * 0.1 + 1.0));
+			vec3 tone = hue(q.x + q.y + q.z + floor(tick / 5.0));
 			float hot = hash(q.xy + q.z * 5.0 + beat);
-			FragColor = vec4(in_ < band * 0.30 && hot > 0.72 ? vec3(1.0) : mix(tone, vec3(1.0), hot > 0.8 ? 0.3 : 0.0), plain.a);
+			FragColor = vec4(in_ < band * 0.40 && hot > 0.5 ? vec3(1.0) : mix(tone, vec3(1.0), hot > 0.8 ? 0.5 : 0.0), plain.a);
 			return;
 		}
 	}
@@ -487,32 +495,38 @@ void main()
 		return;
 	}
 	vec2 one = cell / res;
-	float alive = lives(texture(InputTexture, away_ > 0.5 ? uv2 : uv).a);
+	float alive = lives(texture(InputTexture, away_ > 0.5 ? uv2 : uv).a), own = light(c), lo = own, hi = own;
+	vec4 right = texture(InputTexture, uv + vec2(one.x, 0.0)), up_ = texture(InputTexture, uv + vec2(0.0, one.y));
+	// only what is far away AND crammed with little things (a heap of machines) is made calm. A wall keeps all of its life
+	if (away_ + mean > 0.0) for (int k = 0; k < 8; k++)
+	{
+		float a = float(k) * 0.7853982, x = light(texture(InputTexture, uv + vec2(cos(a), sin(a)) * one * (k % 2 == 0 ? 1.5 : 3.5)).rgb);
+		lo = min(lo, x);
+		hi = max(hi, x);
+	}
+	float busy = smoothstep(0.11, 0.28, hi - lo), calm = away_ * busy;
 	if (alive > 0.5) c = texture(InputTexture, away_ > 0.5 ? uv2 : uv).rgb;
 	else
 	{
-		c = mix(c, middle(uv, one * 0.3), mean);
+		c = mix(c, middle(uv, one * 0.3), mean * busy);
 		if (away_ > 0.0) c = mix(c, middle(uv2, small * 0.55 / res), away_);
 	}
-	vec4 right = texture(InputTexture, uv + vec2(one.x, 0.0)), up_ = texture(InputTexture, uv + vec2(0.0, one.y));
-	float l = light(c), own = light(texture(InputTexture, uv).rgb), soft = l * 0.4, r = light(right.rgb), d = light(up_.rgb);
-	// (what is small and busy becomes one surface: of a wall you see the wall, not every scratch)
-	for (float k = -1.0; k <= 1.0; k += 2.0) soft += 0.15 * (light(texture(InputTexture, uv + vec2(one.x * 1.6 * k, one.y * 0.8)).rgb) + light(texture(InputTexture, uv + vec2(-one.x * 0.8, one.y * 1.6 * k)).rgb));
-	// (far away: what is light and what is dark, of a whole piece at a time)
-	if (away_ > 0.0) soft = mix(soft, 0.35 * l + 0.35 * light(middle(uv2, small * 1.3 / res)) + 0.30 * light(middle(uv2, small * 2.4 / res)), away_);
-	float lifted = mix(pow(clamp(soft * 1.35, 0.0, 1.0), 0.6), 0.36, 0.28 * away_);
+	float l = light(c), r = light(right.rgb), d = light(up_.rgb), soft = l;
+	// (there: what is light and what is dark, of a whole piece at a time)
+	if (calm > 0.0) soft = mix(l, 0.35 * l + 0.35 * light(middle(uv2, small * 1.3 / res)) + 0.30 * light(middle(uv2, small * 2.4 / res)), calm);
+	float lifted = mix(pow(clamp(soft * 1.35, 0.0, 1.0), 0.6), 0.36, 0.28 * calm);
 	// four by four, the way few colours were stretched
 	vec2 q = mod(at, 4.0);
 	float bayer = mod(q.x * 2.0 + q.y * 3.0 + floor(q.x * 0.5) * 5.0 + floor(q.y * 0.5) * 7.0, 16.0) / 16.0 - 0.47;
-	float s = clamp(floor(lifted * 6.0 + bayer * 0.45 * (1.0 - 0.8 * away_) + 0.5) / 6.0, 0.0, 1.0);
+	float s = clamp(floor(lifted * 6.0 + bayer * 0.8 * (1.0 - 0.8 * calm) + 0.5) / 6.0, 0.0, 1.0);
 	if (coat > 0.0) s = 0.47 + (s - 0.5) * 0.12;			// wet: its own colour, whatever is under it
 	vec3 night = s < 0.17 ? mix(vec3(0.05, 0.03, 0.16), vec3(0.11, 0.05, 0.31), s * 6.0)
 		: s < 0.5 ? mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0)
 		: s < 0.8 ? mix(vec3(0.31, 0.12, 0.62), vec3(0.16, 0.46, 0.86), (s - 0.5) * 3.33)
 		: mix(vec3(0.16, 0.46, 0.86), vec3(0.62, 0.95, 1.0), (s - 0.8) * 5.0);
-	float line = smoothstep(0.10, 0.30, max(abs(own - r), abs(own - d)));
-	line *= max(1.0 - 0.9 * max(away_, mean * 0.5), max(lives(right.a), lives(up_.a)));
-	night += hue(at.y / 40.0 + time * 2.0) * line * (0.12 + 0.03 * power);
+	float line = smoothstep(0.05, 0.16, max(abs(own - r), abs(own - d)));
+	line *= max(1.0 - 0.9 * max(max(calm, 0.45 * away_), mean * busy * 0.5), max(lives(right.a), lives(up_.a)));
+	night += hue(at.y / 40.0 + time * 2.0) * line * (0.14 + 0.04 * power);
 	// what stays
 	float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
 	float pure = smoothstep(0.62, 0.8, (most - least) / max(most, 0.01)) * smoothstep(0.55, 0.72, most);

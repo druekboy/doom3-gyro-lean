@@ -559,8 +559,9 @@ static void WatchGun(AActor* mo)
 static void FirstLevel(int which, const char* map);
 CCMD(glean_first_level)
 {
-	// 1 = as nobody knows it, 2 = the second time, with Draco, 7 = the end of that, right before the hole
-	FirstLevel(argv.argc() > 1 ? std::clamp(atoi(argv[1]), 1, 9) : 1, "E1M1");
+	// 1 = as nobody knows it, 6 = after the warehouse, 8 = in the warehouse: the second fight, right before she comes
+	const int which = argv.argc() > 1 ? std::clamp(atoi(argv[1]), 1, 9) : 1;
+	FirstLevel(which, which == 8 ? "GLWH" : "E1M1");
 }
 
 // the room editor (gyrolean_build.zs): the warehouse, and nobody in it

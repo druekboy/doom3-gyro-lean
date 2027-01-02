@@ -307,6 +307,14 @@ extend class DoomPlayer
 		}
 	}
 
+	// whoever comes here from the menu: the sword, and nothing to shoot with
+	void AfterArms()
+	{
+		hopOwnSword = true;
+		if (!FindInventory("Fist")) GiveInventory("Fist", 1);
+		for (let it = Inv; it; it = it.Inv) if (it is "Ammo") it.Amount = 0;
+	}
+
 	// how the level begins when you come out of it
 	void AfterStart()
 	{

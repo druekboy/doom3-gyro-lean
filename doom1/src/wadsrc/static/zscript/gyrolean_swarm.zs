@@ -101,6 +101,38 @@ extend class DoomPlayer
 		A_StartSound("glean/starlight", CHAN_AUTO, CHANF_UI, 0.7, ATTN_NONE, 0.6);
 	}
 
+	// ---- From the menu: right into the second fight, a few seconds before she comes
+	bool hopSkipTo;
+	const SKIP_AHEAD = 210;
+	void SecondFight()
+	{
+		Remember(1, 0, false);			// you have died in here once
+		Arms();
+		HallStart();
+		hopSkipTo = true;
+	}
+	private void SecondFightNow()
+	{
+		hopSkipTo = false;
+		SetOrigin((2560, 0, floorz), false);
+		SetZ(floorz);
+		ClearInterpolation();
+		angle = VectorAngle(GleanHall.GAP_X - pos.x, GleanHall.GAP_Y - pos.y);
+		hopStepAt = pos;
+		hopPlaying = false;
+		hopBeat = 7;
+		hopBeatWait = 0;
+		hopFightNext = 1;
+		HallFight();
+		for (int i = 0; i < 5; i++) HallCrawl(i % 2 ? "DoomImp" : "Zombieman", i < 3);
+		// he has taken everything already
+		hopStrip = STRIP_LONG + 3;
+		for (let it = Inv; it; it = it.Inv) if (it is "Ammo" && !(it is "GleanCoinShot")) it.Amount = 0;
+		player.PendingWeapon = Weapon(FindInventory("Fist"));
+		hopFight = SAVE_LATEST - SKIP_AHEAD;
+		hopFightNext = hopFight + 50;
+	}
+
 	// each blow goes through the whole hall. The first: they look round. The second throws them back. The third is the end of all who are near
 	void HelpBlow(int n)
 	{
@@ -175,7 +207,6 @@ extend class DoomPlayer
 		}
 	}
 
-	// the first time you are to see all of it: until he is there they can hurt you, but they can't have you. He can
 	int SwarmHurt(Actor source, int damage)
 	{
 		if (damage >= TELEFRAG_DAMAGE) return damage;
@@ -187,7 +218,8 @@ extend class DoomPlayer
 			if (damage >= health - SAVE_AT) HelpStart();
 			if (hopHall.heave > 0) return min(damage, max(0, health - 7));
 		}
-		if (!hopDoomed) return hopScene == SCENE_Draco ? 0 : hopTries > 1 ? damage : min(damage, max(0, (health - 12 + 1) / 2));
+		// (whoever dies before the last one has come out hasn't seen him, then)
+		if (!hopDoomed) return hopScene == SCENE_Draco ? 0 : damage;
 		if (source && source == hopBig || hopScene == SCENE_Draco) return max(damage, health + 20);
 		return damage * 2;
 	}

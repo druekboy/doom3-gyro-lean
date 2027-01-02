@@ -132,6 +132,13 @@ extend class DoomPlayer
 			return;
 		}
 		if (hopScene == SCENE_Still) { StillButtons(); return; }
+		if (hopScene == SCENE_Hall && hopSceneTic < HALL_WAKE)
+		{
+			// (you lie there. You can look about, and that is all until you are on your feet)
+			player.cmd.forwardmove = player.cmd.sidemove = 0;
+			player.cmd.buttons &= ~(BT_ATTACK | BT_USE | BT_ALTATTACK | BT_USER1 | BT_USER2 | BT_JUMP | BT_CROUCH);
+			vel.xy = (0, 0);
+		}
 		if (!Plain()) return;
 		if (InHall() && hopScene != SCENE_Draco) GameButtons();
 		if (hopScene == SCENE_Draco) CoinButtons();
@@ -194,6 +201,7 @@ extend class DoomPlayer
 	{
 		if (hopScene == SCENE_None) return;
 		if (hopReturn) HallAgain();
+		if (hopSkipTo && hopScene == SCENE_Again) SecondFightNow();
 		DeskThink();
 		GameThink();
 		hopSceneTic++;
@@ -919,6 +927,11 @@ class GleanTearHandler : StaticEventHandler
 				if (cv) cv.SetInt(0);
 				mo.BackStart();
 			}
+			else if (what == 8)
+			{
+				if (cv) cv.SetInt(0);
+				mo.SecondFight();
+			}
 			else mo.HallStart();
 			return;
 		}
@@ -931,7 +944,12 @@ class GleanTearHandler : StaticEventHandler
 		if (cv) cv.SetInt(0);			// only this once
 		if (!ok || which <= 0 || e.IsReopen) return;
 		if (which == 3 && wayX.Size() > 1) mo.RewindOut(self);
-		else if (which == 6) mo.AfterStart();
+		else if (which == 6)
+		{
+			// (from the menu: with what he would have brought along)
+			if (!mo.hopOwnSword) mo.AfterArms();
+			mo.AfterStart();
+		}
 		else if (which == 7) mo.LateStart();
 		else if (which >= 2) mo.SecondStart();
 		else mo.SceneSet(DoomPlayer.SCENE_Plain);

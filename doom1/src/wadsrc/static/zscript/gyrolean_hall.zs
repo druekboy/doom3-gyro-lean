@@ -1288,8 +1288,9 @@ extend class DoomPlayer
 		if (c) GleanCrawler.Begin(c, who);
 	}
 
-	const FIGHT_LONG = 1080;		// how long they come. It is meant to look as if you could win
-	const FIGHT_WAITS = 420;		// ... and how long you have for the rest of them
+	const FIGHT_GROWS = 1080;		// how fast there are more of them
+	const FIGHT_LONG = 760;			// how long they come. It is meant to look as if you could win (and most are to live long enough to see who comes after them)
+	const FIGHT_WAITS = 210;		// ... and how long you have for the rest of them
 	const AGAIN_AFTER = 120;			// when he is out: so long until the rest of them come, and now there is no end of them
 	const AGAIN_MOST = 26;
 	private void HallFight()
@@ -1314,7 +1315,7 @@ extend class DoomPlayer
 			int long_ = again ? 2300 : FIGHT_LONG;
 			if (f >= hopFightNext)
 			{
-				double k = clamp(f / double(long_), 0, 1);
+				double k = clamp(f / double(again ? long_ : FIGHT_GROWS), 0, 1);
 				static const class<Actor> who[] = { "Zombieman", "Zombieman", "DoomImp", "ShotgunGuy", "DoomImp", "Demon", "LostSoul", "Demon", "DoomImp", "ShotgunGuy", "Demon", "DoomImp" };
 				int from = int(k * 5);
 				// (the first ones are easy, there is always room to breathe, and nobody comes any more when it is about to be over)

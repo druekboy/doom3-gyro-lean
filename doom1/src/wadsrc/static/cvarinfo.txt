@@ -20,7 +20,7 @@ server float glean_sword_jab = 0.28;
 // Gyro Lean: whoever the sword hits lights up for a blink: 0 = no
 server float glean_impact = 1;
 // Gyro Lean: how lively the arcade is: how fast its colors run, how much flies about. 1 = as it was at first
-server float glean_arcade_life = 0.5;
+server float glean_arcade_life = 1;
 server float glean_arcade_far = 150;
 // Gyro Lean: running along walls (Options - Movement). Seconds, units a tic, and how much of a jump
 server bool glean_wallrun = true;

@@ -660,7 +660,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	// buttons
 	if (buttonMap.DownOrTapped(Button_Attack))     cmd->buttons |= BT_ATTACK;
 	if (buttonMap.DownOrTapped(Button_AltAttack))  cmd->buttons |= BT_ALTATTACK;
-	if (buttonMap.ButtonDown(Button_Use))        cmd->buttons |= BT_USE;
+	if (buttonMap.DownOrTapped(Button_Use))      cmd->buttons |= BT_USE;
 	if (buttonMap.ButtonDown(Button_Jump))       cmd->buttons |= BT_JUMP;
 	if (buttonMap.ButtonDown(Button_Crouch))     cmd->buttons |= BT_CROUCH;
 	if (buttonMap.ButtonDown(Button_Zoom))       cmd->buttons |= BT_ZOOM;
