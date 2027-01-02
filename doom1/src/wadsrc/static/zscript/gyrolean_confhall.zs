@@ -19,7 +19,8 @@ class RGHall play
 	const ROOF = 300;
 	const ROOMS = 6;
 	RGGame g;
-	int room, tic, goes, held, blown;		// goes: he is on his way into the next one
+	const THERE = 62;			// so long it takes until one can see it all
+	int room, tic, goes, held, blown, light;		// goes: he is on his way into the next one
 	double x, h, ox, oh, vh, deep, odeep;	// deep: how far he has come, in rooms
 	bool air, low, won;
 	int step, dir;
@@ -81,6 +82,7 @@ class RGHall play
 	}
 	void Tick()
 	{
+		if (light < THERE) { light++; Stand(); if (light == THERE) g.safe = 30; return; }
 		tic++;
 		ox = x; oh = h; odeep = deep;
 		if (g.warnTic > 0) g.warnTic = 0;
@@ -397,11 +399,23 @@ class RGHallPaint ui
 		if (a.blown && next) Room(c, g, a, a.room + 1, 1 - d, false, cx, cy);
 		Room(c, g, a, a.room, -d, a.blown > 6, cx, cy);
 		Things(c, g, a, f, d, cx, cy);
+		// at first there is only the frame, and then it gets light in there: in steps
+		int k = a.light;
+		if (k < 32) RGPaint.Dot_(c, FL, FT, FR - FL, FB - FT, 0xff000000);
+		else if (k < RGHall.THERE) c.Dim(0xff000000, k < 40 ? 0.84 : k < 48 ? 0.62 : k < 55 ? 0.38 : 0.16, FL, FT, FR - FL, FB - FT);
 		RGPaint.Dot_(c, 0, 0, 512, 52, 0xff000000);
 		// the frame: rock, as thick as the base lies under it
 		RGPaint.Tile(c, "RGROKA", 0, 52, 512, FT - 52, 0, 0); RGPaint.Tile(c, "RGROKA", 0, FB, 512, 480 - FB, 0, FB - 52);
 		RGPaint.Tile(c, "RGROKA", 0, FT, FL, FB - FT, 0, FT - 52); RGPaint.Tile(c, "RGROKA", FR, FT, 512 - FR, FB - FT, FR, FT - 52);
 		c.DrawLineFrame(0xff000000, FL - 2, FT - 2, FR - FL + 4, FB - FT + 4, 2);
+		if (k < 26)
+		{
+			// down the left, along the bottom, up the right, and back along the top
+			double q = clamp(k / 6., 0, 1); RGPaint.Dot_(c, 0, 52 + 428 * q, FL, 430, 0xff000000);
+			q = clamp((k - 6) / 7., 0, 1); RGPaint.Dot_(c, max(FL, 512 * q), FB, 512, 60, 0xff000000);
+			q = clamp((k - 13) / 6., 0, 1); if (q < 1) RGPaint.Dot_(c, FR, 52, 60, FB - 52 - (FB - 52) * q, 0xff000000);
+			q = clamp((k - 19) / 7., 0, 1); if (q < 1) RGPaint.Dot_(c, FL, 52, (FR - FL) * (1 - q), FT - 52, 0xff000000);
+		}
 		if (a.won && a.tic > 150) c.Dim(0xff000000, min(1, (a.tic - 150) / 30.), 0, 0, 512, 480);
 	}
 	// one room of it, from so far away on. Lines and bands, and every band a step
