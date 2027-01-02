@@ -715,3 +715,37 @@ $limit glean/rgthud 2
 $limit glean/rgcannon 3
 $limit glean/rgboom 3
 $limit glean/rgbig 2
+
+// CYBERTRON (cy/sounds.py)
+glean/cyboom "sounds/glean/cyboom.ogg"
+glean/cyborn "sounds/glean/cyborn.ogg"
+glean/cybounce "sounds/glean/cybounce.ogg"
+glean/cyclang "sounds/glean/cyclang.ogg"
+glean/cyclear "sounds/glean/cyclear.ogg"
+glean/cycrush "sounds/glean/cycrush.ogg"
+glean/cydie "sounds/glean/cydie.ogg"
+glean/cyfire "sounds/glean/cyfire.ogg"
+glean/cylife "sounds/glean/cylife.ogg"
+glean/cymarch1 "sounds/glean/cymarch1.ogg"
+glean/cymarch2 "sounds/glean/cymarch2.ogg"
+glean/cyover "sounds/glean/cyover.ogg"
+glean/cypop "sounds/glean/cypop.ogg"
+glean/cyprog "sounds/glean/cyprog.ogg"
+glean/cyroar "sounds/glean/cyroar.ogg"
+glean/cysave1 "sounds/glean/cysave1.ogg"
+glean/cysave2 "sounds/glean/cysave2.ogg"
+glean/cysave3 "sounds/glean/cysave3.ogg"
+glean/cysave4 "sounds/glean/cysave4.ogg"
+glean/cysave5 "sounds/glean/cysave5.ogg"
+glean/cyshell "sounds/glean/cyshell.ogg"
+glean/cyspark "sounds/glean/cyspark.ogg"
+glean/cystart "sounds/glean/cystart.ogg"
+glean/cystep "sounds/glean/cystep.ogg"
+glean/cytether "sounds/glean/cytether.ogg"
+glean/cytick "sounds/glean/cytick.ogg"
+glean/cywave "sounds/glean/cywave.ogg"
+$limit glean/cyfire 2
+$limit glean/cypop 4
+$limit glean/cytick 2
+$limit glean/cyboom 3
+$limit glean/cyclang 2

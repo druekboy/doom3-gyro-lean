@@ -1,0 +1,35 @@
+"""CYBERTRON: 2099: what spins, burns and lies about; and the name. art.py npy-dir static-dir"""
+import sys, glob, importlib.util; I, S = sys.argv[1:3]; sys.argv = ['x', S]; src = open('/home/claude/uz/rg/art.py').read(); exec(src.split('# ---- what flies')[0]); O = f'{S}/textures/glean/cy'; os.makedirs(O, exist_ok=True)
+def rot(x, y, t): return x*math.cos(t)+y*math.sin(t), -x*math.sin(t)+y*math.cos(t)
+# the ones that were photographed: four ways, the left one is the right one turned round
+for n, k in (('grunt', 'G'), ('hulk', 'H'), ('brain', 'B'), ('mom', 'M'), ('dad', 'D'), ('kid', 'K'), ('tank', 'T'), ('enf', 'E')):
+    F = {os.path.basename(f)[len(n):-4]: np.load(f) for f in glob.glob(f'{I}/{n}[SEN][0-3].npy')}; keys = sorted(F); al = np.concatenate([F[q] for q in keys], 1); w = F[keys[0]].shape[1]
+    g_ = al[..., :3].mean(2, keepdims=True); b_ = np.clip((g_+(al[..., :3]-g_)*1.18)*(1.22 if k in 'GTEB' else 1.10), 0, 255); q = Image.fromarray(np.clip(b_, 0, 255).astype('uint8')).quantize(44, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB'); q = np.dstack([np.asarray(q), al[..., 3].astype('uint8')])
+    for i, key in enumerate(keys): Image.fromarray(q[:, i*w:i*w+w]).save(f'{O}/CY{k}{key}.png', optimize=True)
+# rings in rings: they turn against each other
+for k in range(6):
+    a = out(46, 46); x, y = grid(46, 46); r = np.hypot(x, y); th = np.arctan2(y, x); t = k/6*2*math.pi
+    for i, (R0, c, c2) in enumerate(((21, 'ff3cc0', '8c0c60'), (15, '40e8ff', '0c6c90'), (9, 'ffe040', 'a06808'))): s = 1 if i % 2 else -1; m = np.abs(r-R0-1.3*np.sin(th*3+s*t)) < 1.9; put(a, m, hx(c)); put(a, m & (np.cos(th*3+s*t*2) < -.1), hx(c2))
+    put(a, r < 4+1.2*math.sin(t), hx('ffffff')); save(f'CYS{k}', a)
+for k in range(4):          # squares in squares
+    a = out(50, 50); x, y = grid(50, 50)
+    for i, (h, c) in enumerate(((20, 'ff9020'), (14.5, '30ff90'), (9, 'ff40ff'))): u, v = rot(x, y, (k/4*math.pi/2)*(1 if i % 2 == 0 else -1)+i*.3); d = np.maximum(np.abs(u), np.abs(v)); m = np.abs(d-h*.84) < 1.9; put(a, m, hx(c)); put(a, m & (u+v > h*.7), hx(c)*.5)
+    u, v = rot(x, y, k/4*math.pi/2); put(a, np.maximum(np.abs(u), np.abs(v)) < 3.6, np.array((255, 255, 255.))); save(f'CYQ{k}', a)
+for k in range(4):          # what the hunters throw
+    a = out(18, 18); x, y = grid(18, 18); u, v = rot(x, y, k*math.pi/8); r = np.hypot(x, y); m = ((np.abs(u) < 1.5) | (np.abs(v) < 1.5)) & (r < 8.4); put(a, m, hx(('ffe040', 'ff6020', 'ff40c0', '40e8ff')[k])); put(a, r < 3, np.array((255, 255, 255.))); save(f'CYX{k}', a)
+for k in range(3):          # and the tanks
+    a = out(22, 22); x, y = grid(22, 22); r = np.hypot(x, y); put(a, r < 10, hx(('ff8020', 'ffe040', 'ff40c0')[k])); put(a, r < 7.6, hx('200804')); put(a, r < 5.6, hx(('ffe040', 'ffffff', 'ffe040')[k])); save(f'CYO{k}', a)
+for s in range(3):          # mines: three kinds, and they come in the colour of the wall (so they are white)
+    for k in range(2):
+        a = out(34, 34); x, y = grid(34, 34); g = (.9, 1.05)[k]
+        d = [(np.abs(x)+np.abs(y))/15, np.maximum(np.abs(x)*.94+np.abs(y)*.50, np.abs(y)*1.0)/13.5, np.minimum(np.maximum(np.abs(x)/15, np.abs(y)/4.2), np.minimum(np.maximum(np.abs(y)/15, np.abs(x)/4.2), (np.abs(x)+np.abs(y))/11))][s]/g
+        put(a, d < 1, np.array((210, 210, 210.))); put(a, d < .74, np.array((70, 70, 78.))); put(a, d < .46, np.array((255, 255, 255.)) if k else np.array((170, 170, 176.))); save(f'CYP{s}{k}', a)
+a = out(40, 9); x, y = grid(40, 9); e = np.clip((20-np.abs(x))/5, 0, 1); put(a, np.abs(y) < 4*e, np.array((150, 150, 150.))); put(a, np.abs(y) < 2.7*e, np.array((235, 235, 235.))); save('CYBOLT', a)
+a = out(40, 9); put(a, (np.abs(y) < 1.4*e) & (np.abs(x) < 16), np.array((255, 255, 255.))); save('CYBOLTW', a)
+n = 96; x, y = grid(n, n); r = np.hypot(x, y)/(n/2); g = np.clip(1-r, 0, 1)**2.2*255; Image.fromarray(np.dstack([g, g, g]).astype('uint8')).convert('P', palette=Image.Palette.ADAPTIVE, colors=40).save(f'{O}/CYGLOW.png', optimize=True)
+a = out(33, 33); x, y = grid(33, 33); r = np.hypot(x, y); put(a, (np.abs(r-11) < 1.3) & (np.abs(np.abs(np.arctan2(y, x))*180/math.pi % 90-45) > 14), np.array((255, 255, 255.))); put(a, ((np.abs(x) < 1) & (np.abs(y) > 5) & (np.abs(y) < 16)) | ((np.abs(y) < 1) & (np.abs(x) > 5) & (np.abs(x) < 16)), np.array((255, 255, 255.))); put(a, r < 1.6, np.array((255, 255, 255.))); save('CYAIM', a)
+a = out(26, 24); x, y = grid(26, 24); put(a, np.hypot(x, (y+3)*1.05) < 9.5, hx('e8e0f0')); put(a, (np.abs(x) < 5.5) & (y > 2) & (y < 9.5), hx('e8e0f0')); put(a, (np.hypot(np.abs(x)-4, y+2) < 2.8) | ((np.abs(x) < 1) & (y > 1) & (y < 4)) | ((np.abs(x) % 3 < .9) & (np.abs(x) < 5) & (y > 6)), hx('1a0c24')); save('CYDEAD', a)
+sp = importlib.util.spec_from_file_location('c', '/home/claude/uz/wh/cabart.py'); CA = importlib.util.module_from_spec(sp); sp.loader.exec_module(CA)
+def name(n, lines, cols, w, h, **k): q = np.asarray(CA.logo(lines, CA.FONT['heavy'], cols, w, h, **k)).astype(float).copy(); q[..., 3] = np.where(q[..., 3] > 120, 255, 0); save(n, q)
+name('CYLOGO', [('CYBERTRON', 1)], ('40f0ff', 'e020c0', '', '0c0430'), 660, 120, slant=-.03); name('CYYEAR', [('2099', 1)], ('fff060', 'ff5010', '', '300408'), 250, 96, slant=-.03)
+print(sum(os.path.getsize(f'{O}/{f}') for f in os.listdir(O)), len(os.listdir(O)))

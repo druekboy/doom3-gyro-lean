@@ -1411,8 +1411,31 @@ static bool padUsed = false;
 static int PadUsed() { return padUsed; }
 DEFINE_ACTION_FUNCTION_NATIVE(_DoomPlayer, PadUsed, PadUsed) { PARAM_PROLOGUE; ACTION_RETURN_BOOL(padUsed); }
 
+// two hands, two things: one walks, one shoots (gyrolean_cybertron.zs). While that runs, the mouse, the right stick and the arrow
+// keys belong to it
+static struct { int live; double mx, my; unsigned arrows; } twin;
+static bool TwinEvent(const event_t* ev)
+{
+	static const int keys[4] = { 0xcb, 0xcd, 0xc8, 0xd0 };		// left, right, up, down
+	if (ev->type == EV_KeyUp) for (int i = 0; i < 4; i++) if (ev->data1 == keys[i]) twin.arrows &= ~(1 << i);
+	if (twin.live <= 0 || !Playing()) return false;
+	if (ev->type == EV_Mouse)
+	{
+		twin.mx += ev->x;
+		twin.my -= ev->y;
+		return true;
+	}
+	if (ev->type == EV_KeyDown || ev->type == EV_KeyUp) for (int i = 0; i < 4; i++) if (ev->data1 == keys[i])
+	{
+		if (ev->type == EV_KeyDown) twin.arrows |= 1 << i;
+		return ev->type == EV_KeyDown;
+	}
+	return false;
+}
+
 bool GyroLean_Event(event_t* ev)
 {
+	if (TwinEvent(ev)) return true;
 	if (!glean_enabled) return false;
 	if (ev->type == EV_KeyDown)
 	{
@@ -2233,9 +2256,48 @@ bool GyroLean_PadButtons(unsigned& buttons, float& up)
 
 // CONFRONT was painted in this frame (gyrolean_confront.zs)
 bool GyroLean_CanvasGame = false;
+const char* GyroLean_CanvasName = "GNCONFR";
 DEFINE_ACTION_FUNCTION(_DoomPlayer, CanvasGame)
 {
 	PARAM_PROLOGUE;
+	PARAM_INT(which);
 	GyroLean_CanvasGame = true;
+	GyroLean_CanvasName = which ? "GNCYBER" : "GNCONFR";
 	return 0;
 }
+
+// once a tic: the right stick (-1 to 1, down is more), how far the mouse has moved since, and which arrow keys are down
+DEFINE_ACTION_FUNCTION(_DoomPlayer, TwinHands)
+{
+	PARAM_PROLOGUE;
+	FPad pad = {};
+	const bool have = ReadPad(pad);
+	twin.live = 1;
+	const double mx = twin.mx, my = twin.my;
+	twin.mx = twin.my = 0;
+	if (numret > 0) ret[0].SetFloat(have ? pad.rx : 0);
+	if (numret > 1) ret[1].SetFloat(have ? -pad.ry : 0);
+	if (numret > 2) ret[2].SetFloat(mx);
+	if (numret > 3) ret[3].SetFloat(my);
+	if (numret > 4) ret[4].SetInt(twin.arrows);
+	return min(numret, 5);
+}
+// it is over
+DEFINE_ACTION_FUNCTION(_DoomPlayer, TwinOver)
+{
+	PARAM_PROLOGUE;
+	twin.live = 0;
+	twin.arrows = 0;
+	return 0;
+}
+// what the mouse has done since the last tic: for the crosshair, that is drawn more often than that
+DEFINE_ACTION_FUNCTION(_DoomPlayer, TwinPeek)
+{
+	PARAM_PROLOGUE;
+	if (numret > 0) ret[0].SetFloat(twin.mx);
+	if (numret > 1) ret[1].SetFloat(twin.my);
+	return min(numret, 2);
+}
+#ifndef _WIN32
+CCMD(glean_test_twin) { twin.mx += atof(argv[1]); twin.my += atof(argv[2]); twin.arrows = argv.argc() > 3 ? atoi(argv[3]) : 0; }
+#endif

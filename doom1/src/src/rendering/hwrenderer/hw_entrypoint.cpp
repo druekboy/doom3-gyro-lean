@@ -409,9 +409,10 @@ sector_t* RenderView(player_t* player)
 }
 
 // Gyro Lean: CONFRONT is painted on a canvas in the same frame that shows it, or everything you press would be seen one frame later
+extern const char* GyroLean_CanvasName;
 void GyroLean_FlushCanvas()
 {
-	FTextureID id = TexMan.CheckForTexture("GNCONFR", ETextureType::Any);
+	FTextureID id = TexMan.CheckForTexture(GyroLean_CanvasName, ETextureType::Any);
 	if (!id.isValid()) return;
 	auto tex = TexMan.GetGameTexture(id);
 	for (FCanvas* canvas : AllCanvases)

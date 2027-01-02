@@ -440,3 +440,4 @@ cameratexture GNROOM 672 480
 
 // CONFRONT (gyrolean_confront.zs)
 canvastexture GNCONFR 640 360
+canvastexture GNCYBER 292 240

@@ -32,3 +32,5 @@ server float glean_corner_push = 1.0;
 server float glean_wall_jump = 1.0;
 server float glean_wall_push = 1.0;
 server int glean_confront_hi = 20000;		// CONFRONT: the best so far
+server int glean_cyber_hi = 50000;		// CYBERTRON: the best so far
+server float glean_cyber_mouse = 1;		// how far the cross goes with the mouse

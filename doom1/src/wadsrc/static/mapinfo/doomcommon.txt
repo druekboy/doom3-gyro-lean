@@ -30,6 +30,15 @@ map GLCONF "CONFRONT"
 	eventhandlers = "GleanConfront"
 }
 
+map GLCYBER "CYBERTRON: 2099"
+{
+	levelnum = 996
+	cluster = 1
+	sky1 = "SKY1"
+	noautosavehint
+	eventhandlers = "GleanCybertron"
+}
+
 gameinfo
 {
 	addeventhandlers = "GleanXmasHandler", "GleanChainHandler", "GleanTearHandler", "GleanMoreHandler", "GleanBuilder", "GleanRange"
