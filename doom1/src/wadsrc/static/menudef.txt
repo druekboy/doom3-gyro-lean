@@ -564,7 +564,6 @@ OptionMenu "ZoomGame" protected
 	Command "Practice range: every weapon, and nothing can kill you", "map GLRANGE", 0, 1
 	Command "CONFRONT, the run and gun (being built)", "map GLCONF", 0, 1
 	Command "CYBERTRON: 2099, the twin-stick shooter (being built)", "map GLCYBER", 0, 1
-	Slider "CYBERTRON: mouse speed",	glean_cyber_mouse,	0.2, 3, 0.05, 2
 	StaticText " "
 	Option "$MISCMNU_ENABLEAUTOSAVES",		disableautosave,		Autosave
 	Option "$MISCMNU_RESTARTONDEATH",		cl_restartondeath,		OnOff

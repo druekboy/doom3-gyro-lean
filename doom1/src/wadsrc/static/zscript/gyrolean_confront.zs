@@ -1,6 +1,7 @@
 // CONFRONT. The run and gun that stands in one of Dracea's machines: Doom's Marine, seen from the side, in somebody else's game. Who
 // lives in there are the troopers; what has come through the crack with him are imps, demons and heads. Nobody counts bullets.
-// A screen of 640 by 360 dots, at which Doom's own pictures keep their size. The stage is in glean/confront.txt (rg/level.py).
+// The picture has 256 by 240 dots, and is as wide as the screens were then. The stage is measured finer: two of its own for one dot, so that
+// 512 by 480 of it can be seen. What is above and below the old 360 is only sky and rock. The stage is in glean/confront.txt (rg/level.py).
 
 class RGLedge play
 {
@@ -51,7 +52,7 @@ class RGFx play
 
 class RGGame play
 {
-	const WIDE = 640;
+	const WIDE = 512;
 	const HIGH = 360;
 	const RUN = 4.7;
 	const LEAP = -12.3;
@@ -102,6 +103,7 @@ class RGGame play
 	int clears, whiteTic, zone, zoneTic, from;
 	double whole, goal;
 	String tune;
+	RGHall hall;				// the base: there one looks into it
 
 	static RGGame Make()
 	{
@@ -145,6 +147,7 @@ class RGGame play
 	{
 		ledges.Clear(); waters.Clear(); decos.Clear(); plans.Clear(); shots.Clear(); orbs.Clear(); foes.Clear(); tags.Clear(); fx.Clear();
 		stops.Clear(); climbs.Clear(); zones.Clear(); starts.Clear(); walls.Clear(); gates.Clear();
+		hall = null;
 		segs = segGone = 0;
 		segFront = 0;
 		bossOn = bossDead = flees = false;
@@ -177,9 +180,10 @@ class RGGame play
 				let k = new("RGStop");
 				k.x = v[0]; k.kind = int(v[1]);
 				stops.Push(k);
+				if (k.kind != 3) k.x += 128;			// (the picture ends where it always did)
 				if (k.kind > 2) continue;
 				let a = new("RGWall");
-				a.x = k.x + 400; a.y = v[2]; a.kind = k.kind;
+				a.x = k.x + 272; a.y = v[2]; a.kind = k.kind;
 				walls.Push(a);
 			}
 			else if (t == "V") { let k = new("RGClimb"); k.x = v[0]; k.y = v[1]; climbs.Push(k); }
@@ -230,8 +234,8 @@ class RGGame play
 		}
 		return best;
 	}
-	clearscope double Gone() const { return camX - camY; }		// how far you are
-	clearscope bool Seen(double px, double py, double rim = 0) const { return px > camX - rim && px < camX + WIDE + rim && py > camY - rim && py < camY + HIGH + rim; }
+	clearscope double Gone() const { return hall ? hall.Far() : camX - camY; }		// how far you are
+	clearscope bool Seen(double px, double py, double rim = 0) const { return px > camX - rim && px < camX + WIDE + rim && py > camY - 60 - rim && py < camY + HIGH + 60 + rim; }
 
 	void Start(bool demo, int where = 0)
 	{
@@ -268,13 +272,15 @@ class RGGame play
 		shake = whiteTic = 0;
 		zone = toZone;
 		From_(starts[zone].x, starts[zone].y);
+		hall = zone == 1 ? RGHall.Make(self) : null;
 		vx = vy = 0;
 		dir = 1; aim = 0;
 		ball = prone = swims = ducks = ground = dead = false;
 		ledge = skip = -1;
 		// he stands there already
-		int l = Under(x, camY + 60, camY + HIGH);
-		if (l >= 0) { y = oy = ledges[l].y; ledge = l; ground = true; }
+		int l = hall ? -1 : Under(x, camY + 60, camY + HIGH);
+		if (hall) hall.Stand();
+		if (l >= 0) { y = oy = ledges[l].y; ledge = l; ground = true; air = 0; }
 		safe = 60;
 		unhurt = true;
 		bonus = 0;
@@ -300,7 +306,7 @@ class RGGame play
 		for (int i = 0; i < stops.Size(); i++) if (stops[i].x < at) stops[i].done = true;
 		for (int i = 0; i < gates.Size(); i++) if (gates[i].x < at) gates[i].open = true;
 	}
-	private void Fresh(bool first)
+	void Fresh(bool first)
 	{
 		dead = ball = prone = swims = ducks = ground = false;
 		vx = vy = 0;
@@ -375,6 +381,7 @@ class RGGame play
 
 	private void World()
 	{
+		if (hall) { hall.Tick(); zoneTic++; return; }
 		if (flees) { ix = 1; iy = 0; }
 		DoPlans();
 		if (dead) Dying(); else Him();
@@ -474,31 +481,22 @@ class RGGame play
 		if (ducks && clock % 7 == 0) { let b = Put(RGFx.FX_Drop, x + frandom[RG](-5, 5), 322, 0, -0.7, 9, 2, 0xffc8f0f8); }
 		if (fire && wait == 0 && !ducks) Shoot();
 		else if (fireNew && wait <= 2 && !ducks) Shoot();
-		if (y > camY + HIGH + 46) Die();
+		if (y > camY + HIGH + 86) Die();
 	}
 	private void Splash(double at)
 	{
 		Ring("glean/rgsplash", 0.5, frandom[RG](0.94, 1.06));
 		for (int i = 0; i < 9; i++) Put(RGFx.FX_Drop, at + frandom[RG](-12, 12), 320, frandom[RG](-2, 2), frandom[RG](-4.6, -1.5), 22, random[RG](2, 3), i % 3 ? 0xff4a9ab8 : 0xffc8f0f8);
 	}
-	// where the shot leaves the gun. The same numbers that draw him (RGPaint.Man)
+	// where the shot leaves the gun (rg/dots.py has measured it)
 	clearscope static double, double Muzzle(double px, double py, int d, int a, bool lies, bool rolls, bool wet)
 	{
 		if (rolls) return px + cos(a) * 14 * d, py - 24 + sin(a) * 14;
-		if (lies) return px + 39 * d, py - 7;
-		double t, mx, my;
-		[t, mx, my] = Pose(a);
-		double cx = cos(t) * 9 + sin(t) * 12, cy = sin(t) * 9 - cos(t) * 12;
-		return px + d * (cx + mx + cos(a) * 29 - sin(a) * 2), py - 23 + cy + my + sin(a) * 29 + cos(a) * 2;
-	}
-	// how far he leans, and where his arms go with it
-	clearscope static double, double, double Pose(int a)
-	{
-		if (a == -90) return -7, 2, -3;
-		if (a == -45) return -9, 3, -2;
-		if (a == 45) return 8, 1, 2;
-		if (a == 90) return 13, 3, 2;
-		return 0, 0, 0;
+		if (lies) return px + 31 * d, py - 7;
+		static const int mx[] = { 1, 20, 29, 21, 10 };
+		static const int my[] = { -61, -55, -36, -17, -12 };
+		int i = clamp(a / 45 + 2, 0, 4);
+		return px + mx[i] * d, py + my[i];
 	}
 	private void Shoot()
 	{
@@ -560,10 +558,10 @@ class RGGame play
 		Pop(x, y - 26);
 		for (int i = 0; i < 14; i++) Put(RGFx.FX_Bit, x, y - 26, frandom[RG](-4, 4), frandom[RG](-7, -1), 40, random[RG](2, 3), i % 3 ? 0xffb00c08 : 0xff6c0404);
 	}
-	private void Dying()
+	void Dying()
 	{
 		deadTic++;
-		if (!ground)
+		if (!ground && !hall)
 		{
 			vy = min(vy + FALLS, FASTEST);
 			double to = y + vy;
@@ -588,6 +586,7 @@ class RGGame play
 	// he falls in from above, where there is something to stand on
 	private void Back()
 	{
+		if (hall) { Fresh(false); orbs.Clear(); hall.Stand(); return; }
 		double at = clamp(x, camX + 60, camX + WIDE - 160), best = 1e9, found = camX + 120;
 		for (double a = camX + 50; a < camX + WIDE - 130; a += 14)
 		{
@@ -603,7 +602,7 @@ class RGGame play
 		Fresh(false);
 		orbs.Clear();
 		x = ox = found;
-		y = oy = camY - 10;
+		y = oy = camY - 60;
 		// (only the floor there is for sure: he drops past the boards above it)
 	}
 	void Best()
@@ -663,7 +662,7 @@ class RGGame play
 			if (k == 0x4f)						// O: stones, as long as you are near it
 			{
 				if (p.y < camY - 60 || p.y > camY + 300 || (clock + p.b) % p.a) continue;
-				let f = AddFoe(RGFoe.FOE_Rock, p.at, camY - 24, 4);
+				let f = AddFoe(RGFoe.FOE_Rock, p.at, camY - 84, 4);
 				f.step = random[RG](0, 1);
 				continue;
 			}
@@ -681,7 +680,7 @@ class RGGame play
 			if (f) { f.baseY = p.y; f.dir = -1; }
 		}
 	}
-	private RGFoe AddFoe(int kind, double px, double py, double hp)
+	RGFoe AddFoe(int kind, double px, double py, double hp)
 	{
 		let f = new("RGFoe");
 		f.kind = kind;
@@ -785,7 +784,7 @@ class RGGame play
 		}
 		return true;
 	}
-	private void Spark(double px, double py)
+	void Spark(double px, double py)
 	{
 		for (int i = 0; i < 3; i++) Put(RGFx.FX_Bit, px, py, frandom[RG](-3, 1), frandom[RG](-3, 1), 7, 2, 0xffffe090);
 	}
@@ -950,7 +949,7 @@ class RGGame play
 		tune = "";
 		Ring("glean/rgbig");
 	}
-	private void Scrap(double px, double py, int n)
+	void Scrap(double px, double py, int n)
 	{
 		for (int i = 0; i < n; i++) Put(RGFx.FX_Bit, px, py, frandom[RG](-5, 5), frandom[RG](-7.5, 1), 38, random[RG](2, 5), i % 3 == 0 ? 0xffc0c6d0 : i % 3 == 1 ? 0xff5a606c : 0xffffa030);
 	}
@@ -960,7 +959,7 @@ class RGGame play
 		for (int i = foes.Size() - 1; i >= 0; i--)
 		{
 			let f = foes[i];
-			if (f.dead || f.x < camX - 26 && f.vx <= 0 || f.x < camX - 70 || f.y > camY + HIGH + 90 || (f.x > camX + WIDE + 130 && f.kind != RGFoe.FOE_Gun && f.kind != RGFoe.FOE_Core)) { foes.Delete(i); continue; }
+			if (f.dead || f.x < camX - 26 && f.vx <= 0 || f.x < camX - 70 || f.y > camY + HIGH + 150 || (f.x > camX + WIDE + 130 && f.kind != RGFoe.FOE_Gun && f.kind != RGFoe.FOE_Core)) { foes.Delete(i); continue; }
 			f.ox = f.x; f.oy = f.y;
 			f.tic++;
 			if (f.flash > 0) f.flash--;
@@ -1038,7 +1037,7 @@ class RGGame play
 	{
 		f.step++;
 		if (f.who == 9) { Towers(f); return; }
-		bool far = f.x > camX + 500 - f.who * 30;
+		bool far = f.x > camX + 420 - f.who * 30;
 		if (far && f.phase == 0) { f.x -= 1.5; f.skip++; if (clock % 12 == 0 && Seen(f.x, f.y, 60)) Ring("glean/rgroll", 0.35); }
 		else if (f.phase == 0) { f.phase = 1; f.step = 0; }
 		if (f.phase == 1)
@@ -1051,14 +1050,14 @@ class RGGame play
 				if (o) { o.vx = (x - o.x) / 52.; o.vy = -7.6; o.falls = 0.29; }
 				Ring("glean/rgcannon", 0.7, 0.55);
 			}
-			if (t > 120 && f.x > camX + 330) { f.x -= 0.9; f.skip++; }
+			if (t > 120 && f.x > camX + 270) { f.x -= 0.9; f.skip++; }
 		}
 		if (f.shots > 0) f.shots--;
 	}
 	// twice as big. Low fire: lie down or jump. The cannon: nobody stays up there. And three that come down from above
 	private void Towers(RGFoe f)
 	{
-		double way = camX + (f.phase == 1 ? 500 : 448);
+		double way = camX + (f.phase == 1 ? 408 : 356);
 		if (f.step < 70 || f.step % 190 > 150) { double d = clamp(way - f.x, -1.6, 1.6); f.x += d; if (abs(d) > 0.3) { f.skip++; if (clock % 12 == 0) Ring("glean/rgroll", 0.5, 0.7); } else f.phase = !f.phase; }
 		if (f.shots > 0) f.shots--;
 		if (f.step < 70) return;
@@ -1140,7 +1139,7 @@ class RGGame play
 	RGOrb Orb_(double px, double py, double a, double fast, int look)
 	{
 		if (dead && deadTic > 20 || cleared) return null;
-		if (px < camX + 4 || py < camY - 70 || py > camY + HIGH + 4) return null;		// (nobody shoots who can't be seen)
+		if (px < camX + 4 || py < camY - 120 || py > camY + HIGH + 64) return null;		// (nobody shoots who can't be seen)
 		let o = new("RGOrb");
 		o.x = o.ox = px; o.y = o.oy = py;
 		o.vx = cos(a) * fast; o.vy = sin(a) * fast;
@@ -1222,7 +1221,7 @@ class RGGame play
 				if (t.x > camX + WIDE - 20) t.vx = -abs(t.vx);
 			}
 			else if (Under(t.x, t.y + 10, t.y + 42) < 0) t.rests = false;
-			if (t.x < camX - 8 || t.y > camY + HIGH + 30) { tags.Delete(i); continue; }
+			if (t.x < camX - 8 || t.y > camY + HIGH + 80) { tags.Delete(i); continue; }
 			double a, b, c, d;
 			[a, b, c, d] = Body();
 			if (dead || t.tic < 8 || t.x - 16 > c || t.x + 16 < a || t.y - 16 > d || t.y + 12 < b) continue;
@@ -1231,7 +1230,7 @@ class RGGame play
 			tags.Delete(i);
 		}
 	}
-	private void Take(int what)
+	void Take(int what)
 	{
 		static const int guns_[] = { GUN_Spread, GUN_Machine, GUN_Laser, GUN_Flame };
 		if (what < 4) gun = guns_[what];
@@ -1255,17 +1254,17 @@ class RGGame play
 		return f;
 	}
 	private void Pop(double px, double py) { Put(RGFx.FX_Pop, px, py, 0, 0, 9, 1, 0); }
-	private void Boom(double px, double py, double size, int late = 0)
+	void Boom(double px, double py, double size, int late = 0)
 	{
 		let f = Put(RGFx.FX_Boom, px, py, 0, 0, 15, size, 0);
 		if (f) { f.tic = -late; f.turn = random[RG](0, 3) * 90; }
 	}
 	// one after the other, all over it
-	private void Chain(double px, double py, double wide, int n, int gap, double size)
+	void Chain(double px, double py, double wide, int n, int gap, double size)
 	{
 		for (int i = 0; i < n; i++) Boom(px + (i ? frandom[RG](-wide, wide) : 0), py + (i ? frandom[RG](-wide, wide) : 0), size * (i ? frandom[RG](0.55, 1) : 1.1), i * gap);
 	}
-	private void Bits()
+	void Bits()
 	{
 		for (int i = fx.Size() - 1; i >= 0; i--)
 		{
@@ -1273,7 +1272,7 @@ class RGGame play
 			f.ox = f.x; f.oy = f.y;
 			f.tic++;
 			if (f.kind == RGFx.FX_Boom && f.tic == 1 && mode != ST_Clear) Ring("glean/rgpuff", 0.35 * min(1, f.size), frandom[RG](0.8, 1.2));
-			if (f.tic > f.life || f.x < camX - 80 || f.y > camY + HIGH + 60)
+			if (f.tic > f.life || f.x < camX - 80 || f.y > camY + HIGH + 110)
 			{
 				if (f.kind == RGFx.FX_Body) Pop(f.x, f.y);
 				fx.Delete(i);
@@ -1408,15 +1407,15 @@ class RGGame play
 		}
 		else if (kind == 3)
 		{
-			let f = AddFoe(RGFoe.FOE_Lord, camX + 480, camY - 120, 75);
+			let f = AddFoe(RGFoe.FOE_Lord, camX + 390, camY - 120, 75);
 			f.dir = -1;
 			f.phase = 1;
 		}
 		else
 		{
-			let f = AddFoe(RGFoe.FOE_Heart, camX + 420, camY + 142, 130);
+			let f = AddFoe(RGFoe.FOE_Heart, camX + 300, camY + 142, 130);
 			f.shut = true;
-			for (int i = 0; i < 2; i++) AddFoe(RGFoe.FOE_Sac, camX + 556 + i * 52, camY + 300, 10).tic = i * 50;
+			for (int i = 0; i < 2; i++) AddFoe(RGFoe.FOE_Sac, camX + 432 + i * 50, camY + 300, 10).tic = i * 50;
 		}
 		Theme();
 		Ring("glean/rghatch", 1, 0.5);
@@ -1524,14 +1523,14 @@ class RGGame play
 		{
 			bool any = false;
 			for (int i = 0; i < foes.Size(); i++) if (foes[i].kind == RGFoe.FOE_Sac && !foes[i].dead) any = true;
-			if (any) f.aim = 0; else if (++f.aim > 420) { f.aim = 0; AddFoe(RGFoe.FOE_Sac, camX + 580, camY + 300, 8); }
+			if (any) f.aim = 0; else if (++f.aim > 420) { f.aim = 0; AddFoe(RGFoe.FOE_Sac, camX + 456, camY + 300, 8); }
 		}
 	}
 	private void Crumbles()
 	{
 		endTic++;
 		let w = Mine();
-		double bx = w ? w.x : camX + 300;
+		double bx = w ? w.x : camX + 190;
 		int till = boss == 4 ? 140 : boss == 3 ? 78 : 96;
 		if (endTic < till)
 		{
@@ -1615,7 +1614,7 @@ class RGGame play
 	{
 		shake = shake > 0.3 ? shake * 0.86 : 0;
 		if (dead) return;
-		double last = flees ? goal - 560 : 1e9;
+		double last = flees ? goal - 440 : 1e9;
 		RGStop next;
 		for (int i = 0; i < stops.Size(); i++) if (!stops[i].done && stops[i].x < last) { last = stops[i].x; next = stops[i]; }
 		for (int i = 0; i < climbs.Size(); i++)
@@ -1631,7 +1630,7 @@ class RGGame play
 			}
 			last = min(last, c.x);
 		}
-		camX = min(last, max(camX, camX + clamp((x - 275 - camX) * 0.25, 0, 9)));
+		camX = min(last, max(camX, camX + clamp((x - 205 - camX) * 0.25, 0, 9)));
 		if (camX > last - 0.5) camX = max(camX, last);
 		if (next && !bossOn && !cleared && !Climbing() && camX >= next.x - 0.5 && (ground || next.kind != 3)) Meet(next.kind);
 	}
@@ -1639,6 +1638,7 @@ class RGGame play
 	// ---- it plays with itself
 	private void Bot()
 	{
+		if (hall) { hall.Bot(true); return; }
 		ix = 1; iy = 0;
 		fire = true;
 		fireNew = jumpNew = false;
@@ -1769,10 +1769,12 @@ class GleanConfront : EventHandler
 		game.rapid = e.Args[1] / 10;
 		bot = e.Args[2];
 	}
+	ui Shape2DTransform half;
 	override void RenderOverlay(RenderEvent e)
 	{
+		if (!half) { half = new("Shape2DTransform"); half.Scale((0.5, 0.5)); }
 		if (!game) return;
-		RGPaint.All(game, e.FracTic);
+		RGPaint.All(game, e.FracTic, half);
 	}
 }
 
@@ -1780,24 +1782,35 @@ class GleanConfront : EventHandler
 class RGPaint ui
 {
 	const WIDE = RGGame.WIDE;
-	const HIGH = RGGame.HIGH;
+	const HIGH = 480;
+	const ABOVE = 60;			// so much more one sees over the stage
 	static TextureID Tex(String n) { return TexMan.CheckForTexture(n, TexMan.Type_Any); }
 	static double Mid(double a, double b, double f) { return a + (b - a) * f; }
 
-	static void All(RGGame g, double f)
+	// on the dots
+	static double On(double v) { return floor(v / 2 + 0.5) * 2; }
+	// ours are painted in dots, Doom's own in the stage's measure
+	static double Up(String n) { return n.Left(2) == "RG" ? 2 : 1; }
+	static void Clip(Canvas c, double x, double y, double w, double h)
+	{
+		int a = clamp(int(x / 2), 0, WIDE / 2), b = clamp(int(y / 2), 0, HIGH / 2);
+		c.SetClipRect(a, b, max(1, clamp(int(ceil((x + w) / 2)), 0, WIDE / 2) - a), max(1, clamp(int(ceil((y + h) / 2)), 0, HIGH / 2) - b));
+	}
+	static void All(RGGame g, double f, Shape2DTransform half)
 	{
 		let c = TexMan.GetCanvas("GNCONFR");
 		if (!c) return;
+		c.SetTransform(half);
 		if (g.mode == RGGame.ST_Title) Front(c, g, f);
 		else
 		{
-			double cx = floor(Mid(g.ocamX, g.camX, f) + 0.5), cy = floor(Mid(g.ocamY, g.camY, f) + 0.5);
+			double cx = On(Mid(g.ocamX, g.camX, f)), cy = On(Mid(g.ocamY, g.camY, f)) - ABOVE;
 			if (g.shake > 0.4)
 			{
-				cx += int(sin(g.clock * 137) * g.shake);
-				cy += int(cos(g.clock * 211) * g.shake);
+				cx += On(sin(g.clock * 137) * g.shake);
+				cy += On(cos(g.clock * 211) * g.shake);
 			}
-			World(c, g, f, cx, cy);
+			if (g.hall) RGHallPaint.All(c, g, g.hall, f, cx, cy); else World(c, g, f, cx, cy);
 			if (g.whiteTic > 0) c.Dim(0xffffffff, min(1, g.whiteTic / 6.), 0, 0, WIDE, HIGH);
 			Hud(c, g);
 			if (g.fadeTic > 0) c.Dim(0xff000000, g.fadeTic / 12., 0, 0, WIDE, HIGH);
@@ -1807,36 +1820,37 @@ class RGPaint ui
 				if (g.stateTic > 12)
 				{
 					double k = min(1, (g.stateTic - 12 + f) / 7.);
-					int w = int(190 * k);
-					Dot_(c, WIDE / 2 - w, 138, w * 2, 2, 0xffd82818);
-					Dot_(c, WIDE / 2 - w, 212, w * 2, 2, 0xffd82818);
-					Say(c, String.Format("STAGE %d", g.toZone + 1), WIDE / 2 - (1 - k) * 420, 150, 3, 0xffffd24a);
-					Say(c, g.starts[g.toZone].name, WIDE / 2 + (1 - k) * 420, 184, 2, 0xffffffff);
-					if (g.bonus && g.stateTic > 24) Say(c, String.Format("NOBODY LOST  +%d", g.bonus), WIDE / 2, 236, 2, 0xff50d8ff);
+					int w = int(170 * k);
+					Dot_(c, WIDE / 2 - w, 196, w * 2, 2, 0xffd82818);
+					Dot_(c, WIDE / 2 - w, 276, w * 2, 2, 0xffd82818);
+					Say(c, String.Format("STAGE %d", g.toZone + 1), WIDE / 2 - (1 - k) * 420, 212, 2, 0xffffd24a);
+					Say(c, g.starts[g.toZone].name, WIDE / 2 + (1 - k) * 420, 244, 2, 0xffffffff);
+					if (g.bonus && g.stateTic > 24) Say(c, String.Format("NOBODY LOST  +%d", g.bonus), WIDE / 2, 306, 2, 0xff50d8ff);
 				}
 			}
 			if (g.mode == RGGame.ST_Demo) Front(c, g, f, true);
-			if (g.mode == RGGame.ST_Over) { c.Dim(0xff000000, min(0.75, g.stateTic / 40.), 0, 0, WIDE, HIGH); Say(c, "GAME OVER", WIDE / 2, 150, 4, 0xffff4030); }
+			if (g.mode == RGGame.ST_Over) { c.Dim(0xff000000, min(0.75, g.stateTic / 40.), 0, 0, WIDE, HIGH); Say(c, "GAME OVER", WIDE / 2, 210, 4, 0xffff4030); }
 			if (g.mode == RGGame.ST_Ask)
 			{
 				c.Dim(0xff000000, 0.75, 0, 0, WIDE, HIGH);
-				Say(c, "CONTINUE", WIDE / 2, 110, 3, 0xffffffff);
-				Say(c, String.Format("%d", 9 - min(9, g.stateTic / 35)), WIDE / 2, 150, 8, 0xffffd24a);
-				if (g.clock / 10 % 2) Say(c, "PRESS FIRE", WIDE / 2, 230, 2, 0xffb0b8c8);
+				Say(c, "CONTINUE", WIDE / 2, 150, 4, 0xffffffff);
+				Say(c, String.Format("%d", 9 - min(9, g.stateTic / 35)), WIDE / 2, 206, 8, 0xffffd24a);
+				if (g.clock / 10 % 2) Say(c, "PRESS FIRE", WIDE / 2, 310, 2, 0xffb0b8c8);
 			}
 			if (g.mode == RGGame.ST_Clear)
 			{
 				c.Dim(0xff000000, min(0.8, g.stateTic / 30.), 0, 0, WIDE, HIGH);
-				Say(c, "YOU GOT OUT", WIDE / 2, 90, 4, 0xffffd24a);
-				if (g.stateTic > 25) Say(c, String.Format("MARINES LEFT  %d X 5000", g.lives), WIDE / 2, 160, 2, 0xffffffff);
-				if (g.stateTic > 45) Say(c, String.Format("SCORE  %d", g.score), WIDE / 2, 190, 3, 0xffffffff);
-				if (g.stateTic > 60 && g.score >= g.hi && g.clock / 8 % 2) Say(c, "BEST SO FAR", WIDE / 2, 226, 2, 0xff50d8ff);
+				Say(c, "YOU GOT OUT", WIDE / 2, 130, 4, 0xffffd24a);
+				if (g.stateTic > 25) Say(c, String.Format("MARINES LEFT  %d X 5000", g.lives), WIDE / 2, 214, 2, 0xffffffff);
+				if (g.stateTic > 45) Say(c, String.Format("SCORE  %d", g.score), WIDE / 2, 244, 2, 0xffffffff);
+				if (g.stateTic > 60 && g.score >= g.hi && g.clock / 8 % 2) Say(c, "BEST SO FAR", WIDE / 2, 274, 2, 0xff50d8ff);
 			}
 		}
 		// onto the whole screen
+		c.ClearTransform();
 		DoomPlayer.CanvasGame();
 		int sw = Screen.GetWidth(), sh = Screen.GetHeight();
-		double s = min(sw / double(WIDE), sh / double(HIGH)), w = WIDE * s, h = HIGH * s;
+		double h = min(sh, sw * 0.75), w = h * 4 / 3;
 		Screen.Clear(0, 0, sw, sh, 0xff000000);
 		Screen.DrawTexture(Tex("GNCONFR"), false, (sw - w) / 2, (sh - h) / 2, DTA_TopLeft, true, DTA_DestWidthF, w, DTA_DestHeightF, h);
 	}
@@ -1847,122 +1861,72 @@ class RGPaint ui
 		Font f = Font.GetFont("arcadefont");
 		if (!f) return;
 		double w = f.StringWidth(s) * z;
-		x = floor(way == 0 ? x - w / 2 : way > 0 ? x - w : x);
+		x = On(way == 0 ? x - w / 2 : way > 0 ? x - w : x); y = On(y);
 		for (int i = 0; i < 2; i++) c.DrawText(f, Font.CR_UNTRANSLATED, x + (i ? 0 : max(1, z / 2)), y + (i ? 0 : max(1, z / 2)), s, DTA_ScaleX, z, DTA_ScaleY, z, DTA_Color, i ? tint : Color(255, 10, 8, 14));
 	}
 
 	// ---- pictures
-	static void Pic(Canvas c, String n, double x, double y, Color tint = 0xffffffff, bool flip = false, double alpha = 1)
+	static void Pic(Canvas c, String n, double x, double y, Color tint = 0xffffffff, bool flip = false, double alpha = 1, Color white = 0)
 	{
 		let t = Tex(n);
 		if (!t.IsValid()) return;
-		Vector2 z = TexMan.GetScaledSize(t);
-		c.DrawTexture(t, false, floor(x + 0.5), floor(y + 0.5), DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_Color, tint, DTA_FlipX, flip, DTA_Alpha, alpha);
+		Vector2 z = TexMan.GetScaledSize(t) * Up(n);
+		c.DrawTexture(t, false, On(x), On(y), DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_Color, tint, DTA_FlipX, flip, DTA_Alpha, alpha, DTA_ColorOverlay, white);
 	}
 	// its middle there
 	static void At(Canvas c, String n, double x, double y, double turn = 0, double size = 1, bool flip = false, Color tint = 0xffffffff, Color white = 0, double alpha = 1)
 	{
 		let t = Tex(n);
 		if (!t.IsValid()) return;
-		Vector2 z = TexMan.GetScaledSize(t);
-		if (turn == 0) { x = floor(x - z.x * size / 2 + 0.5) + z.x * size / 2; y = floor(y - z.y * size / 2 + 0.5) + z.y * size / 2; }
-		c.DrawTexture(t, false, x, y, DTA_LeftOffsetF, z.x / 2, DTA_TopOffsetF, z.y / 2, DTA_DestWidthF, z.x * size, DTA_DestHeightF, z.y * size, DTA_Color, tint, DTA_FlipX, flip, DTA_Rotate, -turn, DTA_ColorOverlay, white, DTA_Alpha, alpha);
+		Vector2 z = TexMan.GetScaledSize(t) * Up(n);
+		if (turn == 0) { x = On(x - z.x * size / 2) + z.x * size / 2; y = On(y - z.y * size / 2) + z.y * size / 2; }
+		c.DrawTexture(t, false, x, y, DTA_LeftOffsetF, z.x / 2 / Up(n), DTA_TopOffsetF, z.y / 2 / Up(n), DTA_DestWidthF, z.x * size, DTA_DestHeightF, z.y * size, DTA_Color, tint, DTA_FlipX, flip, DTA_Rotate, -turn, DTA_ColorOverlay, white, DTA_Alpha, alpha);
 	}
 	// one of Doom's own, standing: feet in the middle there
-	static void Stand(Canvas c, String n, double x, double y, bool flip, Color tint = 0xffffffff, Color white = 0)
+	static void Stand(Canvas c, String n, double x, double y, bool flip, Color tint = 0xffffffff, Color white = 0, double size = 1)
 	{
 		let t = Tex(n);
 		if (!t.IsValid()) return;
-		Vector2 z = TexMan.GetScaledSize(t);
-		c.DrawTexture(t, false, floor(x - z.x / 2 + 0.5), floor(y - z.y + 1.5), DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_Color, tint, DTA_FlipX, flip, DTA_ColorOverlay, white);
+		Vector2 z = TexMan.GetScaledSize(t) * Up(n) * size;
+		c.DrawTexture(t, false, On(x - z.x / 2), On(y - z.y + 1), DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_Color, tint, DTA_FlipX, flip, DTA_ColorOverlay, white);
 	}
 	// a wall of something. ox, oy: which spot of it is at the top left
 	static void Tile(Canvas c, String n, double x, double y, double w, double h, double ox = 0, double oy = 0, Color tint = 0xffffffff, double size = 1)
 	{
 		let t = Tex(n);
 		if (!t.IsValid()) return;
-		Vector2 z = TexMan.GetScaledSize(t) * size;
-		x = floor(x + 0.5); y = floor(y + 0.5);
+		Vector2 z = TexMan.GetScaledSize(t) * size * Up(n);
+		x = On(x); y = On(y); ox = On(ox); oy = On(oy);
 		double l = max(x, -8), u = max(y, -8), r = min(x + w, WIDE + 8), b = min(y + h, HIGH + 8);
-		if (r <= l || b <= u) return;
-		c.SetClipRect(int(max(l, 0)), int(max(u, 0)), int(min(r, WIDE) - max(l, 0)), int(min(b, HIGH) - max(u, 0)));
+		if (r <= l || b <= u || r <= 0 || b <= 0 || l >= WIDE || u >= HIGH) return;
+		Clip(c, l, u, r - l, b - u);
 		ox = ox - floor(ox / z.x) * z.x;
 		oy = oy - floor(oy / z.y) * z.y;
 		double x0 = x - ox, y0 = y - oy;
 		x0 += floor((l - x0) / z.x) * z.x;
 		y0 += floor((u - y0) / z.y) * z.y;
-		for (double a = floor(y0 + 0.5); a < b; a += z.y) for (double q = floor(x0 + 0.5); q < r; q += z.x)
+		for (double a = y0; a < b; a += z.y) for (double q = x0; q < r; q += z.x)
 			c.DrawTexture(t, false, q, a, DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_Color, tint);
 		c.ClearClipRect();
 	}
 	static void Dot_(Canvas c, double x, double y, double w, double h, Color tint)
 	{
-		int a = int(floor(x)), b = int(floor(y));
-		if (a > WIDE || b > HIGH || a + w < 0 || b + h < 0) return;
-		c.Clear(max(a, 0), max(b, 0), min(WIDE, a + int(w)), min(HIGH, b + int(h)), tint);
+		int a = int(floor(x / 2)) * 2, b = int(floor(y / 2)) * 2, r = a + int(max(2, On(w))), d = b + int(max(2, On(h)));
+		if (a >= WIDE || b >= HIGH || r <= 0 || d <= 0) return;
+		c.Clear(max(a, 0), max(b, 0), min(WIDE, r), min(HIGH, d), tint);
 	}
 	static Color Lit(double r, double g, double b, double k = 1) { return Color(255, int(clamp(r * k, 0, 255)), int(clamp(g * k, 0, 255)), int(clamp(b * k, 0, 255))); }
 
-	// ---- him, put together from his own pictures. What is cut out is meant as if he looked to the right
-	static void Cut(Canvas c, String n, int cx, int cy, int cw, int ch, double px, double py, double x, double y, double turn, int dir, Color tint, Color white)
-	{
-		let t = Tex(n);
-		if (!t.IsValid()) return;
-		int tw, th;
-		[tw, th] = TexMan.GetSize(t);
-		if (cx + cw > tw) cw = tw - cx;
-		if (cy + ch > th) ch = th - cy;
-		double sx = dir > 0 ? tw - cx - cw : tw - cx - cw;
-		double left = dir > 0 ? px - cx : cw - (px - cx);
-		if (turn == 0) { x = floor(x - left + 0.5) + left; y = floor(y - (py - cy) + 0.5) + py - cy; }
-		c.DrawTexture(t, false, x, y, DTA_SrcX, int(sx), DTA_SrcY, cy, DTA_SrcWidth, cw, DTA_SrcHeight, ch, DTA_DestWidthF, double(cw), DTA_DestHeightF, double(ch),
-			DTA_LeftOffsetF, left * tw / cw, DTA_TopOffsetF, (py - cy) * th / ch, DTA_FlipX, dir > 0, DTA_Rotate, -turn * dir, DTA_Color, tint, DTA_ColorOverlay, white);
-	}
+	// ---- him
 	static String Side(String who) { return who .. "3" .. who.Mid(4, 1) .. "7"; }
 	static void Man(Canvas c, RGGame g, double x, double y, Color tint, Color white)
 	{
-		static const String legs[] = { "PLAYA3A7", "PLAYB3B7", "PLAYC3C7", "PLAYD3D7" };
-		static const int high[] = { 53, 55, 54, 54 };
-		static const int hips[] = { 22, 16, 19, 13 };
-		static const int keep[] = { 28, 24, 25, 24 };
-		String gun = "PLAYE3E7";
 		int d = g.dir;
-		if (g.ball)
-		{
-			double t = Mid(g.roll - 34 * d, g.roll, 0.5) * d, cs = cos(t), sn = sin(t), my = y - 24;
-			// (x, y) in the ball, turned with it
-			Cut(c, gun, 0, 12, 24, 16, 12, 20, x + d * (-3 * cs + 2 * sn), my + (-3 * sn - 2 * cs), t + 35, d, tint, white);
-			Cut(c, legs[1], 0, 30, 24, 12, 12, 36, x + d * (3 * cs - 6 * sn), my + (3 * sn + 6 * cs), t - 60, d, tint, white);
-			Cut(c, legs[1], 8, 42, 16, 13, 16, 49, x + d * (-3 * cs - 9 * sn), my + (-3 * sn + 9 * cs), t + 70, d, tint, white);
-			Cut(c, gun, 4, 0, 18, 11, 13, 6, x + d * (6 * cs + 6 * sn), my + (6 * sn - 6 * cs), t + 60, d, tint, white);
-			return;
-		}
-		if (g.prone)
-		{
-			double k = g.kick > 0 ? -1 : 0;
-			Cut(c, legs[1], 0, 30, 24, 25, 13, 32, x - 7 * d, y - 7, 90, d, tint, white);
-			Cut(c, gun, 0, 10, 24, 20, 13, 29, x - 7 * d, y - 6, 82, d, tint, white);
-			Cut(c, gun, 5, 0, 22, 11, 13, 11, x + 11 * d, y - 9, 24, d, tint, white);
-			Cut(c, gun, 23, 15, 28, 14, 22, 17, x + (11 + k) * d, y - 9, 0, d, tint, white);
-			return;
-		}
-		int s = g.ground ? (g.stepTic ? (g.stepTic / 4) % 4 : 1) : 0;
+		if (g.ball) { At(c, "RGMB0", x, y - 24, floor(g.roll / 45) * 45, 1, d < 0, tint, white); return; }
 		if (g.swims && g.ducks) y += 17;
-		// how he goes up and down with it
-		double bob = g.ground && g.stepTic && (s == 1 || s == 3) ? -1 : 0;
-		double lean, ax, ay;
-		[lean, ax, ay] = RGGame.Pose(g.aim);
-		if (g.stepTic && g.aim == 0) lean += 5;
-		int top = high[s] - 25;
-		if (!g.swims)
-		{
-			Cut(c, legs[s], 0, top, keep[s], 11, hips[s], high[s], x, y, 0, d, tint, white);
-			Cut(c, legs[s], 0, top + 11, 48, 14, hips[s], high[s], x, y, 0, d, tint, white);
-		}
-		double hy = y - 23 + bob, cs = cos(lean), sn = sin(lean), k = g.kick > 0 ? 2 : 0;
-		Cut(c, gun, 0, 10, 24, 20, 13, 29, x, hy, lean, d, tint, white);
-		Cut(c, gun, 0, 0, 30, 11, 13, 11, x + d * 18 * sn, hy - 18 * cs, lean + (g.aim < 0 ? g.aim * 0.22 : g.aim * 0.15), d, tint, white);
-		Cut(c, gun, 23, 15, 28, 14, 22, 17, x + d * (9 * cs + 12 * sn + ax - k * cos(g.aim)), hy + 9 * sn - 12 * cs + ay - k * sin(g.aim), g.aim, d, tint, white);
+		int a = clamp(g.aim / 45 + 2, 0, 4);
+		String n = g.prone ? "RGMP0" : !g.ground ? String.Format("RGMR%d1", a) : g.stepTic ? String.Format("RGMR%d%d", a, g.stepTic / 3 % 6) : String.Format("RGMS%d", a);
+		Pic(c, n, x - 32 - (g.kick > 0 && g.aim == 0 ? 2 * d : 0), y - 61, tint, d < 0, 1, white);
 	}
 
 	// ---- where it takes place. One kind of place after the other, and something stands on every border
@@ -1974,295 +1938,114 @@ class RGPaint ui
 			if (r > l) Back_(c, g, g.zones[i].look, int(l), int(r) - int(l), cx, cy);
 		}
 	}
-	private static void Band(Canvas c, String n, int l, int w, double y, double h, double at, Color tint, double size = 1) { Tile(c, n, l, y, w, h, at + l, 0, tint, size); }
-	private static void Fade(Canvas c, int l, int w, int y0, int y1, Color a, Color b, int n = 18)
+	private static void Stars(Canvas c, int l, int w, double cx, double cy)
 	{
-		for (int i = 0; i < n; i++)
+		for (int i = 0; i < 70; i++)
 		{
-			double t = (i + 0.5) / n;
-			c.Clear(l, y0 + (y1 - y0) * i / n, l + w, y0 + (y1 - y0) * (i + 1) / n, Lit(Mid(a.r, b.r, t), Mid(a.g, b.g, t), Mid(a.b, b.b, t)));
+			double x = (i * 137.5 + sin(i * 71) * 90 - cx * 0.06) % WIDE, y = (i * 61.3 + cos(i * 53) * 70 - cy * 0.06) % 300;
+			if (x < 0) x += WIDE;
+			if (y < 0) y += 300;
+			if (x >= l && x < l + w) Dot_(c, x, y, 2, 2, i % 5 ? 0xff585868 : i % 2 ? 0xffd0d0e0 : 0xff6880c0);
 		}
 	}
+	// something that stands there again and again, far off
+	private static void Row(Canvas c, String n, int l, int w, double at, double every, double y, Color tint = 0xffffffff)
+	{
+		Clip(c, l, 0, w, HIGH);
+		for (int i = int(at / every) - 2; i < (at + WIDE) / every + 1; i++) Stand(c, n, i * every + 40 * sin(i * 91.3) - at, y, false, tint);
+		c.ClearClipRect();
+	}
+	// black, and in it as little as possible: what one stands on has to jump out at you
 	private static void Back_(Canvas c, RGGame g, int what, int l, int w, double cx, double cy)
 	{
 		int t = g.clock;
 		switch (what)
 		{
 		case 0:
-			Fade(c, l, w, 0, 64, 0xff0c1a26, 0xff284640);
-			Band(c, "SKY1", l, w, 60, 192, cx * 0.06, 0xff4a7a70, 1.5);
-			for (int i = 0; i < 16; i++) c.Dim(0xff284640, 1 - i / 16., l, 60 + i * 3, w, 3);
-			Band(c, "RGBUSH1", l, w, 176, 96, cx * 0.22, 0xff6a9a94);
-			Dot_(c, l, 270, w, 90, 0xff07100e);
-			Trunks(c, l, w, cx, 0.4, 210, 0xff2c3c30, 20);
-			Band(c, "RGBUSH1", l, w, 212, 96, cx * 0.46, 0xffb0d8c0);
-			Dot_(c, l, 306, w, 54, 0xff0a1512);
-			Trunks(c, l, w, cx, 0.66, 290, 0xff46543e, 34);
-			Band(c, "RGLEAF1", l, w, 4, 110, cx * 0.5, 0xffd0f0e0);
+			Stars(c, l, w, cx, 0);
+			Row(c, "RGPEAK", l, w, cx * 0.14, 640, 214);
+			Tile(c, "RGSTEM", l, 290, w, 190, cx * 0.5 + l, 0, 0xffa0a0a0);
+			Tile(c, "RGHEDF", l, 218, w, 92, cx * 0.5 + l, 0, 0xff8090a0);
 			break;
 		case 1:
-			Fade(c, l, w, 0, 98, 0xff070c1a, 0xff1f3042);
-			Band(c, "SKY1", l, w, 96, 192, cx * 0.06, 0xff3c5878, 1.5);
-			for (int i = 0; i < 16; i++) c.Dim(0xff1f3042, 1 - i / 16., l, 96 + i * 3, w, 3);
-			Fade(c, l, w, 280, HIGH, 0xff0a121e, 0xff04080e);
-			// the other bridge, far off, that nobody has blown up yet
-			for (int i = -1; i < 7; i++)
-			{
-				double x = i * 128 - (cx * 0.3 - floor(cx * 0.3 / 128) * 128);
-				if (x > l + w || x + 128 < l) continue;
-				Tile(c, "METAL", max(x, l), 196, min(x + 12, l + w) - max(x, l), 140, 0, 0, 0xff39485c);
-				for (int k = 0; k < 64; k += 2) if (x + 12 + k * 1.8 < l + w && x + 12 + k * 1.8 > l) Dot_(c, x + 12 + k * 1.8, 198 + abs(k - 32) * 0.9, 3, 2, 0xff1c2838);
-			}
-			Band(c, "METAL", l, w, 226, 8, cx * 0.3, 0xff44566c);
-			Band(c, "FWATER1", l, w, 318, 42, cx * 0.5 + t * 0.4, 0xff8098c0);
-			c.Dim(0xff16303e, 0.62, l, 318, w, 42);
-			Band(c, String.Format("RGWAVE%d", t / 6 % 4), l, w, 314, 10, cx * 0.5 + t * 0.4, 0xff708898);
+			Stars(c, l, w, cx, 0);
+			Row(c, "RGPEAK", l, w, cx * 0.14, 420, 268);
+			Sea(c, g, l, l + w, 396, cx * 0.6);
 			break;
 		case 2:
-			Tile(c, "SP_ROCK1", l, 0, w, HIGH, cx * 0.55 + l, cy * 0.72, 0xff5c3428);
-			c.Dim(0xff1a0808, 0.45, l, 0, w, HIGH);
-			// water, down both sides of the climb
-			for (int i = -1; i < 4; i++)
-			{
-				double x = floor(i * 448 - 60 - (cx * 0.8 - floor(cx * 0.8 / 448) * 448)), a = max(x, l), b = min(x + 132, double(l + w));
-				if (b <= a) continue;
-				Tile(c, "RGFALL", a, 0, b - a, HIGH, a - x, cy * 0.8 - t * 5.5, 0xffa8b8c4);
-				Dot_(c, a, 0, x > l ? 3 : 0, HIGH, 0xff200c0a);
-				c.Dim(0xff1a0808, 0.35, int(a), 0, int(min(b - a, 14)), HIGH);
-				if (b == x + 132) c.Dim(0xff1a0808, 0.45, int(b) - 18, 0, 18, HIGH);
-			}
+			// it falls behind everything
+			Tile(c, "RGCASC", l, 0, w, HIGH, cx + l, cy * 0.8 - t * 4, 0xffa0a0a8);
 			break;
-		case 4: Corridor(c, g, l, w, cx); break;
 		case 5:
-			Fade(c, l, w, 0, HIGH, 0xff02040e, 0xff16345c);
-			for (int i = 0; i < 70; i++)
-			{
-				double x = (i * 97 + 31 * (i % 7)) % 700 - cx * 0.02, y = (i * 53) % 190;
-				x -= floor(x / 700) * 700;
-				if (x > l && x < l + w) Dot_(c, x, y, i % 9 == 0 ? 2 : 1, i % 9 == 0 ? 2 : 1, (i + t / 9) % 11 ? 0xff9cb8dc : 0xffffffff);
-			}
-			Mountains(c, l, w, cx * 0.07, 128, 0xff7890b4);
-			Pines(c, l, w, cx, 0.28, 78, 236, "RGPINE1", 0xff3c5a80);
-			Pines(c, l, w, cx, 0.5, 118, 268, "RGPINE0", 0xff7c98b8);
-			Dot_(c, l, 262, w, 98, 0xff0e2038);
+			Stars(c, l, w, cx, 0);
+			Row(c, "RGPEAK", l, w, cx * 0.10 + 200, 760, 236, 0xff9cc8f0);
+			Row(c, "RGPINE1", l, w, cx * 0.4, 74, 424, 0xff607890);
+			Row(c, "RGPINE0", l, w, cx * 0.6 + 50, 92, 470, 0xffa0b8c8);
 			break;
 		case 6:
-		{
-			Tile(c, "SHAWN2", l, 0, w, HIGH, cx * 0.5 + l, 0, 0xff34445c);
-			Tile(c, "COMPTALL", l, 128, w, 112, cx * 0.5 + l, 8, 0xff647a98);
-			double at = cx * 0.5;
-			for (int i = int(at / 384) - 1; i < at / 384 + 3; i++)			// windows: it is still snowing
-			{
-				double x = i * 384 + 60 - at, a = max(x, l), b = min(x + 190, double(l + w));
-				if (b <= a) continue;
-				Fade(c, int(a), int(b) - int(a), 50, 118, 0xff060c20, 0xff24507c, 6);
-				for (int k = 0; k < 18; k++) { double q = x + (k * 41 + t * 0.7 * (1 + k % 3)) % 190, u = 52 + (k * 29 + t * (1 + k % 2)) % 62; if (q > a && q < b) Dot_(c, q, u, 2, 2, 0xffd4e8f8); }
-				for (int k = 0; k < 4; k++) if (x + k * 62 > l && x + k * 62 < l + w - 5) Dot_(c, x + k * 62, 48, 5, 72, 0xff141c28);
-				Dot_(c, a, 46, b - a, 5, 0xff8aa0bc); Dot_(c, a, 117, b - a, 5, 0xff222e40);
-			}
-			for (int i = int(cx * 0.75 / 230) - 1; i < cx * 0.75 / 230 + 4; i++)
-			{
-				double x = i * 230 - cx * 0.75, a = max(x, l), b = min(x + 26, double(l + w));
-				if (b > a) { Tile(c, "SUPPORT2", a, 0, b - a, HIGH, a - x, 0, 0xff7890a8); Dot_(c, a, 0, 2, HIGH, 0xffb8d0e0); }
-				x += 120;
-				if (x > l && x < l + w - 40) { Dot_(c, x, 30, 40, 6, 0xffe8f8ff); for (int k = 0; k < 4; k++) c.Dim(0xffa0d0ff, 0.06, int(x) - k * 9, 36, 40 + k * 18, 60 + k * 50); }
-			}
-			Tile(c, "METAL1", l, 0, w, 28, cx * 0.9 + l, 0, 0xff8090a8);
-			Dot_(c, l, 28, w, 2, 0xff0c1018);
+			Stars(c, l, w, cx, 0);
+			Tile(c, "RGPLAT", l, 150, w, 330, cx * 0.5 + l, 0, 0xff485058);
+			for (int i = int(cx * 0.5 / 256) - 1; i < (cx * 0.5 + WIDE) / 256 + 1; i++) { double x = i * 256 - cx * 0.5, a = max(x, l), b = min(x + 96, l + w); if (b > a) Dot_(c, a, 182, b - a, 130, 0xff000000); }
 			break;
-		}
 		case 7:
-		{
-			double beat = 0.5 + 0.5 * sin(t * 3.1);
-			Tile(c, "SKY3", l, 0, w, 250, cx * 0.08 + l, 0, 0xffa06868, 1.95);
-			// pillars of them, and a lake of fire
-			for (int n = 0; n < 2; n++)
-			{
-				double slow = n ? 0.6 : 0.35, every = n ? 300 : 210, at = cx * slow;
-				for (int i = int(at / every) - 1; i < (at + WIDE) / every + 1; i++)
-				{
-					double x = floor(i * every + 60 * sin(i * 77.7) - at), y = (n ? 30 : 96) + 30 * sin(i * 45.3), z = n ? 64 : 64, a = max(x, l), b = min(x + z, double(l + w));
-					if (b <= a) continue;
-					Tile(c, n ? "GSTGARG" : "MARBFAC2", a, y, b - a, HIGH - y, a - x + (n ? 0 : 32), 0, n ? 0xff9a5a50 : 0xff50241f);
-					c.Dim(0xff100204, 0.5, int(max(a, x + z * 0.66)), int(y), int(max(0, b - max(a, x + z * 0.66))), HIGH);
-				}
-			}
-			Tile(c, "LAVA1", l, 286, w, 74, cx * 0.8 + l + sin(t) * 6, t * 0.15, Lit(190 + 50 * beat, 150, 130));
-			for (int i = 0; i < 6; i++) c.Dim(0xffff5010, 0.05, l, 286 - i * 12, w, i * 12);
-			break;
-		}
 		case 3:
-		{
-			double beat = 0.5 + 0.5 * sin(t * 5.2), far = cx * 0.6 + l;
-			Tile(c, "SKINMET2", l, -8, w, HIGH + 8, far, 0, Lit(96, 62, 78));
-			Tile(c, "SKSNAKE1", l, 96, w, 22, cx * 0.7 + l, 0, Lit(120 + 30 * beat, 40, 66));
-			Tile(c, "SKSNAKE1", l, 228, w, 22, cx * 0.7 + l, 40, Lit(120 + 30 * beat, 40, 66));
-			// windows into something that breathes
-			double at = cx * 0.6;
-			for (int i = int(at / 320) - 1; i < at / 320 + 4; i++)
-			{
-				double x = i * 320 + 90 - at, a = max(x, l), b = min(x + 128, double(l + w));
-				if (b <= a) continue;
-				Tile(c, "SKINFACE", a, 124, b - a, 98, a - x + i * 64, 0, Lit(190, 30 + 50 * beat, 60 + 30 * beat, 0.55 + 0.45 * beat));
-				Tile(c, "SUPPORT3", max(x - 10, l), 118, min(x, double(l + w)) - max(x - 10, l), 110, 0, 0, 0xff8a7a80);
-				Tile(c, "SUPPORT3", max(x + 128, l), 118, min(x + 138, double(l + w)) - max(x + 128, l), 110, 20, 0, 0xff8a7a80);
-			}
-			for (int i = int(cx * 0.8 / 260) - 1; i < cx * 0.8 / 260 + 4; i++)
-			{
-				double x = i * 260 + 20 - cx * 0.8, a = max(x, l), b = min(x + 42, double(l + w));
-				if (b > a) { Tile(c, "SKINTEK1", a, 0, b - a, HIGH, a - x + 8, 0, Lit(130, 92, 104)); Dot_(c, b - 2, 0, 2, HIGH, 0xff140810); Dot_(c, a, 0, 2, HIGH, 0xff8a5a68); }
-			}
-			Tile(c, "SKSPINE2", l, -52, w, 78, cx * 0.9 + l, 0, Lit(150, 74, 90));
-			Tile(c, "RGFLESH", l, 24, w, 16, cx * 0.9 + l, 0, Lit(150, 110, 130));
-			c.Dim(0xff12030c, 0.34, l, 0, w, HIGH);
+			Tile(c, "RGWEBH", l, 0, w, HIGH, cx * 0.4 + l, 0, what == 3 ? 0xff706068 : 0xff3c3438);
+			if (what == 7) Tile(c, String.Format("RGLAVA%d", t / 5 % 4), l, 440, w, 40, cx + l);
 			break;
 		}
-		}
 	}
-	private static void Mountains(Canvas c, int l, int w, double at, double y, Color tint)
+	private static void Sea(Canvas c, RGGame g, double l, double r, double y, double at)
 	{
-		// only the mountains of Doom's first sky: what is above them is cut away
-		let t = Tex("SKY1");
-		double x0 = floor(l - (at + l - floor((at + l) / 256) * 256));
-		c.SetClipRect(l, 0, w, HIGH);
-		for (double x = x0; x < l + w; x += 256) c.DrawTexture(t, false, x, y, DTA_TopLeft, true, DTA_DestWidthF, 256., DTA_DestHeightF, 128., DTA_Color, tint);
-		for (int i = 0; i < 22; i++) c.Dim(0xff0a1a34, 1 - i / 22., l, int(y) + i * 2, w, 2);
-		c.ClearClipRect();
+		Tile(c, String.Format("RGSEA%d", g.clock / 7 % 4), l, y, r - l, 32, l + at);
+		Dot_(c, l, y + 30, r - l, HIGH, 0xff1848e8);
+		for (int k = 0; k < 14; k++) { double q = (k * 97.7 - at + 4000000) % WIDE; if (q > l && q + 10 < r) Dot_(c, q, y + 40 + k * 23 % 60, 8, 2, 0xff5888ff); }
 	}
-	private static void Pines(Canvas c, int l, int w, double cx, double slow, double every, double y, String n, Color tint)
+	private static String Rock(int look) { return look == 0 ? "RGROKA" : look == 2 ? "RGROKC" : look == 4 ? "RGROKD" : look == 1 || look == 5 ? "RGPLAT" : "RGROKH"; }
+	// under every board there is rock, down to the ground it stands on. It is only behind you
+	static void Under_(Canvas c, RGGame g, RGLedge l, double cx, double cy)
 	{
-		double at = cx * slow;
-		c.SetClipRect(l, 0, w, HIGH);
-		for (int i = int(at / every) - 2; i < (at + WIDE) / every + 1; i++) Stand(c, n, i * every + 30 * sin(i * 91.3) - at, y + 9 * sin(i * 57.1), i % 2, tint);
-		c.ClearClipRect();
-	}
-	// a hall that goes away from you: its floor and its roof are strips, and the farther away one is, the slower it goes by
-	private static void Corridor(Canvas c, RGGame g, int l, int w, double cx)
-	{
-		int n_ = 8;
-		int t = g.clock;
-		// the far wall
-		Tile(c, "TEKWALL4", l, 128, w, 74, cx * 0.30 + l, 20, 0xff3c5458);
-		double at = cx * 0.30;
-		for (int i = int(at / 220) - 1; i < at / 220 + 4; i++)
+		if (l.gone || !l.thick || l.look == 1 || l.look == 2) return;
+		double y = l.y - cy;
+		if (l.x1 < cx || l.x0 > cx + WIDE) return;
+		for (int i = 0; i < g.ledges.Size(); i++)
 		{
-			double x = floor(i * 220 + 70 - at), a = max(x, l), b = min(x + 64, double(l + w));
+			let o = g.ledges[i];
+			if (o.thick || o.wet || o.gone || o.y <= l.y || o.y > l.y + 260) continue;
+			double a = max(l.x0 + 2, o.x0) - cx, b = min(l.x1 - 2, o.x1) - cx;
 			if (b <= a) continue;
-			Tile(c, "DOOR3", a, 132, b - a, 70, a - x, 0, 0xffa84038);
-			Dot_(c, a, 129, b - a, 3, 0xff0c1416);
-			if ((t / 14 + i) % 3 == 0 && x + 30 > l && x + 34 < l + w) Dot_(c, x + 29, 124, 6, 3, 0xffff5038);
-		}
-		for (int i = 0; i < n_; i++)
-		{
-			double k = double(i) / n_, k1 = double(i + 1) / n_, slow = 0.30 + 0.62 * k * k, d = k * k, d1 = k1 * k1;
-			int y0 = int(202 + 98 * d), y1 = int(202 + 98 * d1), u0 = int(128 - 92 * d), u1 = int(128 - 92 * d1);
-			double lit = 0.34 + 0.5 * k;
-			Tile(c, "FLOOR4_8", l, y0, w, y1 - y0 + 1, cx * slow + l, i * 9, Lit(70, 128, 138, lit));
-			Dot_(c, l, y0, w, 1, Lit(70, 130, 140, lit * 0.6));
-			Tile(c, "CEIL3_5", l, u1, w, u0 - u1 + 1, cx * slow + l, i * 9, Lit(60, 78, 90, lit));
-			// lamps along it
-			double every = 150 * (0.45 + 0.55 * k), a0 = cx * slow;
-			if (i > 1) for (int q = int(a0 / every) - 1; q < (a0 + WIDE) / every + 1; q++)
+			if (l.look == 5)
 			{
-				double x = q * every - a0, a = max(x, l), b = min(x + every * 0.5, double(l + w));
-				if (b > a) Dot_(c, a, u1 + 1, b - a, 1 + i / 3, Lit(200, 236, 244, lit + 0.15));
+				for (double x = a + 20; x < b - 10; x += 92) Tile(c, "RGPLAT", x, y + 10, 24, o.y - l.y - 8, 0, 0, 0xff707880);
+				continue;
 			}
-		}
-		// ribs, one row behind the other
-		for (int n = 0; n < 3; n++)
-		{
-			double slow = 0.42 + n * 0.18, d = (slow - 0.30) / 0.62, every = 190 + n * 90, a0 = cx * slow;
-			int u = int(128 - 92 * d), b0 = int(202 + 98 * d), z = 10 + n * 7;
-			for (int q = int(a0 / every) - 1; q < (a0 + WIDE) / every + 1; q++)
-			{
-				double x = floor(q * every - a0), a = max(x, l), b = min(x + z, double(l + w));
-				if (b <= a) continue;
-				Tile(c, "SUPPORT2", a, u, b - a, b0 - u, a - x, 0, Lit(96, 122, 130, 0.45 + n * 0.2));
-				Dot_(c, a, u, 1, b0 - u, Lit(150, 190, 200, 0.5 + n * 0.2));
-			}
-		}
-		Tile(c, "METAL", l, 0, w, 36, cx * 0.95 + l, 0, 0xff6c8088);
-		Dot_(c, l, 35, w, 3, 0xff0a0e10);
-		Dot_(c, l, 300, w, 60, 0xff060a0c);
-	}
-	private static void Trunks(Canvas c, int l, int w, double cx, double slow, double every, Color tint, int wide)
-	{
-		double at = cx * slow;
-		for (int i = int(at / every) - 1; i < (at + WIDE) / every + 1; i++)
-		{
-			double x = floor(i * every + 90 * sin(i * 131.7) - at);
-			int z = wide + int(wide * 0.35 * sin(i * 77.3)), a = int(max(x, l)), b = int(min(x + z, l + w));
-			if (b <= a) continue;
-			Tile(c, "ASHWALL", a, 0, b - a, HIGH, a - x + i * 23, i * 41, tint);
-			c.Dim(0xff000000, 0.55, int(max(a, x + z * 0.7)), 0, max(0, int(b - max(a, x + z * 0.7))), HIGH);
-			c.Dim(0xff80c0a0, 0.12, a, 0, max(0, min(int(z * 0.2), b - a)), HIGH);
+			Tile(c, Rock(l.look), a, y + 8, b - a, o.y - l.y - 6, a + cx, l.y, 0xff9c9c9c);
+			Dot_(c, a, y + 8, 2, o.y - l.y - 6, 0xff000000);
+			Dot_(c, b - 2, y + 8, 2, o.y - l.y - 6, 0xff000000);
 		}
 	}
-
 	static void Ground(Canvas c, RGGame g, RGLedge l, double cx, double cy)
 	{
-		double x = l.x0 - cx, y = l.y - cy, w = l.x1 - l.x0, h = l.thick ? l.thick : 260;
-		if (l.gone || x > WIDE || x + w < 0 || y > HIGH || y + h < 0) return;
-		switch (l.look)
+		double x = l.x0 - cx, y = l.y - cy, w = l.x1 - l.x0, h = l.thick ? l.thick + 10 : 300;
+		if (l.gone || l.wet || x > WIDE || x + w < 0 || y > HIGH || y + h < 0) return;
+		bool steel = l.look == 1 || l.look == 5;
+		if (steel)
 		{
-		case 0:
-			if (l.wet) { Tile(c, "FLAT10", x, y, w, h, l.x0, 0, 0xff405868); return; }
-			Tile(c, "FLAT10", x, y + 4, w, h - 4, l.x0, 0, 0xffb4a488);
-			if (!l.thick) for (int i = 0; i < 4; i++) c.Dim(0xff060a08, 0.22, int(max(0, x)), int(y + 26 + i * 15), int(min(x + w, WIDE) - max(0, x)), HIGH);
-			else Tile(c, "RGTURF", x, y + h - 7, w, 20, l.x0 + 40, 0, 0xff3c5a40);
-			Edges(c, x, y + 4, w, h - 4);
-			Tile(c, "RGTURF", x - 3, y - 8, w + 6, 20, l.x0);
-			break;
-		case 1:
-			if (!l.seg) Tile(c, "SUPPORT2", x + 4, y + 12, w - 8, l.thick ? 8 : h, l.x0, 0, 0xff7c8698);
-			else
+			h = l.thick ? 24 : 300;
+			Tile(c, "RGPLAT", x, y + 12, w, h - 12, l.x0, 0, l.thick ? 0xffc0c0c0 : 0xffe0e0e0);
+			if (l.seg)			// the bridge: on legs in the sea
 			{
-				Tile(c, "METAL1", x, y + 14, w, 10, l.x0, 0, 0xffa0a8b8);
-				Tile(c, "SUPPORT3", x + 26, y + 24, 12, 90, 0, 0, 0xff6c7484);
-				for (int i = 0; i < 2; i++) Dot_(c, x + i * 32, y - 22, 3, 22, 0xff4a5260);
-				Dot_(c, x, y - 23, w, 3, 0xff78828f);
-				Dot_(c, x, y - 12, w, 2, 0xff3c434f);
+				Tile(c, "RGPLAT", x + 24, y + 24, 16, 120, 0, 0, 0xff8c8c98);
+				Dot_(c, x, y - 24, w, 4, 0xffd0d8e8);
+				for (int i = 0; i < 2; i++) Dot_(c, x + 4 + i * 32, y - 22, 4, 22, 0xff7080a0);
 			}
-			Tile(c, "RGDECK", x, y, w, 16, l.x0);
-			break;
-		case 2:
-			Tile(c, "ROCKRED1", x, y + 5, w, h - 5, l.x0, l.y, 0xffd88858);
-			if (!l.thick) for (int i = 0; i < 4; i++) c.Dim(0xff140604, 0.2, int(max(0, x)), int(y + 26 + i * 15), int(min(x + w, WIDE) - max(0, x)), HIGH);
-			else Dot_(c, x + 3, y + h - 3, w - 6, 3, 0xff200c08);
-			Edges(c, x, y + 5, w, h - 5);
-			Tile(c, "RGRIM", x - 2, y - 3, w + 4, 14, l.x0);
-			break;
-		case 4:
-			Tile(c, "SP_ROCK1", x, y + 5, w, h - 5, l.x0, l.y, 0xffa8c8f0);
-			if (!l.thick) for (int i = 0; i < 4; i++) c.Dim(0xff0a1830, 0.2, int(max(0, x)), int(y + 26 + i * 15), int(min(x + w, WIDE) - max(0, x)), HIGH);
-			Edges(c, x, y + 5, w, h - 5);
-			Tile(c, "RGSNOW", x - 2, y - 4, w + 4, 20, l.x0);
-			break;
-		case 5:
-			Tile(c, l.thick ? "SUPPORT2" : "METAL1", x, y + 12, w, h - 12, l.x0, 0, 0xff8ca0b8);
-			if (!l.thick) for (int i = 0; i < 4; i++) c.Dim(0xff060a12, 0.2, int(max(0, x)), int(y + 28 + i * 13), int(min(x + w, WIDE) - max(0, x)), HIGH);
-			Tile(c, "RGDECK", x, y, w, 16, l.x0);
-			break;
-		case 6:
-			Tile(c, "SP_HOT1", x, y + 6, w, h - 6, l.x0, 0, 0xffc8a098);
-			if (!l.thick) for (int i = 0; i < 4; i++) c.Dim(0xff140202, 0.2, int(max(0, x)), int(y + 28 + i * 13), int(min(x + w, WIDE) - max(0, x)), HIGH);
-			Edges(c, x, y + 6, w, h - 6);
-			Tile(c, "SKSPINE2", x, y - 2, w, 12, l.x0, 42, 0xffe0c0b0);
-			Dot_(c, x, y + 10, w, 2, 0xff280806);
-			break;
-		case 3:
-			Tile(c, "SKINTEK2", x, y + 6, w, h - 6, l.x0, 0, Lit(150, 120, 130));
-			if (!l.thick) for (int i = 0; i < 4; i++) c.Dim(0xff10040a, 0.2, int(max(0, x)), int(y + 30 + i * 12), int(min(x + w, WIDE) - max(0, x)), HIGH);
-			Edges(c, x, y + 6, w, h - 6);
-			Tile(c, "METAL", x, y + 3, w, 8, l.x0, 0, 0xffe0c8c8);
-			Tile(c, "RGFLESH", x, y - 3, w, 16, l.x0);
-			break;
+			Tile(c, "RGDEKB", x, y, w, 16, l.x0);
+			return;
 		}
-	}
-	private static void Edges(Canvas c, double x, double y, double w, double h)
-	{
-		Dot_(c, x, y, 2, h, 0xff14100c);
-		Dot_(c, x + w - 2, y, 2, h, 0xff0c0808);
+		if (l.look == 0) Tile(c, "RGHEDG", x - 2, y - 46, w + 4, 60, l.x0, 0, 0xff90a098);
+		Tile(c, Rock(l.look), x, y + 6, w, h - 6, l.x0, l.y);
+		Dot_(c, x, y + 6, 2, h - 6, 0xff000000);
+		Dot_(c, x + w - 2, y + 6, 2, h - 6, 0xff000000);
+		Tile(c, l.look == 0 ? "RGLIPA" : l.look == 2 ? "RGLIPC" : l.look == 4 ? "RGLIPD" : "RGLIPH", x - 2, y - 2, w + 4, l.look == 2 ? 16 : 22, l.x0);
 	}
 
 	static void World(Canvas c, RGGame g, double f, double cx, double cy)
@@ -2277,31 +2060,40 @@ class RGPaint ui
 			if (x < -200 || x > WIDE + 200) continue;
 			switch (d.what)
 			{
-			case 0: Stand(c, "TRE2A0", x, y + 4, false, 0xff7c8c70); break;
-			case 1: Stand(c, "TRE2A0", x, y + 4, true, 0xff6c7c64); break;
-			case 2: Stand(c, "TRE1A0", x, y + 2, false, 0xffa08c80); break;
-			case 3: Tile(c, "GSTONE1", x - 70, 0, 120, HIGH, 0, 0, 0xff8c9c8c); Tile(c, "SUPPORT2", x - 78, 0, 14, HIGH, 0, 0, 0xff808890); Tile(c, "SUPPORT2", x + 44, 0, 14, HIGH, 20, 0, 0xff707880); Tile(c, "SUPPORT2", x - 64, y - 96, 108, 14, 0, 40, 0xff808890); Dot_(c, x - 52, y - 82, 84, 82, 0xff0a0e0c); break;		// a gate
-			case 4: Tile(c, "SP_ROCK1", x - 70, y - 330, 150, 340, 0, 0, 0xffa0644c); break;
-			case 5: Tile(c, "SKINTEK1", x - 20, y - 420, 190, 430, 0, 0, 0xffb8a0a0); Tile(c, "SUPPORT3", x - 34, y - 420, 16, 430, 0, 0, 0xffa09090); Tile(c, "SUPPORT3", x + 168, y - 420, 16, 430, 0, 0, 0xffa09090); Tile(c, "SKINFACE", x + 20, y - 108, 110, 112, 30, 10, Lit(150 + 40 * sin(t * 5), 60, 70)); break;
-			case 6: Stand(c, "GOR1A0", x, y + 68, false, 0xffb09098); break;
+			case 3: Tile(c, "RGPLAT", x - 78, 0, 136, HIGH, 0, 0, 0xffc0c0c0); Dot_(c, x - 50, y - 82, 84, 82, 0xff000000); Tile(c, "RGDEKB", x - 58, y - 94, 100, 14); break;		// a gate
+			case 4: Tile(c, "RGROKC", x - 70, 0, 150, y + 8, 0, 0, 0xffa0a0a0); break;
+			case 5: break;
+			case 6: Stand(c, "GOR1A0", x, y + 8, false, 0xffb09098); break;
 			case 7: Stand(c, "COL5A0", x, y + 2, false, 0xffc0a0a0); break;
 			case 8: Stand(c, String.Format("CEYE%c0", 65 + t / 8 % 3), x, y + 2, false, 0xffd8c8c8); break;
 			case 9: Stand(c, "POL5A0", x, y + 4, false); break;
 			case 11: Stand(c, "RGPINE0", x, y + 4, false); break;
 			case 12: Stand(c, "RGPINE1", x, y + 4, true); break;
-			case 13: Tile(c, "SP_ROCK1", x - 80, 0, 170, HIGH, 0, 0, 0xff90b0d8); break;
-			case 14: Tile(c, "SHAWN2", x - 60, 0, 130, HIGH, 0, 0, 0xff8ca0b4); Tile(c, "BIGDOOR2", x - 54, y - 120, 118, 122, 5, 4, 0xff9cb0c0); Dot_(c, x - 60, 0, 3, HIGH, 0xffc8dce8); Dot_(c, x + 67, 0, 3, HIGH, 0xff182028); break;
-			case 15: Tile(c, "MARBLE2", x - 90, 0, 190, HIGH, 0, 0, 0xffb08078); Tile(c, "MARBFACE", x - 60, y - 212, 128, 128, 0, 0, 0xffd09088); Tile(c, "SP_HOT1", x - 90, y - 84, 190, 86, 0, 0, 0xff702020); Dot_(c, x - 40, y - 78, 84, 80, 0xff100204); break;
+			case 13: Tile(c, "RGROKD", x - 80, 0, 170, y + 8, 0, 0, 0xffa0a0a0); break;
+			case 14: Tile(c, "RGPLAT", x - 60, 0, 130, y + 8); Dot_(c, x - 44, y - 110, 98, 112, 0xff000000); Tile(c, "RGPLAT", x - 36, y - 102, 82, 104, 0, 0, 0xffe07060); Dot_(c, x + 4, y - 102, 2, 104, 0xff000000); break;
+			case 15: Tile(c, "RGROKH", x - 90, 0, 190, y + 8); Tile(c, "MARBFACE", x - 60, y - 212, 128, 128, 0, 0, 0xffff9080); Dot_(c, x - 40, y - 78, 84, 80, 0xff000000); break;
 			case 16: Stand(c, String.Format("TRED%c0", 65 + t / 4 % 4), x, y + 2, false); break;
 			case 17: Stand(c, "POL1A0", x, y + 4, false); break;
 			case 18: Stand(c, "POL2A0", x, y + 4, false); break;
 			case 19: Stand(c, String.Format("FSKU%c0", 65 + t / 5 % 3), x, y + 6, false); break;
-			case 20: Stand(c, "GOR5A0", x, y + 60, false, 0xffc09090); break;
-			case 10: Stand(c, "GOR3A0", x, y + 84, false, 0xffb09098); break;
+			case 20: Stand(c, "GOR5A0", x, y, false, 0xffc09090); break;
+			case 10: Stand(c, "GOR3A0", x, y + 24, false, 0xffb09098); break;
 			}
 		}
 		// what the water hides, the ground, and what is set into the walls
-		for (int i = 0; i < g.ledges.Size(); i++) Ground(c, g, g.ledges[i], cx, cy);
+		// (the high ones first: the grass of a lower one lies over their rock)
+		int ids[48], n = 0;
+		for (int i = 0; i < g.ledges.Size() && n < 48; i++)
+		{
+			let l = g.ledges[i];
+			if (l.gone || l.x1 < cx - 8 || l.x0 > cx + WIDE + 8 || l.y < cy - 300 || l.y > cy + HIGH + 60) continue;
+			int k = n++;
+			while (k > 0 && g.ledges[ids[k - 1]].y > l.y) { ids[k] = ids[k - 1]; k--; }
+			ids[k] = i;
+		}
+		for (int i = 0; i < n; i++) Under_(c, g, g.ledges[ids[i]], cx, cy);
+		for (int i = 0; i < n; i++) Ground(c, g, g.ledges[ids[i]], cx, cy);
+		for (int i = 0; i < g.waters.Size(); i++) { let w = g.waters[i]; double a = max(0, w.x0 - cx), b = min(double(WIDE), w.x1 - cx); if (b > a) Sea(c, g, a, b, w.y - cy - 4, cx); }
 		for (int i = 0; i < g.walls.Size(); i++) BossWall(c, g, g.walls[i], cx, cy);
 		for (int i = 0; i < g.gates.Size(); i++) Gate(c, g, g.gates[i], cx, cy);
 		for (int i = 0; i < g.foes.Size(); i++) if (g.foes[i].kind == RGFoe.FOE_Turret || g.foes[i].kind >= RGFoe.FOE_Head && g.foes[i].kind < RGFoe.FOE_Rock || g.foes[i].kind >= RGFoe.FOE_Sac) Foe(c, g, g.foes[i], f, cx, cy);
@@ -2320,7 +2112,7 @@ class RGPaint ui
 				static const Color glow[] = { 0x90ff3030, 0x90ffd030, 0x9040ff60, 0x9030c0ff, 0x90c050ff, 0x90ffffff };
 				white = glow[t / 2 % 6];
 			}
-			if (g.swims) c.SetClipRect(0, 0, WIDE, int(clamp(321 - cy, 1, HIGH)));
+			if (g.swims) Clip(c, 0, 0, WIDE, clamp(321 - cy, 2, HIGH));
 			Man(c, g, x, y, tint, white);
 			if (g.swims) c.ClearClipRect();
 			if (g.kick == 3 || g.kick == 2)
@@ -2329,16 +2121,6 @@ class RGPaint ui
 				[mx, my] = RGGame.Muzzle(x, y, g.dir, g.aim, g.prone, g.ball, g.swims);
 				if (!g.ball) At(c, "RGPOP0", mx, my, t * 40, 0.42);
 			}
-		}
-		for (int i = 0; i < g.waters.Size(); i++)
-		{
-			let w = g.waters[i];
-			double a = w.x0 - cx, b = w.x1 - w.x0, yy = w.y - cy;
-			if (a > WIDE || a + b < 0) continue;
-			double l = max(0, a), r = min(double(WIDE), a + b);
-			c.Dim(0xff1c5a78, 0.62, int(l), int(yy + 6), int(r - l), HIGH);
-			Tile(c, String.Format("RGWAVE%d", t / 6 % 4), l, yy - 2, r - l, 10, l + cx + t * 0.5);
-			for (int k = 0; k < 9; k++) { double q = (w.x0 + k * 97 + sin(t * 1.1 + k * 50) * 20) - cx; if (q > l && q + 18 < r) Dot_(c, q, yy + 14 + k * 23 % 30, 18 - k % 3 * 4, 1, 0xff3c88a8); }
 		}
 		Bits(c, g, f, cx, cy, true);
 		for (int i = 0; i < g.shots.Size(); i++)
@@ -2360,17 +2142,16 @@ class RGPaint ui
 			let o = g.orbs[i];
 			At(c, String.Format("RGORB%c%d", 65 + o.look, o.tic / 3 % 4), Mid(o.ox, o.x, f) - cx, Mid(o.oy, o.y, f) - cy, 0, o.falls ? 1.5 : 1);
 		}
-		// right before your eyes: leaves, or snow
+		// right before your eyes: snow
 		for (int i = 0; i < g.zones.Size(); i++)
 		{
 			double l = max(0, (i ? g.zones[i].x : -9999) - cx), q = min(double(WIDE), (i + 1 < g.zones.Size() ? g.zones[i + 1].x : 999999) - cx);
 			if (q <= l) continue;
-			if (g.zones[i].look == 0) Tile(c, "RGLEAF2", l, -46, q - l, 92, cx * 1.3 + l);
-			if (g.zones[i].look == 5) for (int k = 0; k < 90; k++)
+			if (g.zones[i].look == 5) for (int k = 0; k < 60; k++)
 			{
 				double v = 1 + k % 3 * 0.8, a = k * 71.3 - t * v * 1.6 - cx * (0.5 + k % 3 * 0.35), b = (k * 37.7 + t * v * 1.9) % HIGH;
 				a -= floor(a / WIDE) * WIDE;
-				if (a > l && a < q) Dot_(c, a, b, 1 + k % 3 / 2., 1 + k % 3, k % 3 ? 0xffe8f4ff : 0xff88a8d0);
+				if (a > l && a < q) Dot_(c, a, b, 2, 2, k % 3 ? 0xffffffff : 0xff88a8d0);
 			}
 		}
 	}
@@ -2413,12 +2194,12 @@ class RGPaint ui
 		At(c, w, x, y - 13);
 		At(c, "RGTAG" .. name[letter] .. (t / 5 % 2), x, y + 2);
 	}
-	private static void Down(Canvas c, RGGame g, double x, double y)
+	static void Down(Canvas c, RGGame g, double x, double y)
 	{
-		static const String fall[] = { "PLAYH0", "PLAYI0", "PLAYJ0", "PLAYK0", "PLAYL0", "PLAYM0", "PLAYN0" };
 		if (g.deadTic > 48 && g.clock / 2 % 2) return;
-		if (!g.ground) { At(c, "PLAYH0", x, y - 25, -g.deadTic * 13 * g.dir, 1, g.dir > 0, 0xffffffff, g.deadTic < 4 ? Color(200, 255, 255, 255) : Color(0, 0, 0, 0)); return; }
-		Stand(c, fall[clamp(2 + g.deadTic / 5, 3, 6)], x, y, g.dir > 0);
+		Color white = g.deadTic < 4 ? Color(200, 255, 255, 255) : Color(0, 0, 0, 0);
+		if (!g.ground) At(c, "RGMD0", x, y - 29, -g.deadTic * 13 * g.dir, 1, g.dir < 0, 0xffffffff, white);
+		else Pic(c, "RGMD1", x - 32, y - 61, 0xffffffff, g.dir < 0, 1, white);
 	}
 	private static void Foe(Canvas c, RGGame g, RGFoe o, double f, double cx, double cy)
 	{
@@ -2516,16 +2297,16 @@ class RGPaint ui
 	private static void Barrel(Canvas c, String n, double x, double y, double turn, double reach, Color white)
 	{
 		let t = Tex(n);
-		Vector2 z = TexMan.GetScaledSize(t);
-		c.DrawTexture(t, false, x, y, DTA_LeftOffsetF, -reach + 6., DTA_TopOffsetF, z.y / 2, DTA_Rotate, -turn, DTA_ColorOverlay, white);
+		Vector2 z = TexMan.GetScaledSize(t) * 2;
+		c.DrawTexture(t, false, x, y, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_LeftOffsetF, (-reach + 6.) / 2, DTA_TopOffsetF, z.y / 4, DTA_Rotate, -turn, DTA_ColorOverlay, white);
 	}
 	// one of Doom's own, twice as big
 	private static void Big(Canvas c, String n, double x, double y, double size, bool flip, Color white, Color tint = 0xffffffff)
 	{
 		let t = Tex(n);
 		if (!t.IsValid()) return;
-		Vector2 z = TexMan.GetScaledSize(t) * size;
-		c.DrawTexture(t, false, floor(x - z.x / 2 + 0.5), floor(y - z.y + 2.5), DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_FlipX, flip, DTA_ColorOverlay, white, DTA_Color, tint);
+		Vector2 z = TexMan.GetScaledSize(t) * size * Up(n);
+		c.DrawTexture(t, false, On(x - z.x / 2), On(y - z.y + 2), DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_FlipX, flip, DTA_ColorOverlay, white, DTA_Color, tint);
 	}
 	private static void Artery(Canvas c, double ax, double ay, double bx, double by, double thick, int t)
 	{
@@ -2557,24 +2338,21 @@ class RGPaint ui
 		if (x0 > WIDE || x0 < -270) return;
 		double beat = 0.5 + 0.5 * sin(g.clock * 6);
 		// behind it: the way on
-		Tile(c, o.kind == 1 ? "TEKWALL1" : "SP_ROCK1", x0 + 6, y0, 246, 300, 0, 0, o.kind == 1 ? 0xff30404c : 0xff50302a);
+		Dot_(c, x0 + 6, y0, 246, 300, 0xff000000);
 		bool whole = false;
 		for (int i = 0; i < 60; i++) if (!o.gone[i])
 		{
 			whole = true;
 			double x = x0 + i % 6 * 42, y = y0 + i / 6 * 30;
 			int k = i % 6, l = i / 6;
-			if (o.kind == 1) Tile(c, k == 0 || k == 5 ? "SUPPORT2" : l == 4 ? "COMPTALL" : "METAL1", x, y, 42, 30, k * 42, l * 30, l == 4 ? 0xffb0c0d0 : 0xffa0b0c4);
-			else Tile(c, k == 0 || k == 5 ? "SUPPORT3" : "BIGDOOR2", x, y, 42, 30, k * 42 + 20, l * 30, l % 3 == 2 ? Lit(190 + 40 * beat, 90, 80) : 0xffc09890);
-			if (l % 5 == 0) Dot_(c, x, y, 42, 1, o.kind == 1 ? 0xffc0d0dc : 0xffe0b8a8); else Dot_(c, x, y, 42, 1, 0xff4c5862);
-			Dot_(c, x, y + 29, 42, 1, 0xff10141a);
+			Tile(c, "RGPLTW", x, y, 42, 30, k * 42, l * 30, o.kind != 1 ? 0xffb05048 : k == 0 || k == 5 ? 0xff88a0c8 : l == 4 ? 0xffd8a030 : 0xff607090);
 			if (k == 0) Dot_(c, x, y, 3, 30, o.kind == 1 ? 0xffe0ecf4 : 0xfff0c8b8);
 		}
 		if (whole && !g.bossDead) for (int i = 0; i < 4; i++) Dot_(c, x0 + 8 + i * 2, y0 + 20 + i * 76, 4, 10, g.clock / 8 % 4 == i ? 0xffff4030 : 0xff501414);
 		// what is left standing of it
-		if (!whole) for (int i = 0; i < 6; i++) { double h = 8 + 10 * abs(sin(i * 77)); Tile(c, "SUPPORT2", x0 + i * 42, y0 + 300 - h, 30, h, i * 9, 0, 0xff404850); Tile(c, "METAL1", x0 + i * 42, y0, 42, 12 + 12 * abs(sin(i * 51)), i * 9, 0, 0xff404850); }
+		if (!whole) for (int i = 0; i < 6; i++) { double h = 8 + 10 * abs(sin(i * 77)); Tile(c, "RGPLTW", x0 + i * 42, y0 + 300 - h, 30, h, i * 9, 0, 0xff485878); }
 	}
-	private static void Bits(Canvas c, RGGame g, double f, double cx, double cy, bool over)
+	static void Bits(Canvas c, RGGame g, double f, double cx, double cy, bool over)
 	{
 		static const String imp[] = { "TROOI0", "TROOJ0", "TROOK0", "TROOL0", "TROOM0" };
 		static const String dog[] = { "SARGI0", "SARGJ0", "SARGK0", "SARGL0", "SARGM0", "SARGN0" };
@@ -2605,38 +2383,28 @@ class RGPaint ui
 				Stand(c, n, x, y, o.dir > 0, 0xffffffff, white);
 				break;
 			}
-			case RGFx.FX_Score: Say(c, String.Format("%d", o.look), x, y - 10, 1, o.tic / 3 % 2 ? 0xffffffff : 0xffffd24a); break;
+			case RGFx.FX_Score: Say(c, String.Format("%d", o.look), x, y - 10, 2, o.tic / 3 % 2 ? 0xffffffff : 0xffffd24a); break;
 			case RGFx.FX_Smoke: { double z = o.size * (0.6 + o.tic / 22.); int q = 74 - o.tic; c.Dim(Color(255, q, q, q + 4), 0.6 * (1 - o.tic / double(o.life)), int(x - z / 2), int(y - z / 2), int(z), int(z)); c.Dim(Color(255, q, q, q + 4), 0.5 * (1 - o.tic / double(o.life)), int(x - z / 2 + 2), int(y - z / 2 - 2), int(z), int(z)); break; }
-			case RGFx.FX_Plank: At(c, "RGDECK", x, y, o.turn, 0.4); break;
+			case RGFx.FX_Plank: At(c, "RGDEKB", x, y, o.turn, 0.6); break;
 			}
 		}
 	}
 
+	static void Helmet(Canvas c, double x, double y) { let t = Tex("RGMS2"); c.DrawTexture(t, false, On(x), On(y), DTA_SrcX, 10, DTA_SrcY, 4, DTA_SrcWidth, 12, DTA_SrcHeight, 8, DTA_TopLeft, true, DTA_DestWidthF, 24., DTA_DestHeightF, 16.); }
 	static void Hud(Canvas c, RGGame g)
 	{
 		if (g.mode == RGGame.ST_Demo) return;
-		static const String name[] = { "R", "S", "M", "L", "F" };
 		static const String tag[] = { "", "RGTAGS0", "RGTAGM0", "RGTAGL0", "RGTAGF0" };
-		Say(c, "1UP", 12, 6, 1, 0xffff5a48, -1);
-		Say(c, String.Format("%06d", g.score), 12, 15, 2, 0xffffffff, -1);
-		Say(c, "HI", WIDE / 2, 6, 1, 0xffff5a48);
-		Say(c, String.Format("%06d", max(g.hi, g.score)), WIDE / 2, 15, 2, 0xffffffff);
-		// how many of him are left: helmets
-		for (int i = 0; i < min(6, g.lives); i++) Cut(c, "PLAYE3E7", 4, 0, 20, 11, 4, 0, 130 + i * 20, 14, 0, 1, 0xffffffff, 0);
-		// what he holds
-		double x = WIDE - 30;
-		if (g.gun) At(c, tag[g.gun], x, 20); else { c.DrawLineFrame(0xff8a90a0, int(x - 14), 10, 28, 19, 1); Say(c, "-", x, 15, 2, 0xffb0b8c8); }
-		if (g.rapid) At(c, "RGTAGR0", x - 34, 20);
-		if (g.barrier > 0 && (g.barrier > 60 || g.clock / 4 % 2)) { At(c, "RGTAGB0", x - 34 * (1 + g.rapid), 20); }
-		// how far
-		double far = clamp(g.Gone() / max(1, g.whole), 0, 1);
-		Dot_(c, 440, 18, 84, 5, 0xff0c0a10);
-		Dot_(c, 441, 19, 82, 3, 0xff3a3e4c);
-		Dot_(c, 441, 19, 82 * far, 3, 0xffffd24a);
-		for (int i = 1; i < g.starts.Size(); i++) Dot_(c, 441 + 82 * (g.starts[i].x - g.starts[i].y) / max(1, g.whole), 17, 1, 7, 0xff8a90a0);
-		if (g.cleared && g.goTic > 20 && g.goTic / 9 % 2) { Say(c, "GO", WIDE - 62, 150, 4, 0xffffd24a); for (int i = 0; i < 9; i++) Dot_(c, WIDE - 32 + i, 153 + i, 2, 20 - i * 2, 0xffffd24a); }
-		if (g.warnTic > 0 && g.warnTic / 5 % 2) { for (int i = 0; i < 12; i++) Dot_(c, 22 - i, 250 - i, 2, i * 2 + 2, 0xffff4030); Say(c, "!", 34, 240, 3, 0xffff4030); }
-		Cut(c, "PLAYE3E7", 4, 0, 20, 11, 14, 6, 441 + 82 * far, 20, 0, 1, 0xffffffff, 0);
+		Say(c, String.Format("%06d", g.score), 24, 12, 2, 0xffffffff, -1);
+		Say(c, String.Format("HI %06d", max(g.hi, g.score)), WIDE / 2 + 20, 12, 2, 0xffff6050);
+		// how many of him are left, and what he holds
+		for (int i = 0; i < min(6, g.lives); i++) Helmet(c, 22 + i * 28, 32);
+		double x = WIDE - 42;
+		if (g.gun) { At(c, tag[g.gun], x, 24); x -= 34; }
+		if (g.rapid) { At(c, "RGTAGR0", x, 24); x -= 34; }
+		if (g.barrier > 0 && (g.barrier > 60 || g.clock / 4 % 2)) At(c, "RGTAGB0", x, 24);
+		if (g.cleared && g.goTic > 20 && g.goTic / 9 % 2) { Say(c, "GO", WIDE - 72, 210, 4, 0xffffd24a); for (int i = 0; i < 9; i++) Dot_(c, WIDE - 34 + i * 2, 212 + i * 2, 2, 34 - i * 4, 0xffffd24a); }
+		if (g.warnTic > 0 && g.warnTic / 5 % 2) { for (int i = 0; i < 8; i++) Dot_(c, 26 - i * 2, 300 - i * 2, 2, i * 4 + 2, 0xffff4030); Say(c, "!", 40, 290, 4, 0xffff4030); }
 	}
 
 	static void Front(Canvas c, RGGame g, double f, bool demo = false)
@@ -2644,39 +2412,22 @@ class RGPaint ui
 		int t = g.stateTic;
 		if (demo)
 		{
-			if (g.clock / 18 % 2) Say(c, "PRESS FIRE", WIDE / 2, 318, 2, 0xffffffff);
-			At(c, "RGLOGO", WIDE / 2, 34, 0, 0.5);
+			if (g.clock / 18 % 2) Say(c, "PRESS FIRE", WIDE / 2, 440, 2, 0xffffffff);
 			return;
 		}
-		double cx = 260 + (t + f) * 1.1;
 		c.Clear(0, 0, WIDE, HIGH, 0xff000000);
-		Back_(c, g, 0, 0, WIDE, cx, 0);
-		c.Dim(0xff000000, 0.45, 0, 0, WIDE, HIGH);
 		// it drops in from above, and something gives way
-		double k = min(1, (t + f) / 11.), y = 110 - 190 * (1 - k * k);
-		if (t > 11 && t < 22) y += sin((t + f) * 90) * (22 - t) * 0.5;
-		At(c, "RGLOGO", WIDE / 2, y);
-		if (t >= 11 && t < 14) c.Dim(0xffffffff, 0.7 - (t - 11) * 0.2, 0, 0, WIDE, HIGH);
-		if (t > 26)
+		double k = min(1, (t + f) / 11.), y = 108 - 300 * (1 - k * k);
+		if (t > 11 && t < 22) y += On(sin((t + f) * 90) * (22 - t) * 0.5);
+		At(c, "RGNAME", WIDE / 2 + 2, y);
+		if (t >= 11 && t < 13) c.Dim(0xffffffff, 0.35, 0, 0, WIDE, HIGH);
+		if (t > 50 && t / 14 % 3) Say(c, "PRESS FIRE", 44, 296, 2, 0xffffffff, -1);
+		if (t > 30) Say(c, String.Format("HI %06d", g.hi), 44, 262, 2, 0xffff6050, -1);
+		if (t > 50 && g.from < g.starts.Size())
 		{
-			double x = min(WIDE / 2. - 70, (t - 26 + f) * 7 - 40);
-			Marine(c, x, 272, x < WIDE / 2. - 70, t);
-			for (int i = 0; i < 3; i++)
-			{
-				double e = max(WIDE / 2. + 60 + i * 44, WIDE + 60 + i * 50 - (t - 26 + f) * 6);
-				bool runs = e > WIDE / 2. + 60 + i * 44;
-				if (i == 1) Stand(c, Side(String.Format("TROO%c", runs ? 65 + t / 4 % 4 : 69)), e, 272, false);
-				else Pic(c, runs ? String.Format("RGTRAR%d", (t / 3 + i) % 6) : i ? "RGTRAR0" : "RGTRBA2", e - 32, 211, 0xffffffff, true);
-			}
+			Say(c, String.Format("STAGE %d", g.from + 1), 44, 340, 2, 0xffffd24a, -1);
+			Say(c, g.starts[g.from].name, 44, 366, 2, 0xffb0b8c8, -1);
+			for (int i = 0; i < 5; i++) { Dot_(c, 26 + i * 2, 346 - i * 2, 2, i * 4 + 2, 0xffffd24a); Dot_(c, 172 - i * 2, 346 - i * 2, 2, i * 4 + 2, 0xffffd24a); }
 		}
-		if (t > 50 && t / 14 % 3) Say(c, "PRESS FIRE", WIDE / 2, 306, 3, 0xffffffff);
-		Say(c, String.Format("HI  %06d", g.hi), WIDE / 2, 178, 2, 0xffffd24a);
-		if (g.from < g.starts.Size()) Say(c, String.Format("STAGE %d  %s", g.from + 1, g.starts[g.from].name), WIDE / 2, 334, 2, g.from ? 0xff50d8ff : 0xff8a90a0);
-		for (int k = 0; k < 7; k++) { Dot_(c, WIDE / 2 - 190 + k, 340 - k, 1, k * 2 + 1, 0xffffd24a); Dot_(c, WIDE / 2 + 190 - k, 340 - k, 1, k * 2 + 1, 0xffffd24a); }
-	}
-	private static void Marine(Canvas c, double x, double y, bool runs, int t)
-	{
-		if (runs) Stand(c, Side(String.Format("PLAY%c", 65 + t / 4 % 4)), x, y, true);
-		else Stand(c, t / 3 % 8 == 0 ? "PLAYF3F7" : "PLAYE3E7", x, y, true);
 	}
 }

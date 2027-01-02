@@ -57,6 +57,12 @@ for x in (18760, 19060, 19340): de(x, T, 8)
 add('X', 19560, 17900+1500)
 for x, l in ((0, 0), (4700, 1), (5985, 0), (7110, 4), (10090, 2), (11201, 5), (13200, 6), (15120, 7), (16900, 3)): add('Z', x, l)
 for x, y, n in ((0, 0, 'THE JUNGLE'), (7270, 0, 'BASE CORRIDOR'), (10230, 0, 'WATERFALL ASCENT'), (11230, -1500, 'THE SNOWFIELD'), (15130, -1500, 'HELL')): add('N', x, y, 0, n)
+# the picture is no wider than 512: what hangs over the falls moves together
+def in_(x): return CX+round((x-CX)*.8)
+for k, a in enumerate(O):
+    if a[0] == 'L' and CX <= a[1] <= CX+640 and a[2] <= CX+640 and a[3] < 262 and a[1] != CX: O[k] = (a[0], in_(a[1]), in_(a[2]), *a[3:])
+    elif a[0] == 'L' and a[1] == CX and a[3] == T: O[k] = (a[0], CX, CX+512, *a[3:])
+    elif a[0] in 'STPO' and CX < a[1] < CX+640 and a[2] < 262: O[k] = (a[0], in_(a[1]), *a[2:])
 # ---- is it possible? From every floor a jump has to lead on
 LEAP, GR, RUN = 12.3, .76, 4.7
 def reach(dy):          # how far he gets, sideways, until he is dy higher than he was
