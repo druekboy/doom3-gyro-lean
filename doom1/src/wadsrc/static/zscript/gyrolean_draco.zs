@@ -6,6 +6,7 @@ extend class DoomPlayer
 	native static void SecondRun(int which);	// level one from the start: 2 = with everything you can do, 3 = the way back
 	native static void HallGo(String where = "GLWH");
 	native static clearscope Vector3 OnScreen(Vector3 p);	// x, y: -1 to 1, z: how deep
+	native static clearscope void CanvasGame();		// CONFRONT has just been painted
 	native static void LookFree(bool on);		// for the room editor: Doom has no up and down
 	native static clearscope void DrawCoin(double x, double y, double cell, double radius, double nx, double ny, double nz, double roll, double time, bool dragon = false);
 

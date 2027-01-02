@@ -21,6 +21,15 @@ map GLRANGE "Practice range"
 	allowrespawn
 }
 
+map GLCONF "CONFRONT"
+{
+	levelnum = 997
+	cluster = 1
+	sky1 = "SKY1"
+	noautosavehint
+	eventhandlers = "GleanConfront"
+}
+
 gameinfo
 {
 	addeventhandlers = "GleanXmasHandler", "GleanChainHandler", "GleanTearHandler", "GleanMoreHandler", "GleanBuilder", "GleanRange"

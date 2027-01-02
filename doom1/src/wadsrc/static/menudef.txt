@@ -562,6 +562,7 @@ OptionMenu "ZoomGame" protected
 	Command "Level one again, after the warehouse", "glean_first_level 6", 0, 1
 	Command "Room editor: rearrange the warehouse", "glean_build", 0, 1
 	Command "Practice range: every weapon, and nothing can kill you", "map GLRANGE", 0, 1
+	Command "CONFRONT, the run and gun (being built)", "map GLCONF", 0, 1
 	StaticText " "
 	Option "$MISCMNU_ENABLEAUTOSAVES",		disableautosave,		Autosave
 	Option "$MISCMNU_RESTARTONDEATH",		cl_restartondeath,		OnOff

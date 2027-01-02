@@ -437,3 +437,6 @@ cameratexture GNTAPE 160 84
 canvastexture GNREEL0 1920 2000
 canvastexture GNREEL1 1920 2000
 cameratexture GNROOM 672 480
+
+// CONFRONT (gyrolean_confront.zs)
+canvastexture GNCONFR 640 360

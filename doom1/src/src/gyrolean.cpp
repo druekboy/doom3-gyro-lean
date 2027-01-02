@@ -2230,3 +2230,12 @@ bool GyroLean_PadButtons(unsigned& buttons, float& up)
 	up = pad.ly;
 	return true;
 }
+
+// CONFRONT was painted in this frame (gyrolean_confront.zs)
+bool GyroLean_CanvasGame = false;
+DEFINE_ACTION_FUNCTION(_DoomPlayer, CanvasGame)
+{
+	PARAM_PROLOGUE;
+	GyroLean_CanvasGame = true;
+	return 0;
+}

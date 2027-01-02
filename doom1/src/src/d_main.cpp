@@ -1092,8 +1092,12 @@ static void DrawOverlays()
 		FStat::PrintStat (twod);
 }
 
+extern void GyroLean_FlushCanvas();
+extern bool GyroLean_CanvasGame;
 static void End2DAndUpdate()
 {
+	if (GyroLean_CanvasGame) GyroLean_FlushCanvas();
+	GyroLean_CanvasGame = false;
 	twod->End();
 	CheckBench();
 	screen->Update();
