@@ -707,6 +707,7 @@ glean/rgspread "sounds/glean/rgspread.ogg"
 glean/rgstart "sounds/glean/rgstart.ogg"
 glean/rgtake "sounds/glean/rgtake.ogg"
 glean/rgthud "sounds/glean/rgthud.ogg"
+glean/rgwarn "sounds/glean/rgwarn.ogg"
 glean/rgzap "sounds/glean/rgzap.ogg"
 $limit glean/rgpuff 3
 $limit glean/rgpop 3

@@ -157,6 +157,10 @@ def wi():
     b_ = P(); b_.put(0, 7, 'D2', HT, 62); b_.drum(0, 0, K); b_.drum(0, 1, OP, 54); tune(b_, 3, 'F#6:28', vol=40); tune(b_, 4, 'D6:28', vol=32); tune(b_, 5, 'A5:28', LD, vol=30); tune(b_, 6, 'D3:26', BR, vol=30); b_.put(0, 2, 'D2', BS, 58); [b_.fx(r, c, 0xA, 1) for r in range(10, 44) for c in (3, 4, 5, 6)]; [b_.r[46].__setitem__(c, (0, 0, 0xC, 0)) for c in range(8)]
     return [a, b_]
 done('rgwin', wi()+[quiet], [0, 1, 2], 140, None)
+def fa():
+    a = P(); a.put(0, 7, 'D2', HT, 60); beat(a, (0,), 'march'); beat(a, (1,), 'fill'); [low(a, b, r, 'gallop') for b, r in enumerate(('D2', 'C2'))]; tune(a, 3, 'D5:3 D5:1 F#5:4 A5:4 D6:4 C6:3 B5:1 C6:4 E6:4 C#6:4 D6:20 -:4', vol=44, echo=None); tune(a, 4, 'A4:3 A4:1 D5:4 F#5:4 A5:4 G5:3 G5:1 G5:4 C6:4 A5:4 A5:20 -:4', vol=32); [stab(a, b, r, (0, 4, 8, 12), v=30, l=3) for b, r in enumerate(('D3', 'C3'))]; a.put(32, 2, 'D2', BS, 56); a.put(32, 6, 'D3', BR, 32); a.put(32, 5, 'F#5', LD, 28); a.drum(32, 0, K); a.drum(32, 1, OP, 50); [a.fx(r, c, 0xA, 2) for r in range(40, 58) for c in (3, 4, 5, 6) if a.r[r][c][0] == 0 and a.r[r][c][2] == 0]; [a.r[60].__setitem__(c, (0, 0, 0xC, 0)) for c in range(8)]
+    return [a]
+done('rgfan', fa()+[quiet], [0, 1], 150, None)
 # ---- tempo at its first row, and the way back at its last. Patterns that are used twice get the way back in a copy
 for name, (f, b, bpm, speed, loop, n) in SONGS:
     import copy

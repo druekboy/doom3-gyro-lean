@@ -24,7 +24,7 @@ t = T(.30); put('rgflame', crush(noise(t, 240, 2600)*env(t, .02, .09)*(1+.5*np.s
 t = T(.15); put('rgpop', crush(1.*noise(t, 700, 7000)*env(t, .0005, .030)+.9*np.sin(sweep(t, 640, 80, .025))*env(t, .0005, .045)+.4*sq(sweep(t, 980, 200, .03))*env(t, .001, .03), 5))
 t = T(.24); g = np.repeat(rng.uniform(.2, 1, 40), len(t)//40+1)[:len(t)]; put('rgcrunch', crush(noise(t, 260, 4200)*g*env(t, .0005, .065)+.9*np.sin(sweep(t, 210, 52, .03))*env(t, .001, .06), 6))
 t = T(.05); put('rgthud', crush(.8*noise(t, 1200, 7000)*env(t, .0003, .008)+.6*tri(sweep(t, 900, 520, .01))*env(t, .0005, .016)))
-t = T(.12); put('rgclink', .6*np.sin(2*np.pi*D(36)*t)*env(t, .0005, .030)+.5*np.sin(2*np.pi*D(43)*1.004*t)*env(t, .0005, .022)+.2*noise(t, 4000, 9800)*env(t, .0003, .006), .7)
+t = T(.11); put('rgclink', crush(.9*tri(sweep(t, 300, 170, .02))*env(t, .0008, .022)+.35*noise(t, 300, 1700)*env(t, .0005, .012)+.25*np.sin(2*np.pi*412*t)*env(t, .001, .03)), .7)
 t = T(.10); put('rgflesh', crush(noise(t, 160, 1500)*env(t, .001, .022)+.8*np.sin(sweep(t, 260, 90, .02))*env(t, .001, .03)))
 # things that blow up
 def boom(L, d, lo, deep, n): t = T(L); return crush(1.15*np.sin(sweep(t, 190, deep, .05))*env(t, .002, d)+1.*noise(t, 50, lo)*env(t, .001, d*.8)*(1+.35*np.sin(2*np.pi*n*t))+.5*noise(t, 1200, 7000)*env(t, .0005, .035), 6)
@@ -46,7 +46,7 @@ t = T(1.0); put('rgdie', crush(.8*sq(sweep(t, 880, 70, .26)*(1)+2.2*np.sin(2*np.
 # what he is told. D, F sharp, A
 def note(n, L, w=.25, d=.10): t = T(L); p = 2*np.pi*D(n)*t; return (.6*sq(p, w)+.4*sq(p*1.004, .5)*.6)*env(t, .002, d)
 arp = lambda ns, st, L, w=.25, d=.10: crush(at(L, *[(i*st, note(n, L-i*st, w, d)) for i, n in enumerate(ns)]), 7)
-put('rgtake', arp((12, 16, 19, 24, 28, 31), .038, .52)); put('rgshield', arp((12, 19, 24, 31, 36, 43), .05, .72, .125, .16)); put('rgoff', arp((31, 24, 19), .06, .34)); put('rglife', arp((24, 28, 31, 28, 31, 36), .075, .85, .25, .14)); put('rgstart', arp((12, 12, 19, 24, 31), .07, .7, .25, .15)); put('rgcount', note(24, .1, .5, .035)); put('rgclear', arp((12, 16, 19, 24, 19, 24, 28, 31), .085, 1.2, .25, .2))
+put('rgtake', arp((12, 16, 19, 24, 28, 31), .038, .52)); put('rgshield', arp((12, 19, 24, 31, 36, 43), .05, .72, .125, .16)); put('rgoff', arp((31, 24, 19), .06, .34)); put('rglife', arp((24, 28, 31, 28, 31, 36), .075, .85, .25, .14)); put('rgstart', arp((12, 12, 19, 24, 31), .07, .7, .25, .15)); put('rgwarn', at(.34, (0, note(24, .12, .5, .05)), (.14, note(24, .12, .5, .05)))); put('rgcount', note(24, .1, .5, .035)); put('rgclear', arp((12, 16, 19, 24, 19, 24, 28, 31), .085, 1.2, .25, .2))
 t = T(.5); put('rgfly', crush(.6*tri(2*np.pi*D(24)*t+5*np.sin(2*np.pi*9*t))*np.minimum(1, t/.05)*np.minimum(1, (.5-t)/.2)+.25*noise(t, 1500, 5000)*(np.sin(2*np.pi*18*t) > 0)*np.minimum(1, (.5-t)/.3)), .6)
 d = S+'/sounds/glean'; L = []; tot = 0
 for n, (x, v) in sorted(N.items()):
