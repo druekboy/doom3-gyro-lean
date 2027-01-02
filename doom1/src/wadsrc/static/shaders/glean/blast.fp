@@ -36,7 +36,7 @@ vec3 middle(vec2 at, vec2 by)
 	return (texture(InputTexture, at + by).rgb + texture(InputTexture, at - by).rgb + texture(InputTexture, at + vec2(by.x, -by.y)).rgb + texture(InputTexture, at + vec2(-by.x, by.y)).rgb) * 0.25;
 }
 // how many units one pixel is, there where we are looking. What is smaller than that isn't drawn: a thousand dots that come and go with every step
-float grain = 0.0;
+float grain = 0.0, pixel = 0.0;		// (pixel: the same, if you look straight at it)
 bool tiny(float r, float which) { return r < grain * (0.35 + 0.8 * which); }
 // (soft hills: what is pulled comes off in tongues, not in crumbs)
 float hills(vec2 g, float many)
@@ -306,8 +306,101 @@ float flung(vec3 p, bool low, bool top, bool thing, out float tint)
 	// where it is thick it is darker, and it catches the light
 	wet = thick > need + 0.20 ? 0.74 : thick > need + 0.10 ? 0.88 : 1.0;
 	if (best > 2.0 && grain < 1.3 && hash(floor(vec2(yaw, up) * 90.0)) > 0.90 && fract(thick * 23.0) < 0.16) wet = mix(1.75, 1.0, smoothstep(0.6, 1.3, grain));
-	if (best <= 0.0 && hash(floor(p.xy) * vec2(1.0, 1.7) + floor(p.z) * 5.3) < 0.30 * (1.0 - smoothstep(0.8, 1.8, grain)) * exp(max(best, -9.0) / 2.2)) best = 1.0;
+	if (best <= 0.0 && hash(floor(p.xy) * vec2(1.0, 1.7) + floor(p.z) * 5.3) < 0.12 * (1.0 - smoothstep(0.7, 1.4, grain)) * exp(max(best, -9.0) / 2.2)) best = 1.0;
 	return best;
+}
+
+// ---- It isn't paint. Where it has hit, the world has a hole, and this is what it is made of. All the holes look into one and the same place: whatever
+// floats in there has its depth behind the wall, so it moves against the edge when you move (they call it interior mapping)
+float bitAt(vec2 g, float one)			// a nought or a one, three by five
+{
+	if (g.x < 0.0 || g.x >= 3.0 || g.y < 0.0 || g.y >= 5.0) return 0.0;
+	float x = floor(g.x), y = floor(g.y);
+	if (one > 0.5) return x == 1.0 || (y == 0.0) || (y == 3.0 && x == 0.0) ? 1.0 : 0.0;
+	return x != 1.0 || y == 0.0 || y == 4.0 ? 1.0 : 0.0;
+}
+// a sheet of them: columns that run, each at its own pace. s: how big a dot is, px: how big a pixel of yours is out there
+vec3 sheet(vec2 q, float s, float id, float often, float px, vec3 cold, vec3 hot)
+{
+	vec2 g = q / s, c = floor(g / vec2(5.0, 7.0)), in_ = g - c * vec2(5.0, 7.0) - vec2(1.0, 1.0);
+	float who = hash(vec2(c.x, id)), runs = hash(vec2(c.x, id + 1.0));
+	float blur = smoothstep(1.3, 3.0, px / s);
+	if (who > often) return cold * 0.13 * often * blur;
+	float long_ = 11.0 + floor(13.0 * hash(vec2(c.x, id + 2.0))), pace = (0.10 + 0.26 * runs) * (hash(vec2(c.x, id + 3.0)) > 0.35 ? 1.0 : -1.0);
+	float at_ = fract((c.y - floor(tick * pace)) / long_ + runs * 7.0);
+	if (pace < 0.0) at_ = 1.0 - at_;
+	float tail = at_ * at_ * at_, head = step(1.0 - 1.01 / long_, at_);
+	float flips = floor(tick * (0.03 + 0.10 * hash(c + id)) + 9.0 * hash(c.yx + id)), on = bitAt(in_, step(0.5, hash(c + flips * 1.7 + id)));
+	// (too small to read: then it is only as bright as it would be on the whole)
+	on = mix(on, 0.30, smoothstep(0.75, 1.5, px / s));
+	// (and further yet the columns, too, are only a glow)
+	return mix(mix(cold * (0.16 + 1.0 * tail), hot, head) * on, cold * 0.13 * often, blur);
+}
+float clouds(vec2 q) { vec2 c = floor(q), k = q - c; k = k * k * (3.0 - 2.0 * k); return mix(mix(hash(c), hash(c + vec2(1.0, 0.0)), k.x), mix(hash(c + vec2(0.0, 1.0)), hash(c + 1.0), k.x), k.y); }
+// w: where the hole is, n: which way its wall looks, near_: how far it is to its edge, deep: how far away you are
+vec3 behindIt(vec3 w, vec3 n, float near_, float deep)
+{
+	vec3 eye = camPos - vec3(splash.xy, lift.y), way = normalize(w - eye), side = abs(n.z) > 0.5 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(-n.y, n.x, 0.0)), up = abs(n.z) > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+	float into = max(0.16, abs(dot(way, n)));			// (along the wall you would see for miles)
+	vec2 at = vec2(dot(w, side), dot(w, up)), goes = vec2(dot(way, side), dot(way, up)) / into;
+	float wall = dot(w, n) * 0.013, pace = length(vec3(goes, 1.0)) / max(deep, 1.0);
+	#define ON(d) (at + goes * (d))
+	#define PX(d) (grain * (1.0 + (d) * pace))
+	// now and then something tears in there, and a strip of it jumps
+	float beat = floor(tick / 5.0), strip = floor(ON(40.0).y / 9.0), jumps = hash(vec2(strip, beat)) > 0.975 ? (hash(vec2(beat, strip)) - 0.5) * 26.0 : 0.0;
+	at.x += jumps;
+	// the furthest: nothing but a glow, and it goes with you
+	vec2 far = ON(420.0) / 150.0;
+	float fog = clouds(far + tick * 0.0016) * 0.6 + clouds(far * 2.3 - tick * 0.0023) * 0.4;
+	fog = floor(fog * 7.0 + 0.5) / 7.0;
+	vec3 c = mix(vec3(0.035, 0.010, 0.120), vec3(0.230, 0.070, 0.560), smoothstep(0.25, 0.80, fog));
+	c += vec3(0.02, 0.10, 0.30) * smoothstep(0.62, 0.90, clouds(far * 1.7 + 31.0 + tick * 0.0012));
+	// what it is all strung up on, and a pulse that runs along it
+	vec2 q = ON(190.0), l = abs(fract(q / 56.0 + 0.5) - 0.5) * 56.0, run = vec2(hash(vec2(floor(q.y / 56.0 + 0.5), 5.0)), hash(vec2(floor(q.x / 56.0 + 0.5), 6.0)));
+	float thin = max(1.1, PX(190.0) * 0.6), seen = 1.0 - smoothstep(4.0, 11.0, PX(190.0));
+	vec2 pulse = pow(fract(vec2(q.x, q.y) / 560.0 - tick * (0.004 + 0.005 * run) + run * 5.0), vec2(14.0));
+	c += vec3(0.20, 0.16, 0.85) * ((l.y < thin ? 0.35 + 2.2 * pulse.x : 0.0) + (l.x < thin ? 0.35 + 2.2 * pulse.y : 0.0)) * 0.55 * seen;
+	// and the numbers, in three depths
+	c += sheet(ON(118.0) + wall * 31.0, 3.0, 11.0, 0.62, PX(118.0), vec3(0.22, 0.16, 0.80), vec3(0.50, 0.55, 1.00)) * 0.60;
+	// blocks of it, that haven't been used for anything yet
+	q = ON(74.0) + vec2(0.0, tick * 0.05);
+	vec2 b = floor(q / 30.0), m = abs(fract(q / 30.0) - 0.5 - 0.30 * (vec2(hash(b + 3.0), hash(b + 4.0)) - 0.5)) * 30.0;
+	float big = 2.5 + 4.0 * hash(b + 5.0), d = max(m.x, m.y);
+	if (hash(b + 2.0) > 0.66 && d < big) c = mix(c, d > big - 1.4 ? vec3(0.52, 0.30, 1.00) : vec3(0.15, 0.06, 0.36), 0.75);
+	c += sheet(ON(52.0) + wall * 17.0, 2.0, 23.0, 0.42, PX(52.0), vec3(0.44, 0.20, 1.00), vec3(0.86, 0.80, 1.00)) * 0.85;
+	vec3 odd = hue(floor(hash(vec2(floor(ON(20.0).x / 7.5), 77.0)) * 30.0 + tick * 0.01));
+	c += sheet(ON(20.0) + wall * 7.0, 1.5, 37.0, 0.20, PX(20.0), mix(vec3(0.62, 0.34, 1.00), odd, 0.40), mix(odd, vec3(1.0), 0.45)) * 1.15;
+	// dust, right behind the edge
+	q = ON(7.0) + vec2(3.0 * sin(tick * 0.011), tick * 0.035);
+	b = floor(q / 11.0);
+	m = abs(q - (b + 0.2 + 0.6 * vec2(hash(b + 51.0), hash(b + 52.0))) * 11.0);
+	float winks = sin(tick * (0.06 + 0.10 * hash(b + 53.0)) + 40.0 * hash(b + 54.0));
+	if (hash(b + 55.0) > 0.80 && max(m.x, m.y) < max(0.7, PX(7.0) * 0.55) && winks > 0.1) c += mix(vec3(0.75, 0.62, 1.00), hue(floor(hash(b + 56.0) * 60.0)), 0.5) * winks;
+	// a skin is stretched over it, thin as soap: light runs over it when you move
+	float turns = dot(way, side) * 5.0 + dot(way, up) * 3.0 + (w.x + w.y) * 0.010 + w.z * 0.016 + tick * 0.006, band = pow(0.5 + 0.5 * sin(turns * 6.2831853), 10.0), flat_ = pow(1.0 - min(1.0, abs(dot(way, n))), 2.0);
+	c += mix(vec3(0.30, 0.18, 0.95), vec3(0.10, 0.60, 1.00), 0.5 + 0.5 * sin(turns * 2.1)) * (band * (0.16 + 0.34 * flat_) + 0.05 * flat_);
+	// the edge: the world has a thickness, and where it is broken it still glows
+	float wide = clamp(pixel * 0.9, 0.7, 1.3), lit = 0.72 + 0.28 * sin((w.x + w.y * 1.3 + w.z * 1.7) * 0.16 - tick * 0.09);
+	if (near_ < wide) return mix(mix(vec3(0.66, 0.42, 1.00), vec3(0.72, 0.90, 1.00), 0.5 + 0.5 * sin((w.x - w.y + w.z) * 0.07 + tick * 0.03)) * lit, vec3(0.26, 0.11, 0.58), 0.85 * smoothstep(1.1, 2.4, grain / max(pixel, 0.01)));
+	if (near_ < wide * 2.2) return mix(c * 0.45, vec3(0.20, 0.07, 0.48), 0.65);
+	return c;
+}
+
+vec3 spot(vec2 at)
+{
+	vec2 on = (at - camPart.zw) / camPart.xy * 2.0 - 1.0;
+	return (camAhead + camSide * on.x + camUp * on.y) * min(texture(DepthOf, at).r, 20000.0);
+}
+vec3 sideways(vec3 w, float deep, vec2 uv)
+{
+	vec2 one = 3.0 / vec2(textureSize(InputTexture, 0));
+	vec3 o = spot(uv), a = spot(uv + vec2(one.x, 0.0)) - o, b = o - spot(uv - vec2(one.x, 0.0)), d = dot(a, a) < dot(b, b) ? a : b;
+	vec2 n = vec2(-d.y, d.x);
+	if (dot(n, o.xy) > 0.0) n = -n;
+	// (Doom's walls mostly stand straight)
+	if (abs(n.x) > abs(n.y) * 3.0) return vec3(sign(n.x), 0.0, 0.0);
+	if (abs(n.y) > abs(n.x) * 3.0) return vec3(0.0, sign(n.y), 0.0);
+	return vec3(normalize(n), 0.0);
 }
 
 void main()
@@ -319,7 +412,8 @@ void main()
 	// where the wave is: from the gun, low in the middle, in blocks of eight
 	vec2 block = floor(at / 8.0), from = vec2(grid.x * 0.5, grid.y * 0.12) / 8.0;
 	float far = length(block - from) / (length(grid) / 8.0) + hash(block) * 0.12;
-	float edge = reach * 1.15 - far, coat = 0.0;
+	float edge = reach * 1.15 - far, coat = 0.0, hole = -1.0, deep_ = 0.0;
+	vec3 faces = vec3(0.0, 1.0, 0.0), where_ = vec3(0.0);
 	vec4 plain = texture(InputTexture, TexCoord);
 	// What is far away gets smaller pixels, half as wide and no less: there are only a handful of them for a whole machine. And it is the middle of all
 	// that lies in one, not whatever its center happens to hit: that is what flickered. (uv, at: the big ones; uv2: the small ones)
@@ -355,8 +449,11 @@ void main()
 			}
 		}
 		// (a floor or a ceiling you look along is that much finer yet)
+		pixel = grain;
 		if (w.z < 1.6 || w.z > 70.6) grain *= clamp(0.45 * deep / max(abs(w.z - camPos.z + lift.y), 1.0), 1.0, 5.0);
 		vec3 q = floor((w + 0.01) / cube);
+		where_ = w;
+		deep_ = deep;
 		vec2 mid = (q.xy + 0.5) * cube;
 		if (splash.z > 0.0 && w.y > (camPos.y < splash.y ? 17.0 : 0.6))
 		{
@@ -388,7 +485,9 @@ void main()
 				return;
 			}
 			if (tint > 0.0) { FragColor = vec4(hue(floor(tint * 97.0)) * (near_ < 1.0 ? 0.80 : 1.0), plain.a); return; }
-			if (near_ < 1.0 && grain < 1.8 && hash(p.xy + p.z * 3.0) > 0.76)
+			hole = near_;
+			faces = low ? vec3(0.0, 0.0, 1.0) : top ? vec3(0.0, 0.0, -1.0) : thing ? vec3(-normalize((w - camPos + vec3(splash.xy, lift.y)).xy), 0.0) : sideways(w, deep, uv);
+			if (false)
 			{
 				FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(p.x * 0.13 + p.y * 0.17 + p.z * 0.11 + tick * 0.03)), 0.26) + 0.04, plain.a);
 				return;
@@ -426,7 +525,9 @@ void main()
 			if (near_ > 0.0)
 			{
 				if (tint > 0.0) { FragColor = vec4(hue(floor(tint * 97.0)) * (near_ < 1.0 ? 0.80 : 1.0), plain.a); return; }
-				if (near_ < 1.0 && hash(vec2(floor(wall), floor(foot_))) > 0.70)
+				hole = near_;
+				faces = vec3(w.x > 0.0 ? -1.0 : 1.0, 0.0, 0.0);
+				if (false)
 				{
 					FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(foot_ * 0.15 + tick * 0.03)), 0.26) + 0.08, plain.a);
 					return;
@@ -453,7 +554,9 @@ void main()
 			{
 				float at_ = floor(p.x) * 0.13 + floor(p.y) * 0.17 + floor(p.z) * 0.11;
 				if (tint > 0.0) { FragColor = vec4(hue(floor(tint * 97.0)) * (near_ < 1.0 ? 0.80 : 1.0), plain.a); return; }
-				if (near_ < 1.0 && grain < 1.8 && wall > 24.0 && hash(floor(p.xy) + floor(p.z) * 3.0) > 0.74)
+				hole = near_;
+				faces = low ? vec3(0.0, 0.0, 1.0) : abs(p.x) > 94.8 ? vec3(p.x > 0.0 ? -1.0 : 1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+				if (false && hash(floor(p.xy) + floor(p.z) * 3.0) > 0.74)
 				{
 					FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(at_ + tick * 0.03)), 0.26) + (hash(floor(p.yx) + 9.0) > 0.86 ? 0.35 : 0.04), plain.a);
 					return;
@@ -535,6 +638,7 @@ void main()
 	pure = max(pure, alive);
 	if (coat > 0.0) { night = mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0); night *= wet; pure = 0.0; }
 	vec3 made = mix(night, c, pure);
+	if (hole > 0.0) made = behindIt(where_, faces, hole, deep_);
 	if (mod(at.y, 2.0) > 0.5) made *= 0.93;
 	FragColor = vec4(made, plain.a);
 }
