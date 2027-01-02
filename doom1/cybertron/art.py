@@ -38,7 +38,29 @@ def dotted(n, rows, c): save(n, np.array([[(*c, 255) if q == '#' else (20, 8, 24
 dotted('CYDEAD', ('..#######..', '.#########.', '.##oo#oo##.', '.##oo#oo##.', '.####o####.', '..#######..', '#..#o#o#..#', '##.......##', '..##...##..', '....###....', '..##...##..', '##.......##', '#.........#'), (255, 255, 255))
 N_ = {'0': ('###', '#.#', '#.#', '#.#', '###'), '1': ('.#.', '##.', '.#.', '.#.', '###'), '2': ('###', '..#', '###', '#..', '###'), '3': ('###', '..#', '.##', '..#', '###'), '4': ('#.#', '#.#', '###', '..#', '..#'), '5': ('###', '#..', '###', '..#', '###')}
 for k in range(1, 6): dotted(f'CYN{k}', ['.'.join(N_[d][r] for d in f'{k}000') for r in range(5)], (255, 255, 255))
-sp = importlib.util.spec_from_file_location('c', '/home/claude/uz/wh/cabart.py'); CA = importlib.util.module_from_spec(sp); sp.loader.exec_module(CA)
-def name(n, lines, cols, w, h, **k): q = np.asarray(CA.logo(lines, CA.FONT['heavy'], cols, w, h, **k)).astype(float).copy(); q[..., 3] = np.where(q[..., 3] > 120, 255, 0); save(n, q)
-name('CYLOGO', [('CYBERTRON', 1)], ('40f0ff', 'e020c0', '', '0c0430'), 248, 50, slant=-.03); name('CYYEAR', [('2099', 1)], ('fff060', 'ff5010', '', '300408'), 104, 40, slant=-.03)
+# the name: letters cut out of plate, and one cut goes through all of them. Fill and edge apart, each in a colour of its own
+from PIL import ImageDraw
+def plate(word, w, h, t, gap, lean=0):
+    W_ = len(word)*(w+gap)+8+lean; im = Image.new('L', (W_, h+4)); d = ImageDraw.Draw(im); q = 4
+    for n, ch in enumerate(word):
+        x = 3+n*(w+gap); R_ = lambda a, b, c, e: d.rectangle((x+a, 2+b, x+c-1, 2+e-1), fill=255); P_ = lambda *p: d.polygon([(x+a, 2+b) for a, b in p], fill=255); m = h//2; k = t//2
+        if ch == 'C': R_(0, q, t, h-q); R_(q, 0, w, t); R_(q, h-t, w, h); P_((0, q), (q, 0), (t, t)); P_((0, h-q-1), (q, h-1), (t, h-t))
+        if ch == 'Y': P_((0, 0), (t, 0), (w//2+k, m), (w//2-k-1, m+2)); P_((w-1, 0), (w-t-1, 0), (w//2-k-1, m), (w//2+k, m+2)); R_(w//2-k, m, w//2+k+(t % 2), h)
+        if ch == 'B': R_(0, 0, t, h); R_(0, 0, w-q, t-1); R_(0, m-k, w-q+1, m+k); R_(0, h-t+1, w-q, h); R_(w-t, q-1, w, m-k); R_(w-t, m+k, w, h-q+1); P_((w-q-1, 0), (w-1, q), (w-t, t)); P_((w-q-1, h-1), (w-1, h-q-1), (w-t, h-t))
+        if ch == 'E': R_(0, 0, t, h); R_(0, 0, w, t); R_(0, m-k, w-5, m+k); R_(0, h-t, w, h)
+        if ch == 'R': R_(0, 0, t, h); R_(0, 0, w-q, t); R_(w-t, q, w, m); R_(0, m-k, w-q, m+k); P_((w-q-1, 0), (w-1, q), (w-t, t)); P_((w//2-k, m), (w//2+k, m), (w-1, h-1), (w-t-2, h-1))
+        if ch == 'T': R_(0, 0, w, t); R_(w//2-k, 0, w//2+k+(t % 2), h)
+        if ch in 'O0': R_(0, q, t, h-q); R_(w-t, q, w, h-q); R_(q, 0, w-q, t); R_(q, h-t, w-q, h); P_((0, q), (q, 0), (t, t)); P_((w-1, q), (w-q-1, 0), (w-t, t)); P_((0, h-q-1), (q, h-1), (t, h-t)); P_((w-1, h-q-1), (w-q-1, h-1), (w-t, h-t))
+        if ch == 'N': R_(0, 0, t, h); R_(w-t, 0, w, h); P_((0, 0), (t, 0), (w-1, h-1), (w-t-1, h-1))
+        if ch == '2': R_(0, 0, w-q, t); R_(w-t, q, w, m); R_(q, m-k, w-q+1, m+k); R_(0, m, t, h); R_(0, h-t, w, h); P_((w-q-1, 0), (w-1, q), (w-t, t))
+        if ch == '9': R_(0, q, t, m); R_(q, 0, w-q, t); R_(w-t, q, w, h-q); R_(q, m-k, w, m+k); R_(0, h-t, w-q, h); P_((0, q), (q, 0), (t, t)); P_((w-1, q), (w-q-1, 0), (w-t, t)); P_((w-1, h-q-1), (w-q-1, h-1), (w-t, h-t))
+    f = np.asarray(im) > 0; f = f.copy(); f[2+h*5//8:2+h*5//8+2] = False
+    if lean: f = np.array([np.roll(r, int(lean*(1-y/len(f)))) for y, r in enumerate(f)])
+    e = np.zeros_like(f)
+    for a in (-1, 0, 1):
+        for b in (-1, 0, 1): e |= np.roll(np.roll(f, a, 0), b, 1)
+    return f, e & ~f
+def white(n, m): a = np.zeros((*m.shape, 4)); a[m] = 255; save(n, a)
+f, e = plate('CYBERTRON', 24, 28, 7, 3); white('CYNAMEF', f); white('CYNAMEE', e)
+f, e = plate('2099', 17, 20, 5, 3, 6); a = np.zeros((*f.shape, 4)); put(a, e, hx('e01020')); y = np.mgrid[0:f.shape[0], 0:f.shape[1]][0]; put(a, f, hx('ffe020')); put(a, f & (y > 14), hx('ff9010')); save('CYYEAR', a)
 print(sum(os.path.getsize(f'{O}/{f}') for f in os.listdir(O)), len(os.listdir(O)))

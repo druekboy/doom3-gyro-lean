@@ -250,9 +250,9 @@ class CYGame play
 			if (s && s != steerWas) { from = clamp(from + s, 0, 14); demo = false; Ring("glean/cystep", 0.6); demo = true; }
 			steerWas = s;
 			if (press && modeTic > 12) { demo = false; Enter(from + 1); return; }
+			if (s) modeTic = 0;			// back to the card, where one can see it
 			Bot();
 			Play_();
-			if (modeTic > 35 * 40) Title();
 			return;
 		}
 		// where he goes: eight ways. Where he shoots: the other stick, the arrow keys, or the cross
@@ -1221,20 +1221,49 @@ class CYPaint ui
 		RGPaint.Say(c, String.Format("%d", g.wave), 132, 231, 1, Turn(g.clock / 4), 1);
 		RGPaint.Say(c, "WAVE", 142, 231, 1, Third(g.clock / 4), -1);
 	}
+	// the whole cast goes round the edge, one behind the other
+	private static void Parade(Canvas c, CYGame g, double f)
+	{
+		static const String who[] = { "CYG", "CYM", "CYT", "PLAY", "CYD", "CYH", "CYK", "TROO", "CYB", "CYE", "SARG" };
+		double w = 270, h = 216, all = 2 * (w + h), t = g.modeTic + f;
+		int n = 33;
+		for (int i = 0; i < n; i++)
+		{
+			double p = (i * all / n + t * 0.9) % all, x, y;
+			int way;
+			if (p < w) { x = p; y = 0; way = 0; } else if (p < w + h) { x = w; y = p - w; way = 1; } else if (p < 2 * w + h) { x = 2 * w + h - p; y = h; way = 2; } else { x = 0; y = all - p; way = 3; }
+			String s = who[i % 11];
+			TextureID pic;
+			bool flip = way == 2;
+			double size = 1;
+			if (s.Left(2) == "CY") pic = Tex(String.Format("%s%s%d", s, way == 1 ? "S" : way == 3 ? "N" : "E", int(t) / 5 % 4));
+			else { size = s == "PLAY" ? HIM : 0.28; [pic, flip] = Turned(s, String.Format("%c", 65 + int(t) / 5 % 4), way * 90); }
+			Body(c, pic, x + 11, y + 12, flip, 0xffffffff, 0, 1, size);
+		}
+	}
+	// the name for a while, and then a look at how it goes
+	const CARD = 340;
+	const ROUND = 800;
 	private static void Title(Canvas c, CYGame g, double f)
 	{
-		c.Dim(0xff000000, 0.34, 0, 0, WIDE, HIGH);
-		double y = 72;
-		for (int i = 4; i > 0; i--) Glow(c, WIDE / 2 + (i - 2.5) * 62, y + 4, 420, Hue(g.clock / 9 + i), 0.34 + 0.16 * sin(g.clock * 9 + i * 80));
-		// now and then it tears
-		double tear = g.clock % 90 < 5 ? random[PaneUi](-5, 5) : 0;
-		RGPaint.At(c, "CYLOGO", WIDE / 2 + tear, y);
-		RGPaint.At(c, "CYYEAR", WIDE / 2 - tear, y + 40);
-		if (g.clock % 90 < 3) RGPaint.At(c, "CYLOGO", WIDE / 2 - tear, y + 1, 0, 1, false, 0xff40ffff, 0, 0.5);
-		RGPaint.Say(c, "SAVE THE LAST FAMILY", WIDE / 2, 142, 1, 0xffffb0d8);
-		if (g.clock / 14 % 3) RGPaint.Say(c, "PRESS FIRE", WIDE / 2, 164, 1, 0xffffffff);
-		RGPaint.Say(c, String.Format("HI %d", g.hi), WIDE / 2, 186, 1, 0xffffe040);
-		RGPaint.Say(c, String.Format("START AT WAVE %d", g.from + 1), WIDE / 2, 204, 1, g.from ? 0xff40e8ff : 0xff98a0b0);
-		for (int i = 0; i < 4; i++) { Box(c, WIDE / 2 - 76 + i, 207 - i, 1, i * 2 + 1, 0xffffe040); Box(c, WIDE / 2 + 76 - i, 207 - i, 1, i * 2 + 1, 0xffffe040); }
+		int t = g.modeTic % ROUND;
+		if (t >= CARD)
+		{
+			RGPaint.Say(c, "CYBERTRON 2099", WIDE / 2, 2, 1, Turn(g.clock / 4));
+			if (g.clock / 14 % 3) RGPaint.Say(c, "PRESS FIRE", WIDE / 2, 231, 1, 0xffffffff);
+			return;
+		}
+		c.Clear(0, 0, WIDE, HIGH, 0xff000000);
+		Parade(c, g, f);
+		// fill and edge, each at its own pace; now and then only the edge is left
+		int k = g.clock / 5;
+		if (k % 7 < 5) RGPaint.At(c, "CYNAMEF", WIDE / 2, 56, 0, 1, false, Turn(k * 3 + 1));
+		RGPaint.At(c, "CYNAMEE", WIDE / 2, 56, 0, 1, false, Turn(k * 5 + 4));
+		RGPaint.At(c, "CYYEAR", WIDE / 2, 92);
+		RGPaint.Say(c, "SAVE THE LAST FAMILY", WIDE / 2, 120, 1, g.clock / 22 % 4 ? 0xffff9020 : 0xffffffff);
+		if (g.clock / 14 % 3) RGPaint.Say(c, "PRESS FIRE", WIDE / 2, 145, 1, 0xffffffff);
+		RGPaint.Say(c, String.Format("HI %d", g.hi), WIDE / 2, 168, 1, Turn(g.clock / 6));
+		RGPaint.Say(c, String.Format("START AT WAVE %d", g.from + 1), WIDE / 2, 190, 1, g.from ? 0xff40e8ff : 0xff6070ff);
+		for (int i = 0; i < 4; i++) { Box(c, WIDE / 2 - 76 + i, 193 - i, 1, i * 2 + 1, 0xffffe040); Box(c, WIDE / 2 + 76 - i, 193 - i, 1, i * 2 + 1, 0xffffe040); }
 	}
 }
