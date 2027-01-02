@@ -23,9 +23,9 @@ class GleanArcade play
 		a.sprite = Actor.GetSpriteIndex(String.Format("GT%s%d", kind, Power()));
 	}
 
-	// Options: how lively. Its colors drift, they don't flicker; and what flies about is a few pieces, not a storm
-	clearscope static double Lively() { let c = CVar.FindCVar('glean_arcade_lively'); return c ? clamp(c.GetFloat(), 0, 1) : 0.25; }
-	clearscope static double Clock(double t) { double l = Lively(); return t * (0.05 + 0.95 * l * l); }
+	// Options: how lively. What flies about follows it, and its colors much later: they drift, they don't flicker
+	clearscope static double Lively() { let c = CVar.FindCVar('glean_arcade_life'); return c ? clamp(c.GetFloat(), 0, 1) : 0.5; }
+	clearscope static double Clock(double t) { double l = Lively(); return t * (0.05 + 0.95 * l * l * l); }
 	clearscope static bool Loud()
 	{
 		return glean_arcade != 0;

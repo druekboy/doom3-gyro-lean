@@ -29,6 +29,7 @@ void GyroLean_Setup();
 double GyroLean_BeamStage();
 struct PalEntry;
 PalEntry GyroLean_HueMix(double at);									// the arrows' colours, one into the next
+extern bool GyroLean_HandMarked;									// the arcade is on: what you hold is drawn 253 of 255, so that arcade.fp knows it
 extern bool GyroLean_SolidSprites;								// a tear is open: whoever stands before it has to be in the depth buffer
 void GyroLean_Log();											// what happened, in "Doom Zoom log.txt" next to the game
 void GyroLean_LogEnd(int how);

@@ -1443,7 +1443,7 @@ extend class DoomPlayer
 		Vector2 a = (Screen.GetWidth() / 2. / px + (SwordRoot(pic, 0) + off.x - 160) * 0.5, (SwordRoot(pic, 1) + off.y - 32) * 0.6), m = (SwordRoot(pic, 2) * 0.5, SwordRoot(pic, 3) * 0.6) * part;
 		double deep = SwordRoot(pic, 4) * part;
 		// (on every second tic: drawn fire is)
-		double quick = 0.22 + 0.78 * GleanArcade.Lively(), t = int(Level.maptime * quick / 2) * 2 % 8400 + 300, wide = (5.4 + 0.3 * n) * (mo.hopFinal > 0 ? 1.3 : 1);
+		double quick = 0.22 + 0.78 * GleanArcade.Lively() ** 2, t = int(Level.maptime * quick / 2) * 2 % 8400 + 300, wide = (5.4 + 0.3 * n) * (mo.hopFinal > 0 ? 1.3 : 1);
 		PPShader.SetUniform4f("gleanfire", "blade", (a.x, a.y, m.x, m.y));
 		PPShader.SetUniform4f("gleanfire", "how", (wide * 640 / max(SwordRoot(pic, 5), 60), up, t, deep));
 		PPShader.SetUniform2f("gleanfire", "flat_", (wide, 72 * part));

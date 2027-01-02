@@ -33,7 +33,7 @@ HardwareShader PostProcess Scene
 	Uniform vec2 turn
 	Uniform vec3 eye
 	Uniform float time
-	Uniform float power
+	Uniform float powers
 	Uniform vec3 door
 	Uniform vec3 splash
 	Uniform vec2 lift

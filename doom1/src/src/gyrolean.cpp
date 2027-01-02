@@ -1786,14 +1786,16 @@ double GyroLean_Sparks(PalEntry& c);
 double GyroLean_Lively();
 double GyroLean_Pace();
 
-bool GyroLean_SolidSprites = false;
+bool GyroLean_SolidSprites = false, GyroLean_HandMarked = false;
 
 uint32_t GyroLean_GunGlow(const AActor* owner)
 {
 	static const FName glow("hopGlow"), marine("DoomPlayer");
 	if (!owner || owner != Me() || !owner->IsKindOf(marine)) return 0;
 	static const FName scene("hopScene"), hole("hopTear"), wide("openWide");
-	GyroLean_SolidSprites = Me() && Me()->IntVar(scene) != 0;
+	static const FName arcade_("hopArcade"), since("hopArcadeTic");
+	GyroLean_HandMarked = Me()->BoolVar(arcade_) || Me()->IntVar(since) > 0 && Me()->Level->maptime - Me()->IntVar(since) < 20;
+	GyroLean_SolidSprites = Me()->IntVar(scene) != 0 || GyroLean_HandMarked;
 	if (const_cast<AActor*>(owner)->IntVar(scene) == 4)
 	{
 		AActor* t = const_cast<AActor*>(owner)->PointerVar<AActor>(hole);

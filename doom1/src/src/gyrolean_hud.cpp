@@ -328,10 +328,10 @@ static int one = -1;		// only this colour, for a moment
 // Options: how lively the arcade is (the same sum as GleanArcade.Clock)
 double GyroLean_Lively()
 {
-	FBaseCVar* c = FindCVar("glean_arcade_lively", nullptr);
-	return c ? std::clamp(double(c->GetGenericRep(CVAR_Float).Float), 0., 1.) : 0.25;
+	FBaseCVar* c = FindCVar("glean_arcade_life", nullptr);
+	return c ? std::clamp(double(c->GetGenericRep(CVAR_Float).Float), 0., 1.) : 0.5;
 }
-double GyroLean_Pace() { const double l = GyroLean_Lively(); return 0.05 + 0.95 * l * l; }
+double GyroLean_Pace() { const double l = GyroLean_Lively(); return 0.05 + 0.95 * l * l * l; }
 static PalEntry Lit(int i)
 {
 	if (one >= 0) return i & 1 ? hues[one % 6] : PalEntry(255, uint8_t(hues[one % 6].r * 0.8), uint8_t(hues[one % 6].g * 0.8), uint8_t(hues[one % 6].b * 0.8));

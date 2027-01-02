@@ -476,6 +476,11 @@ bool HUDSprite::GetWeaponRenderStyle(DPSprite *psp, AActor *playermo, sector_t *
 	{
 		alpha = vis.Alpha;
 	}
+	if (GyroLean_HandMarked && alpha == 1.f && RenderStyle == LegacyRenderStyles[STYLE_Normal])
+	{
+		RenderStyle = LegacyRenderStyles[STYLE_Translucent];
+		alpha = 253.f / 255.f;
+	}
 	if (!RenderStyle.IsVisible(alpha)) return false;	// if it isn't visible skip the rest.
 
 	PalEntry ThingColor = (playermo->RenderStyle.Flags & STYLEF_ColorIsFixed) ? playermo->fillcolor : 0xffffff;

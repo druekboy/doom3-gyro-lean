@@ -2,7 +2,8 @@
 // No more than 128 bytes of uniforms may go in here: that is all that every Vulkan card has to take, and over 256 the driver of some gives up
 // and the game is gone. So they are packed, and what never changes stands here
 #define tick packA.x
-#define raise packA.y
+#define raise mod(packA.y, 1000.0)
+#define farFrom (floor(packA.y / 1000.0) * 10.0)
 #define home packA.z
 #define door vec3(0.0, 1.0, packA.w)
 #define splash vec3(3008.0, -4648.0, packB.x)
@@ -29,6 +30,22 @@ vec3 hue(float h)
 	return vec3(0.77, 0.25, 1.0);
 }
 float light(vec3 c) { return dot(c, vec3(0.35, 0.45, 0.2)); }
+float lives(float a) { return a > 0.935 && a < 0.985 ? 1.0 : 0.0; }
+vec3 middle(vec2 at, vec2 by)
+{
+	return (texture(InputTexture, at + by).rgb + texture(InputTexture, at - by).rgb + texture(InputTexture, at + vec2(by.x, -by.y)).rgb + texture(InputTexture, at + vec2(-by.x, by.y)).rgb) * 0.25;
+}
+// how many units one pixel is, there where we are looking. What is smaller than that isn't drawn: a thousand dots that come and go with every step
+float grain = 0.0;
+bool tiny(float r, float which) { return r < grain * (0.55 + 1.1 * which); }
+// (soft hills: what is pulled comes off in tongues, not in crumbs)
+float hills(vec2 g, float many)
+{
+	vec2 c = floor(g), k = g - c;
+	k = k * k * (3.0 - 2.0 * k);
+	float a = mod(c.x, many), b = mod(c.x + 1.0, many);
+	return mix(mix(hash(vec2(a, c.y + 71.0)), hash(vec2(b, c.y + 71.0)), k.x), mix(hash(vec2(a, c.y + 72.0)), hash(vec2(b, c.y + 72.0)), k.x), k.y);
+}
 
 // ---- the blow. All the paint comes out of the gap under a door and flies straight, so whatever is in its way keeps it off what
 // is behind: the frame of the door, and you. x: aside of the middle of the door, y: into the room, z: up. How far inside of it
@@ -80,6 +97,7 @@ float onFloor(vec2 q, out float tint)
 			float a = (n.x + 0.2 + 0.6 * hash(n + layer)) * ways, far = exp((n.y + 0.35 + 0.3 * hash(n + layer + 1.0)) * rows);
 			if (abs(a) > FAN + 0.05 || far > front || hash(n + layer + 2.0) > 0.62 * exp(-far / 170.0) || shadow(a, far, 0.0) < 0.5) continue;
 			float r = (l == 0 ? 0.55 + 0.9 * hash(n + layer + 3.0) : 0.8 + 2.3 * pow(hash(n + layer + 3.0), 2.0));
+			if (tiny(r, hash(n + layer + 6.0))) continue;
 			float in2 = r - length(vec2(d * sin(way - a), (d - far) / (1.3 + far / 70.0)));
 			if (in2 > best) { best = in2; tint = in2 > 0.0 && hash(n + layer + 4.0) > 0.90 ? hash(n + layer + 5.0) : 0.0; }
 		}
@@ -135,6 +153,7 @@ float onWall(vec3 p, out float tint)
 			float many = (l == 0 ? 0.80 : l == 1 ? 0.80 : l == 2 ? 0.75 : 0.62) * exp(-max(m.y - 12.0, 0.0) / (l < 2 ? 40.0 : 28.0)) * smoothstep(FAN, FAN - 0.10, abs(way));
 			if (far > front || hash(n + layer + 2.0) > many || shadow(way, far, m.y) < 0.5) continue;
 			float size_ = hash(n + layer + 3.0), r = l == 0 ? 0.45 + 0.5 * size_ : l == 1 ? 0.6 + 1.4 * size_ : l == 2 ? 1.8 + 4.4 * pow(size_, 1.6) : 4.5 + 6.0 * size_;
+			if (tiny(r, hash(n + layer + 6.0))) continue;
 			// it hits: round, with a torn rim, and longer the way it was going
 			vec2 v = vec2(on, z) - m, go = normalize(vec2(side ? at_.y / 96.0 : at_.x / 216.0, 0.25));
 			float along = dot(v, go), ang = atan(v.y, v.x);
@@ -251,6 +270,7 @@ float flung(vec3 p, bool low, bool top, bool thing, out float tint)
 			vec2 m = (n + 0.2 + 0.6 * vec2(hash(w + layer), hash(w + layer + 1.0))) * size, o = vec2(yaw, up) - m;
 			float s_ = hash(w + layer + 3.0), r = l == 0 ? 0.6 + 0.9 * s_ : l == 1 ? 1.1 + 2.4 * s_ : l == 2 ? 2.6 + 6.0 * pow(s_, 1.6) : 7.0 + 12.0 * s_;
 			r = min(r, 0.62 * size * d);
+			if (tiny(r, hash(w + layer + 9.0))) continue;
 			o.x *= cos(up);
 			float ang = atan(o.y, o.x), in2 = r * (1.0 + 0.20 * sin(ang * 5.0 + layer + w.x) + 0.16 * sin(ang * 9.0 + w.y * 3.0)) - length(o) * d;
 			if (l > 1 && !low && !top)
@@ -285,8 +305,8 @@ float flung(vec3 p, bool low, bool top, bool thing, out float tint)
 	if (in3 > best) { best = in3; tint = 0.0; }
 	// where it is thick it is darker, and it catches the light
 	wet = thick > need + 0.20 ? 0.74 : thick > need + 0.10 ? 0.88 : 1.0;
-	if (best > 2.0 && hash(floor(vec2(yaw, up) * 90.0)) > 0.90 && fract(thick * 23.0) < 0.16) wet = 1.75;
-	if (best <= 0.0 && hash(floor(p.xy) * vec2(1.0, 1.7) + floor(p.z) * 5.3) < 0.30 * exp(max(best, -9.0) / 2.2)) best = 1.0;
+	if (best > 2.0 && grain < 1.3 && hash(floor(vec2(yaw, up) * 90.0)) > 0.90 && fract(thick * 23.0) < 0.16) wet = mix(1.75, 1.0, smoothstep(0.6, 1.3, grain));
+	if (best <= 0.0 && hash(floor(p.xy) * vec2(1.0, 1.7) + floor(p.z) * 5.3) < 0.30 * (1.0 - smoothstep(0.5, 1.1, grain)) * exp(max(best, -9.0) / 2.2)) best = 1.0;
 	return best;
 }
 
@@ -301,6 +321,10 @@ void main()
 	float far = length(block - from) / (length(grid) / 8.0) + hash(block) * 0.12;
 	float edge = reach * 1.15 - far, coat = 0.0;
 	vec4 plain = texture(InputTexture, TexCoord);
+	// What is far away gets smaller pixels, half as wide and no less: there are only a handful of them for a whole machine. And it is the middle of all
+	// that lies in one, not whatever its center happens to hit: that is what flickered. (uv, at: the big ones; uv2: the small ones)
+	float small = max(1.0, floor(cell * 0.5 + 0.5)), away_ = 0.0, mean = 0.0;
+	vec2 uv2 = (floor(TexCoord * res / small) + 0.5) * small / res;
 	if (edge < 0.0)
 	{
 		FragColor = plain;
@@ -315,6 +339,23 @@ void main()
 		// (seen from the foot of the door, with the camera of this very frame: it lies still while everything shakes)
 		vec2 on = (uv - camPart.zw) / camPart.xy * 2.0 - 1.0;
 		vec3 w = camPos - vec3(splash.xy, lift.y) + (camAhead + camSide * on.x + camUp * on.y) * deep;
+		grain = 2.0 * length(camUp) * deep / (camPart.y * grid.y);
+		if (farFrom > 0.0)
+		{
+			float deep2 = min(texture(DepthOf, uv2).r, 20000.0), near_ = min(deep, deep2);
+			away_ = smoothstep(farFrom, farFrom * 2.2, near_);
+			mean = smoothstep(farFrom * 0.35, farFrom, near_);
+			// (the paint itself goes over in patches that lie still in the room, so there is no line on the floor)
+			if (away_ > 0.05 + 0.9 * hash(floor(w.xy / 12.0) + floor(w.z / 12.0) * 7.0))
+			{
+				deep = deep2;
+				on = (uv2 - camPart.zw) / camPart.xy * 2.0 - 1.0;
+				w = camPos - vec3(splash.xy, lift.y) + (camAhead + camSide * on.x + camUp * on.y) * deep;
+				grain *= small / cell;
+			}
+		}
+		// (a floor or a ceiling you look along is that much finer yet)
+		if (w.z < 1.6 || w.z > 70.6) grain *= clamp(0.45 * deep / max(abs(w.z - camPos.z + lift.y), 1.0), 1.0, 5.0);
 		vec3 q = floor((w + 0.01) / cube);
 		vec2 mid = (q.xy + 0.5) * cube;
 		if (splash.z > 0.0 && w.y > (camPos.y < splash.y ? 17.0 : 0.6))
@@ -333,26 +374,27 @@ void main()
 			if (home < 900.0)
 			{
 				vec3 v = p - HOLE;
-				float yaw = atan(v.x, -v.y), up = atan(v.z, length(v.xy)), one = floor(yaw * 58.0), two = low ? 0.0 : floor(up * 34.0);
-				left = home * (1.0 + 0.10 * sin(yaw * 5.0 + 1.0)) + 74.0 * pow(hash(vec2(one, two + 7.0)), 2.0) + 20.0 * hash(vec2(floor(yaw * 170.0), two)) - length(v);
+				float yaw = atan(v.x, -v.y), up = atan(v.z, length(v.xy)), lap = (yaw / 6.2831853 + 0.5) * 72.0;
+				left = home * (1.0 + 0.10 * sin(yaw * 5.0 + 1.0)) + 84.0 * pow(hills(vec2(lap, low ? 0.0 : up * 9.0), 72.0), 2.2) + 12.0 * hills(vec2(lap * 3.0, low ? 9.0 : up * 27.0 + 40.0), 216.0) - length(v);
 				if (left < 0.0) { FragColor = plain; return; }
 				// (and then something has fallen out of it: that isn't painted)
 				if (home < 125.0 && !low && length(v.xy) < 31.0) { FragColor = plain; return; }
 			}
 			float near_ = flung(p, low, top, thing, tint);
-			if (left < 60.0) near_ = min(near_, near_ - 5.0 + left * 0.10);			// (thinner towards the end of it)
+			if (left < 60.0) near_ = min(near_, near_ - 3.0 + left * 0.06);			// (thinner towards the end of it)
 			if (near_ <= 0.0)
 			{
 				FragColor = vec4(plain.rgb * (1.0 + vec3(0.55, 0.30, 0.95) * 0.7 * exp(near_ / 6.0)), plain.a);
 				return;
 			}
 			if (tint > 0.0) { FragColor = vec4(hue(floor(tint * 97.0)) * (near_ < 1.0 ? 0.80 : 1.0), plain.a); return; }
-			if (near_ < 1.0 && hash(p.xy + p.z * 3.0) > 0.74)
+			if (near_ < 1.0 && grain < 1.2 && hash(p.xy + p.z * 3.0) > 0.86)
 			{
-				FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(p.x * 0.13 + p.y * 0.17 + p.z * 0.11 + tick * 0.03)), 0.26) + 0.06, plain.a);
+				FragColor = vec4(mix(vec3(0.42, 0.20, 0.82), hue(floor(p.x * 0.13 + p.y * 0.17 + p.z * 0.11 + tick * 0.03)), 0.14), plain.a);
 				return;
 			}
-			if (left < 7.0) { FragColor = vec4(mix(hue(floor(length(p - HOLE) * 0.05 - tick * 0.5)), vec3(1.0), left < 3.0 ? 0.55 : 0.0), plain.a); return; }
+			// (its edge shines while it is being pulled, all of it in one color. When it has come to rest it is only an edge)
+			if (left < 7.0 && home > 118.5) { FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), vec3(0.86, 0.74, 1.0), (left < 3.0 ? 0.9 : 0.35) * smoothstep(118.0, 170.0, home)), plain.a); return; }
 			if (!low) coat = 1.0;
 		}
 		float away = length(vec3(mid, max(0.0, abs((q.z + 0.5) * cube - 28.0) - 34.0) * 0.8));
@@ -403,7 +445,7 @@ void main()
 			{
 				float at_ = floor(p.x) * 0.13 + floor(p.y) * 0.17 + floor(p.z) * 0.11;
 				if (tint > 0.0) { FragColor = vec4(hue(floor(tint * 97.0)) * (near_ < 1.0 ? 0.80 : 1.0), plain.a); return; }
-				if (near_ < 1.0 && wall > 24.0 && hash(floor(p.xy) + floor(p.z) * 3.0) > 0.74)
+				if (near_ < 1.0 && grain < 1.2 && wall > 24.0 && hash(floor(p.xy) + floor(p.z) * 3.0) > 0.74)
 				{
 					FragColor = vec4(mix(vec3(0.50, 0.27, 0.95), hue(floor(at_ + tick * 0.03)), 0.26) + (hash(floor(p.yx) + 9.0) > 0.86 ? 0.35 : 0.04), plain.a);
 					return;
@@ -423,17 +465,17 @@ void main()
 		{
 			// sparks that have jumped over, and its light on what is still Doom's
 			float spark = hash(q.xy * 1.7 + q.z * 3.0 + beat * 0.37);
-			vec3 tone = hue(floor(way * 2.0) + floor(tick / 5.0) + q.z);
+			vec3 tone = hue(floor(way * 2.0 + tick * 0.1));
 			float glow = exp(in_ / (24.0 + radius * 0.12));
-			if (in_ > -band * 5.0 && spark > 0.965 - 0.05 * glow) FragColor = vec4(spark > 0.985 ? vec3(1.0) : tone, plain.a);
+			if (in_ > -band * 5.0 && spark > 0.990 - 0.02 * glow) FragColor = vec4(tone, plain.a);
 			else FragColor = vec4(plain.rgb * (1.0 + tone * glow * 0.9) + tone * glow * 0.07, plain.a);
 			return;
 		}
 		if (in_ < band)
 		{
-			vec3 tone = hue(q.x + q.y + q.z + floor(tick / 3.0));
+			vec3 tone = hue(floor(way * 2.0 + tick * 0.1 + 1.0));
 			float hot = hash(q.xy + q.z * 5.0 + beat);
-			FragColor = vec4(in_ < band * 0.45 && hot > 0.35 ? vec3(1.0) : mix(tone, vec3(1.0), hot > 0.8 ? 0.5 : 0.0), plain.a);
+			FragColor = vec4(in_ < band * 0.30 && hot > 0.72 ? vec3(1.0) : mix(tone, vec3(1.0), hot > 0.8 ? 0.3 : 0.0), plain.a);
 			return;
 		}
 	}
@@ -445,26 +487,38 @@ void main()
 		return;
 	}
 	vec2 one = cell / res;
-	float l = light(c), r = light(texture(InputTexture, uv + vec2(one.x, 0.0)).rgb), d = light(texture(InputTexture, uv + vec2(0.0, one.y)).rgb);
-	float lifted = pow(clamp(l * 1.35, 0.0, 1.0), 0.6);
+	float alive = lives(texture(InputTexture, away_ > 0.5 ? uv2 : uv).a);
+	if (alive > 0.5) c = texture(InputTexture, away_ > 0.5 ? uv2 : uv).rgb;
+	else
+	{
+		c = mix(c, middle(uv, one * 0.3), mean);
+		if (away_ > 0.0) c = mix(c, middle(uv2, small * 0.55 / res), away_);
+	}
+	vec4 right = texture(InputTexture, uv + vec2(one.x, 0.0)), up_ = texture(InputTexture, uv + vec2(0.0, one.y));
+	float l = light(c), own = light(texture(InputTexture, uv).rgb), soft = l * 0.4, r = light(right.rgb), d = light(up_.rgb);
+	// (what is small and busy becomes one surface: of a wall you see the wall, not every scratch)
+	for (float k = -1.0; k <= 1.0; k += 2.0) soft += 0.15 * (light(texture(InputTexture, uv + vec2(one.x * 1.6 * k, one.y * 0.8)).rgb) + light(texture(InputTexture, uv + vec2(-one.x * 0.8, one.y * 1.6 * k)).rgb));
+	// (far away: what is light and what is dark, of a whole piece at a time)
+	if (away_ > 0.0) soft = mix(soft, 0.35 * l + 0.35 * light(middle(uv2, small * 1.3 / res)) + 0.30 * light(middle(uv2, small * 2.4 / res)), away_);
+	float lifted = mix(pow(clamp(soft * 1.35, 0.0, 1.0), 0.6), 0.36, 0.28 * away_);
 	// four by four, the way few colours were stretched
 	vec2 q = mod(at, 4.0);
 	float bayer = mod(q.x * 2.0 + q.y * 3.0 + floor(q.x * 0.5) * 5.0 + floor(q.y * 0.5) * 7.0, 16.0) / 16.0 - 0.47;
-	float s = clamp(floor(lifted * 6.0 + bayer * 0.8 + 0.5) / 6.0, 0.0, 1.0);
+	float s = clamp(floor(lifted * 6.0 + bayer * 0.45 * (1.0 - 0.8 * away_) + 0.5) / 6.0, 0.0, 1.0);
 	if (coat > 0.0) s = 0.47 + (s - 0.5) * 0.12;			// wet: its own colour, whatever is under it
 	vec3 night = s < 0.17 ? mix(vec3(0.05, 0.03, 0.16), vec3(0.11, 0.05, 0.31), s * 6.0)
 		: s < 0.5 ? mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0)
 		: s < 0.8 ? mix(vec3(0.31, 0.12, 0.62), vec3(0.16, 0.46, 0.86), (s - 0.5) * 3.33)
 		: mix(vec3(0.16, 0.46, 0.86), vec3(0.62, 0.95, 1.0), (s - 0.8) * 5.0);
-	float line = smoothstep(0.05, 0.16, max(abs(l - r), abs(l - d)));
-	night += hue(at.y / 40.0 + time * 2.0) * line * (0.14 + 0.04 * power);
+	float line = smoothstep(0.10, 0.30, max(abs(own - r), abs(own - d)));
+	line *= max(1.0 - 0.9 * max(away_, mean * 0.5), max(lives(right.a), lives(up_.a)));
+	night += hue(at.y / 40.0 + time * 2.0) * line * (0.12 + 0.03 * power);
 	// what stays
 	float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
 	float pure = smoothstep(0.62, 0.8, (most - least) / max(most, 0.01)) * smoothstep(0.55, 0.72, most);
 	pure = max(pure, smoothstep(0.9, 0.97, least));		// and white
 	// ... and what is one of its own: creatures are drawn not quite solid, 248 of 255
-	float a = texture(InputTexture, uv).a;
-	if (a > 0.935 && a < 0.985) pure = 1.0;
+	pure = max(pure, alive);
 	if (coat > 0.0) { night = mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0); night *= wet; pure = 0.0; }
 	vec3 made = mix(night, c, pure);
 	if (mod(at.y, 2.0) > 0.5) made *= 0.93;

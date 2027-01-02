@@ -101,7 +101,7 @@ class DoomStatusBar : BaseStatusBar
 		x += 9 * (1 - wide);
 		y += 9 * (1 - tall);
 		[x, y, w, h] = StatusbarToRealCoords(x, y, w, h);
-		DoomPlayer.DrawBlade(x, y, w, h, hue, clamp(lit, -1, 1), seen, ghost, GleanArcade.Clock(Level.maptime + hopFrac) * 2.5, fill, wild * (0.3 + 0.7 * GleanArcade.Lively()), turn);
+		DoomPlayer.DrawBlade(x, y, w, h, hue, clamp(lit, -1, 1), seen, ghost, GleanArcade.Clock(Level.maptime + hopFrac) * 2.5, fill, wild * (0.3 + 0.7 * GleanArcade.Lively() ** 2), turn);
 	}
 
 	// They hang on springs: turning and landing sways them, a new one knocks the others aside.

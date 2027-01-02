@@ -208,7 +208,7 @@ class GleanChainHandler : StaticEventHandler
 			PPShader.SetUniform2f("gleanarcade", "turn", (mo.angle * (3.14159265 / 180), mo.pitch * (3.14159265 / 180)));
 			PPShader.SetUniform3f("gleanarcade", "eye", (mo.pos.x - floor(mo.pos.x / 1280) * 1280, mo.pos.y - floor(mo.pos.y / 1280) * 1280, players[consoleplayer].viewz - mo.pos.z));
 			PPShader.SetUniform1f("gleanarcade", "reach", glean_leak ? 2. : mo.hopArcade ? (went >= 1 ? 2. : went) : 1 - went);
-			PPShader.SetUniform1f("gleanarcade", "power", GleanArcade.Power());
+			PPShader.SetUniform1f("gleanarcade", "powers", GleanArcade.Power() + floor(glean_arcade_far / 10) * 100);		// (two in one, see there)
 			PPShader.SetUniform1f("gleanarcade", "time", GleanArcade.Clock(Level.maptime) % 35000 / 35.);
 			PPShader.SetUniform3f("gleanarcade", "door", (0, 0, 0));
 		}

@@ -505,7 +505,8 @@ OptionMenu "ZoomPicture" protected
 	Option "Ults turn the world arcade",	glean_arcade_world,	OnOff
 	Option "Arrow shape",					glean_arrow,		GleanArrow
 	Option "Arrow and ult effects",			glean_arcade,		GleanArcade
-	Slider "How lively the arcade is",		glean_arcade_lively,	0, 1, 0.05, 2
+	Slider "How lively the arcade is",		glean_arcade_life,	0, 1, 0.05, 2
+	Slider "Arcade: finer pixels from (units, 0 = never)", glean_arcade_far, 0, 1500, 50, 0
 	Slider "$DSPLYMNU_QUAKEINTENSITY",		r_quakeintensity,	0.0, 1.0, 0.05, 0, "", 0, Gray, 100, "$VALFORMAT_PERCENT"
 	StaticText " "
 	Slider "$DSPLYMNU_GAMMA",				vid_fixgamma,		-1.0, 1.0, 0.01, 2

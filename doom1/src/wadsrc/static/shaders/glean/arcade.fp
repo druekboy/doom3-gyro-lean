@@ -1,3 +1,6 @@
+// (two in one: how many arrows, and from where on things are far)
+#define power mod(powers, 100.0)
+#define farFrom (floor(powers / 100.0) * 10.0)
 // Gyro Lean: the world as an arcade sees it while an ult runs. Doom's own colours become a few steps of night blue,
 // violet and cyan with lit edges; whatever is a pure, bright colour (creatures, shots, blocks) stays as it is.
 // It rolls out from the gun in big pixels, and rolls back the same way.
@@ -13,6 +16,13 @@ vec3 hue(float h)
 	return vec3(0.77, 0.25, 1.0);
 }
 float light(vec3 c) { return dot(c, vec3(0.35, 0.45, 0.2)); }
+// what you hold is drawn 253 of 255, and creatures 248
+float held(float a) { return a > 0.988 && a < 0.9965 ? 1.0 : 0.0; }
+float lives(float a) { return a > 0.935 && a < 0.985 ? 1.0 : 0.0; }
+vec3 middle(vec2 at, vec2 by)
+{
+	return (texture(InputTexture, at + by).rgb + texture(InputTexture, at - by).rgb + texture(InputTexture, at + vec2(by.x, -by.y)).rgb + texture(InputTexture, at + vec2(-by.x, by.y)).rgb) * 0.25;
+}
 
 // ---- the blow. All the paint comes out of the gap under a door and flies straight, so whatever is in its way keeps it off what
 // is behind: the frame of the door, and you. x: aside of the middle of the door, y: into the room, z: up. How far inside of it
@@ -151,6 +161,16 @@ void main()
 	float far = length(block - from) / (length(grid) / 8.0) + hash(block) * 0.12;
 	float edge = reach * 1.15 - far, coat = 0.0;
 	vec4 plain = texture(InputTexture, TexCoord);
+	// What is far away gets smaller pixels, half as wide and no less: there are only a handful of them for a whole machine. And it is the middle of all
+	// that lies in one, not whatever its center happens to hit: that is what flickered. (uv, at: the big ones; uv2: the small ones)
+	float small = max(1.0, floor(cell * 0.5 + 0.5)), away_ = 0.0, mean = 0.0;
+	vec2 uv2 = (floor(TexCoord * res / small) + 0.5) * small / res;
+	if (farFrom > 0.0)
+	{
+		float near_ = min(min(texture(DepthOf, uv).r, texture(DepthOf, uv2).r), 20000.0), hand = max(held(texture(InputTexture, uv).a), held(texture(InputTexture, uv2).a));
+		away_ = smoothstep(farFrom, farFrom * 2.2, near_) * (1.0 - hand);
+		mean = smoothstep(farFrom * 0.35, farFrom, near_) * (1.0 - hand);
+	}
 	if (edge < 0.0)
 	{
 		FragColor = plain;
@@ -308,28 +328,38 @@ void main()
 		return;
 	}
 	vec2 one = cell / res;
-	float l = light(c), soft = l * 0.4, r = light(texture(InputTexture, uv + vec2(one.x, 0.0)).rgb), d = light(texture(InputTexture, uv + vec2(0.0, one.y)).rgb);
+	float alive = lives(texture(InputTexture, away_ > 0.5 ? uv2 : uv).a);
+	if (alive > 0.5) c = texture(InputTexture, away_ > 0.5 ? uv2 : uv).rgb;
+	else
+	{
+		c = mix(c, middle(uv, one * 0.3), mean);
+		if (away_ > 0.0) c = mix(c, middle(uv2, small * 0.55 / res), away_);
+	}
+	vec4 right = texture(InputTexture, uv + vec2(one.x, 0.0)), up_ = texture(InputTexture, uv + vec2(0.0, one.y));
+	float l = light(c), own = light(texture(InputTexture, uv).rgb), soft = l * 0.4, r = light(right.rgb), d = light(up_.rgb);
 	// (what is small and busy becomes one surface: of a wall you see the wall, not every scratch)
 	for (float k = -1.0; k <= 1.0; k += 2.0) soft += 0.15 * (light(texture(InputTexture, uv + vec2(one.x * 1.6 * k, one.y * 0.8)).rgb) + light(texture(InputTexture, uv + vec2(-one.x * 0.8, one.y * 1.6 * k)).rgb));
-	float lift = pow(clamp(soft * 1.35, 0.0, 1.0), 0.6);
+	// (far away: what is light and what is dark, of a whole piece at a time)
+	if (away_ > 0.0) soft = mix(soft, 0.35 * l + 0.35 * light(middle(uv2, small * 1.3 / res)) + 0.30 * light(middle(uv2, small * 2.4 / res)), away_);
+	float lift = mix(pow(clamp(soft * 1.35, 0.0, 1.0), 0.6), 0.36, 0.28 * away_);
 	// four by four, the way few colours were stretched
 	vec2 q = mod(at, 4.0);
 	float bayer = mod(q.x * 2.0 + q.y * 3.0 + floor(q.x * 0.5) * 5.0 + floor(q.y * 0.5) * 7.0, 16.0) / 16.0 - 0.47;
-	float s = clamp(floor(lift * 6.0 + bayer * 0.45 + 0.5) / 6.0, 0.0, 1.0);
+	float s = clamp(floor(lift * 6.0 + bayer * 0.45 * (1.0 - 0.8 * away_) + 0.5) / 6.0, 0.0, 1.0);
 	if (coat > 0.0) s = 0.47 + (s - 0.5) * 0.12;			// wet: its own colour, whatever is under it
 	vec3 night = s < 0.17 ? mix(vec3(0.05, 0.03, 0.16), vec3(0.11, 0.05, 0.31), s * 6.0)
 		: s < 0.5 ? mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0)
 		: s < 0.8 ? mix(vec3(0.31, 0.12, 0.62), vec3(0.16, 0.46, 0.86), (s - 0.5) * 3.33)
 		: mix(vec3(0.16, 0.46, 0.86), vec3(0.62, 0.95, 1.0), (s - 0.8) * 5.0);
-	float line = smoothstep(0.10, 0.30, max(abs(l - r), abs(l - d)));
+	float line = smoothstep(0.10, 0.30, max(abs(own - r), abs(own - d)));
+	line *= max(1.0 - 0.9 * max(away_, mean * 0.5), max(lives(right.a), lives(up_.a)));		// (creatures keep theirs, however far)
 	night += hue(at.y / 40.0 + time * 2.0) * line * (0.12 + 0.03 * power);
 	// what stays
 	float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
 	float pure = smoothstep(0.62, 0.8, (most - least) / max(most, 0.01)) * smoothstep(0.55, 0.72, most);
 	pure = max(pure, smoothstep(0.9, 0.97, least));		// and white
 	// ... and what is one of its own: creatures are drawn not quite solid, 248 of 255
-	float a = texture(InputTexture, uv).a;
-	if (a > 0.935 && a < 0.985) pure = 1.0;
+	pure = max(pure, alive);
 	if (coat > 0.0) { night = mix(vec3(0.11, 0.05, 0.31), vec3(0.31, 0.12, 0.62), (s - 0.17) * 3.0); pure = 0.0; }
 	vec3 made = mix(night, c, pure);
 	if (mod(at.y, 2.0) > 0.5) made *= 0.93;

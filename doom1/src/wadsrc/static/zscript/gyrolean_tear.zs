@@ -1008,7 +1008,7 @@ class GleanTearHandler : StaticEventHandler
 			let n = Level.PointInSector((DoomPlayer.BLAST_X, -4024));
 			// the door behind it: what is on it goes up with it
 			double raised = n.ceilingplane.ZAtPoint((DoomPlayer.BLAST_X, -4024)) - n.floorplane.ZAtPoint((DoomPlayer.BLAST_X, -4024));
-			PPShader.SetUniform4f("gleanblast", "packA", (Level.maptime % 35000, raised, home, !old && (mo.hopDoor > 0 || mo.pos.y > DoomPlayer.BLAST_DOOR) ? 1 : 99999));
+			PPShader.SetUniform4f("gleanblast", "packA", (GleanArcade.Clock(Level.maptime) % 35000, max(raised, 0) + floor(glean_arcade_far / 10) * 1000, home, !old && (mo.hopDoor > 0 || mo.pos.y > DoomPlayer.BLAST_DOOR) ? 1 : 99999));
 			static const double wasX[] = { 2944, 3184, 2832 };
 			static const double wasY[] = { -4320, -4224, -4240 };
 			double k[3];
