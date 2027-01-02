@@ -63,4 +63,20 @@ def plate(word, w, h, t, gap, lean=0):
 def white(n, m): a = np.zeros((*m.shape, 4)); a[m] = 255; save(n, a)
 f, e = plate('CYBERTRON', 24, 28, 7, 3); white('CYNAMEF', f); white('CYNAMEE', e)
 f, e = plate('2099', 17, 20, 5, 3, 6); a = np.zeros((*f.shape, 4)); put(a, e, hx('e01020')); y = np.mgrid[0:f.shape[0], 0:f.shape[1]][0]; put(a, f, hx('ffe020')); put(a, f & (y > 14), hx('ff9010')); save('CYYEAR', a)
+# him, dot by dot: mostly head, flat colours, and the visor apart (it is never the same colour). Three ways to look, stand and two steps
+INK = dict(L=hx('58f048'), G=hx('18b028'), g=hx('0c6c1c'), T=hx('ffb070'), K=hx('a8a8b8'), k=hx('606478'), B=hx('b05a20'), V=hx('ffffff'))
+TOP = dict(S=('...LLL...', '..LLLLL..', '.LVVVVVL.', '.LVVVVVL.', '..LLLLL..', '...TTT...', '.GGGGGGG.', 'TGGgGgGGT', 'TGGGGGGGT', 'T.GGGGG.T'),
+           N=('...LLL...', '..LLLLL..', '.LLLLLLL.', '.LLLLLLL.', '..gLLLg..', '...ggg...', '.GGGGGGG.', 'TGkkkkkGT', 'TGkVVVkGT', 'T.kkkkk.T'),
+           E=('...LLL...', '..LLLLL..', '..LLLVVV.', '..LLLVVV.', '..LLLLL..', '...gTT...', '..GGGG...', '.kGGTGG..', '.kGGTGG..', '..GGTTT..'))
+LEG = dict(S=(('..KK.KK..', '..KK.KK..', '..KK.KK..', '.BBB.BBB.'), ('..KK.KK..', '..KK.KK..', '..BB.KK..', '.....BBB.'), ('..KK.KK..', '..KK.KK..', '..KK.BB..', '.BBB.....')),
+           E=(('...KKK...', '...KKK...', '...KKK...', '...BBBB..'), ('...KKK...', '..KK.KK..', '.KK...KK.', '.BB...BBB'), ('...KKK...', '...KKKK..', '..BB.KK..', '.....BBB.')))
+def him(n, rows):
+    a = np.zeros((len(rows), 9, 4)); v = a.copy()
+    for y, r in enumerate(rows):
+        for x, q in enumerate(r):
+            if q != '.': (v if q == 'V' else a)[y, x] = (*INK[q], 255)
+    save('CYR'+n, a); save('CYV'+n, v)
+for w_ in 'SNE':
+    for k in range(3): him(f'{w_}{k}', TOP[w_]+LEG['E' if w_ == 'E' else 'S'][k])
+him('H', TOP['S'][:8])
 print(sum(os.path.getsize(f'{O}/{f}') for f in os.listdir(O)), len(os.listdir(O)))

@@ -742,7 +742,7 @@ class CYGame play
 	}
 	private void Burst()
 	{
-		for (int i = 0; i < 4; i++) { let b = Add(CYBit.BIT_Streak, x, y, 0, 0, 15); if (b) { b.pic = "PLAYA1"; b.look = i; b.size = 1.5; } }
+		for (int i = 0; i < 4; i++) { let b = Add(CYBit.BIT_Streak, x, y, 0, 0, 15); if (b) { b.pic = "CYRS0"; b.look = i; b.size = 1.5; } }
 	}
 	// back in the middle, and everybody takes a step away from there
 	private void Clear_()
@@ -952,6 +952,7 @@ class CYPaint ui
 		return steps[i & 7];
 	}
 	static Color Veil(Color c, int a) { return Color(a, c.r, c.g, c.b); }
+	static Color Glass(int i) { return i % 3 == 0 ? 0xffff2828 : i % 3 == 1 ? 0xffffe830 : 0xff40b0ff; }		// his visor
 	static Color Third(int i) { return i % 3 == 0 ? 0xffff2020 : i % 3 == 1 ? 0xff30f030 : 0xff3040ff; }
 	// round the whole wheel in 360
 	static Color Wheel(double a)
@@ -1046,7 +1047,6 @@ class CYPaint ui
 		return Tex(who .. frame .. e .. frame .. d), true;
 	}
 	static double Size(int kind) { return kind == CYBot.BOT_Imp ? 0.28 : kind == CYBot.BOT_Pinky ? 0.28 : 0.30; }
-	const HIM = 0.30;
 	static void Body(Canvas c, TextureID t, double x, double y, bool flip, Color tint, Color over, double come, double size = 1, int way = 0)
 	{
 		if (!t.IsValid() || come < 0) return;
@@ -1134,20 +1134,27 @@ class CYPaint ui
 		double x = Mid(g.ox, g.x, f) * FINE + sx, y = Mid(g.oy, g.y, f) * FINE + sy, come = g.waveTic >= CYGame.READY ? 1 : (g.waveTic + f - CYGame.HIS) / (CYGame.READY - CYGame.HIS);
 		if (come < 0) return;
 		if (g.waveTic > CYGame.READY && g.safe > 0 && g.safe < 180 && g.clock / 2 % 2 && g.mode == CYGame.CY_Play) return;
-		TextureID t;
-		bool flip;
-		String frame = g.fires ? (g.hot == 3 || g.hot == 2 ? "F" : "E") : g.walks ? String.Format("%c", 65 + g.stepTic / 3 % 4) : "A";
-		if (g.fires && g.walks && g.hot < 2) frame = String.Format("%c", 65 + g.stepTic / 3 % 4);
-		[t, flip] = Turned("PLAY", frame, g.face);
-		if (!t.IsValid()) return;
-		Color over = 0;
-		if (g.mode == CYGame.CY_Dead) over = Veil(Turn(g.modeTic), 230);
-		if (come < 1) { for (int i = 0; i < 4; i++) Streak(c, t, x, y, flip, HIM, i, 9 * (1 - come), 0xffffffff, i ? Color(0, 0, 0, 0) : Color(120, 255, 80, 255)); return; }
+		// what way he looks, and which foot is in front
+		double ax = cos(g.face), ay = sin(g.face);
+		String way = abs(ax) > 0.55 ? "E" : ay > 0 ? "S" : "N";
+		bool flip = way == "E" && ax < 0;
+		static const int feet[] = { 1, 0, 2, 0 };
+		String n = String.Format("%s%d", way, g.walks && g.mode == CYGame.CY_Play ? feet[g.stepTic / 3 % 4] : 0);
+		TextureID t = Tex("CYR" .. n), v = Tex("CYV" .. n);
+		if (come < 1) { for (int i = 0; i < 4; i++) { Streak(c, t, x, y, flip, 1, i, 11 * (1 - come), 0xffffffff, 0); Streak(c, v, x, y, flip, 1, i, 11 * (1 - come), Glass(g.clock / 3), 0); } return; }
+		if (g.mode == CYGame.CY_Dead) { Color over = Turn(g.modeTic); Body(c, t, x, y, flip, 0xffffffff, over, 1); Body(c, v, x, y, flip, 0xffffffff, over, 1); return; }
 		// a line of light around him: in all that crowd one has to see him
 		double k = 0.5 + 0.5 * sin((g.clock + f) * 14);
-		Color rim = Color(255, int(40 + 190 * k), int(200 + 55 * k), 255);
-		for (int i = 0; i < 4; i++) Body(c, t, x + (i == 0 ? -1 : i == 1 ? 1 : 0), y + (i == 2 ? -1 : i == 3 ? 1 : 0), flip, 0xffffffff, rim, 1, HIM);
-		Body(c, t, x, y, flip, 0xffffffff, over, 1, HIM);
+		Color rim = Color(255, int(10 + 14 * k), int(34 + 40 * k), int(90 + 80 * k));
+		for (int i = 0; i < 4; i++) Body(c, t, x + (i == 0 ? -1 : i == 1 ? 1 : 0), y + (i == 2 ? -1 : i == 3 ? 1 : 0), flip, 0xffffffff, rim, 1);
+		// the gun: behind him when he turns his back
+		double gx = floor(x) + 0.5 + ax * 3, gy = floor(y) + 2.5 + ay * 2, most = max(abs(ax), abs(ay));
+		bool back = way == "N";
+		for (int p = 0; p < 2; p++)
+		{
+			if (p == (back ? 1 : 0)) { Body(c, t, x, y, flip, 0xffffffff, 0, 1); Body(c, v, x, y, flip, Glass(g.clock / 3), 0, 1); }
+			else for (int q = 0; q < 5; q++) Box(c, gx + ax / most * q, gy + ay / most * q, 1, 1, q == 4 && g.fires && g.hot > 2 ? 0xffffff80 : q < 2 ? 0xff707484 : 0xffe0e4f0);
+		}
 	}
 	private static void One(Canvas c, CYGame g, CYBot o, double f, double sx, double sy, double come)
 	{
@@ -1189,8 +1196,7 @@ class CYPaint ui
 		case CYBit.BIT_Dot: { double s = b.size * left > 2.6 ? 2 : 1; Box(c, x - s / 2, y - s / 2, s, s, left < 0.35 && b.tic % 2 ? By(b.tint, 0.5) : b.tint); break; }
 		case CYBit.BIT_Streak:
 		{
-			bool his = b.pic.Left(2) != "CY";
-			Streak(c, Tex(b.pic), x, y, b.flip, his ? HIM : 1, b.look, (b.tic + f) * 0.62 * b.size, 0xffffffff, his ? Veil(Turn(b.tic), 90) : Color(0, 0, 0, 0));
+			Streak(c, Tex(b.pic), x, y, b.flip, 1, b.look, (b.tic + f) * 0.62 * b.size, 0xffffffff, 0);
 			break;
 		}
 		case CYBit.BIT_Ring: { double s = (14 + b.tic * 9 + f * 9) * b.size * 0.55 * FINE; for (int i = 0; i < 24; i++) { double a = i * 15 + b.tic * 7; Box(c, x + cos(a) * s, y + sin(a) * s, 1, 1, left < 0.4 ? By(b.tint, 0.6) : b.tint); } break; }
@@ -1217,14 +1223,14 @@ class CYPaint ui
 		Font n = Font.GetFont("arcadefont");
 		RGPaint.Say(c, s, 44, 2, 1, Turn(g.clock / 4), -1);
 		int x = 44 + (n ? n.StringWidth(s) : 60) + 8;
-		for (int i = 0; i < min(8, g.lives); i++) Body(c, Turned("PLAY", "A", 90), x + i * 9, 5, false, 0xffffffff, Veil(Third(g.clock / 6 + i), 110), 1, 0.18);
+		for (int i = 0; i < min(8, g.lives); i++) { Body(c, Tex("CYRH"), x + i * 11, 5, false, 0xffffffff, 0, 1); Body(c, Tex("CYVH"), x + i * 11, 5, false, Glass(g.clock / 6 + i), 0, 1); }
 		RGPaint.Say(c, String.Format("%d", g.wave), 132, 231, 1, Turn(g.clock / 4), 1);
 		RGPaint.Say(c, "WAVE", 142, 231, 1, Third(g.clock / 4), -1);
 	}
 	// the whole cast goes round the edge, one behind the other
 	private static void Parade(Canvas c, CYGame g, double f)
 	{
-		static const String who[] = { "CYG", "CYM", "CYT", "PLAY", "CYD", "CYH", "CYK", "TROO", "CYB", "CYE", "SARG" };
+		static const String who[] = { "CYG", "CYM", "CYT", "CYR", "CYD", "CYH", "CYK", "TROO", "CYB", "CYE", "SARG" };
 		double w = 270, h = 216, all = 2 * (w + h), t = g.modeTic + f;
 		int n = 33;
 		for (int i = 0; i < n; i++)
@@ -1236,8 +1242,9 @@ class CYPaint ui
 			TextureID pic;
 			bool flip = way == 2;
 			double size = 1;
-			if (s.Left(2) == "CY") pic = Tex(String.Format("%s%s%d", s, way == 1 ? "S" : way == 3 ? "N" : "E", int(t) / 5 % 4));
-			else { size = s == "PLAY" ? HIM : 0.28; [pic, flip] = Turned(s, String.Format("%c", 65 + int(t) / 5 % 4), way * 90); }
+			if (s == "CYR") { static const int feet[] = { 1, 0, 2, 0 }; String n = String.Format("%s%d", way == 1 ? "S" : way == 3 ? "N" : "E", feet[int(t) / 5 % 4]); pic = Tex("CYR" .. n); Body(c, Tex("CYV" .. n), x + 11, y + 12, flip, Glass(g.clock / 6), 0, 1); }
+			else if (s.Left(2) == "CY") pic = Tex(String.Format("%s%s%d", s, way == 1 ? "S" : way == 3 ? "N" : "E", int(t) / 5 % 4));
+			else { size = 0.28; [pic, flip] = Turned(s, String.Format("%c", 65 + int(t) / 5 % 4), way * 90); }
 			Body(c, pic, x + 11, y + 12, flip, 0xffffffff, 0, 1, size);
 		}
 	}
