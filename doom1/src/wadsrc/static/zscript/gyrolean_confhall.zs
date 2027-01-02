@@ -4,7 +4,7 @@
 
 class RGHallThing play
 {
-	enum EKind { HT_Gun, HT_Core, HT_Man, HT_Ball, HT_Roll, HT_Shot, HT_Tag }
+	enum EKind { HT_Gun, HT_Core, HT_Man, HT_Ball, HT_Roll, HT_Shot, HT_Tag, HT_Head }		// Head: who sits behind the window of the last wall
 	int kind, who, tic, wait, flash, letter;
 	double x, h, z, ox, oh, oz, vx, vh, vz, hp, full;
 	bool dead, shut;
@@ -20,11 +20,11 @@ class RGHall play
 	const ROOMS = 6;
 	RGGame g;
 	const THERE = 62;			// so long it takes until one can see it all
-	int room, tic, goes, held, blown, light;		// goes: he is on his way into the next one
+	int room, tic, goes, held, blown, light, phase, lift;		// goes: he is on his way into the next one
 	double x, h, ox, oh, vh, deep, odeep;	// deep: how far he has come, in rooms
 	bool air, low, won;
 	int step, dir;
-	Array<RGHallThing> things;
+	Array<RGHallThing> things, ruins;		// ruins: where something was in the last wall
 	static RGHall Make(RGGame game)
 	{
 		let a = new("RGHall");
@@ -34,8 +34,10 @@ class RGHall play
 		return a;
 	}
 	clearscope static double Scale(double z) { return 1 / (1 + max(z, -0.7)); }
-	clearscope static double AtX(double x, double z) { return 256 + x * Scale(z); }
-	clearscope static double AtY(double h, double z) { return SKYLINE + (NEAR - SKYLINE - h) * Scale(z); }
+	clearscope bool Last() const { return room == ROOMS - 1; }
+	clearscope double S(double z) const { return Last() ? 1 / (1 + max(z, -0.7) * 0.35) : Scale(z); }
+	clearscope double AtX(double x, double z) const { return 256 + x * S(z); }
+	clearscope double AtY(double h, double z) const { return SKYLINE + (NEAR - SKYLINE - h) * S(z); }
 	clearscope double Far() const { return 7270 + (room + deep) * 480; }
 	// he is there again
 	void Stand()
@@ -58,12 +60,13 @@ class RGHall play
 		things.Push(t);
 		return t;
 	}
-	private void Gun(double px, double ph, int who = 0) { let t = Add(RGHallThing.HT_Gun, px, ph, 1, room == ROOMS - 1 ? 16 : 8); t.who = who; }
+	private void Gun(double px, double ph, int who = 0) { let t = Add(RGHallThing.HT_Gun, px, ph, 1, Last() ? 11 : 8); t.who = who; }
 	private void Core(double px, double ph, double hp = 14) { Add(RGHallThing.HT_Core, px, ph, 1, hp); }
 	private void Fill()
 	{
 		things.Clear();
-		tic = held = blown = 0;
+		tic = held = blown = phase = lift = 0;
+		ruins.Clear();
 		switch (room)
 		{
 		case 0: Core(0, 70); break;
@@ -71,9 +74,10 @@ class RGHall play
 		case 2: Core(-120, 70); Core(120, 70); Gun(0, 200); break;
 		case 3: Core(0, 190); Gun(-130, 120); Gun(130, 120); break;
 		case 4: Core(-130, 190); Core(130, 190); Core(0, 60); Gun(-60, 130); Gun(60, 130); break;
-		case 5: { let c = Add(RGHallThing.HT_Core, 0, 130, 1, 60); c.who = 1; c.shut = true; Gun(-140, 210); Gun(140, 210); Gun(-140, 70); Gun(140, 70); break; }
+		case 5: Core(-112, 84, 12); Core(0, 84, 12); Core(112, 84, 12); Core(0, 178, 12); Gun(-112, 178); Gun(112, 178); break;
 		}
 	}
+	void To(int n) { room = min(n, ROOMS - 1); Fill(); }		// (for trying it out)
 	private int Count(int kind) const
 	{
 		int n = 0;
@@ -92,9 +96,15 @@ class RGHall play
 		{
 			if (g.dead) { g.Dying(); if (!g.dead) ox = x; }
 			else Him();
-			if (!blown) Comes();
+			if (!blown && !Last()) Comes();
 			Do_();
-			if (!blown && !Count(RGHallThing.HT_Core)) Blow();
+			if (Last())
+			{
+				if (!phase && !Count(RGHallThing.HT_Core) && !Count(RGHallThing.HT_Gun)) { phase = 1; tic = 0; }
+				if (phase == 1 && tic == 40) { phase = 2; let b = Add(RGHallThing.HT_Head, 0, 304, 0.97, 40); b.tic = 0; g.Ring("glean/rgroar", 0.9, 0.8); }
+				else if (phase == 2 && tic > 41 && !Count(RGHallThing.HT_Head)) Blow();
+			}
+			else if (!blown && !Count(RGHallThing.HT_Core)) Blow();
 			if (blown && ++blown > 46 && !g.dead && !air) { goes = 1; g.safe = 9999; }
 		}
 		g.Bits();
@@ -109,7 +119,8 @@ class RGHall play
 		if (g.jumpNew) g.jumpAsked = 5; else if (g.jumpAsked > 0) g.jumpAsked--;
 		low = !air && g.iy > 0;
 		double v = low ? 0 : g.ix * 4.9;
-		x = clamp(x + v, -SIDE, SIDE);
+		double side = Last() ? 196 : SIDE;
+		x = clamp(x + v, -side, side);
 		if (g.ix) dir = g.ix;
 		step = v && !air ? step + 1 : 0;
 		if (g.jumpAsked && !air)
@@ -128,7 +139,7 @@ class RGHall play
 		}
 		Tell();
 		// forward, as long as they stand there: it burns
-		if (g.iy < 0 && !blown && !air && clock_() % 6 == 0 && held++ > 3) { g.Spark(256 + x, NEAR - 20); g.Ring("glean/rgzap", 0.35); }
+		if (g.iy < 0 && !blown && !Last() && !air && clock_() % 6 == 0 && held++ > 3) { g.Spark(256 + x, NEAR - 20); g.Ring("glean/rgzap", 0.35); }
 		if (g.iy >= 0) held = 0;
 		if (!g.fire || g.wait > (g.fireNew ? 2 : 0)) return;
 		static const int waits[] = { 6, 11, 4, 13, 12 };
@@ -216,6 +227,24 @@ class RGHall play
 					if (!t.shut && t.wait % 30 == 18 && !blown) { for (int k = -2; k <= 2; k++) Throw(t, 0.018, 0, k * 84); g.Ring("glean/rgspit", 0.8, 0.7); }
 				}
 				break;
+			case RGHallThing.HT_Head:
+			{
+				// along the window and back, the faster the less is left of him
+				double quick = t.hp < t.full * 0.5 ? 2.6 : 1.9;
+				t.vx += quick;
+				t.x = sin(t.vx) * 118;
+				int every = t.hp < t.full * 0.5 ? 30 : 42;
+				if (t.tic % every == every - 1)
+				{
+					let b = Add(RGHallThing.HT_Ball, t.x, t.h - 20, 0.92);
+					b.who = 9; b.tic = 0;
+					double n = 62;
+					b.vz = -0.92 / n; b.vx = (clamp(x + random[RG](-50, 50), -196, 196) - t.x) / n; b.vh = (34 - b.h) / n;
+					g.Ring("glean/rgspit", 0.8, 0.8);
+				}
+				if (t.tic % 110 == 80) { for (int k = -1; k <= 1; k++) Throw(t, 0.02, 1, k * 70); g.Ring("glean/rgcannon", 0.5, 0.8); }
+				break;
+			}
 			case RGHallThing.HT_Man:
 				if (t.wait > -16)			// he runs, he stops, he shoots, he runs on
 				{
@@ -227,7 +256,7 @@ class RGHall play
 				break;
 			case RGHallThing.HT_Ball:
 				t.x += t.vx; t.h += t.vh; t.z += t.vz;
-				if (Hits(t, 7)) { t.dead = true; if (!g.barrier) Die(); }
+				if (Hits(t, t.who == 9 ? 16 : 7)) { t.dead = true; if (!g.barrier) Die(); }
 				if (t.z < -0.3) { things.Delete(i); continue; }
 				break;
 			case RGHallThing.HT_Roll:
@@ -254,11 +283,13 @@ class RGHall play
 		for (int k = 0; k < things.Size(); k++)
 		{
 			let o = things[k];
-			if (o == t || o.dead || o.kind > RGHallThing.HT_Roll || o.kind == RGHallThing.HT_Ball) continue;
+			if (o == t || o.dead || o.kind > RGHallThing.HT_Roll && o.kind != RGHallThing.HT_Head || o.kind == RGHallThing.HT_Ball && o.who != 9) continue;
 			if (o.z < min(t.oz, t.z) - 0.05 || o.z > max(t.oz, t.z) + 0.05) continue;
 			// (one aims by where it is on the glass, so they are a little bigger than they look)
 			double w = o.kind == RGHallThing.HT_Man ? 24 : o.kind == RGHallThing.HT_Roll ? 46 : o.who && o.kind == RGHallThing.HT_Core ? 62 : 44;
 			double mid = o.kind == RGHallThing.HT_Man ? 34 : o.kind == RGHallThing.HT_Roll ? 16 : o.h, tall = o.kind == RGHallThing.HT_Man ? 66 : o.kind == RGHallThing.HT_Roll ? 40 : 74;
+			if (o.kind == RGHallThing.HT_Ball) { w = 26; tall = 60; }
+			if (Last() && o.kind != RGHallThing.HT_Ball) { w = o.kind == RGHallThing.HT_Head ? 46 : 36; tall = 30; }
 			if (abs(t.x - o.x) > w || abs(t.h - mid) > tall) continue;
 			double px = AtX(t.x, o.z), py = AtY(t.h, o.z);
 			if (o.shut) { g.Spark(px, py); if (g.clock % 2 == 0) g.Ring("glean/rgclink", 0.4); return true; }
@@ -267,6 +298,14 @@ class RGHall play
 			if (o.hp > 0) { g.Spark(px, py); if (g.clock % 2 == 0) g.Ring("glean/rgthud", 0.4, frandom[RG](0.94, 1.06)); return t.who != RGGame.GUN_Laser; }
 			Kill(o);
 			return t.who != RGGame.GUN_Laser;
+		}
+		if (Last() && t.z > 0.92)			// up along the wall
+		{
+			t.z = 0.95;
+			if (t.vz > 0) t.vx *= 0.45;			// (they stay together)
+			t.vz = 0; t.vh = 12;
+			if (t.h < 420 && abs(t.x) < 290) return false;
+			return true;
 		}
 		if (t.z < 1) return false;
 		if (!blown) { let p = g.Put(RGFx.FX_Pop, AtX(t.x, 1), AtY(t.h, 1), 0, 0, 7, 0.35, 0xffffffff); }
@@ -285,12 +324,24 @@ class RGHall play
 			for (int i = 0; i < 7; i++) g.Put(RGFx.FX_Bit, px, py - 16, frandom[RG](-3, 3), frandom[RG](-4, 0), 16, 2, o.who == 2 ? 0xffb01008 : o.who ? 0xffff4030 : 0xff6068f0);
 			if (o.who == 1) { let t = Add(RGHallThing.HT_Tag, clamp(o.x, -150, 150), 20, o.z); t.vh = 7; t.letter = o.letter; t.tic = 0; }
 			break;
+		case RGHallThing.HT_Ball:
+			g.Points(50, px, py);
+			g.Boom(px, py, 0.5);
+			g.Ring("glean/rgpop", 0.5, 0.8);
+			break;
+		case RGHallThing.HT_Head:
+			g.Points(10000, px, py - 20);
+			g.Chain(px, py, 40, 16, 3, 1.2);
+			g.Ring("glean/rgcrunch", 1, 0.7);
+			for (int i = 0; i < 40; i++) g.Put(RGFx.FX_Bit, px, py, frandom[RG](-6, 6), frandom[RG](-7, 1), 50, random[RG](2, 5), i % 3 ? 0xff2040e0 : 0xffb01008);
+			break;
 		case RGHallThing.HT_Roll:
 			g.Points(150, px, py - 20);
 			g.Chain(px, py - 10, 20, 3, 3, 0.6);
 			g.Ring("glean/rgboom", 0.6, 1.2);
 			break;
 		default:
+			if (Last()) ruins.Push(o);
 			g.Points(o.who ? 10000 : o.kind == RGHallThing.HT_Core ? 1000 : 500, px, py - 20);
 			g.Chain(px, py, 14, 6, 3, 0.7);
 			g.Ring("glean/rgboom", 0.9, o.kind == RGHallThing.HT_Core ? 0.9 : 1.15);
@@ -318,7 +369,7 @@ class RGHall play
 			if (t.kind == RGHallThing.HT_Man || t.kind == RGHallThing.HT_Gun) Kill(t);
 			else if (t.kind != RGHallThing.HT_Tag) t.dead = true;
 		}
-		for (int i = 0; i < 4; i++) g.Chain(256 + (i % 2 ? 54 : -54), SKYLINE + (i / 2 ? 66 : -16), 26, 7, 3, 1.0);
+		if (!Last()) for (int i = 0; i < 4; i++) g.Chain(256 + (i % 2 ? 54 : -54), SKYLINE + (i / 2 ? 66 : -16), 26, 7, 3, 1.0);
 		g.Ring("glean/rgbig", 1, 0.9);
 		g.shake = 7;
 		if (room < ROOMS - 1) return;
@@ -339,23 +390,40 @@ class RGHall play
 		deep = clamp((goes - 10) / 46., 0, 1);
 		if (goes % 9 == 0) g.Ring("glean/rgland", 0.25, 0.9);
 		Tell();
+		if (room == ROOMS - 2 && goes > 36) g.fadeTic = min(12, goes - 36);		// (the next one is another place)
 		if (goes < 58) return;
 		room++;
+		if (Last()) { light = 30; g.fadeTic = 0; step = 0; x = ox = 0; }
 		deep = odeep = 0;
 		goes = 0;
 		step = 0;
 		g.safe = 30;
 		Fill();
 	}
-	// it's done: a fanfare, and out through the hole
+	// it's done: it all goes dark, a fanfare, and he takes the lift
 	private void Ends()
 	{
 		Do_();
+		g.kick = 0;
 		if (air) { h = max(0, h + vh); vh -= 0.78; if (h <= 0) air = false; Tell(); }
-		if (tic < 80 && tic % 5 == 0) { g.Boom(256 + frandom[RG](-120, 120), frandom[RG](40, 220), frandom[RG](0.7, 1.4)); g.shake = max(g.shake, 4); if (tic % 15 == 0) g.Ring("glean/rgbig", 0.8, frandom[RG](0.85, 1.15)); }
-		if (tic == 84) { if (g.mode == RGGame.ST_Play) g.Song_("rgfan"); g.cleared = true; if (g.unhurt) { g.bonus = 5000; g.Points(5000, 256 + x, NEAR - 70); } }
-		if (tic > 120) { x *= 0.9; step++; deep = min(1, (tic - 120) / 60.); Tell(); }
-		if (tic < 186) return;
+		if (tic < 66 && tic % 6 == 0) { g.Boom(256 + frandom[RG](-130, 130), frandom[RG](-20, 200), frandom[RG](0.6, 1.3)); g.shake = max(g.shake, 3); if (tic % 18 == 0) g.Ring("glean/rgbig", 0.8, frandom[RG](0.85, 1.15)); }
+		if (tic == 76) { if (g.mode == RGGame.ST_Play) g.Song_("rgfan"); g.cleared = true; if (g.unhurt) { g.bonus = 5000; g.Points(5000, 256 + x, NEAR - 70); } }
+		if (tic < 112) return;
+		low = false;
+		if (!lift)
+		{
+			dir = -1;
+			x = max(-222, x - 4.6);
+			step++;
+			if (x <= -222) { lift = 1; step = 0; dir = 1; g.Ring("glean/rghatch", 0.6, 1.2); }
+		}
+		else if (++lift > 12)
+		{
+			h += 3.6;
+			if (lift % 10 == 0) g.Ring("glean/rgroll", 0.25, 1.4);
+		}
+		Tell();
+		if (h < 650) return;			// (he is gone at 480. The rest is for nothing to happen)
 		if (g.mode == RGGame.ST_Demo) { g.Title(); return; }
 		g.Card(2);
 	}
@@ -373,7 +441,7 @@ class RGHall play
 			if (t.dead) continue;
 			if (t.kind == RGHallThing.HT_Roll && t.z < 0.16 && t.z > 0 && abs(t.x - x) < 66 && !air) g.jumpNew = true;
 			if (t.kind == RGHallThing.HT_Ball && t.z < 0.14 && t.z > 0 && abs(t.x - x) < 26 && !air) g.iy = 1;
-			if (t.kind > RGHallThing.HT_Man && t.kind != RGHallThing.HT_Tag) continue;
+			if (t.kind > RGHallThing.HT_Man && t.kind != RGHallThing.HT_Tag && t.kind != RGHallThing.HT_Head) continue;
 			double d = abs(t.x - x) + (t.kind == RGHallThing.HT_Man ? 60 : t.kind == RGHallThing.HT_Tag ? -80 : t.shut ? 200 : 0);
 			if (d < near) { near = d; best = t; }
 		}
@@ -394,8 +462,18 @@ class RGHallPaint ui
 	static void All(Canvas c, RGGame g, RGHall a, double f, double cx, double cy)
 	{
 		c.Clear(0, 0, 512, 480, 0xff000000);
+		if (a.Last())
+		{
+			Wall(c, g, a, cx, cy);
+			if (a.won && a.tic > 30) { c.Dim(0xff000000, 0.45, 0, 52, 512, 285); }
+			Lift(c, a, f, cx, cy, false);
+			Things(c, g, a, f, 0, cx, cy);
+			Lift(c, a, f, cx, cy, true);
+			if (a.light < RGHall.THERE) c.Dim(0xff000000, a.light < 36 ? 1. : a.light < 42 ? 0.84 : a.light < 49 ? 0.6 : a.light < 55 ? 0.36 : 0.16, 0, 46, 512, 434);
+			return;
+		}
 		double d = Mid(a.odeep, a.deep, f);
-		bool next = a.room < RGHall.ROOMS - 1;
+		bool next = a.room < RGHall.ROOMS - 2;
 		if (a.blown && next) Room(c, g, a, a.room + 1, 1 - d, false, cx, cy);
 		Room(c, g, a, a.room, -d, a.blown > 6, cx, cy);
 		Things(c, g, a, f, d, cx, cy);
@@ -417,6 +495,66 @@ class RGHallPaint ui
 			q = clamp((k - 19) / 7., 0, 1); if (q < 1) RGPaint.Dot_(c, FL, 52, (FR - FL) * (1 - q), FT - 52, 0xff000000);
 		}
 		if (a.won && a.tic > 150) c.Dim(0xff000000, min(1, (a.tic - 150) / 30.), 0, 0, 512, 480);
+	}
+	// the last wall. It fills everything: two rows of what has to go, and over them a window
+	private static void Wall(Canvas c, RGGame g, RGHall a, double cx, double cy)
+	{
+		int t = g.clock;
+		double foot = a.AtY(0, 1) - cy, mid = 256 - cx;
+		bool dead = a.won && a.tic > 30;
+		// the floor: boards, and a way of steel in the middle
+		for (double y = foot; y < 480; y += 2) RGPaint.Dot_(c, 0, y, 512, 2, int((y - foot) * (y - foot) / 420 + (y - foot) / 9) % 2 ? 0xff7c1408 : 0xff540c04);
+		for (double y = foot; y < 480; y += 2)
+		{
+			double k = (y - foot) / (480 - foot), w = Mid(74, 128, k);
+			RGPaint.Dot_(c, mid - w, y, w * 2, 2, int(k * 9) % 2 ? 0xff707c94 : 0xff8490a8);
+			for (int e = -1; e <= 1; e += 2) RGPaint.Dot_(c, mid + e * w - 6, y, 12, 2, int(y / 8) % 2 ? 0xfff8b800 : 0xff181820);
+		}
+		// pillars, and the body between them
+		RGPaint.Tile(c, "RGPLTW", mid - 236, 46, 472, foot - 46, 0, 0, 0xff28343c);
+		RGPaint.Tile(c, "RGPLTW", mid - 172, 46, 344, foot - 46, 0, 0, 0xff4c6858);
+		for (int e = -1; e <= 1; e += 2)
+		{
+			RGPaint.Tile(c, "RGPLTW", mid + e * 176 - 16, 46, 32, foot - 46, 0, 0, 0xff98b0a0);
+			RGPaint.Dot_(c, mid + e * 176 - 16, 46, 2, foot - 46, 0xffe8f8f0); RGPaint.Dot_(c, mid + e * 176 + 14, 46, 2, foot - 46, 0xff000000);
+		}
+		RGPaint.Tile(c, "RGPLTW", mid - 196, foot - 26, 392, 26, 0, 0, 0xff80988c); RGPaint.Dot_(c, mid - 196, foot - 28, 392, 2, 0xffe8f8f0); RGPaint.Dot_(c, mid - 196, foot - 2, 392, 2, 0xff000000);
+		// lamps: somebody has too many of them
+		for (int i = 0; i < 48; i++)
+		{
+			int k = (i * 7919 + (dead ? 0 : t / 14 * (i % 3 == 0 ? 3 : 1))) % 11;
+			RGPaint.Dot_(c, mid - 142 + i % 24 * 12, 54 + i / 24 * 12, 10, 10, dead ? (k % 2 ? 0xff202428 : 0xff101214) : k < 3 ? 0xffd02818 : k < 5 ? 0xfff0f4ff : k < 7 ? 0xfff8b800 : 0xff303840);
+		}
+		// the window, and what is behind it: nothing. Yet
+		double wy = a.AtY(352, 1) - cy, wh = 92;
+		RGPaint.Dot_(c, mid - 146, wy - 4, 292, wh + 8, 0xffe0ecf8); RGPaint.Dot_(c, mid - 142, wy, 284, wh, 0xff000000);
+		if (a.phase && !dead) for (int i = 0; i < 5; i++) RGPaint.Dot_(c, mid - 142, wy + (t * 3 + i * 23) % int(wh), 284, 2, 0xff300408);
+		// where the rows are
+		for (int r = 0; r < 2; r++)
+		{
+			double y = a.AtY(r ? 178 : 84, 1) - cy;
+			RGPaint.Dot_(c, mid - 146, y - 34, 292, 68, 0xff000000);
+			RGPaint.Tile(c, "RGDEKB", mid - 146, y + 32, 292, 8);
+			for (int e = -1; e <= 1; e += 2) { RGPaint.Tile(c, "RGPLTW", mid + e * 42 - 14, y - 30, 28, 60, e * 9, 0, 0xff88a090); RGPaint.Dot_(c, mid + e * 42 - 14, y - 2, 28, 4, t / 9 % 4 == r * 2 + (e > 0) && !dead ? 0xffff3020 : 0xff401010); }
+		}
+		for (int i = 0; i < a.ruins.Size(); i++)
+		{
+			let o = a.ruins[i];
+			double x = a.AtX(o.x, 1) - cx, y = a.AtY(o.h, 1) - cy;
+			for (int k = 0; k < 26; k++) { double q = k * 137.5, l = 8 + k * 53 % 24; RGPaint.Dot_(c, x + cos(q) * l, y + sin(q) * l, 2 + k % 3 * 2, 2 + k % 2 * 2, k % 3 == 0 ? 0xffc8d4e0 : k % 3 == 1 ? 0xff586470 : 0xff282e38); }
+			if (t / 3 % 7 == i % 7 && !dead) RGPaint.Dot_(c, x + sin(t * 91) * 14, y + cos(t * 57) * 14, 4, 4, 0xffffe080);
+		}
+	}
+	// a pole at each side, and on the left one what he leaves with
+	private static void Lift(Canvas c, RGHall a, double f, double cx, double cy, bool front)
+	{
+		if (!front)
+		{
+			for (int e = -1; e <= 1; e += 2) { RGPaint.Dot_(c, 256 + e * 222 - 4 - cx, 46, 8, 434, 0xff68783c); RGPaint.Dot_(c, 256 + e * 222 - 4 - cx, 46, 2, 434, 0xffc0d070); }
+			return;
+		}
+		double y = RGHall.NEAR - (a.lift ? Mid(a.oh, a.h, f) : 0) - cy;
+		RGPaint.Dot_(c, 256 - 222 - 26 - cx, y + 2, 52, 8, 0xff000000); RGPaint.Dot_(c, 256 - 222 - 24 - cx, y + 2, 48, 2, 0xfff8fcff); RGPaint.Dot_(c, 256 - 222 - 24 - cx, y + 4, 48, 4, 0xffd04830);
 	}
 	// one room of it, from so far away on. Lines and bands, and every band a step
 	private static void Room(Canvas c, RGGame g, RGHall a, int n, double z0, bool open, double cx, double cy)
@@ -469,7 +607,7 @@ class RGHallPaint ui
 		{
 			// a hole, and what is left of the wall round it
 			double w = r - l, h = b - t, e = 0.12;
-			if (n == RGHall.ROOMS - 1) RGPaint.Dot_(c, l, t, w, h, 0xff000000);
+			if (n == RGHall.ROOMS - 2) RGPaint.Dot_(c, l, t, w, h, 0xff000000);		// (behind it: dark)
 			RGPaint.Tile(c, "RGPLTW", l, t, w, h * e, 0, 0, plates[n]); RGPaint.Tile(c, "RGPLTW", l, b - h * 0.05, w, h * 0.05, 0, 0, plates[n]);
 			RGPaint.Tile(c, "RGPLTW", l, t, w * e, h, 0, 0, plates[n]); RGPaint.Tile(c, "RGPLTW", r - w * e, t, w * e, h, 0, 0, plates[n]);
 			for (int i = 0; i < 26; i++)
@@ -481,12 +619,6 @@ class RGHallPaint ui
 		}
 		RGPaint.Tile(c, "RGPLTW", l, t, r - l, b - t, 0, 0, plates[n]);
 		c.DrawLineFrame(0xff000000, int(l), int(t), int(r - l), int(b - t), 2);
-		if (n == RGHall.ROOMS - 1)
-		{
-			// somebody has built a face into this one
-			RGPaint.Stand(c, "MARBFACE", (l + r) / 2, b + 6, false, 0xffff9890, 0, s * 2.1);
-			return;
-		}
 		// a door, that isn't for him
 		double w = 92 * s, h = 140 * s, x = (l + r) / 2;
 		RGPaint.Dot_(c, x - w / 2 - 4, b - h - 4, w + 8, h + 4, 0xff000000);
@@ -510,14 +642,14 @@ class RGHallPaint ui
 		{
 			let t = a.things[ids[i]];
 			if (!him && t.z < 0) { Him(c, g, a, f, cx, cy); him = true; }
-			double z = Mid(t.oz, t.z, f) - d, s = RGHall.Scale(z), x = RGHall.AtX(Mid(t.ox, t.x, f), z) - cx, h = Mid(t.oh, t.h, f), y = RGHall.AtY(h, z) - cy, floor_ = RGHall.AtY(0, z) - cy;
+			double z = Mid(t.oz, t.z, f) - d, s = a.S(z), x = a.AtX(Mid(t.ox, t.x, f), z) - cx, h = Mid(t.oh, t.h, f), y = a.AtY(h, z) - cy, floor_ = a.AtY(0, z) - cy;
 			Color white = t.flash > 1 ? Color(200, 255, 255, 255) : Color(0, 0, 0, 0);
 			switch (t.kind)
 			{
 			case RGHallThing.HT_Gun:
 			{
 				RGPaint.Dot_(c, x - 20, y - 18, 40, 36, 0xff000000);
-				RGPaint.At(c, "RGT2", x, y, 0, 0.75, false, 0xffffffff, white);
+				RGPaint.At(c, "RGT2", x, y, 0, a.Last() ? 1.1 : 0.75, false, 0xffffffff, white);
 				RGPaint.Dot_(c, x - 4, y - 2, 8, 8, 0xff000000);
 				if (t.tic % 20 < 10) RGPaint.Dot_(c, x - 2, y, 4, 4, 0xffff4030);
 				break;
@@ -529,13 +661,26 @@ class RGHallPaint ui
 					break;
 				}
 				RGPaint.Dot_(c, x - 24, y - 24, 48, 48, 0xff000000);
-				RGPaint.At(c, String.Format("RGNODE%d", t.tic / 8 % 3), x, y, 0, 0.85, false, 0xffffffff, white);
+				RGPaint.At(c, String.Format("RGNODE%d", t.tic / 8 % 3), x, y, 0, a.Last() ? 1 : 0.85, false, a.Last() && g.clock / 9 % 3 == 0 ? 0xff805860 : 0xffffffff, white);
 				break;
+			case RGHallThing.HT_Head:
+			{
+				bool spits = t.tic % (t.hp < t.full * 0.5 ? 30 : 42) > (t.hp < t.full * 0.5 ? 20 : 32);
+				RGPaint.Stand(c, spits ? "HEADC1" : "HEADA1", x, y + 38 + sin(g.clock * 7) * 3, false, 0xffffffff, white, 1.1);
+				break;
+			}
 			case RGHallThing.HT_Man:
 				if (t.who == 2) RGPaint.Stand(c, t.wait <= 0 && t.wait > -16 ? "TROOG1" : String.Format("TROO%c3%c7", 65 + t.tic / 3 % 4, 65 + t.tic / 3 % 4), x, floor_, t.vx > 0, 0xffffffff, white, 0.62);
 				else Man_(c, t.wait <= 0 && t.wait > -16 ? (t.who ? "RGTRBA3" : "RGTRAA3") : String.Format(t.who ? "RGTRBR%d" : "RGTRAR%d", t.tic / 3 % 6), x, floor_, t.vx < 0, 0.62, white);
 				break;
-			case RGHallThing.HT_Ball: RGPaint.At(c, String.Format("RGORB%c%d", 65 + t.who, t.tic / 3 % 4), x, y, 0, 0.5 + 0.9 * s); break;
+			case RGHallThing.HT_Ball:
+				if (t.who == 9)
+				{
+					double r = (10 + 9 * s) * (1 + 0.1 * sin(g.clock * 40));
+					for (int q = 0; q < 20; q++) { double w = q * 18 + g.clock * 9; RGPaint.Dot_(c, x + cos(w) * r - 2, y + sin(w) * r - 2, 5, 5, q % 5 == 0 ? 0xffffffff : q % 2 ? 0xff4060ff : 0xff90c0ff); }
+					break;
+				}
+				RGPaint.At(c, String.Format("RGORB%c%d", 65 + t.who, t.tic / 3 % 4), x, y, 0, 0.5 + 0.9 * s); break;
 			case RGHallThing.HT_Roll:
 			{
 				double w = 92 * s, e = 30 * s;
@@ -570,7 +715,12 @@ class RGHallPaint ui
 			white = glow[g.clock / 2 % 6];
 		}
 		if (a.air) { RGPaint.At(c, "RGMB0", x, y - 24, floor(g.roll / 45) * 45, 1, a.dir < 0, 0xffffffff, white); return; }
-		bool goes = a.goes || a.won && a.tic > 120;
+		if (a.Last() && (a.step || a.lift) && a.won)			// to the lift, and up: from the side
+		{
+			RGPaint.Pic(c, a.lift ? "RGMS2" : String.Format("RGMR2%d", a.step / 3 % 6), x - 32, y - 59, 0xffffffff, a.dir < 0);
+			return;
+		}
+		bool goes = a.goes;
 		double s = goes ? 1 - 0.25 * min(1, a.deep * 1.4) * (1 - a.deep * 0.6) : 1;
 		String n = goes ? String.Format("RGMKW%d", a.step / 4 % 4) : a.low ? "RGMKD" : a.step ? String.Format("RGMKR%d", a.step / 3 % 6) : "RGMKS";
 		RGPaint.Stand(c, n, x, y + 3, a.step && !goes && a.dir < 0, 0xffffffff, white, 1);

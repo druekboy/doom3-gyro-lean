@@ -1808,6 +1808,7 @@ class GleanConfront : EventHandler
 			game.Start(false, z);
 			game.Skip_();
 			if (e.Args[0] == 92) game.From_(game.climbs[0].x, game.climbs[0].y);
+			else if (e.Args[0] > 9 && game.hall) game.hall.To(e.Args[0] / 10);
 			else if (e.Args[0] > 9) { game.From_(game.starts[z].x + e.Args[0] / 10 * 10, game.starts[z].y); game.ground = false; }
 		}
 		game.gun = e.Args[1] % 10;
