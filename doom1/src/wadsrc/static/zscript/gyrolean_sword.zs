@@ -1972,6 +1972,7 @@ class WhGlove : Actor
 {
 	double turn;
 	int age;
+	bool held;				// it still hangs on the sword
 	Default { Radius 4; Height 4; Scale 0.5; +NOBLOCKMAP +NOGRAVITY +NOTONAUTOMAP +ROLLSPRITE +ROLLCENTER +DONTSPLASH +DROPOFF +THRUACTORS }
 	States { Spawn: KSWL B -1; Stop; }
 	static void Off(DoomPlayer mo)
@@ -1984,7 +1985,7 @@ class WhGlove : Actor
 	}
 	override void Tick()
 	{
-		if (isFrozen()) return;
+		if (isFrozen() || held) return;
 		WhPiece.Juice(self, 8, 0, age++ < 40 ? 1 : 80);
 		if (vel == (0, 0, 0)) return;
 		if (!TryMove(pos.xy + vel.xy, true)) vel.xy *= -0.3;
@@ -2176,7 +2177,7 @@ class GleanSlash : Thinker
 			double along = off dot on, aside = abs(off dot side);
 			if (up)
 			{
-				if (along < -fast - m.radius - 24 || along > m.radius + 12 || aside > 11 + m.radius) continue;
+				if (along < -fast - m.radius - 24 || along > m.radius + 12 || aside > (by.hopScene == DoomPlayer.SCENE_Still && m == by.hopBig ? 22 : 11) + m.radius) continue;
 				if (m.pos.z > at.z + wide || m.pos.z + m.height < at.z - wide || !by.CheckSight(m, SF_IGNOREVISIBILITY)) continue;
 				who.Push(m);
 				continue;
@@ -2211,6 +2212,8 @@ class GleanSlash : Thinker
 			{
 				// through the middle of him, and he is two, however big he is
 				bool large = GleanGore.Large(m), exact = abs((m.pos.xy - at.xy) dot side) <= (large ? max(7, m.radius * 0.3) : m.radius * 0.8);
+				// (in the warehouse it is enough that you have hit him: that is what you are to see there)
+				if (by.hopScene == DoomPlayer.SCENE_Still && m == by.hopBig) exact = true;
 				if (large && m.bIsMonster && n >= 6) hurts = exact ? max(hurts, m.health + 1) : max(hurts, m.health * 7 / 10);
 				if (m.bIsMonster && exact && hurts >= m.health)
 				{

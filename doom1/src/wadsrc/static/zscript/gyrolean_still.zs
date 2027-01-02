@@ -278,6 +278,7 @@ class WhBar : Actor
 
 class WhGiftGlow : Actor { Default { Radius 1; Height 1; RenderStyle "Add"; Alpha 0; +NOBLOCKMAP +NOGRAVITY +NOINTERACTION +NOTONAUTOMAP +ROLLSPRITE +ROLLCENTER +DONTSPLASH +BRIGHT +FORCEXYBILLBOARD } States { Spawn: KSWH ABC -1; Stop; } }
 // she gives it to you: it turns in her light, and nothing holds it
+// (a body of its own, like the coins: modeldef.txt. The frame is how the light lies on it)
 class WhGift : Actor
 {
 	double spin;
@@ -286,8 +287,67 @@ class WhGift : Actor
 	override void Tick() {}
 }
 
+// it lies in the dirt, and her light is in it: nothing in here shines like that
+class WhCalls : Actor
+{
+	int age, kind;			// 0: in the steel, 1: on the floor round it, 2: what stands out from it
+	Default { Radius 1; Height 1; RenderStyle "Add"; Alpha 0; +NOBLOCKMAP +NOGRAVITY +NOINTERACTION +NOTONAUTOMAP +ROLLSPRITE +ROLLCENTER +DONTSPLASH +BRIGHT }
+	States { Spawn: KSWL A -1; Stop; Floor: KSWH A -1; Stop; }
+	static void Round(WhFallen s)
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			let c = WhCalls(Spawn("WhCalls", s.pos + (0, 0, i == 1 ? 0.6 : 0), NO_REPLACE));
+			if (!c) continue;
+			c.kind = i;
+			c.target = s;
+			if (i) { c.bFlatSprite = i == 1; c.SetState(c.FindState("Floor")); }
+			else c.SetShade(0xffb030);
+		}
+	}
+	override void Tick()
+	{
+		if (!target) { alpha -= 0.12; if (alpha <= 0) Destroy(); return; }
+		if (isFrozen()) return;
+		// a breath to every bar of her song, and a second, smaller one after it: like a heart
+		int t = age++;
+		double c = t % 70 / 70., off1 = (c - 0.15) * 9, off2 = (c - 0.42) * 9, beat = max(exp(-off1 * off1), 0.65 * exp(-off2 * off2)), up = min(1, t / 30.);
+		let mo = players[consoleplayer].mo;
+		if (kind == 0)
+		{
+			Vector2 to = mo ? (mo.pos.xy - target.pos.xy).Unit() : (0., 0.);
+			SetOrigin(target.pos + (to * 1.5, 0.3), false);
+			roll = target.roll;
+			A_SetRenderStyle(up * (0.42 + 0.50 * beat), STYLE_AddStencil);
+			scale = (0.5, 0.5) * (1.04 + 0.06 * beat);
+			// and a glint that runs up the blade
+			if (t % 70 < 16 && mo)
+			{
+				Vector2 side = AngleToVector(mo.AngleTo(target) - 90);
+				for (int i = 0; i < 3; i++) GleanRay.Photon(Level, pos + (side * (-26 + (t % 70) * 3.6 + i), 5 + i * 0.4), 4.2 - i, 4, 1);
+			}
+			if (t % 4 == 0) GleanRay.Photon(Level, pos + (frandom[Burst](-26, 26), frandom[Burst](-12, 12), 1), frandom[Burst](1.2, 2.6), 40, 1, (0, 0, frandom[Burst](0.5, 1.1)));
+			return;
+		}
+		if (kind == 2)
+		{
+			Vector2 to = mo ? (mo.pos.xy - target.pos.xy).Unit() : (0., 0.);
+			SetOrigin(target.pos + (to * -3, 8), false);
+			alpha = up * (0.34 + 0.50 * beat);
+			scale = (0.56, 0.40) * (1 + 0.20 * beat);
+			roll = age * 0.35;
+			return;
+		}
+		SetOrigin(target.pos + (0, 0, 0.6), false);
+		alpha = up * (0.45 + 0.50 * beat);
+		scale = (0.66, 0.66) * (1 + 0.16 * beat);
+	}
+}
+
 extend class DoomPlayer
 {
+	WhGlove hopGiveGlove;
+	const GIVE_OFF = 34;				// it turns, and what was left of him lets go
 	enum EStill { STILL_Freeze, STILL_Meld, STILL_Trial, STILL_Ult, STILL_Fight, STILL_Joy, STILL_Out }
 	int hopStillPart, hopStillTic;		// ... and since when
 	int hopStillStep;					// what she wants to see: 0 bend, 1 rise, 2 kick, 3 all six
@@ -809,6 +869,7 @@ extend class DoomPlayer
 		}
 	}
 	int hopGlove;
+	bool hopCalled;
 	private void StillTrial(int t)
 	{
 		// his glove still holds it. Once you have it before your eyes you shake it off: it is the sword you want
@@ -828,6 +889,7 @@ extend class DoomPlayer
 			if (hopFallenSword) at = hopFallenSword.pos + (0, 0, 7);
 			if (hopFallenSword && t > 8)
 			{
+				if (!hopCalled) { hopCalled = true; WhCalls.Round(hopFallenSword); }
 				EyeThread(at, clamp((t - 8) / 18., 0, 1));
 				if (t % 3 == 0) GleanRay.Photon(Level, at + (frandom[Burst](-16, 16), frandom[Burst](-16, 16), frandom[Burst](-4, 4)), frandom[Burst](0.8, 2), 24, 0.9, (0, 0, 0.35));
 			}
@@ -857,6 +919,8 @@ extend class DoomPlayer
 			hopGiveIt = WhGift(Spawn("WhGift", hopGiveFrom, NO_REPLACE));
 			if (hopFallenSword) hopFallenSword.Destroy();
 			if (hopGiveIt) hopGiveIt.roll = 90;
+			hopGiveGlove = WhGlove(Spawn("WhGlove", hopGiveFrom, NO_REPLACE));
+			if (hopGiveGlove) { hopGiveGlove.held = hopGiveGlove.bBright = true; }
 		}
 		if (!hopGiveIt) return;
 		double in_ = clamp((t - GIVE_IN) / double(GIVE_HAND), 0, 1);
@@ -868,7 +932,26 @@ extend class DoomPlayer
 		hopGiveIt.A_SetRoll(90 * (1 - e) ** 1.5, SPF_INTERPOLATE);
 		// it turns as the coin turns: quicker, and then slower, so that you can look at it
 		hopGiveIt.spin += 3 + 11 * sin(180 * clamp(t / 112., 0, 1)) + 30 * in_;
-		hopGiveIt.frame = int(hopGiveIt.spin / 22.5) % 16;
+		double facing = VectorAngle(pos.x - to.x, pos.y - to.y);
+		hopGiveIt.A_SetAngle(facing + hopGiveIt.spin, SPF_INTERPOLATE);
+		hopGiveIt.frame = int(hopGiveIt.spin / 22.5 + 0.5) % 16;
+		if (hopGiveGlove && hopGiveGlove.held)
+		{
+			// what is left of him still holds on. One turn, two: then it slips
+			double tips = 90 * (1 - e) ** 1.5, slips = clamp((t - GIVE_OFF + 8) / 8., 0, 1);
+			Vector2 aside = (look.y, -look.x);
+			hopGiveGlove.SetOrigin(to + (aside * (-7 * sin(tips)) - look * 2, -5 * cos(tips) - 5 * slips * slips), true);
+			hopGiveGlove.A_SetRoll(sin(hopGiveIt.spin) * 14 - 20 * slips, SPF_INTERPOLATE);
+			if (t == GIVE_OFF - 8) A_StartSound("glean/clash", CHAN_AUTO, CHANF_UI, 0.3, ATTN_NONE, 1.5);
+			if (t >= GIVE_OFF)
+			{
+				hopGiveGlove.held = hopGiveGlove.bBright = false;
+				hopGiveGlove.vel = (aside * -1.5 - look * 0.4, -0.5);
+				hopGiveGlove.turn = -13;
+				hopGiveGlove = null;
+				A_StartSound("glean/whoosh", CHAN_AUTO, CHANF_UI, 0.4, ATTN_NONE, 1.1);
+			}
+		}
 		double size = (0.5 + 0.05 * e) * (1 + 0.25 * in_);
 		hopGiveIt.scale = (size, size);
 		// her light goes round it, twice, and runs up along it
@@ -879,7 +962,7 @@ extend class DoomPlayer
 			GleanRay.Photon(Level, to + (cos(turn) * r, sin(turn) * r, z * tall - 2), 1 + 1.1 * (sin(z * 220 - t * 24) > 0.7), 2, 0.9);
 		}
 		for (int i = 0; i < 2; i++) GleanRay.Photon(Level, to + (frandom[Burst](-12, 12), frandom[Burst](-12, 12), frandom[Burst](-28, 10)), frandom[Burst](0.8, 2), 26, 0.9, (0, 0, frandom[Burst](0.3, 0.8)));
-		GleanArcade.Flare(to, 1, 70 + 60 * e, 3);
+		GleanArcade.Flare(to, 1, 70 - 36 * e, 3);
 		// Everything else steps back from it: the hall, and your own two hands
 		hopHall.Bright(int(206 - 150 * e * (1 - in_)));
 		if (!hopGiveGlow) hopGiveGlow = Spawn("WhGiftGlow", to, NO_REPLACE);
@@ -903,7 +986,8 @@ extend class DoomPlayer
 		if (t < GIVE_IN + GIVE_HAND) return;
 		// your hand closes
 		hopSword = hopOwnSword = true;
-		hopSlimed = hopGlove = 1;
+		hopSlimed = 1;
+		hopGlove = 0;					// (that lies on the floor)
 		A_StartSound("glean/swordup", CHAN_AUTO, CHANF_UI, 1, ATTN_NONE);
 		for (int i = 0; i < 50; i++) GleanRay.Lets(Level, to + (look * 16, 0) + (frandom[Burst](-9, 9), frandom[Burst](-9, 9), frandom[Burst](-9, 9)), (look * 1.2, 0.8), 1.3);
 		A_QuakeEx(2, 2, 2, 8, 0, 64, "", QF_SCALEDOWN);
@@ -976,33 +1060,14 @@ extend class DoomPlayer
 	// from her third eye to where she wants you to look: light, that leaves your bar, and is out there
 	void EyeThread(Vector3 to, double much)
 	{
-		double far = 17, half = tan(player.FOV / 2) * far, pitch_ = clamp(pitch, -80, 80);
-		Vector2 look = AngleToVector(angle), left = (-look.y, look.x);
-		// (six arrows: her head is in the middle of the bar's left half)
-		Vector3 eye = (pos.xy, player.viewz), up = (look * sin(pitch_), cos(pitch_)), ahead = (look * cos(pitch_), -sin(pitch_));
-		Vector3 from = eye + ahead * far + (left * half * 0.50, 0) - up * half * 0.38, mid = (from + to) * 0.5 + (left * 14, 16);
-		double t = Level.maptime, long_ = (to - from).Length();
-		for (int i = 0; i < 2; i++)
-		{
-			double k = 0;
-			while (k < much)
-			{
-				Vector3 at = from * (1 - k) * (1 - k) + mid * 2 * k * (1 - k) + to * k * k;
-				double turn = k * 700 - t * 8 + 180 * i, wide = 1.4 * sin(180 * k);
-				at += (left * cos(turn) * wide, sin(turn) * wide);
-				double d = (at - eye).Length();
-				GleanRay.Photon(Level, at, clamp(d * 0.0085, 0.16, 2.4), 2, i ? 0.4 : 0.75);
-				k += clamp(d * 0.0026, 0.05, 1.0) / long_;
-			}
-		}
-		for (int i = 0; i < 3; i++)
-		{
-			double k = (t / 30. + i / 3.) % 1.;
-			if (k > much) continue;
-			Vector3 at = from * (1 - k) * (1 - k) + mid * 2 * k * (1 - k) + to * k * k;
-			GleanRay.Photon(Level, at, clamp((at - eye).Length() * 0.028, 0.5, 4.6), 2);
-		}
+		// (it is drawn from where her head really is: GleanDreamer.ThreadOut)
+		hopThreadTo = to;
+		hopThreadMuch = much;
+		hopThreadTic = Level.maptime;
 	}
+	Vector3 hopThreadTo;
+	double hopThreadMuch;
+	int hopThreadTic;
 
 	// on from there: a way in the air, and a point to it. What runs along it runs the way you are to go
 	private void ThreadWay(Vector3 a, Vector3 b, Vector3 c, double much)

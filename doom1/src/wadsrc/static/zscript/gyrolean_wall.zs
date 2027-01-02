@@ -291,7 +291,7 @@ extend class DoomPlayer
 		wallWas = (0, 0, 0);			// (the next one is another one, whichever it is)
 		wallLeft = Level.maptime;
 		cornerTic = 0;
-		if (HopArrows()) ChainAdd();
+		// (no arrow for it: how far it throws you is the reward)
 		if (ArcadeFeet()) Note("acorner", hopNote, 0.85);
 		else A_StartSound("glean/cornerhop", CHAN_AUTO, CHANF_DEFAULT, 1, ATTN_NORM);
 		A_QuakeEx(1.5, 1.5, 1.5, 5, 0, 64, "", QF_SCALEDOWN);

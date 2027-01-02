@@ -998,6 +998,7 @@ class GleanTearHandler : StaticEventHandler
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Second) GleanGift.Draw(mo, e.FracTic);
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) DoomPlayer.DrawRide(mo, e.FracTic);
 		if (mo && mo.hopScene == DoomPlayer.SCENE_Rewind) DoomPlayer.Clock(mo, e.FracTic);
+		if (mo && mo.hopThreadMuch > 0 && mo.hopThreadTic >= Level.maptime - 1 && Level.maptime > 3) GleanDreamer.ThreadOut(mo, e.FracTic);
 		if (mo && mo.hopDream) GleanDreamer.Draw(mo, e.FracTic);
 		if (mo && mo.hopBackFall > 0) DoomPlayer.DrawFall(mo, e.FracTic);
 		if (mo && (mo.hopSaying || mo.hopSaid)) DoomPlayer.SayDraw(mo, e.FracTic);

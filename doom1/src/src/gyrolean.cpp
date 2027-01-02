@@ -1151,6 +1151,23 @@ bool GyroLean_Camera(const char* name, float* out)
 	return true;
 }
 
+// where a point of the world is in the picture: x and y from -1 to 1, and how deep in it. (As the last picture was made)
+DEFINE_ACTION_FUNCTION(_DoomPlayer, OnScreen)
+{
+	PARAM_PROLOGUE;
+	PARAM_FLOAT(x);
+	PARAM_FLOAT(y);
+	PARAM_FLOAT(z);
+	const double tall = primaryLevel ? primaryLevel->pixelstretch : 1.2;
+	auto up = [&](DVector3 v) { v.Z *= tall; return v; };
+	const DVector3 d = up(DVector3(x, y, z) - cam.pos), a = up(cam.ahead), s = up(cam.side), u = up(cam.up);
+	const double deep = d | a;
+	DVector3 on((d | s) < 0 ? -2 : 2, 0, deep);
+	const double wide = s.LengthSquared(), high = u.LengthSquared();
+	if (deep >= 1 && wide > 0 && high > 0) { on.X = (d | s) / wide / deep; on.Y = (d | u) / high / deep; }
+	ACTION_RETURN_VEC3(on);
+}
+
 static void KeepCamera(const FRenderViewpoint& vp, const FViewWindow& vw)
 {
 	// Doom's pixels are taller than wide: the picture is made in a world that is stretched upwards

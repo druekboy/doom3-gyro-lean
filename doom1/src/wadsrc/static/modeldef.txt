@@ -1351,3 +1351,148 @@ Model "WhHalfGlass" {
  USEACTORROLL
  FrameIndex WCUR A 0 0
 }
+// Doom Zoom: made by doom1/sculpt/giftmodel.py. One body, and sixteen skins: one for each side that it turns to the light
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift00.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG A 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift01.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG B 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift02.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG C 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift03.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG D 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift04.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG E 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift05.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG F 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift06.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG G 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift07.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG H 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift08.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG I 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift09.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG J 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift10.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG K 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift11.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG L 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift12.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG M 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift13.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG N 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift14.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG O 0 0
+}
+Model "WhGift" {
+ Path "models/wh"
+ Skin 0 "gift15.png"
+ Scale 1 1 1
+ Model 0 "gift.obj"
+ USEACTORPITCH
+ USEACTORROLL
+ FrameIndex KSWG P 0 0
+}

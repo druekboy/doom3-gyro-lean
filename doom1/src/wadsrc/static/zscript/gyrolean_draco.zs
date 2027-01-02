@@ -5,6 +5,7 @@ extend class DoomPlayer
 {
 	native static void SecondRun(int which);	// level one from the start: 2 = with everything you can do, 3 = the way back
 	native static void HallGo(String where = "GLWH");
+	native static clearscope Vector3 OnScreen(Vector3 p);	// x, y: -1 to 1, z: how deep
 	native static void LookFree(bool on);		// for the room editor: Doom has no up and down
 	native static clearscope void DrawCoin(double x, double y, double cell, double radius, double nx, double ny, double nz, double roll, double time, bool dragon = false);
 
@@ -104,6 +105,7 @@ extend class DoomPlayer
 		while (c = Actor(ti.Next())) gone.Push(c);
 		for (int i = 0; i < gone.Size(); i++) if (gone[i])
 		{
+			if (gone[i].bIsMonster) { GleanFlees.On(gone[i], self); continue; }
 			gone[i].ClearCounters();
 			gone[i].Destroy();
 		}
@@ -1020,6 +1022,53 @@ extend class DoomPlayer
 		}
 	}
 	int hopSwing;
+}
+
+// What was after you sees where you have got to, and that she is in there. None of them wants to go in: they turn, and run back into the hall.
+// Where you can't see them any more they are gone
+class GleanFlees : Thinker
+{
+	Actor who;
+	DoomPlayer from;
+	int t, wait, unseen;
+	static void On(Actor m, DoomPlayer mo)
+	{
+		let f = new("GleanFlees");
+		f.who = m;
+		f.from = mo;
+		f.wait = random[Hall](4, 30);
+		m.TakeInventory("GleanSwarmed", 99);			// (he can't count on that one)
+		m.MissileState = m.MeleeState = null;
+		m.bSkullFly = false;
+	}
+	override void Tick()
+	{
+		if (!who || who.health <= 0 || !from) { Destroy(); return; }
+		if (Level.isFrozen()) return;
+		if (++t == wait)
+		{
+			who.target = from;
+			who.bFrightened = true;
+			if (random[Hall](0, 1)) who.A_StartSound(who.PainSound ? who.PainSound : who.ActiveSound, CHAN_VOICE, CHANF_DEFAULT, 0.8, ATTN_NORM, 1.2);
+			if (who.SeeState) who.SetState(who.SeeState);
+		}
+		if (t > wait && !who.bFrightened) who.bFrightened = true;
+		double d = who.Distance2D(from);
+		bool seen = abs(Actor.deltaangle(from.angle, from.AngleTo(who))) < 62 && from.CheckSight(who, SF_IGNOREVISIBILITY);
+		// (and quicker than they came)
+		if (t > wait && t % 2) { Vector2 off = (who.pos.xy - from.pos.xy).Unit() * 3; who.TryMove(who.pos.xy + off, 0); }
+		unseen = seen ? 0 : unseen + 1;
+		if (unseen < 12 && t < 420) return;
+		if (seen)
+		{
+			// (the last one, who has found no way: he goes as they all go)
+			GleanArcade.Blast(who.pos + (0, 0, who.height * 0.5), clamp(who.height / 70, 0.5, 1), 10, 2);
+			who.A_StartSound("glean/burst3", CHAN_AUTO, CHANF_DEFAULT, 0.4, 0.8);
+		}
+		who.ClearCounters();
+		who.Destroy();
+		Destroy();
+	}
 }
 
 // One coin, one throw

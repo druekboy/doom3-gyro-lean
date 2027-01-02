@@ -450,6 +450,42 @@ struct GleanDreamer ui
 		}
 	}
 
+	// ---- and out of it into the world: from her forehead, over the bar, to where she wants you to look
+	static void ThreadOut(DoomPlayer mo, double frac)
+	{
+		if (automapactive) return;
+		GleanPage p;
+		p.Screen_(Level.maptime + frac);
+		// where that is on your screen
+		int vx, vy, vw, vh;
+		[vx, vy, vw, vh] = Screen.GetViewWindow();
+		Vector3 on = DoomPlayer.OnScreen(mo.hopThreadTo);
+		double sx = (vx + vw * (0.5 + 0.5 * on.x)) / p.k, sy = (vy + vh * (0.5 - 0.5 * on.y)) / p.k;
+		sx = clamp(sx, -60, p.wide + 60);
+		sy = clamp(sy, -40, 240);
+		let bar = DoomStatusBar(StatusBar);
+		bool hers = bar && bar.ladyBrowTic >= gametic - 3;
+		Vector2 from = hers ? bar.ladyBrow : (52, 158), to = (sx, sy);
+		double far = (to - from).Length(), much = mo.hopThreadMuch;
+		// up out of her, and down to it
+		Vector2 mid = (from.x + (to.x - from.x) * 0.38, min(from.y, to.y) - 14 - far * 0.16);
+		int many = 30 + int(far * 1.1);
+		for (int line = 0; line < 2; line++) for (int i = 0; i <= many * much; i++)
+		{
+			double k = i / double(many), sway = (line ? 2.4 : -1.8) * sin(k * 400 + p.time * (line ? 2.6 : -2.1)) * sin(180 * k);
+			Vector2 at = from * (1 - k) * (1 - k) + mid * 2 * k * (1 - k) + to * k * k + (sway * 0.6, sway);
+			double run = (k * 2 - p.time * 0.033 + line * 0.5) % 1.;
+			if (run < 0) run += 1;
+			double hot = run > 0.92 ? (run - 0.92) / 0.08 : 0, q = 0.085 + 0.13 * hot;
+			p.Plain("GNPHO", at.x - 8 * q, at.y - 8 * q, q, (line ? 0.30 : 0.55) + 0.45 * hot, 0xffffff, true);
+		}
+		if (hers && !mo.hopDream) Third(p, from, 9 * min(1, much * 2), 0, bar.ladyBrowHolds);
+		if (much < 1) return;
+		// and where it ends it glows
+		double g = 0.9 + 0.25 * sin(p.time * 9);
+		p.Plain("GNES1", to.x - 11.5 * g, to.y - 11.5 * g, g, 0.5, Color(255, 210, 120), true);
+	}
+
 	// from there to the big one: light, hardly thicker than what it is made of, and now and then something runs along it
 	private static void Thread(GleanPage p, Vector2 from, Vector2 to, double t, double gone)
 	{
