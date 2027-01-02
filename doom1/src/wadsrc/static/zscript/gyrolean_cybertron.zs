@@ -20,7 +20,7 @@ class CYMan play
 class CYBolt play { double x, y, ox, oy, vx, vy, turn; int tic, hue; }
 class CYBit play
 {
-	enum EKind { BIT_Shard, BIT_Score, BIT_Skull, BIT_Dot, BIT_Ring, BIT_Corpse, BIT_Ghost }
+	enum EKind { BIT_Streak, BIT_Score, BIT_Skull, BIT_Dot, BIT_Ring, BIT_Corpse, BIT_Ghost }
 	int kind, tic, life, col, row, cols, rows, look;
 	double x, y, ox, oy, vx, vy, size;
 	String pic;
@@ -30,15 +30,19 @@ class CYBit play
 
 class CYGame play
 {
-	const X0 = 20;
-	const Y0 = 48;
-	const X1 = 758;
-	const Y1 = 624;
+	const X0 = 11;
+	const Y0 = 35;
+	const X1 = 768;
+	const Y1 = 605;
 	const MX = 389;
-	const MY = 336;
+	const MY = 320;
 	const WALK = 6.4;
-	const BOLT = 27;
-	const READY = 46;			// so long it takes them to come
+	const BOLT = 30;
+	const READY = 58;			// the people first, then the mines, then the others one after the other, and he last
+	const HIS = 43;				// from when on he comes
+	const RINGS = 8;			// when a room is done: from when on it goes
+	const HOLE = 26;
+	const GONE = 46;
 	enum EMode { CY_Title, CY_Play, CY_Dead, CY_Clear, CY_Over }
 	int mode, modeTic, clock, wave, waveTic, score, lives, nextLife, hi, rescue, from, steerWas, whiteTic, beat, beatTic, beatLeft, foot, toll;
 	bool demo;
@@ -73,6 +77,14 @@ class CYGame play
 		if (demo) return;
 		S_StartSound(what, CHAN_AUTO, CHANF_UI | CHANF_OVERLAP, loud, ATTN_NONE, high);
 	}
+	// into it from outside: the way a room goes, without the room
+	void Enter(int at)
+	{
+		Begin(at);
+		wave = at - 1;
+		mode = CY_Clear;
+		modeTic = RINGS + 2;
+	}
 	void Begin(int at)
 	{
 		score = 0;
@@ -91,10 +103,9 @@ class CYGame play
 		if (!demo) modeTic = 0;
 		bots.Clear(); people.Clear(); bolts.Clear(); bits.Clear();
 		x = ox = MX; y = oy = MY;
-		safe = READY + 50;
+		safe = 66;
 		toll = 0;
-		shake = 7;
-		whiteTic = 3;
+		shake = 4;
 		static const int table[] = {
 			// grunts, imps, pinkies, souls, hulks, brains, spheres, quarks, mines, people
 			24, 0, 0, 0, 0, 0, 0, 0, 14, 5,
@@ -145,7 +156,7 @@ class CYGame play
 		for (int i = 0; i < 4; i++) for (int k = 0; k < late[i]; k++)
 		{
 			let b = Come(i < 3 ? kinds[i] : boss);
-			b.born = READY - 12 + random[CY](0, 10);
+			b.born = 20 + random[CY](0, 16);
 			for (int q = 0; q < 30; q++)
 			{
 				double along = frandom[CY](0, 1), deep = frandom[CY](26, 74);
@@ -157,8 +168,7 @@ class CYGame play
 			b.ox = b.x; b.oy = b.y;
 		}
 		beatTic = max(beatTic, 4);
-		whiteTic = 2;
-		shake = max(shake, 4);
+		shake = max(shake, 3);
 		Ring("glean/cywave", 0.7, 1.19);
 	}
 	CYBot Come(int kind)
@@ -179,7 +189,7 @@ class CYGame play
 		}
 		else [b.x, b.y] = Free(kind == CYBot.BOT_Hulk ? 230 : 190, kind == CYBot.BOT_Hulk ? 54 : 30, 30);
 		b.ox = b.x; b.oy = b.y;
-		b.tic = random[CY](0, 30);
+		b.tic = kind == CYBot.BOT_Mine ? 0 : random[CY](0, 30);
 		b.dir = random[CY](0, 3);
 		bots.Push(b);
 		return b;
@@ -209,10 +219,10 @@ class CYGame play
 		{
 		case CYBot.BOT_Grunt: return 12, 18;
 		case CYBot.BOT_Imp: return 12, 21;
-		case CYBot.BOT_Pinky: return 18, 21;
-		case CYBot.BOT_Soul: return 14, 14;
-		case CYBot.BOT_Hulk: return 24, 30;
-		case CYBot.BOT_Brain: return 16, 27;
+		case CYBot.BOT_Pinky: return 17, 20;
+		case CYBot.BOT_Soul: return 12, 13;
+		case CYBot.BOT_Hulk: return 22, 25;
+		case CYBot.BOT_Brain: return 15, 23;
 		case CYBot.BOT_Prog: return 8, 16;
 		case CYBot.BOT_Sphere: return 17, 17;
 		case CYBot.BOT_Hunter: return 14, 16;
@@ -239,7 +249,7 @@ class CYGame play
 			int s = ax > 0.5 ? 1 : ax < -0.5 ? -1 : 0;
 			if (s && s != steerWas) { from = clamp(from + s, 0, 14); demo = false; Ring("glean/cystep", 0.6); demo = true; }
 			steerWas = s;
-			if (press && modeTic > 12) { demo = false; Begin(from + 1); Ring("glean/cystart", 0.8); return; }
+			if (press && modeTic > 12) { demo = false; Enter(from + 1); return; }
 			Bot();
 			Play_();
 			if (modeTic > 35 * 40) Title();
@@ -281,17 +291,17 @@ class CYGame play
 		case CY_Play: Play_(); break;
 		case CY_Dead:
 			DoBits();
-			if (modeTic == 50) Again();
+			if (modeTic == 24) Burst();
+			if (modeTic == 52) Again();
 			break;
 		case CY_Clear:
-			Moves();
-			DoBolts();
-			DoBits();
-			if (modeTic > 44) NewWave(wave + 1);
+			if (modeTic < RINGS) { Moves(); DoBolts(); DoBits(); }
+			if (modeTic == RINGS + 3) Ring("glean/cyclear");
+			if (modeTic >= GONE + 4) NewWave(wave + 1);
 			break;
 		case CY_Over:
 			DoBits();
-			if (press && modeTic > 20) { Begin(from + 1); Ring("glean/cystart", 0.8); }
+			if (press && modeTic > 20) Enter(from + 1);
 			else if (modeTic > 35 * 14) Title();
 			break;
 		}
@@ -303,7 +313,6 @@ class CYGame play
 		if (waveTic < READY)
 		{
 			DoBits();
-			if (waveTic > 12) Moves();
 			return;
 		}
 		if (safe > 0) safe--;
@@ -325,11 +334,7 @@ class CYGame play
 		if (demo) { NewWave(wave % 5 + 1); return; }
 		mode = CY_Clear;
 		modeTic = 0;
-		whiteTic = 4;
 		safe = 200;
-		Ring("glean/cyclear");
-		for (int i = 0; i < bots.Size(); i++) if (!bots[i].dead) Shatter(bots[i], 0, 0);
-		bots.Clear();
 	}
 	private void Moves()
 	{
@@ -350,7 +355,7 @@ class CYGame play
 	{
 		if (hot > 0) hot--;
 		if (!fires || hot > 0) return;
-		hot = 3;
+		hot = 4;
 		double a = atan2(sy, sx), cx = cos(a), cy = sin(a);
 		let b = new("CYBolt");
 		b.x = b.ox = x + cx * 20; b.y = b.oy = y - 4 + cy * 20;
@@ -392,7 +397,7 @@ class CYGame play
 					best.flash = 3;
 					best.wait = max(best.wait, 3);
 					Ring("glean/cyclang", 0.5, frandom[CY](0.95, 1.05));
-					for (int q = 0; q < 4; q++) Fleck(b.x - b.vx * 0.4, b.y - b.vy * 0.4, -b.vx * 0.15 + frandom[CY](-3, 3), -b.vy * 0.15 + frandom[CY](-3, 3), 9, 3, 0xffa0ffb0);
+					for (int q = 0; q < 2; q++) Fleck(b.x - b.vx * 0.4, b.y - b.vy * 0.4, -b.vx * 0.15 + frandom[CY](-3, 3), -b.vy * 0.15 + frandom[CY](-3, 3), 9, 3, 0xffa0ffb0);
 				}
 				else Kill(best, b.vx, b.vy);
 			}
@@ -430,7 +435,7 @@ class CYGame play
 		case CYBot.BOT_Mine:
 		case CYBot.BOT_Spark:
 		case CYBot.BOT_Shell: Ring("glean/cytick", 0.5, frandom[CY](0.9, 1.1)); break;
-		default: Ring("glean/cyboom", 0.8, frandom[CY](0.92, 1.08)); shake = max(shake, 2.5); break;
+		default: Ring("glean/cyboom", 0.8, frandom[CY](0.92, 1.08)); break;
 		}
 		if (o.kind == CYBot.BOT_Brain && o.prey) o.prey.held = 0;
 	}
@@ -445,25 +450,15 @@ class CYGame play
 			// Doom's own die their own way. Only, here the floor keeps nothing
 			let b = Add(CYBit.BIT_Corpse, o.x, o.y + 24, vx * 0.06, vy * 0.06, 42);
 			if (b) b.look = o.kind == CYBot.BOT_Pinky;
-			for (int i = 0; i < 9; i++) Fleck(o.x, o.y, vx * 0.10 + frandom[CY](-5, 5), vy * 0.10 + frandom[CY](-5, 5), 15, random[CY](3, 5), i % 3 ? 0xffe01810 : 0xff8c0804);
+			for (int i = 0; i < 6; i++) Fleck(o.x, o.y, vx * 0.10 + frandom[CY](-5, 5), vy * 0.10 + frandom[CY](-5, 5), 15, random[CY](3, 5), i % 3 ? 0xffe01810 : 0xff8c0804);
 			return;
 		}
-		if (bits.Size() < 420 && n != "")
-		{
-			int c = o.kind == CYBot.BOT_Mine || o.kind >= CYBot.BOT_Spark ? 2 : 4, r = c;
-			for (int i = 0; i < c * r; i++)
-			{
-				let b = Add(CYBit.BIT_Shard, o.x, o.y, 0, 0, random[CY](11, 17));
-				if (!b) break;
-				b.pic = n; b.flip = flip;
-				b.col = i % c; b.row = i / c; b.cols = c; b.rows = r;
-				b.vx = (b.col - (c - 1) / 2.) * frandom[CY](2.2, 4.4) + vx * 0.14 + frandom[CY](-1, 1);
-				b.vy = (b.row - (r - 1) / 2.) * frandom[CY](2.2, 4.4) + vy * 0.14 + frandom[CY](-1, 1);
-			}
-		}
-		static const Color tints[] = { 0xffff4030, 0, 0, 0xffff9020, 0xff40ff60, 0xffff60d0, 0xffffffff, 0xff40e8ff, 0xff40a0ff, 0xffff9020, 0xffa060ff, 0xffffe040, 0xffff8020, 0xffffffff };
-		for (int i = 0; i < 7; i++) Fleck(o.x, o.y, vx * 0.12 + frandom[CY](-8, 8), vy * 0.12 + frandom[CY](-8, 8), 12, random[CY](2, 4), i % 3 ? tints[o.kind] : 0xffffffff);
-		if (o.kind != CYBot.BOT_Mine && o.kind != CYBot.BOT_Spark) { let b = Add(CYBit.BIT_Ring, o.x, o.y, 0, 0, 7); if (b) b.tint = tints[o.kind]; }
+		// torn into its own lines, straight across the shot
+		let b = Add(CYBit.BIT_Streak, o.x, o.y, 0, 0, 14);
+		if (!b) return;
+		b.pic = n; b.flip = flip;
+		double a = abs(vx), c = abs(vy);
+		b.look = a < 0.1 && c < 0.1 || c < a * 0.42 ? 0 : a < c * 0.42 ? 1 : vx * vy > 0 ? 3 : 2;
 	}
 	CYBit Add(int kind, double px, double py, double vx, double vy, int life)
 	{
@@ -490,7 +485,7 @@ class CYGame play
 			let b = bits[i];
 			b.ox = b.x; b.oy = b.y;
 			b.x += b.vx; b.y += b.vy;
-			if (b.kind == CYBit.BIT_Dot || b.kind == CYBit.BIT_Shard) { b.vx *= 0.92; b.vy *= 0.92; }
+			if (b.kind == CYBit.BIT_Dot) { b.vx *= 0.92; b.vy *= 0.92; }
 			if (++b.tic > b.life) bits.Delete(i);
 		}
 	}
@@ -742,19 +737,12 @@ class CYGame play
 		mode = CY_Dead;
 		modeTic = 0;
 		rescue = 0;
-		shake = 11;
-		whiteTic = 4;
+		shake = 8;
 		Ring("glean/cydie");
-		Burst();
 	}
 	private void Burst()
 	{
-		for (int i = 0; i < 60; i++)
-		{
-			double a = frandom[CY](0, 360), s = frandom[CY](1, 15);
-			Fleck(x, y, cos(a) * s, sin(a) * s, random[CY](18, 42), random[CY](2, 5), i % 4 == 0 ? 0xffffffff : i % 4 == 1 ? 0xff40c0ff : i % 4 == 2 ? 0xff40e040 : 0xffffe060);
-		}
-		for (int i = 0; i < 3; i++) { let b = Add(CYBit.BIT_Ring, x, y, 0, 0, 12 + i * 6); if (b) { b.size = 2 + i; b.tint = i % 2 ? 0xff40c0ff : 0xffffffff; } }
+		for (int i = 0; i < 4; i++) { let b = Add(CYBit.BIT_Streak, x, y, 0, 0, 15); if (b) { b.pic = "PLAYA1"; b.look = i; b.size = 1.5; } }
 	}
 	// back in the middle, and everybody takes a step away from there
 	private void Clear_()
@@ -787,13 +775,13 @@ class CYGame play
 		bolts.Clear();
 		Clear_();
 		x = ox = MX; y = oy = MY;
-		safe = 75;
-		beatTic = 24;
+		safe = 66;
+		beatTic = READY;
+		waveTic = 0;
 		mode = CY_Play;
 		modeTic = 0;
-		let b = Add(CYBit.BIT_Ring, x, y, 0, 0, 16);
-		if (b) { b.size = 4; b.tint = 0xff40c0ff; }
-		Ring("glean/cyborn", 0.9, 1.3);
+		bits.Clear();
+		Ring("glean/cywave");
 	}
 
 	// ---- the family
@@ -828,7 +816,6 @@ class CYGame play
 			if (b) b.look = rescue * 1000;
 			static const Sound rings[] = { "glean/cysave1", "glean/cysave2", "glean/cysave3", "glean/cysave4", "glean/cysave5" };
 			Ring(rings[rescue - 1], 0.9);
-			for (int k = 0; k < 10; k++) Fleck(m.x, m.y, frandom[CY](-4, 4), frandom[CY](-6, 1), 16, 3, k % 2 ? 0xfffff080 : 0xffff90d0);
 			people.Delete(i);
 		}
 	}
@@ -851,7 +838,7 @@ class CYGame play
 		case CYBot.BOT_Tank: return String.Format("CYT%s%d", d, o.tic / 5 % 2), flip;
 		case CYBot.BOT_Spark: return String.Format("CYX%d", o.tic / 2 % 4), false;
 		case CYBot.BOT_Shell: return String.Format("CYO%d", o.tic / 3 % 3), false;
-		case CYBot.BOT_Mine: return String.Format("CYP%d%d", o.look, (o.tic + o.seed) / 9 % 2), false;
+		case CYBot.BOT_Mine: return String.Format("CYP%d%d", o.look, o.tic / 7 % 2), false;
 		}
 		return "", false;
 	}
@@ -951,12 +938,27 @@ class CYPaint ui
 	{
 		static const Color walls[] = { 0xff2090ff, 0xffff2048, 0xff20f070, 0xffff30e0, 0xffffa818 };
 		static const Color dark[] = { 0xff0828a0, 0xff800818, 0xff087830, 0xff78107c, 0xff8c4804 };
-		return shade ? dark[(wave - 1) % 5] : walls[(wave - 1) % 5];
+		return shade ? dark[(wave + 4) % 5] : walls[(wave + 4) % 5];
 	}
 	static Color Hue(int i)
 	{
 		static const Color hues[] = { 0xffff3060, 0xffffa020, 0xfffff040, 0xff40ff60, 0xff30e0ff, 0xff7070ff, 0xffff50ff };
 		return hues[i % 7];
+	}
+	// what the machine can do best: a colour that is never the same. Eight steps, and one of them is white
+	static Color Turn(int i)
+	{
+		static const Color steps[] = { 0xffffffff, 0xffffff30, 0xff40ff40, 0xff30ffe0, 0xffffffff, 0xff8060ff, 0xffff40c0, 0xffff8020 };
+		return steps[i & 7];
+	}
+	static Color Veil(Color c, int a) { return Color(a, c.r, c.g, c.b); }
+	static Color Third(int i) { return i % 3 == 0 ? 0xffff2020 : i % 3 == 1 ? 0xff30f030 : 0xff3040ff; }
+	// round the whole wheel in 360
+	static Color Wheel(double a)
+	{
+		int c[3];
+		for (int i = 0; i < 3; i++) { double q = (a + 720 - i * 120) % 360; if (q > 180) q = 360 - q; c[i] = int(255 * clamp((120 - q) / 60, 0, 1)); }
+		return Color(255, c[0], c[1], c[2]);
 	}
 	static Color By(Color a, double k) { return Color(255, int(clamp(a.r * k, 0, 255)), int(clamp(a.g * k, 0, 255)), int(clamp(a.b * k, 0, 255))); }
 
@@ -967,9 +969,11 @@ class CYPaint ui
 		double sx = 0, sy = 0;
 		if (g.shake > 0.5) { sx = int(sin(g.clock * 137) * g.shake * 0.5); sy = int(cos(g.clock * 211) * g.shake * 0.5); }
 		c.Clear(0, 0, WIDE, HIGH, 0xff000000);
-		Arena(c, g, f, sx, sy);
+		if (g.mode == CYGame.CY_Clear && g.modeTic >= CYGame.RINGS) Going(c, g, f);
+		else Arena(c, g, f, sx, sy);
 		if (g.whiteTic > 0) c.Dim(By(Wall(g.wave), 1.2), min(0.3, g.whiteTic / 12.), 0, 0, WIDE, HIGH);
-		if (g.mode == CYGame.CY_Title) Title(c, g, f); else Hud(c, g, f);
+		if (g.mode == CYGame.CY_Title) Title(c, g, f); else if (g.mode != CYGame.CY_Clear || g.modeTic < CYGame.RINGS) Hud(c, g, f);
+		if (g.mode == CYGame.CY_Dead && g.modeTic > 40) { int w = int(WIDE * clamp((g.modeTic - 40 + f) / 6., 0, 1)); c.Clear(WIDE - w, 0, WIDE, HIGH, 0xff000000); }
 		if (g.mode == CYGame.CY_Over)
 		{
 			c.Dim(0xff000000, min(0.7, g.modeTic / 30.), 0, 0, WIDE, HIGH);
@@ -1003,27 +1007,29 @@ class CYPaint ui
 	{
 		Color a = Wall(g.wave), b = Wall(g.wave, 1);
 		double k = 0.5 + 0.5 * sin((g.clock + f) * (g.mode == CYGame.CY_Clear ? 50 : 9));
-		int l = int(CYGame.X0 * FINE - 4 + sx), t = int(CYGame.Y0 * FINE - 4 + sy), r = int(CYGame.X1 * FINE + 4 + sx), d = int(CYGame.Y1 * FINE + 4 + sy), w = r - l, h = d - t;
-		if (g.mode == CYGame.CY_Clear) a = Hue(g.clock / 2);
+		int l = int(CYGame.X0 * FINE - 2 + sx), t = int(CYGame.Y0 * FINE - 2 + sy), r = int(CYGame.X1 * FINE + 2 + sx), d = int(CYGame.Y1 * FINE + 2 + sy), w = r - l, h = d - t;
 		// light on both sides of it
-		for (int i = 1; i <= 6; i++)
+		for (int i = 1; i <= 5; i++)
 		{
-			double q = 0.26 * (1 - i / 7.) * (0.6 + 0.4 * k);
-			int n = 3 + i, m = w - n * 2, o = h - n * 2;
+			double q = 0.30 * (1 - i / 6.) * (0.35 + 0.65 * k);
+			int n = 1 + i, m = w - n * 2, o = h - n * 2;
 			c.Dim(a, q, l + n, t + n, m, 1, STYLE_Add); c.Dim(a, q, l + n, d - n - 1, m, 1, STYLE_Add); c.Dim(a, q, l + n, t + n + 1, 1, o - 2, STYLE_Add); c.Dim(a, q, r - n - 1, t + n + 1, 1, o - 2, STYLE_Add);
-			if (i < 5) { c.Dim(a, q, l - i, t - i, w + i * 2, 1, STYLE_Add); c.Dim(a, q, l - i, d + i - 1, w + i * 2, 1, STYLE_Add); c.Dim(a, q, l - i, t - i + 1, 1, h + i * 2 - 2, STYLE_Add); c.Dim(a, q, r + i - 1, t - i + 1, 1, h + i * 2 - 2, STYLE_Add); }
+			if (i < 3) { c.Dim(a, q, l - i, t - i, w + i * 2, 1, STYLE_Add); c.Dim(a, q, l - i, d + i - 1, w + i * 2, 1, STYLE_Add); c.Dim(a, q, l - i, t - i + 1, 1, h + i * 2 - 2, STYLE_Add); c.Dim(a, q, r + i - 1, t - i + 1, 1, h + i * 2 - 2, STYLE_Add); }
 		}
-		Frame(c, l, t, w, h, 4, b);
-		Frame(c, l + 1, t + 1, w - 2, h - 2, 2, a);
-		Frame(c, l + 1, t + 1, w - 2, h - 2, 1, Color(255, int(Mid(a.r, 255, 0.25 + 0.5 * k)), int(Mid(a.g, 255, 0.25 + 0.5 * k)), int(Mid(a.b, 255, 0.25 + 0.5 * k))));
-		// something runs along it
-		double per = 2 * (w + h);
-		for (int i = 0; i < 4; i++)
+		Frame(c, l, t, w, h, 2, a);
+		Frame(c, l, t, w, h, 1, Color(255, int(Mid(a.r, 255, 0.45 * k)), int(Mid(a.g, 255, 0.45 * k)), int(Mid(a.b, 255, 0.45 * k))));
+	}
+	private static void Going(Canvas c, CYGame g, double f)
+	{
+		double t = g.modeTic + f - CYGame.RINGS - 3;
+		if (t < 0) { int w = int(WIDE * (1 + t / 3)); c.Clear(0, 0, WIDE - w, HIGH, 0xff000000); return; }
+		int n = 29, far = int(t * n / (CYGame.HOLE - CYGame.RINGS - 3.)), near = int((g.modeTic + f - CYGame.HOLE) * n / (CYGame.GONE - CYGame.HOLE));
+		static const int over[] = { 0, 42, 84, 42 };
+		for (int i = max(0, near); i < min(n, far); i++)
 		{
-			double p = ((g.clock + f) * 4.2 + i * per / 4) % per, px, py;
-			bool up = false;
-			if (p < w) { px = l + p; py = t; } else if (p < w + h) { px = r - 4; py = t + p - w; up = true; } else if (p < 2 * w + h) { px = l + 2 * w + h - p; py = d - 4; } else { px = l; py = t + per - p; up = true; }
-			if (up) Box(c, px + 1, clamp(py - 5, t, d - 10), 2, 10, 0xffffffff); else Box(c, clamp(px - 5, l, r - 10), py + 1, 10, 2, 0xffffffff);
+			double a = 34 + i * 4., b = 2 + i * 3.88;
+			int l = int(146 - a), u = int(120 - b);
+			Frame(c, l, u, 292 - l * 2, 240 - u * 2, 3, Wheel(210 + t * 9 - over[i & 3]));
 		}
 	}
 	// which of Doom's eight pictures: what way he looks on the screen (degrees, down is more)
@@ -1039,37 +1045,58 @@ class CYPaint ui
 		if (t.IsValid()) return t, false;
 		return Tex(who .. frame .. e .. frame .. d), true;
 	}
-	// how it comes: line by line out of nothing
-	static void Body(Canvas c, TextureID t, double x, double y, bool flip, Color tint, Color over, double come, double size = 1)
+	static double Size(int kind) { return kind == CYBot.BOT_Imp ? 0.28 : kind == CYBot.BOT_Pinky ? 0.28 : 0.30; }
+	const HIM = 0.30;
+	static void Body(Canvas c, TextureID t, double x, double y, bool flip, Color tint, Color over, double come, double size = 1, int way = 0)
+	{
+		if (!t.IsValid() || come < 0) return;
+		if (come < 1) { Streak(c, t, x, y, flip, size, way, 9 * (1 - come) ** 1.3, tint, over); return; }
+		Vector2 z = TexMan.GetScaledSize(t);
+		z.x = floor(z.x * size + 0.5); z.y = floor(z.y * size + 0.5);
+		c.DrawTexture(t, false, floor(x - z.x / 2 + 0.5), floor(y - z.y / 2 + 0.5), DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_FlipX, flip, DTA_Color, tint, DTA_ColorOverlay, over);
+	}
+	// a picture in its own lines, so many dots between one and the next. way: 0 up and down, 1 to the sides, 2 and 3 along the diagonals
+	static void Streak(Canvas c, TextureID t, double x, double y, bool flip, double size, int way, double far, Color tint, Color over)
 	{
 		if (!t.IsValid()) return;
-		Vector2 z = TexMan.GetScaledSize(t), all = z;
-		z.x = floor(z.x * size + 0.5); z.y = floor(z.y * size + 0.5);
-		if (come >= 1)
-		{
-			c.DrawTexture(t, false, floor(x - z.x / 2 + 0.5), floor(y - z.y / 2 + 0.5), DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_FlipX, flip, DTA_Color, tint, DTA_ColorOverlay, over);
-			return;
-		}
-		int n = 7;
-		double far = (1 - come) * (1 - come) * 34;
+		int tw, th;
+		[tw, th] = TexMan.GetSize(t);
+		int w = int(tw * size + 0.5), h = int(th * size + 0.5), n = way == 1 ? w : h, l = int(CYGame.X0 * FINE), r = int(CYGame.X1 * FINE), u = int(CYGame.Y0 * FINE), d = int(CYGame.Y1 * FINE);
+		double left = floor(x - w / 2. + 0.5), top = floor(y - h / 2. + 0.5);
 		for (int i = 0; i < n; i++)
 		{
-			double h = z.y / n, o = (i - (n - 1) / 2.) * far * 0.22;
-			c.DrawTexture(t, false, floor(x - z.x / 2 + 0.5), floor(y - z.y / 2 + i * h + o), DTA_SrcX, 0, DTA_SrcY, int(i * all.y / n), DTA_SrcWidth, int(all.x), DTA_SrcHeight, int(all.y / n) + 1, DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, ceil(h), DTA_FlipX, flip, DTA_Color, tint, DTA_ColorOverlay, Color(int(200 * (1 - come)), 255, 255, 255));
+			double e = floor((i - (n - 1) / 2.) * far);
+			if (way == 1)
+			{
+				double a = left + i + e;
+				if (a < l || a >= r) continue;
+				c.DrawTexture(t, false, a, top, DTA_SrcX, int((flip ? n - 1 - i + 0.5 : i + 0.5) * tw / n), DTA_SrcY, 0, DTA_SrcWidth, 1, DTA_SrcHeight, th, DTA_TopLeft, true, DTA_DestWidthF, 1., DTA_DestHeightF, double(h), DTA_Color, tint, DTA_ColorOverlay, over);
+				continue;
+			}
+			double a = left + (way == 2 ? e : way == 3 ? -e : 0), b = top + i + e;
+			if (b < u || b >= d || a < l || a + w > r) continue;
+			c.DrawTexture(t, false, a, b, DTA_SrcX, 0, DTA_SrcY, int((i + 0.5) * th / n), DTA_SrcWidth, tw, DTA_SrcHeight, 1, DTA_TopLeft, true, DTA_DestWidthF, double(w), DTA_DestHeightF, 1., DTA_FlipX, flip, DTA_Color, tint, DTA_ColorOverlay, over);
 		}
+	}
+	// how far somebody has come: below nothing he isn't there yet
+	static double Comes(CYGame g, CYBot o, double f)
+	{
+		if (o.born) { double q = 1 - (o.born - f) / 15.; return q < 0 ? -1 : q; }
+		if (g.waveTic >= CYGame.READY) return 1;
+		double q = (g.waveTic + f - 7 - (o.seed * 7 + o.kind * 2) % 22) / 15.;
+		return q < 0 ? -1 : min(1, q);
 	}
 	private static void Arena(Canvas c, CYGame g, double f, double sx, double sy)
 	{
 		Border(c, g, f, sx, sy);
-		double come = clamp((g.waveTic + f - 6) / (CYGame.READY - 12.), 0, 1);
 		Color wall = Wall(g.wave);
 		// what lies there, who walks about, who marches
 		for (int i = 0; i < g.bits.Size(); i++) if (g.bits[i].kind == CYBit.BIT_Skull || g.bits[i].kind == CYBit.BIT_Corpse || g.bits[i].kind == CYBit.BIT_Ghost) Bit(c, g.bits[i], f, sx, sy);
-		for (int i = 0; i < g.bots.Size(); i++) if (g.bots[i].kind == CYBot.BOT_Mine)
+		for (int i = 0; i < g.bots.Size(); i++) if (g.bots[i].kind == CYBot.BOT_Mine && (g.waveTic > 4 || g.mode != CYGame.CY_Play && g.mode != CYGame.CY_Title))
 		{
 			let o = g.bots[i];
 			String n = CYGame.Picture(o);
-			Body(c, Tex(n), o.x * FINE + sx, o.y * FINE + sy, false, By(wall, 1.15), 0, come);
+			Body(c, Tex(n), o.x * FINE + sx, o.y * FINE + sy, false, g.clock / 7 % 2 ? By(wall, 1.1) : g.clock % 3 ? 0xffffe060 : 0xffffffff, 0, 1);
 		}
 		static const String who[] = { "M", "D", "K" };
 		static const String way[] = { "E", "S", "S", "S", "E", "N", "N", "N" };
@@ -1078,20 +1105,18 @@ class CYPaint ui
 			let m = g.people[i];
 			double x = Mid(m.ox, m.x, f) * FINE + sx, y = Mid(m.oy, m.y, f) * FINE + sy;
 			Color over = m.held > 0 ? (g.clock / 2 % 2 ? Color(200, 255, 60, 255) : Color(160, 60, 255, 255)) : 0;
-			Glow(c, x, y + 2, 62, 0xffffd0a0, 0.30 + 0.10 * sin(g.clock * 11 + i * 40));
-			Body(c, Tex(String.Format("CY%s%s%d", who[m.who], way[m.dir], m.tic / 6 % 4)), x, y, m.dir == 4, 0xffffffff, over, come);
+			Body(c, Tex(String.Format("CY%s%s%d", who[m.who], way[m.dir], m.tic / 6 % 4)), x, y, m.dir == 4, 0xffffffff, over, 1);
 		}
-		for (int i = 0; i < g.bots.Size(); i++) if (g.bots[i].kind != CYBot.BOT_Mine) One(c, g, g.bots[i], f, sx, sy, come);
+		for (int i = 0; i < g.bots.Size(); i++) if (g.bots[i].kind != CYBot.BOT_Mine) One(c, g, g.bots[i], f, sx, sy, Comes(g, g.bots[i], f));
 		// him
-		if (g.mode != CYGame.CY_Dead && g.mode != CYGame.CY_Over) Hero(c, g, f, sx, sy);
+		if (g.mode != CYGame.CY_Over && (g.mode != CYGame.CY_Dead || g.modeTic < 24)) Hero(c, g, f, sx, sy);
 		for (int i = 0; i < g.bolts.Size(); i++)
 		{
 			let b = g.bolts[i];
 			double x = Mid(b.ox, b.x, f) * FINE + sx, y = Mid(b.oy, b.y, f) * FINE + sy;
-			Color h = Hue(b.hue + g.clock / 2);
-			Glow(c, x, y, 46, h, 0.5);
-			RGPaint.At(c, "CYBOLT", x, y, b.turn, 1, false, h);
-			RGPaint.At(c, "CYBOLTW", x, y, b.turn);
+			Color h = Turn(b.hue + g.clock);
+			double ax = cos(b.turn), ay = sin(b.turn), most = max(abs(ax), abs(ay));
+			for (int k = -3; k <= 3; k++) Box(c, x + ax / most * k + 0.5, y + ay / most * k + 0.5, 1, 1, h);
 		}
 		for (int i = 0; i < g.bits.Size(); i++) if (g.bits[i].kind != CYBit.BIT_Skull && g.bits[i].kind != CYBit.BIT_Corpse && g.bits[i].kind != CYBit.BIT_Ghost) Bit(c, g.bits[i], f, sx, sy);
 		// the cross
@@ -1106,21 +1131,23 @@ class CYPaint ui
 	}
 	private static void Hero(Canvas c, CYGame g, double f, double sx, double sy)
 	{
-		double x = Mid(g.ox, g.x, f) * FINE + sx, y = Mid(g.oy, g.y, f) * FINE + sy, come = clamp((g.waveTic + f) / 12., 0, 1);
-		if (g.waveTic > CYGame.READY && g.safe > 0 && g.safe < 1000 && g.clock / 2 % 2 && g.mode == CYGame.CY_Play) return;
+		double x = Mid(g.ox, g.x, f) * FINE + sx, y = Mid(g.oy, g.y, f) * FINE + sy, come = g.waveTic >= CYGame.READY ? 1 : (g.waveTic + f - CYGame.HIS) / (CYGame.READY - CYGame.HIS);
+		if (come < 0) return;
+		if (g.waveTic > CYGame.READY && g.safe > 0 && g.safe < 180 && g.clock / 2 % 2 && g.mode == CYGame.CY_Play) return;
 		TextureID t;
 		bool flip;
 		String frame = g.fires ? (g.hot == 3 || g.hot == 2 ? "F" : "E") : g.walks ? String.Format("%c", 65 + g.stepTic / 3 % 4) : "A";
 		if (g.fires && g.walks && g.hot < 2) frame = String.Format("%c", 65 + g.stepTic / 3 % 4);
 		[t, flip] = Turned("PLAY", frame, g.face);
 		if (!t.IsValid()) return;
-		// a line of light around him
+		Color over = 0;
+		if (g.mode == CYGame.CY_Dead) over = Veil(Turn(g.modeTic), 230);
+		if (come < 1) { for (int i = 0; i < 4; i++) Streak(c, t, x, y, flip, HIM, i, 9 * (1 - come), 0xffffffff, i ? Color(0, 0, 0, 0) : Color(120, 255, 80, 255)); return; }
+		// a line of light around him: in all that crowd one has to see him
 		double k = 0.5 + 0.5 * sin((g.clock + f) * 14);
-		Color rim = Color(255, int(60 + 150 * k), int(170 + 80 * k), 255);
-		Glow(c, x, y, 110, 0xff3080ff, 0.35 + 0.2 * k);
-		if (come >= 1) for (int i = 0; i < 8; i++) Body(c, t, x + (i % 3 - 1) + (i == 4 ? 1 : 0), y + (i / 3 - 1) + (i == 4 ? 1 : 0), flip, 0xffffffff, rim, 1, FINE);
-		Body(c, t, x, y, flip, 0xffffffff, 0, come, FINE);
-		if (g.safe > 0 && g.waveTic < CYGame.READY + 20) c.DrawLineFrame(By(0xff40c0ff, 1), int(x) - 11 - g.waveTic / 2 % 6, int(y) - 14 - g.waveTic / 2 % 6, 22 + g.waveTic / 2 % 6 * 2, 28 + g.waveTic / 2 % 6 * 2, 1);
+		Color rim = Color(255, int(40 + 190 * k), int(200 + 55 * k), 255);
+		for (int i = 0; i < 4; i++) Body(c, t, x + (i == 0 ? -1 : i == 1 ? 1 : 0), y + (i == 2 ? -1 : i == 3 ? 1 : 0), flip, 0xffffffff, rim, 1, HIM);
+		Body(c, t, x, y, flip, 0xffffffff, over, 1, HIM);
 	}
 	private static void One(Canvas c, CYGame g, CYBot o, double f, double sx, double sy, double come)
 	{
@@ -1129,24 +1156,20 @@ class CYPaint ui
 		Color over = o.flash > 1 ? Color(200, 255, 255, 255) : Color(0, 0, 0, 0);
 		TextureID t;
 		bool flip;
-		if (o.born) come = clamp(1 - (o.born - f) / (CYGame.READY - 12.), 0, 1);
+		if (come < 0) return;
+		int way = o.seed % 5 == 0 ? 1 : 0;
 		switch (o.kind)
 		{
-		case CYBot.BOT_Imp: [t, flip] = Turned("TROO", String.Format("%c", 65 + o.step % 4), atan2(g.y - o.y, g.x - o.x)); Body(c, t, x, y, flip, 0xffffffff, o.flash > 1 ? over : Color(58, 255, 150, 70), come, FINE); return;
-		case CYBot.BOT_Pinky: [t, flip] = Turned("SARG", o.left > 0 ? String.Format("%c", 65 + o.step / 2 % 4) : o.wait < 16 ? "E" : "A", o.left > 0 ? atan2(o.vy, o.vx) : atan2(g.y - o.y, g.x - o.x)); Body(c, t, x + (o.left == 0 && o.wait < 16 ? random[PaneUi](-1, 1) : 0), y, flip, 0xffffffff, o.left == 0 && o.wait < 16 && g.clock / 2 % 2 ? Color(130, 255, 255, 255) : over, come, FINE); return;
-		case CYBot.BOT_Soul: [t, flip] = Turned("SKUL", o.tic / 4 % 2 ? "A" : "B", atan2(o.vy, o.vx)); Glow(c, x, y, 70, 0xffff7020, 0.5); Body(c, t, x, y, flip, 0xffffffff, over, come, FINE); return;
-		case CYBot.BOT_Sphere: Glow(c, x, y, 96, 0xffff40c0, 0.5); break;
-		case CYBot.BOT_Quark: Glow(c, x, y, 96, 0xffff9020, 0.45); break;
-		case CYBot.BOT_Brain: Glow(c, x, y - 5, 100, 0xffff40c0, 0.45 + 0.2 * sin(g.clock * 15)); break;
-		case CYBot.BOT_Spark: Glow(c, x, y, 40, 0xffffc040, 0.6); break;
-		case CYBot.BOT_Shell: Glow(c, x, y, 50, 0xffff8020, 0.6); break;
-		case CYBot.BOT_Prog: over = o.tic / 2 % 2 ? Color(170, 255, 40, 255) : Color(170, 40, 255, 255); Glow(c, x, y, 70, 0xffff40ff, 0.5); break;
+		case CYBot.BOT_Imp: [t, flip] = Turned("TROO", String.Format("%c", 65 + o.step % 4), atan2(g.y - o.y, g.x - o.x)); Body(c, t, x, y, flip, 0xffffffff, o.flash > 1 ? over : Color(58, 255, 150, 70), come, Size(o.kind), way); return;
+		case CYBot.BOT_Pinky: [t, flip] = Turned("SARG", o.left > 0 ? String.Format("%c", 65 + o.step / 2 % 4) : o.wait < 16 ? "E" : "A", o.left > 0 ? atan2(o.vy, o.vx) : atan2(g.y - o.y, g.x - o.x)); Body(c, t, x + (o.left == 0 && o.wait < 16 ? random[PaneUi](-1, 1) : 0), y, flip, 0xffffffff, o.left == 0 && o.wait < 16 && g.clock / 2 % 2 ? Color(130, 255, 255, 255) : over, come, Size(o.kind), way); return;
+		case CYBot.BOT_Soul: [t, flip] = Turned("SKUL", o.tic / 4 % 2 ? "A" : "B", atan2(o.vy, o.vx)); Body(c, t, x, y, flip, 0xffffffff, over, come, Size(o.kind), way); return;
+		case CYBot.BOT_Prog: over = o.tic / 2 % 2 ? Color(170, 255, 40, 255) : Color(170, 40, 255, 255); break;
 		}
 		String n;
 		[n, flip] = CYGame.Picture(o);
 		// the grunts flash as they march
-		if (o.kind == CYBot.BOT_Grunt && g.beatTic > g.beat - 2) over = Color(70, 255, 255, 160);
-		Body(c, Tex(n), x, y, flip, 0xffffffff, over, come);
+		if (o.kind == CYBot.BOT_Grunt && g.waveTic > CYGame.READY && g.beatTic > g.beat - 1) over = Color(70, 255, 255, 160);
+		Body(c, Tex(n), x, y, flip, 0xffffffff, over, come, 1, way);
 		if (o.kind == CYBot.BOT_Brain && o.prey && o.prey.held > 0)
 		{
 			// what it does to them
@@ -1164,27 +1187,21 @@ class CYPaint ui
 		switch (b.kind)
 		{
 		case CYBit.BIT_Dot: { double s = b.size * left > 2.6 ? 2 : 1; Box(c, x - s / 2, y - s / 2, s, s, left < 0.35 && b.tic % 2 ? By(b.tint, 0.5) : b.tint); break; }
-		case CYBit.BIT_Shard:
+		case CYBit.BIT_Streak:
 		{
-			if (left < 0.4 && b.tic % 2) break;
-			let t = Tex(b.pic);
-			if (!t.IsValid()) break;
-			int w, h;
-			[w, h] = TexMan.GetSize(t);
-			int cw = (w + b.cols - 1) / b.cols, ch = (h + b.rows - 1) / b.rows, col = b.flip ? b.cols - 1 - b.col : b.col;
-			double px = x + (b.col - b.cols / 2.) * cw, py = y + (b.row - b.rows / 2.) * ch;
-			c.DrawTexture(t, false, floor(px), floor(py), DTA_SrcX, col * cw, DTA_SrcY, b.row * ch, DTA_SrcWidth, cw, DTA_SrcHeight, ch, DTA_TopLeft, true, DTA_DestWidthF, double(cw), DTA_DestHeightF, double(ch), DTA_FlipX, b.flip, DTA_ColorOverlay, b.tic < 4 ? Color(230 - b.tic * 50, 255, 255, 255) : Color(0, 0, 0, 0));
+			bool his = b.pic.Left(2) != "CY";
+			Streak(c, Tex(b.pic), x, y, b.flip, his ? HIM : 1, b.look, (b.tic + f) * 0.62 * b.size, 0xffffffff, his ? Veil(Turn(b.tic), 90) : Color(0, 0, 0, 0));
 			break;
 		}
 		case CYBit.BIT_Ring: { double s = (14 + b.tic * 9 + f * 9) * b.size * 0.55 * FINE; for (int i = 0; i < 24; i++) { double a = i * 15 + b.tic * 7; Box(c, x + cos(a) * s, y + sin(a) * s, 1, 1, left < 0.4 ? By(b.tint, 0.6) : b.tint); } break; }
-		case CYBit.BIT_Score: RGPaint.Say(c, String.Format("%d", b.look), x, y - 4, 1, b.tic / 3 % 2 ? 0xffffffff : 0xffffe040); break;
-		case CYBit.BIT_Skull: if (left > 0.3 || b.tic % 4 < 2) RGPaint.At(c, "CYDEAD", x, y, 0, 1, false, 0xffffa0b0); break;
+		case CYBit.BIT_Score: RGPaint.At(c, String.Format("CYN%d", b.look / 1000), x, y, 0, 1, false, Turn(b.tic / 2)); break;
+		case CYBit.BIT_Skull: if (left > 0.3 || b.tic % 4 < 2) RGPaint.At(c, "CYDEAD", x, y, 0, 1, false, b.tic / 5 % 2 ? 0xffffffff : 0xffff70a0); break;
 		case CYBit.BIT_Ghost: { let t = Tex(b.pic); if (t.IsValid()) { Vector2 z = TexMan.GetScaledSize(t); c.DrawTexture(t, false, floor(x - z.x / 2), floor(y - z.y / 2), DTA_TopLeft, true, DTA_DestWidthF, z.x, DTA_DestHeightF, z.y, DTA_FlipX, b.flip, DTA_ColorOverlay, Color(255, b.tint.r, b.tint.g, b.tint.b), DTA_Alpha, left * 0.55); } break; }
 		case CYBit.BIT_Corpse:
 		{
 			static const String imp[] = { "TROOI0", "TROOJ0", "TROOK0", "TROOL0", "TROOM0" };
 			static const String dog[] = { "SARGI0", "SARGJ0", "SARGK0", "SARGL0", "SARGM0", "SARGN0" };
-			double s = FINE;
+			double s = Size(b.look ? CYBot.BOT_Pinky : CYBot.BOT_Imp);
 			let t = Tex(b.look ? dog[min(5, b.tic / 3)] : imp[min(4, b.tic / 3)]);
 			if (!t.IsValid() || left < 0.35 && b.tic % 3 == 0) break;
 			Vector2 z = TexMan.GetScaledSize(t);
@@ -1196,12 +1213,13 @@ class CYPaint ui
 	}
 	private static void Hud(Canvas c, CYGame g, double f)
 	{
-		Color wall = Wall(g.wave);
-		RGPaint.Say(c, String.Format("%d", g.score), 8, 3, 1, 0xffffffff, -1);
-		RGPaint.Say(c, String.Format("WAVE %d", g.wave), WIDE / 2, 3, 1, wall);
-		for (int i = 0; i < min(8, g.lives); i++) Body(c, Turned("PLAY", "A", 90), WIDE - 13 - i * 10, 7, false, 0xffffffff, 0, 1, 0.2);
-		if (g.waveTic < CYGame.READY && g.mode == CYGame.CY_Play && g.waveTic / 4 % 3) RGPaint.Say(c, String.Format("WAVE %d", g.wave), WIDE / 2, 76, 2, wall);
-		if (g.mode == CYGame.CY_Clear && g.modeTic / 3 % 2) RGPaint.Say(c, "CLEAR", WIDE / 2, 76, 2, Hue(g.clock / 2));
+		String s = String.Format("%d", g.score);
+		Font n = Font.GetFont("arcadefont");
+		RGPaint.Say(c, s, 44, 2, 1, Turn(g.clock / 4), -1);
+		int x = 44 + (n ? n.StringWidth(s) : 60) + 8;
+		for (int i = 0; i < min(8, g.lives); i++) Body(c, Turned("PLAY", "A", 90), x + i * 9, 5, false, 0xffffffff, Veil(Third(g.clock / 6 + i), 110), 1, 0.18);
+		RGPaint.Say(c, String.Format("%d", g.wave), 132, 231, 1, Turn(g.clock / 4), 1);
+		RGPaint.Say(c, "WAVE", 142, 231, 1, Third(g.clock / 4), -1);
 	}
 	private static void Title(Canvas c, CYGame g, double f)
 	{

@@ -1,18 +1,18 @@
 """CYBERTRON: 2099: what spins, burns and lies about; and the name. art.py npy-dir static-dir"""
 import sys, glob, importlib.util; I, S = sys.argv[1:3]; sys.argv = ['x', S]; src = open('/home/claude/uz/rg/art.py').read(); exec(src.split('# ---- what flies')[0]); O = f'{S}/textures/glean/cy'; os.makedirs(O, exist_ok=True)
-K = .375; out_, grid_ = out, grid
+K = .32; out_, grid_ = out, grid
 def dots(n): m = max(3, round(n*K)); return m+1 if (m % 2 == 0) == (n % 2 == 1 or n in (18, 22, 34, 46, 50)) else m
 def out(w, h): return out_(dots(w), dots(h))
 def grid(w, h): x, y = grid_(dots(w), dots(h)); return x/K, y/K
 def rot(x, y, t): return x*math.cos(t)+y*math.sin(t), -x*math.sin(t)+y*math.cos(t)
 # the ones that were photographed: four ways, the left one is the right one turned round
 for n, k in (('grunt', 'G'), ('hulk', 'H'), ('brain', 'B'), ('mom', 'M'), ('dad', 'D'), ('kid', 'K'), ('tank', 'T'), ('enf', 'E')):
-    F = {os.path.basename(f)[len(n):-4]: np.load(f) for f in glob.glob(f'{I}/{n}[SEN][0-3].npy')}; keys = sorted(F); al = np.concatenate([F[q] for q in keys], 1); w = F[keys[0]].shape[1]
-    n_, h_ = len(keys), al.shape[0]; w2, h2 = round(w*K), round(h_*K); small = []
+    F = {os.path.basename(f)[len(n):-4]: np.load(f) for f in glob.glob(f'{I}/{n}[SEN][0-3].npy')}; keys = sorted(F); al = np.concatenate([F[q] for q in keys], 1); w = F[keys[0]].shape[1]; Z = dict(G=.345, H=.31, B=.31, M=.36, D=.36, K=.40, T=.34, E=.34)[k]
+    n_, h_ = len(keys), al.shape[0]; w2, h2 = round(w*Z), round(h_*Z); small = []
     for i in range(n_):          # dots of theirs: how much of each of ours they cover, and with what
         p = al[:, i*w:i*w+w].astype(float); A = p[..., 3:]/255; pre = np.dstack([p[..., :3]*A, p[..., 3:]]); r = np.dstack([np.asarray(Image.fromarray(pre[..., j].astype('float32')).resize((w2, h2), Image.BOX)) for j in range(4)]); r[..., :3] /= np.maximum(r[..., 3:]/255, .01); small.append(r)
     al = np.concatenate(small, 1); g_ = al[..., :3].mean(2, keepdims=True); m_ = al[..., 3] > 112; b_ = g_+(al[..., :3]-g_)*1.35; lo, hi = np.percentile(g_[m_], (4, 97)); b_ = np.clip((b_-lo*.55)*(235/(hi-lo*.55)), 0, 255)
-    px = b_[m_].astype('uint8')[None]; pal = Image.fromarray(px).quantize(15, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB'); q = np.zeros(al.shape, 'uint8'); q[m_, :3] = np.asarray(pal)[0]; q[m_, 3] = 255
+    px = b_[m_].astype('uint8')[None]; pal = Image.fromarray(px).quantize(9, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB'); q = np.zeros(al.shape, 'uint8'); q[m_, :3] = np.asarray(pal)[0]; q[m_, 3] = 255
     for i, key in enumerate(keys): Image.fromarray(q[:, i*w2:i*w2+w2]).save(f'{O}/CY{k}{key}.png', optimize=True)
 # rings in rings: they turn against each other
 for k in range(6):
@@ -32,11 +32,12 @@ for s in range(3):          # mines: three kinds, and they come in the colour of
         a = out(34, 34); x, y = grid(34, 34); g = (.9, 1.05)[k]
         d = [(np.abs(x)+np.abs(y))/15, np.maximum(np.abs(x)*.94+np.abs(y)*.50, np.abs(y)*1.0)/13.5, np.minimum(np.maximum(np.abs(x)/15, np.abs(y)/4.2), np.minimum(np.maximum(np.abs(y)/15, np.abs(x)/4.2), (np.abs(x)+np.abs(y))/11))][s]/g
         put(a, d < 1, np.array((210, 210, 210.))); put(a, d < .74, np.array((70, 70, 78.))); put(a, d < .46, np.array((255, 255, 255.)) if k else np.array((170, 170, 176.))); save(f'CYP{s}{k}', a)
-a = out(40, 9); x, y = grid(40, 9); e = np.clip((20-np.abs(x))/5, 0, 1); put(a, np.abs(y) < 4*e, np.array((150, 150, 150.))); put(a, np.abs(y) < 2.7*e, np.array((235, 235, 235.))); save('CYBOLT', a)
-a = out(40, 9); put(a, (np.abs(y) < 1.4*e) & (np.abs(x) < 16), np.array((255, 255, 255.))); save('CYBOLTW', a)
 n = 96; x, y = grid(n, n); r = np.hypot(x, y)/(n/2); g = np.clip(1-r, 0, 1)**2.2*255; Image.fromarray(np.dstack([g, g, g]).astype('uint8')).convert('P', palette=Image.Palette.ADAPTIVE, colors=40).save(f'{O}/CYGLOW.png', optimize=True)
 a = out(33, 33); x, y = grid(33, 33); r = np.hypot(x, y); put(a, (np.abs(r-11) < 1.3) & (np.abs(np.abs(np.arctan2(y, x))*180/math.pi % 90-45) > 14), np.array((255, 255, 255.))); put(a, ((np.abs(x) < 1) & (np.abs(y) > 5) & (np.abs(y) < 16)) | ((np.abs(y) < 1) & (np.abs(x) > 5) & (np.abs(x) < 16)), np.array((255, 255, 255.))); put(a, r < 1.6, np.array((255, 255, 255.))); save('CYAIM', a)
-a = out(26, 24); x, y = grid(26, 24); put(a, np.hypot(x, (y+3)*1.05) < 9.5, hx('e8e0f0')); put(a, (np.abs(x) < 5.5) & (y > 2) & (y < 9.5), hx('e8e0f0')); put(a, (np.hypot(np.abs(x)-4, y+2) < 2.8) | ((np.abs(x) < 1) & (y > 1) & (y < 4)) | ((np.abs(x) % 3 < .9) & (np.abs(x) < 5) & (y > 6)), hx('1a0c24')); save('CYDEAD', a)
+def dotted(n, rows, c): save(n, np.array([[(*c, 255) if q == '#' else (20, 8, 24, 255) if q == 'o' else (0, 0, 0, 0) for q in r] for r in rows], float))
+dotted('CYDEAD', ('..#######..', '.#########.', '.##oo#oo##.', '.##oo#oo##.', '.####o####.', '..#######..', '#..#o#o#..#', '##.......##', '..##...##..', '....###....', '..##...##..', '##.......##', '#.........#'), (255, 255, 255))
+N_ = {'0': ('###', '#.#', '#.#', '#.#', '###'), '1': ('.#.', '##.', '.#.', '.#.', '###'), '2': ('###', '..#', '###', '#..', '###'), '3': ('###', '..#', '.##', '..#', '###'), '4': ('#.#', '#.#', '###', '..#', '..#'), '5': ('###', '#..', '###', '..#', '###')}
+for k in range(1, 6): dotted(f'CYN{k}', ['.'.join(N_[d][r] for d in f'{k}000') for r in range(5)], (255, 255, 255))
 sp = importlib.util.spec_from_file_location('c', '/home/claude/uz/wh/cabart.py'); CA = importlib.util.module_from_spec(sp); sp.loader.exec_module(CA)
 def name(n, lines, cols, w, h, **k): q = np.asarray(CA.logo(lines, CA.FONT['heavy'], cols, w, h, **k)).astype(float).copy(); q[..., 3] = np.where(q[..., 3] > 120, 255, 0); save(n, q)
 name('CYLOGO', [('CYBERTRON', 1)], ('40f0ff', 'e020c0', '', '0c0430'), 248, 50, slant=-.03); name('CYYEAR', [('2099', 1)], ('fff060', 'ff5010', '', '300408'), 104, 40, slant=-.03)
