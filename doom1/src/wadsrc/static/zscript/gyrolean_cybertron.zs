@@ -234,7 +234,7 @@ class CYGame play
 	}
 
 	// ---- one tic
-	void Tick(double ax, double ay, double bx, double by, bool fire, int arrows, bool go)
+	void Tick(double ax, double ay, double bx, double by, int arrows, bool go)
 	{
 		clock++;
 		modeTic++;
@@ -257,13 +257,14 @@ class CYGame play
 		// where he goes: eight ways. Where he shoots: the other stick, the arrow keys, or the cross
 		wx = abs(ax) > 0.1 ? (ax > 0 ? 1 : -1) : 0;
 		wy = abs(ay) > 0.1 ? (ay > 0 ? 1 : -1) : 0;
-		fires = fire;
-		if (bx * bx + by * by > 0.16) { aim = floor(atan2(by, bx) / 45 + 0.5) * 45; fires = true; lets = 0; }		// (a stick does both)
+		fires = false;			// there is no button for it: who aims, shoots
+		if (bx * bx + by * by > 0.16) { aim = floor(atan2(by, bx) / 45 + 0.5) * 45; fires = true; lets = 0; }
 		else if (arrows)
 		{
 			int ax_ = (arrows & 2 ? 1 : 0) - (arrows & 1 ? 1 : 0), ay_ = (arrows & 8 ? 1 : 0) - (arrows & 4 ? 1 : 0);
 			if (ax_ || ay_)
 			{
+				fires = true;
 				double want = atan2(ay_, ax_);
 				// nobody lets go of two keys at once: from a diagonal to what is left of it, a moment later
 				bool less = !(ax_ && ay_) && abs(abs(Actor.deltaangle(aim, want)) - 45) < 1;
@@ -878,7 +879,7 @@ class GleanCybertron : EventHandler
 		// a stick: eight ways, each as wide as the others
 		double l = sqrt(ax * ax + ay * ay);
 		if (l > 0.28) { double a = floor(atan2(ay, ax) / 45 + 0.5) * 45; ax = cos(a); ay = sin(a); } else ax = ay = 0;
-		bool fire = !!(b & (BT_JUMP | BT_ATTACK)), go = fire || (b & BT_USE);
+		bool go = !!(b & (BT_JUMP | BT_ATTACK | BT_USE));
 		if (bot & 7)
 		{
 			game.Bot();
@@ -888,7 +889,7 @@ class GleanCybertron : EventHandler
 			go = Level.maptime % 30 == 0;
 			if (bot & 4 && Level.maptime % 70 == 0) Console.Printf("cy mode %d wave %d tic %d left %d people %d lives %d score %d bits %d", game.mode, game.wave, game.waveTic, game.beatLeft, game.people.Size(), game.lives, game.score, game.bits.Size());
 		}
-		game.Tick(ax, ay, rx, ry, fire, arrows, go);
+		game.Tick(ax, ay, rx, ry, arrows, go);
 	}
 	override void NetworkProcess(ConsoleEvent e)
 	{
@@ -1219,8 +1220,7 @@ class CYPaint ui
 		At(c, "CYNAMEE", WIDE / 2, 56, 0, 1, false, Turn(k * 5 + 4));
 		At(c, "CYYEAR", WIDE / 2, 92);
 		Say(c, "SAVE THE LAST FAMILY", WIDE / 2, 116, 1, g.clock / 22 % 4 ? 0xffff9020 : 0xffffffff);
-		Say(c, "WASD MOVE", WIDE / 2, 134, 1, 0xff00ffff);
-		Say(c, "ARROWS AIM  SPACE SHOOT", WIDE / 2, 147, 1, 0xff00ffff);
+		Say(c, "WASD MOVE  ARROWS SHOOT", WIDE / 2, 140, 1, 0xff00ffff);
 		if (g.clock / 14 % 3) Say(c, "PRESS SPACE", WIDE / 2, 165, 1, 0xffffffff);
 		Say(c, String.Format("HI %d", g.hi), WIDE / 2, 181, 1, Turn(g.clock / 6));
 		Say(c, String.Format("START AT WAVE %d", g.from + 1), WIDE / 2, 197, 1, g.from ? 0xff00ffff : 0xff6070ff);
