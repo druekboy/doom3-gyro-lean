@@ -673,49 +673,6 @@ glean/flute4 "sounds/glean/flute4.ogg"
 glean/flute5 "sounds/glean/flute5.ogg"
 glean/flute6 "sounds/glean/flute6.ogg"
 $limit glean/chime 8
-
-// CONFRONT (rg/sounds.py)
-glean/rgbeat "sounds/glean/rgbeat.ogg"
-glean/rgbig "sounds/glean/rgbig.ogg"
-glean/rgboom "sounds/glean/rgboom.ogg"
-glean/rgcannon "sounds/glean/rgcannon.ogg"
-glean/rgclear "sounds/glean/rgclear.ogg"
-glean/rgclink "sounds/glean/rgclink.ogg"
-glean/rgcount "sounds/glean/rgcount.ogg"
-glean/rgcrunch "sounds/glean/rgcrunch.ogg"
-glean/rgdie "sounds/glean/rgdie.ogg"
-glean/rgenemy "sounds/glean/rgenemy.ogg"
-glean/rgflame "sounds/glean/rgflame.ogg"
-glean/rgflesh "sounds/glean/rgflesh.ogg"
-glean/rgfly "sounds/glean/rgfly.ogg"
-glean/rghatch "sounds/glean/rghatch.ogg"
-glean/rgjump "sounds/glean/rgjump.ogg"
-glean/rgland "sounds/glean/rgland.ogg"
-glean/rglaser "sounds/glean/rglaser.ogg"
-glean/rglife "sounds/glean/rglife.ogg"
-glean/rgmachine "sounds/glean/rgmachine.ogg"
-glean/rgoff "sounds/glean/rgoff.ogg"
-glean/rgpop "sounds/glean/rgpop.ogg"
-glean/rgpuff "sounds/glean/rgpuff.ogg"
-glean/rgrifle "sounds/glean/rgrifle.ogg"
-glean/rgroar "sounds/glean/rgroar.ogg"
-glean/rgroll "sounds/glean/rgroll.ogg"
-glean/rgshield "sounds/glean/rgshield.ogg"
-glean/rgspit "sounds/glean/rgspit.ogg"
-glean/rgsplash "sounds/glean/rgsplash.ogg"
-glean/rgspread "sounds/glean/rgspread.ogg"
-glean/rgstart "sounds/glean/rgstart.ogg"
-glean/rgtake "sounds/glean/rgtake.ogg"
-glean/rgthud "sounds/glean/rgthud.ogg"
-glean/rgwarn "sounds/glean/rgwarn.ogg"
-glean/rgzap "sounds/glean/rgzap.ogg"
-$limit glean/rgpuff 3
-$limit glean/rgpop 3
-$limit glean/rgthud 2
-$limit glean/rgcannon 3
-$limit glean/rgboom 3
-$limit glean/rgbig 2
-
 // CYBERTRON (cy/sounds.py)
 glean/cyboom "sounds/glean/cyboom.ogg"
 glean/cyborn "sounds/glean/cyborn.ogg"
@@ -749,3 +706,46 @@ $limit glean/cypop 4
 $limit glean/cytick 2
 $limit glean/cyboom 3
 $limit glean/cyclang 2
+
+// CONFRONT (rg/sounds.py)
+glean/rgbeat "sounds/glean/rgbeat.ogg"
+glean/rgbig "sounds/glean/rgbig.ogg"
+glean/rgboom "sounds/glean/rgboom.ogg"
+glean/rgcannon "sounds/glean/rgcannon.ogg"
+glean/rgclear "sounds/glean/rgclear.ogg"
+glean/rgclink "sounds/glean/rgclink.ogg"
+glean/rgcount "sounds/glean/rgcount.ogg"
+glean/rgcrunch "sounds/glean/rgcrunch.ogg"
+glean/rgdie "sounds/glean/rgdie.ogg"
+glean/rgenemy "sounds/glean/rgenemy.ogg"
+glean/rgflame "sounds/glean/rgflame.ogg"
+glean/rgflesh "sounds/glean/rgflesh.ogg"
+glean/rgfly "sounds/glean/rgfly.ogg"
+glean/rghatch "sounds/glean/rghatch.ogg"
+glean/rgjump "sounds/glean/rgjump.ogg"
+glean/rgland "sounds/glean/rgland.ogg"
+glean/rglaser "sounds/glean/rglaser.ogg"
+glean/rglife "sounds/glean/rglife.ogg"
+glean/rgmachine "sounds/glean/rgmachine.ogg"
+glean/rgoff "sounds/glean/rgoff.ogg"
+glean/rgpop "sounds/glean/rgpop.ogg"
+glean/rgpuff "sounds/glean/rgpuff.ogg"
+glean/rgrifle "sounds/glean/rgrifle.ogg"
+glean/rgroar "sounds/glean/rgroar.ogg"
+glean/rgroll "sounds/glean/rgroll.ogg"
+glean/rgshield "sounds/glean/rgshield.ogg"
+glean/rgskin "sounds/glean/rgskin.ogg"
+glean/rgspit "sounds/glean/rgspit.ogg"
+glean/rgsplash "sounds/glean/rgsplash.ogg"
+glean/rgspread "sounds/glean/rgspread.ogg"
+glean/rgstart "sounds/glean/rgstart.ogg"
+glean/rgtake "sounds/glean/rgtake.ogg"
+glean/rgthud "sounds/glean/rgthud.ogg"
+glean/rgwarn "sounds/glean/rgwarn.ogg"
+glean/rgzap "sounds/glean/rgzap.ogg"
+$limit glean/rgpuff 3
+$limit glean/rgpop 3
+$limit glean/rgthud 2
+$limit glean/rgcannon 3
+$limit glean/rgboom 3
+$limit glean/rgbig 2

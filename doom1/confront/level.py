@@ -46,7 +46,7 @@ q = lambda x: x+1500
 G(11200, 12080, T, SN); de(11420, T, 11); de(11700, T, 12); wave(q(11300), T, 0, 4); wave(q(11420), T-80, 0, 2);  B(11820, 11980, T-80, SN); sn(11920, T-80, 0); fly(q(11250), 110, M_); sn(12040, T, 2); de(12010, T, 12)
 G(12170, 13060, T, SN); add('M', 12720, T, 0); de(12260, T, 11); wave(q(11650), T, 0, 4); wave(q(11800), T, 0, 2, -1); de(12600, T, 12); tu(12930, T-14); sn(12880, T, 2); B(12620, 12780, T-80, SN); sn(12700, T-80, 1); B(12840, 12990, T-150, SN); bx(12950, T-60, L_); wave(q(12250), T, 1, 3); de(12990, T, 11)
 G(13140, 14060, T, S5); de(13200, T, 14); B(13060, 13140, T-36, SN); tu(13360, T-14); tu(13450, T-74); B(13500, 13650, T-84, S5); sn(13600, T-84, 0); tu(13700, T-14); add('M', 13900, T, 1); wave(q(12700), T, 0, 4); wave(q(12900), T, 0, 2, -1); fly(q(12950), 90, RR)
-G(14150, 15118, T, S5); B(14060, 14150, T-50, S5); tu(14300, T-14); tu(14300, T-104); B(14340, 14470, T-84, S5); sn(14420, T-84, 0); wave(q(13600), T, 0, 4); bx(14200, T-120, S_); add('K', 14460, 5, 0); B(14540, 14690, T-80, S5)          # and the big one
+G(14150, 15118, T, SN); wave(q(13600), T, 0, 3); bx(14200, T-120, S_); add('K', 14460, 5, 0)          # and then the quiet: a plain, and nobody on it. At its end is the gate
 # ---- hell. Doom's own
 G(15120, 15900, T, HE); de(15300, T, 16); de(15560, T, 17); wave(q(15170), T, 1, 4); wave(q(15330), T, 2, 2); B(15520, 15680, T-80, HE); he(15760, T-90); de(15840, T, 16); wave(q(15400), T, 3, 3); fly(q(15250), 100, F_)
 G(16000, 16560, T, HE); B(15900, 16000, T-46, HE); add('A', 16180, T, 0); de(16080, T, 19); B(16240, 16400, T-80, HE); B(16420, 16550, T-160, HE); sn(16500, T-160, 1); he(16330, T-140); wave(q(15560), T, 2, 3); wave(q(15700), T, 1, 2, -1); wave(q(15830), T, 3, 4); add('A', 16500, T, 0); bx(16440, T-56, B_)
@@ -55,7 +55,7 @@ G(17390, 20400, T, F); add('A', 17480, T, 0); B(17540, 17690, T-80, F); sn(17620
 B(17960, 18110, T-80, F); B(18130, 18240, T-156, F); add('K', 17900, 4, 0)
 for x in (18760, 19060, 19340): de(x, T, 8)
 add('X', 19560, 17900+1500)
-for x, l in ((0, 0), (4700, 1), (5985, 0), (7110, 4), (10090, 2), (11201, 5), (13200, 6), (15120, 7), (16900, 3)): add('Z', x, l)
+for x, l in ((0, 0), (4700, 1), (5985, 0), (7110, 4), (10090, 2), (11201, 5), (13200, 6), (14110, 5), (15120, 7), (16900, 3)): add('Z', x, l)
 for x, y, n in ((0, 0, 'THE JUNGLE'), (7270, 0, 'BASE CORRIDOR'), (10230, 0, 'WATERFALL ASCENT'), (11230, -1500, 'THE SNOWFIELD'), (15130, -1500, 'HELL')): add('N', x, y, 0, n)
 # the picture is no wider than 512: what hangs over the falls moves together
 def in_(x): return CX+round((x-CX)*.8)
@@ -63,6 +63,16 @@ for k, a in enumerate(O):
     if a[0] == 'L' and CX <= a[1] <= CX+640 and a[2] <= CX+640 and a[3] < 262 and a[1] != CX: O[k] = (a[0], in_(a[1]), in_(a[2]), *a[3:])
     elif a[0] == 'L' and a[1] == CX and a[3] == T: O[k] = (a[0], CX, CX+512, *a[3:])
     elif a[0] in 'STPO' and CX < a[1] < CX+640 and a[2] < 262: O[k] = (a[0], in_(a[1]), *a[2:])
+# more of the plain: whatever comes after it stands so much further on
+MORE = 620
+def on(v, lim): return v+MORE if v >= lim else v
+for k, a in enumerate(O):
+    t = a[0]
+    if t in 'LWB': O[k] = (t, on(a[1], 14461), on(a[2], 14461), *a[3:])
+    elif t in 'RC': O[k] = (t, on(a[1], 14461+1500), *a[2:])
+    elif t == 'X': O[k] = (t, a[1]+MORE, a[2]+MORE)
+    elif t == 'K': O[k] = (t, a[1]+MORE if a[1] >= 14460 else a[1], *a[2:])
+    else: O[k] = (t, on(a[1], 14461), *a[2:])
 # ---- is it possible? From every floor a jump has to lead on
 LEAP, GR, RUN = 12.3, .76, 4.7
 def reach(dy):          # how far he gets, sideways, until he is dy higher than he was
@@ -80,7 +90,7 @@ while todo:
         if i in go: continue
         up = a[2]-b[2]; gap = max(0, b[0]-a[1], a[0]-b[1])
         if up < TOP and gap < reach(max(up, -200))-14: go.add(i); todo.append(i)
-bad = [L[i] for i in range(len(L)) if i not in go]; print('cannot be reached:', bad); print('end reached:', any(L[i][1] >= 20000 for i in go), ' jump', round(TOP), 'high,', round(reach(0)), 'wide')
+bad = [L[i] for i in range(len(L)) if i not in go]; print('cannot be reached:', bad); print('end reached:', any(L[i][1] >= 20600 for i in go), ' jump', round(TOP), 'high,', round(reach(0)), 'wide')
 for a in O:
     if a[0] == 'S' and not any(l[0] <= a[1] <= l[1] and l[2] == a[2] for l in L): print('stands on nothing', a)
 d = f'{sys.argv[1]}/glean'; os.makedirs(d, exist_ok=True); open(d+'/confront.txt', 'w').write('\n'.join(' '.join(map(str, a)) for a in O)+'\n'); print(len(O), 'things')

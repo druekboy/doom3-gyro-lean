@@ -48,6 +48,8 @@ def note(n, L, w=.25, d=.10): t = T(L); p = 2*np.pi*D(n)*t; return (.6*sq(p, w)+
 arp = lambda ns, st, L, w=.25, d=.10: crush(at(L, *[(i*st, note(n, L-i*st, w, d)) for i, n in enumerate(ns)]), 7)
 put('rgtake', arp((12, 16, 19, 24, 28, 31), .038, .52)); put('rgshield', arp((12, 19, 24, 31, 36, 43), .05, .72, .125, .16)); put('rgoff', arp((31, 24, 19), .06, .34)); put('rglife', arp((24, 28, 31, 28, 31, 36), .075, .85, .25, .14)); put('rgstart', arp((12, 12, 19, 24, 31), .07, .7, .25, .15)); put('rgwarn', at(.34, (0, note(24, .12, .5, .05)), (.14, note(24, .12, .5, .05)))); put('rgcount', note(24, .1, .5, .035)); put('rgclear', arp((12, 16, 19, 24, 19, 24, 28, 31), .085, 1.2, .25, .2))
 t = T(.5); put('rgfly', crush(.6*tri(2*np.pi*D(24)*t+5*np.sin(2*np.pi*9*t))*np.minimum(1, t/.05)*np.minimum(1, (.5-t)/.2)+.25*noise(t, 1500, 5000)*(np.sin(2*np.pi*18*t) > 0)*np.minimum(1, (.5-t)/.3)), .6)
+# the skin over the hole gives way under him: a wet rip, and then the throat has him
+t = T(.75); g = np.repeat(rng.uniform(.1, 1, 60), len(t)//60+1)[:len(t)]; put('rgskin', crush(1.*noise(t, 300, 3800)*g*env(t, .004, .09)+.9*np.sin(sweep(t, 240, 42, .10))*env(t, .01, .16)+.5*noise(t, 120, 900)*env(t, .12, .18)*(1+.8*np.sin(2*np.pi*11*t)), 6), .8)
 d = S+'/sounds/glean'; L = []; tot = 0
 for n, (x, v) in sorted(N.items()):
     f = f'{d}/{n}.ogg'; subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(R), '-ac', '1', '-i', '-', '-c:a', 'libvorbis', '-q:a', '2', f], input=x.astype('<f4').tobytes(), check=True); tot += os.path.getsize(f); L.append(f'glean/{n} "sounds/glean/{n}.ogg"'); v != 1 and L.append(f'$volume glean/{n} {v}')

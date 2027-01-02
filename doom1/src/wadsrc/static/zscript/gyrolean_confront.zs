@@ -32,7 +32,7 @@ class RGOrb play { double x, y, ox, oy, vx, vy, falls; int look, tic; }
 
 class RGFoe play
 {
-	enum EKind { FOE_Runner, FOE_Sniper, FOE_Turret, FOE_Head, FOE_Box, FOE_Flyer, FOE_Gun, FOE_Core, FOE_Node, FOE_Rock, FOE_Tank, FOE_Soul, FOE_Sac, FOE_Lord, FOE_Heart }
+	enum EKind { FOE_Runner, FOE_Sniper, FOE_Turret, FOE_Head, FOE_Box, FOE_Flyer, FOE_Gun, FOE_Core, FOE_Node, FOE_Rock, FOE_Tank, FOE_Soul, FOE_Sac, FOE_Lord, FOE_Heart, FOE_Mum }
 	int kind, who, tic, phase, step, flash, aim, letter, shots;
 	double x, y, ox, oy, vx, vy, hp, full, baseY;
 	int dir, ledge, skip;
@@ -103,6 +103,8 @@ class RGGame play
 	int clears, whiteTic, zone, zoneTic, from;
 	double whole, goal;
 	String tune;
+	double gateX;				// the hole in the snow, and since when it takes him. deep: for how long he has been falling
+	int gateTic, deep;
 	int panTic, outTic;			// the camera goes ahead to who is waiting there. And: he has gone, so long already
 	RGHall hall;				// the base: there one looks into it
 
@@ -132,6 +134,7 @@ class RGGame play
 	void Theme()
 	{
 		if (mode != ST_Play) return;
+		if (bossOn && boss == 5 && bossTic < 74) return;
 		if (bossOn && !bossDead) { Song_("rgboss"); return; }
 		if (cleared) return;
 		static const String song[] = { "rgzone1", "rgzone2", "rgzone3", "rgzone4", "rgzone5" };
@@ -149,7 +152,8 @@ class RGGame play
 		ledges.Clear(); waters.Clear(); decos.Clear(); plans.Clear(); shots.Clear(); orbs.Clear(); foes.Clear(); tags.Clear(); fx.Clear();
 		stops.Clear(); climbs.Clear(); zones.Clear(); starts.Clear(); walls.Clear(); gates.Clear();
 		hall = null;
-		panTic = outTic = 0;
+		panTic = outTic = gateTic = deep = 0;
+		gateX = 0;
 		segs = segGone = 0;
 		segFront = 0;
 		bossOn = bossDead = flees = false;
@@ -182,6 +186,7 @@ class RGGame play
 				let k = new("RGStop");
 				k.x = v[0]; k.kind = int(v[1]);
 				stops.Push(k);
+				if (k.kind == 5) gateX = k.x + 128 + 404;
 				if (k.kind != 3) k.x += 128;			// (the picture ends where it always did)
 				if (k.kind > 2) continue;
 				let a = new("RGWall");
@@ -270,7 +275,7 @@ class RGGame play
 		shots.Clear(); orbs.Clear(); foes.Clear(); tags.Clear(); fx.Clear();
 		bossOn = bossDead = cleared = false;
 		boss = 0;
-		goTic = warnTic = panTic = outTic = 0;
+		goTic = warnTic = panTic = outTic = gateTic = deep = 0;
 		shake = whiteTic = 0;
 		zone = toZone;
 		From_(starts[zone].x, starts[zone].y);
@@ -282,7 +287,8 @@ class RGGame play
 		// he stands there already
 		int l = hall ? -1 : Under(x, camY + 60, camY + HIGH);
 		if (hall) hall.Stand();
-		if (l >= 0) { y = oy = ledges[l].y; ledge = l; ground = true; air = 0; }
+		if (l >= 0 && (zone == 2 || zone == 4)) { y = oy = camY - 50; x = ox = camX + 110; ball = true; vy = 2; }		// (from above: from the lift, and down the stairs)
+		else if (l >= 0) { y = oy = ledges[l].y; ledge = l; ground = true; air = 0; }
 		safe = 60;
 		unhurt = true;
 		bonus = 0;
@@ -325,6 +331,7 @@ class RGGame play
 	void Tick(int ax, int ay, bool af, bool aj)
 	{
 		clock++;
+		if (gateTic) gateTic++;
 		stateTic++;
 		if (whiteTic > 0) whiteTic--;
 		if (fadeTic > 0) fadeTic--;
@@ -385,9 +392,9 @@ class RGGame play
 	{
 		if (hall) { hall.Tick(); zoneTic++; return; }
 		if (flees) { ix = 1; iy = 0; }
-		if (cleared) { ix = goTic > 46 && !outTic ? 1 : 0; iy = 0; fire = fireNew = jumpNew = false; }
+		if (cleared && (!gateTic || deep || outTic)) { ix = goTic > 46 && !outTic && !deep ? 1 : 0; iy = 0; fire = fireNew = jumpNew = false; }
 		DoPlans();
-		if (dead) Dying(); else Him();
+		if (dead) Dying(); else if (deep) Swallowed(); else Him();
 		DoShots();
 		DoFoes();
 		DoOrbs();
@@ -419,7 +426,18 @@ class RGGame play
 		// down and jump: through the floor
 		if (jumpAsked && ground && down && !ix)
 		{
-			if (ledges[ledge].thick && !swims) { skip = ledge; ground = false; vy = 2.5; air = 9; }
+			if (gateTic && abs(x - gateX) < 40)
+			{
+				// the skin gives way, and it has him
+				deep = 1;
+				ground = prone = false; ball = true;
+				vy = 1.5;
+				Ring("glean/rgskin");
+				for (int i = 0; i < 22; i++) Put(RGFx.FX_Bit, x + frandom[RG](-36, 36), y + 4, frandom[RG](-4, 4), frandom[RG](-7, -1), 34, random[RG](2, 5), i % 3 == 0 ? 0xfff06058 : i % 3 == 1 ? 0xff980c24 : 0xffd02838);
+				jumpAsked = 0;
+				return;
+			}
+			else if (ledges[ledge].thick && !swims) { skip = ledge; ground = false; vy = 2.5; air = 9; }
 			jumpAsked = 0;
 		}
 		else if (jumpAsked && air < 4 && !ball)
@@ -434,7 +452,7 @@ class RGGame play
 			if (swims) Splash(x);
 			swims = false;
 		}
-		x = clamp(x + vx, camX + 14, camX + WIDE + (cleared ? 40 : -14));
+		x = clamp(x + vx, camX + 14, camX + WIDE + (cleared && !gateTic ? 40 : -14));
 		for (int i = 0; i < walls.Size(); i++) if (!walls[i].dead && ox <= walls[i].x - 23) x = min(x, walls[i].x - 24);
 		for (int i = 0; i < gates.Size(); i++)
 		{
@@ -720,11 +738,12 @@ class RGGame play
 		case RGFoe.FOE_Sniper: if (f.who == 2) return f.x, f.y - 7, 24, 7; return f.x, f.y - 26, 11, 25;
 		case RGFoe.FOE_Node: return f.x, f.y, 24, 24;
 		case RGFoe.FOE_Rock: return f.x, f.y, 15, 15;
-		case RGFoe.FOE_Tank: if (f.who == 9) return f.x, f.y - 56, 104, 54; return f.x, f.y - 29, 54, 28;
+		case RGFoe.FOE_Tank: return f.x, f.y - 29, 54, 28;
 		case RGFoe.FOE_Soul: return f.x, f.y, 15, 14;
 		case RGFoe.FOE_Sac: return f.x, f.y - 26, 20, 26;
 		case RGFoe.FOE_Lord: return f.x, f.y - 62, 32, 58;
 		case RGFoe.FOE_Heart: return f.x, f.y + 4, 50, 54;
+		case RGFoe.FOE_Mum: return f.x, f.y + 6, 62, 62;
 		case RGFoe.FOE_Turret: return f.x, f.y, 20, 20;
 		case RGFoe.FOE_Head: return f.x, f.y, 25, 25;
 		case RGFoe.FOE_Box: return f.x, f.y, 18, 17;
@@ -895,14 +914,6 @@ class RGGame play
 			for (int i = 0; i < 26; i++) Put(RGFx.FX_Bit, fx_, fy_, frandom[RG](-5, 5), frandom[RG](-7, 0), 40, random[RG](2, 5), i % 3 == 0 ? 0xffe05868 : i % 3 == 1 ? 0xff86184c : 0xffb00c10);
 			break;
 		case RGFoe.FOE_Tank:
-			if (f.who == 9)
-			{
-				Points(10000, fx_, fy_ - 60);
-				Chain(fx_, fy_, 90, 26, 3, 1.5);
-				Scrap(fx_, fy_, 60);
-				Beaten();
-				break;
-			}
 			Points(3000, fx_, fy_ - 30);
 			Chain(fx_, fy_, 46, 14, 4, 1.2);
 			Ring("glean/rgbig", 0.9);
@@ -931,6 +942,12 @@ class RGGame play
 			Points(10000, fx_, fy_ - 30);
 			Beaten();
 			Chain(fx_, fy_, 40, 14, 3, 1.3);
+			break;
+		case RGFoe.FOE_Mum:
+			Points(15000, fx_, fy_ - 20);
+			Beaten();
+			Chain(fx_, fy_, 74, 30, 3, 1.4);
+			for (int i = 0; i < 60; i++) Put(RGFx.FX_Bit, fx_, fy_, frandom[RG](-8, 8), frandom[RG](-8, 2), 70, random[RG](3, 7), i % 3 == 0 ? 0xfff0d8a0 : i % 3 == 1 ? 0xffc09858 : 0xffff8020);
 			break;
 		case RGFoe.FOE_Heart:
 			Points(30000, fx_, fy_ - 30);
@@ -1041,7 +1058,6 @@ class RGGame play
 	private void Rolls(RGFoe f)
 	{
 		f.step++;
-		if (f.who == 9) { Towers(f); return; }
 		bool far = f.x > camX + 420 - f.who * 30;
 		if (far && f.phase == 0) { f.x -= 1.5; f.skip++; if (clock % 12 == 0 && Seen(f.x, f.y, 60)) Ring("glean/rgroll", 0.35); }
 		else if (f.phase == 0) { f.phase = 1; f.step = 0; }
@@ -1058,24 +1074,6 @@ class RGGame play
 			if (t > 120 && f.x > camX + 270) { f.x -= 0.9; f.skip++; }
 		}
 		if (f.shots > 0) f.shots--;
-	}
-	// twice as big. Low fire: lie down or jump. The cannon: nobody stays up there. And three that come down from above
-	private void Towers(RGFoe f)
-	{
-		double way = camX + (f.phase == 1 ? 408 : 356);
-		if (f.step < 70 || f.step % 190 > 150) { double d = clamp(way - f.x, -1.6, 1.6); f.x += d; if (abs(d) > 0.3) { f.skip++; if (clock % 12 == 0) Ring("glean/rgroll", 0.5, 0.7); } else f.phase = !f.phase; }
-		if (f.shots > 0) f.shots--;
-		if (f.step < 70) return;
-		int t = f.step % 190;
-		bool weak = f.hp < f.full * 0.5;
-		if (t >= 20 && t < (weak ? 62 : 46) && t % 7 == 0) { Orb_(f.x - 104, f.y - 24, 180, 5.2, 1); Ring("glean/rgenemy", 0.6, 0.7); }
-		if (t == 78 || weak && t == 92) { Orb_(f.x - 132, f.y - 62, 180, 6, 0); Ring("glean/rgbig", 0.5, 1.5); f.shots = 7; shake = max(shake, 4); }
-		if (t >= 110 && t <= 134 && t % 12 == 2)
-		{
-			let o = Orb_(f.x + 34, f.y - 124, 0, 1, 0);
-			if (o) { o.vx = (x + (t - 122) * 7 - o.x) / 58.; o.vy = -7.6; o.falls = 0.29; }
-			Ring("glean/rgcannon", 0.8, 0.5);
-		}
 	}
 	double ToLeft(double px, double py) const { double a = To(px, py); return a < 0 ? a + 180 : a - 180; }
 	private void Runs(RGFoe f)
@@ -1382,6 +1380,7 @@ class RGGame play
 		if (boss != kind) Waits(kind, at);
 		bossOn = true;
 		bossTic = 0;
+		if (kind == 5) return;			// (it stays quiet for a while)
 		Theme();
 		Ring("glean/rghatch", 1, 0.5);
 	}
@@ -1412,18 +1411,13 @@ class RGGame play
 				f.aim = 6;
 			}
 		}
-		else if (kind == 5)
-		{
-			let f = AddFoe(RGFoe.FOE_Tank, at + WIDE + 126, camY + 300, 95);
-			f.who = 9;
-		}
 		else if (kind == 3)
 		{
 			let f = AddFoe(RGFoe.FOE_Lord, at + 390, camY - 120, 75);
 			f.dir = -1;
 			f.phase = 1;
 		}
-		else
+		else if (kind == 4)
 		{
 			let f = AddFoe(RGFoe.FOE_Heart, at + 300, camY + 142, 130);
 			f.shut = true;
@@ -1434,6 +1428,14 @@ class RGGame play
 	{
 		bossTic++;
 		if (bossDead) { Crumbles(); return; }
+		if (boss == 5 && bossTic == 75)
+		{
+			let f = AddFoe(RGFoe.FOE_Mum, camX + 190, camY + 70, 85);
+			f.shut = true;
+			f.baseY = camY + 70;
+			Ring("glean/rgroar", 1, 0.6);
+			Theme();
+		}
 		for (int i = 0; i < foes.Size(); i++)
 		{
 			let f = foes[i];
@@ -1467,6 +1469,7 @@ class RGGame play
 			}
 			else if (f.kind == RGFoe.FOE_Lord) Leaps(f);
 			else if (f.kind == RGFoe.FOE_Heart) Beats(f);
+			else if (f.kind == RGFoe.FOE_Mum) Hovers(f);
 		}
 		if (boss < 3 && bossTic % 210 == 130) Runner(camX - 24, y, 1, boss == 1 ? random[RG](0, 1) : 0);
 	}
@@ -1512,6 +1515,56 @@ class RGGame play
 			for (int q = 0; q < 6; q++) Put(RGFx.FX_Bit, f.x + k * 30, f.y - 2, k * frandom[RG](0, 5), frandom[RG](-5, -1), 22, random[RG](3, 5), 0xffc08858);
 		}
 	}
+	// she is there, she isn't, and then she is somewhere else. While she is there, they come out of her on both sides
+	private void Hovers(RGFoe f)
+	{
+		bool weak = f.hp < f.full * 0.5;
+		int stays = weak ? 150 : 178;
+		f.step++;
+		f.y = f.baseY + sin(bossTic * 4) * 9;
+		if (f.phase == 0)				// she comes
+		{
+			if (f.step < 30) return;
+			f.phase = 1; f.step = 0; f.shut = false;
+			f.dir = f.x > camX + 200 ? -1 : 1;
+			return;
+		}
+		if (f.phase == 2)				// she goes
+		{
+			if (f.step < 44) return;
+			double was = f.x;
+			for (int i = 0; i < 9 && abs(f.x - was) < 90; i++) f.x = camX + frandom[RG](90, 330);
+			f.ox = f.x;
+			f.phase = 0; f.step = 0;
+			Ring("glean/rgroar", 0.5, 0.75);
+			return;
+		}
+		f.x = clamp(f.x + f.dir * (weak ? 1.1 : 0.7), camX + 80, camX + 340);
+		if (f.step == 16 || f.step == 74 || weak && f.step == 120)
+		{
+			int n = 0;
+			for (int i = 0; i < foes.Size(); i++) if (foes[i].kind == RGFoe.FOE_Soul && !foes[i].dead) n++;
+			if (n < 6) for (int k = -1; k <= 1; k += 2)
+			{
+				let q = AddFoe(RGFoe.FOE_Soul, f.x + k * 66, f.y + 16, 1);
+				q.vx = k * 4; q.vy = -1.2; q.dir = k;
+				Put(RGFx.FX_Pop, f.x + k * 66, f.y + 16, 0, 0, 8, 0.8, 0xffffffff);
+			}
+			Ring("glean/rgspit", 0.7, 1.3);
+		}
+		// her jaw: it hangs open before it comes, and after
+		int t = f.step % 88;
+		f.aim = t < 34 || t > 64 ? 0 : t < 40 || t > 58 ? 1 : 2;
+		if (t == 46 || weak && t == 54)
+		{
+			int n = weak ? 3 : 2;
+			double a = To(f.x, f.y + 52);
+			for (int k = -n; k <= n; k++) Orb_(f.x, f.y + 52, a + k * 17, 3.9, 0);
+			Ring("glean/rgcannon", 0.8, 0.6);
+		}
+		if (f.step < stays) return;
+		f.phase = 2; f.step = 0; f.shut = true; f.aim = 0;
+	}
 	private void Beats(RGFoe f)
 	{
 		bool weak = f.hp < 65;
@@ -1542,6 +1595,19 @@ class RGGame play
 		let w = Mine();
 		double bx = w ? w.x : camX + 190;
 		int till = boss == 4 ? 140 : boss == 3 ? 78 : 96;
+		if (boss == 5)
+		{
+			// she falls to pieces. Nothing stands between him and the hole any more
+			if (endTic < 70) return;
+			gateTic = 1;
+			safe = 99999;
+			bossOn = bossDead = false;
+			cleared = true;
+			goTic = 0;
+			if (mode == ST_Play) Song_("rgfan");
+			if (unhurt) { bonus = 5000; Points(5000, x, y - 60); }
+			return;
+		}
 		if (w && boss == 1)
 		{
 			// what held it goes, and then it burns its way through: a passage, as high as he is. The wall itself stands
@@ -1615,8 +1681,24 @@ class RGGame play
 	{
 		goTic++;
 		if (outTic) { if (++outTic < (mode == ST_Demo ? 20 : 64)) return; if (mode == ST_Demo) Title(); else Card(zone + 1); return; }
+		if (gateTic)
+		{
+			// (the way out is his to take: onto it, down and jump)
+			if (deep > 34) outTic = 42;
+			return;
+		}
 		let w = Mine();
 		if (w ? x > w.x + 150 : x > camX + WIDE + 20) outTic = 1;
+	}
+	// down the throat. It is narrow, and it is not as still as it looked
+	private void Swallowed()
+	{
+		deep++;
+		vy = min(vy + FALLS * 0.6, 7);
+		x += (gateX - x) * 0.12;
+		y += vy;
+		roll += 24;
+		if (deep % 6 == 0) Put(RGFx.FX_Bit, x + frandom[RG](-20, 20), y, frandom[RG](-1, 1), frandom[RG](-4, -1), 20, 3, 0xffff9020);
 	}
 	// out! It all comes down behind you
 	private void Flee()
@@ -1716,7 +1798,7 @@ class RGGame play
 		{
 			let f = foes[i];
 			if (f.dead || f.shut) continue;
-			if (f.kind == RGFoe.FOE_Gun || f.kind == RGFoe.FOE_Lord || f.kind == RGFoe.FOE_Heart || f.kind == RGFoe.FOE_Core || f.kind == RGFoe.FOE_Tank || f.kind == RGFoe.FOE_Node && f.x > x - 200 && f.x < x + 330) goal_ = f;
+			if (f.kind == RGFoe.FOE_Gun || f.kind == RGFoe.FOE_Lord || f.kind == RGFoe.FOE_Heart || f.kind == RGFoe.FOE_Mum || f.kind == RGFoe.FOE_Core || f.kind == RGFoe.FOE_Tank || f.kind == RGFoe.FOE_Node && f.x > x - 200 && f.x < x + 330) goal_ = f;
 		}
 		if (ground && Under(x + 26, y - 3, y + 3) < 0 && Under(x + 20, y, y + 110) < 0) { jumpNew = true; ix = 1; return; }
 		if (!ground && !bossOn) { ix = 1; return; }
@@ -1738,6 +1820,7 @@ class RGGame play
 			if (goal_.kind == RGFoe.FOE_Lord && abs(goal_.x - x) < 90 && goal_.phase == 1) { ix = goal_.x > x ? -1 : 1; iy = 0; }
 			return;
 		}
+		if (cleared && gateTic) { ix = x < gateX - 6 ? 1 : x > gateX + 6 ? -1 : 0; if (!ix && ground) { iy = 1; jumpNew = gateTic > 120; } return; }
 		if (cleared) { ix = 1; return; }
 		if (bossOn) { ix = x < camX + 190 ? 1 : x > camX + 290 ? -1 : dir < 0 ? 1 : 0; return; }
 		for (int i = 0; i < gates.Size(); i++) if (!gates[i].open && gates[i].kind && gates[i].x > x && gates[i].x - x < 46 && (gates[i].on || gates[i].tic % 100 > 74)) ix = 0;
@@ -2144,6 +2227,7 @@ class RGPaint ui
 		for (int i = 0; i < n; i++) Ground(c, g, g.ledges[ids[i]], cx, cy);
 		for (int i = 0; i < g.waters.Size(); i++) { let w = g.waters[i]; double a = max(0, w.x0 - cx), b = min(double(WIDE), w.x1 - cx); if (b > a) Sea(c, g, a, b, w.y - cy - 4, cx); }
 		for (int i = 0; i < g.walls.Size(); i++) BossWall(c, g, g.walls[i], cx, cy);
+		if (g.gateX) Hole(c, g, cx, cy);
 		for (int i = 0; i < g.gates.Size(); i++) Gate(c, g, g.gates[i], cx, cy);
 		for (int i = 0; i < g.foes.Size(); i++) if (g.foes[i].kind == RGFoe.FOE_Turret || g.foes[i].kind >= RGFoe.FOE_Head && g.foes[i].kind < RGFoe.FOE_Rock || g.foes[i].kind >= RGFoe.FOE_Sac) Foe(c, g, g.foes[i], f, cx, cy);
 		Bits(c, g, f, cx, cy, false);
@@ -2154,6 +2238,11 @@ class RGPaint ui
 		double x = Mid(g.ox, g.x, f) - cx, y = Mid(g.oy, g.y, f) - cy;
 		if (g.dead) Down(c, g, x, y);
 		else if (g.outTic) { }
+		else if (g.deep)
+		{
+			double k = min(1, g.deep / 34.);
+			Man(c, g, x, y, Lit(255, 255 - 110 * k, 255 - 190 * k, 1), 0);
+		}
 		else if (!(g.safe > 0 && g.safe < 1000 && t / 2 % 2) || g.barrier > 0)
 		{
 			Color tint = 0xffffffff, white = 0;
@@ -2287,12 +2376,6 @@ class RGPaint ui
 		case RGFoe.FOE_Soul: Stand(c, String.Format("SKUL%c7%c3", 65 + o.tic / 4 % 2, 65 + o.tic / 4 % 2), x, y + 20, o.dir < 0, 0xffffffff, white); break;
 		case RGFoe.FOE_Sac: { int k = o.tic % 118; At(c, String.Format("RGSAC%d", k > 78 ? k / 2 % 3 : int(1 + sin(o.tic * 9) * 1.4)), x, y - 26, 0, 1, false, 0xffffffff, white); break; }
 		case RGFoe.FOE_Tank:
-			if (o.who == 9)
-			{
-				Big(c, String.Format("RGTANK%d", o.skip / 2 % 3), x + (o.shots ? o.shots : 0), y + 1, 2, false, white);
-				if (o.shots > 4) At(c, "RGPOP1", x - 146, y - 62, g.clock * 50, 1.1);
-				break;
-			}
 			At(c, String.Format("RGTANK%d", o.skip / 2 % 3), x + (o.shots ? 3 : 0), y - 40, 0, 1, false, 0xffffffff, white);
 			if (o.shots > 2) At(c, "RGPOP0", x - 72, y - 31, g.clock * 50, 0.8);
 			break;
@@ -2300,6 +2383,16 @@ class RGPaint ui
 		{
 			String n = o.phase == 0 ? String.Format("BOSS%c3%c7", 65 + o.step / 6 % 4, 65 + o.step / 6 % 4) : o.shots > 4 ? "BOSSF3" : o.shots ? "BOSSG3" : "BOSSE3";
 			Big(c, n, x, y, 2, o.dir > 0, white);
+			break;
+		}
+		case RGFoe.FOE_Mum:
+		{
+			// when she comes or goes she is only there now and then, and only in lines
+			double k = o.phase == 0 ? o.step / 30. : o.phase == 2 ? 1 - o.step / 22. : 1;
+			if (k <= 0 || k < 1 && (g.clock * 7 % 10) / 10. > k) return;
+			Color tint = k < 1 ? Lit(255, 90, 60, 0.4 + 0.6 * k) : 0xffffffff;
+			At(c, String.Format("RGMUF%d", g.clock / 3 % 4), x, y - 26, 0, 1.3, g.clock / 12 % 2, tint, 0);
+			At(c, String.Format("RGMUM%d", o.aim), x, y, 0, 1, false, tint, white);
 			break;
 		}
 		case RGFoe.FOE_Heart:
@@ -2383,6 +2476,22 @@ class RGPaint ui
 				if (i % 3 == 0) Dot_(c, x, y - w, 1, w * 2, 0xff4c0a2c);
 			}
 		}
+	}
+	// a face in the snow, as big as a house. First it bites its teeth together
+	// the hole in the snow. A skin has grown over it. When nothing guards it any more, it gets warm in there
+	private static void Hole(Canvas c, RGGame g, double cx, double cy)
+	{
+		double x = g.gateX - cx, y = -1200 - cy;
+		if (x > WIDE + 100 || x < -100) return;
+		int f = g.clock / (g.gateTic ? 5 : 9) % 4;
+		At(c, String.Format("RGPIT%s%d", g.deep || g.outTic ? "B" : "A", f), x, y + 52);
+		if (!g.gateTic || g.deep || g.outTic) return;
+		for (int i = 0; i < 6; i++) { double t = (g.clock * 1.5 + i * 31) % 100; Dot_(c, x + sin(i * 77 + t * 3) * (24 + t * 0.2), y - 8 - t * 1.1, 2, 2, t < 40 ? 0xffffe080 : t < 75 ? 0xffff8020 : 0xff902010); }
+		// this way
+		if (g.gateTic < 20 || g.clock / 9 % 3 == 2) return;
+		double top = y - 128 + g.clock / 9 % 3 * 6;
+		for (int i = 0; i < 2; i++) { Color k = i ? 0xffffe070 : 0xff000000; int o = i ? 0 : 2; Dot_(c, x - 4 - o, top - o, 8 + o * 2, 16 + o * 2, k); for (int q = 0; q < 6; q++) Dot_(c, x - 12 + q * 2 - o, top + 16 + q * 2 - o, 24 - q * 4 + o * 2, 2 + o * 2, k); }
+		if (abs(g.x - g.gateX) < 70) Say(c, "DOWN + JUMP", x, y - 158, 2, 0xffffe070);
 	}
 	private static void BossWall(Canvas c, RGGame g, RGWall o, double cx, double cy)
 	{
